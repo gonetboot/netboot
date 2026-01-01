@@ -1,0 +1,79 @@
+// Bootstrap is compiled from source rather than pulled in as a built stylesheet,
+// so the variables below actually change the framework instead of fighting it
+// with overrides further down the cascade.
+
+@import "bootstrap/scss/functions";
+
+// A denser default than Bootstrap ships. This interface is mostly tables of
+// records, and the stock 1rem cell padding puts about half as
+// many rows on a screen as anyone scanning a list wants to see at once.
+$body-font-size: 0.9375rem;
+$table-cell-padding-y: 0.4rem;
+$table-cell-padding-x: 0.6rem;
+$table-cell-padding-y-sm: 0.25rem;
+$table-cell-padding-x-sm: 0.4rem;
+
+$enable-negative-margins: true;
+
+@import "bootstrap/scss/variables";
+@import "bootstrap/scss/variables-dark";
+@import "bootstrap/scss/maps";
+@import "bootstrap/scss/mixins";
+// Defines the $utilities map that utilities/api reads at the end. Omitting it
+// fails with "Undefined variable: $utilities", which does not say what is missing.
+@import "bootstrap/scss/utilities";
+@import "bootstrap/scss/root";
+@import "bootstrap/scss/reboot";
+@import "bootstrap/scss/type";
+@import "bootstrap/scss/images";
+@import "bootstrap/scss/containers";
+@import "bootstrap/scss/grid";
+@import "bootstrap/scss/tables";
+@import "bootstrap/scss/forms";
+@import "bootstrap/scss/buttons";
+@import "bootstrap/scss/transitions";
+@import "bootstrap/scss/dropdown";
+@import "bootstrap/scss/nav";
+@import "bootstrap/scss/navbar";
+@import "bootstrap/scss/card";
+@import "bootstrap/scss/breadcrumb";
+@import "bootstrap/scss/pagination";
+@import "bootstrap/scss/badge";
+@import "bootstrap/scss/alert";
+@import "bootstrap/scss/progress";
+@import "bootstrap/scss/list-group";
+@import "bootstrap/scss/close";
+@import "bootstrap/scss/toasts";
+@import "bootstrap/scss/modal";
+@import "bootstrap/scss/tooltip";
+@import "bootstrap/scss/popover";
+@import "bootstrap/scss/spinners";
+@import "bootstrap/scss/offcanvas";
+@import "bootstrap/scss/placeholders";
+@import "bootstrap/scss/helpers";
+@import "bootstrap/scss/utilities/api";
+
+// woff2 only. The other formats in bootstrap-icons cover browsers that cannot
+// run this application anyway, and shipping them roughly triples the font
+// payload that gets compiled into the binary.
+$bootstrap-icons-font-src: url("bootstrap-icons/font/fonts/bootstrap-icons.woff2") format("woff2");
+@import "bootstrap-icons/font/bootstrap-icons";
+
+// Bootstrap's .container tops out at 1320px. The tables here are wide — a
+// machine has a name, a group, several interfaces and their addresses — and on
+// a large screen that limit wastes a third of the width.
+.container-wide {
+  width: 100%;
+  padding-right: var(--bs-gutter-x, 0.75rem);
+  padding-left: var(--bs-gutter-x, 0.75rem);
+  margin-right: auto;
+  margin-left: auto;
+  max-width: 1800px;
+}
+
+// Monospace for the things that are read character by character and compared
+// against something else: MAC addresses, IPs, kernel options.
+.font-technical {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.875em;
+}
