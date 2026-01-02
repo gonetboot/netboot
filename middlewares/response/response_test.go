@@ -72,7 +72,7 @@ func TestFailSaysWhatAClientMayKnow(t *testing.T) {
 		err  error
 		code apierr.Code
 	}{
-		"one for clients":         {fmt.Errorf("save: %w", apierr.Conflict("that name is taken")), apierr.CodeConflict},
+		"one for clients":         {fmt.Errorf("save: %w", apierr.Conflict("That name is taken.")), apierr.CodeConflict},
 		"a row that is not there": {gorm.ErrRecordNotFound, apierr.CodeNotFound},
 		"a duplicate":             {gorm.ErrDuplicatedKey, apierr.CodeConflict},
 		"something still in use":  {gorm.ErrForeignKeyViolated, apierr.CodeInUse},
@@ -96,10 +96,10 @@ func TestFailSaysWhatAClientMayKnow(t *testing.T) {
 
 	got := ask(t, "/things", "", func(c *gin.Context) {
 		wrong := apierr.Fields{}
-		wrong.Add("name", "a name is needed")
+		wrong.Add("name", "A name is needed.")
 		response.Fail(c, wrong.Err())
 	})
-	check.Contains(t, got.Body.String(), `"fields":{"name":"a name is needed"}`)
+	check.Contains(t, got.Body.String(), `"fields":{"name":"A name is needed."}`)
 }
 
 func TestBind(t *testing.T) {
@@ -132,16 +132,16 @@ func TestBind(t *testing.T) {
 	check.Equal(t, "what was read", got, thing{Name: "a", Size: 3})
 
 	for body, want := range map[string]response.ErrorBody{
-		``:                         {Code: apierr.CodeBadRequest, Error: "this request needs a body"},
-		`{"title":"a"}`:            {Code: apierr.CodeBadRequest, Error: "this request has no field called title"},
-		`{"name":"a"} {}`:          {Code: apierr.CodeBadRequest, Error: "this is not JSON that can be read: there is more after the end of it"},
-		`{"name":3}`:               {Code: apierr.CodeInvalid, Error: "name: this has to be text", Fields: map[string]string{"name": "this has to be text"}},
-		`{"size":"3"}`:             {Code: apierr.CodeInvalid, Error: "size: this has to be a number", Fields: map[string]string{"size": "this has to be a number"}},
-		`{"on":"yes"}`:             {Code: apierr.CodeInvalid, Error: "on: this has to be true or false", Fields: map[string]string{"on": "this has to be true or false"}},
-		`{"tags":{}}`:              {Code: apierr.CodeInvalid, Error: "tags: this has to be a list", Fields: map[string]string{"tags": "this has to be a list"}},
-		`{"tags":[{"color":1}]}`:   {Code: apierr.CodeInvalid, Error: "tags.0.color: this has to be text", Fields: map[string]string{"tags.0.color": "this has to be text"}},
-		`{"more":[]}`:              {Code: apierr.CodeInvalid, Error: "more: this has to be a set of names and values", Fields: map[string]string{"more": "this has to be a set of names and values"}},
-		strings.Repeat(" ", 5<<20): {Code: apierr.CodeTooLarge, Error: "a request may be 4 MB at most"},
+		``:                         {Code: apierr.CodeBadRequest, Error: "This request needs a body."},
+		`{"title":"a"}`:            {Code: apierr.CodeBadRequest, Error: "This request has no field called title."},
+		`{"name":"a"} {}`:          {Code: apierr.CodeBadRequest, Error: "This is not JSON that can be read: there is more after its end."},
+		`{"name":3}`:               {Code: apierr.CodeInvalid, Error: "name: This has to be text.", Fields: map[string]string{"name": "This has to be text."}},
+		`{"size":"3"}`:             {Code: apierr.CodeInvalid, Error: "size: This has to be a number.", Fields: map[string]string{"size": "This has to be a number."}},
+		`{"on":"yes"}`:             {Code: apierr.CodeInvalid, Error: "on: This has to be true or false.", Fields: map[string]string{"on": "This has to be true or false."}},
+		`{"tags":{}}`:              {Code: apierr.CodeInvalid, Error: "tags: This has to be a list.", Fields: map[string]string{"tags": "This has to be a list."}},
+		`{"tags":[{"color":1}]}`:   {Code: apierr.CodeInvalid, Error: "tags.0.color: This has to be text.", Fields: map[string]string{"tags.0.color": "This has to be text."}},
+		`{"more":[]}`:              {Code: apierr.CodeInvalid, Error: "more: This has to be a set of names and values.", Fields: map[string]string{"more": "This has to be a set of names and values."}},
+		strings.Repeat(" ", 5<<20): {Code: apierr.CodeTooLarge, Error: "A request may be 4 MB at most."},
 	} {
 		_, failed := bind(body)
 		check.Equal(t, fmt.Sprintf("%.30s", body), failed, want)

@@ -82,7 +82,7 @@ func (u *UI) Handle(c *gin.Context) {
 	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
 	switch {
 	case !u.Built(), !reads(c.Request.Method), strings.HasPrefix(name+"/", "api/"):
-		response.Fail(c, apierr.NotFound("there is nothing at %s", c.Request.URL.Path))
+		response.Fail(c, apierr.NotFound("There is nothing at %s.", c.Request.URL.Path))
 
 	case name != page && u.has(name):
 		// What is in a file under assets is in its name, so it never changes under it.
@@ -94,7 +94,7 @@ func (u *UI) Handle(c *gin.Context) {
 		http.ServeFileFS(c.Writer, c.Request, u.files, name)
 
 	case name != page && meansAFile(name):
-		response.Fail(c, apierr.NotFound("there is no file %s", c.Request.URL.Path))
+		response.Fail(c, apierr.NotFound("There is no file %s.", c.Request.URL.Path))
 
 	default:
 		c.Header("Cache-Control", "no-cache")

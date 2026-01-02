@@ -90,7 +90,7 @@ func newEngine(cfg config.Config, log *slog.Logger, counted *metrics.Metrics, we
 	// Otherwise a wrong method would get the page of the interface.
 	engine.HandleMethodNotAllowed = true
 	engine.NoMethod(func(c *gin.Context) {
-		response.Fail(c, apierr.NoMethod("%s is not something %s does", c.Request.Method, c.Request.URL.Path))
+		response.Fail(c, apierr.NoMethod("%s is not something %s does.", c.Request.Method, c.Request.URL.Path))
 	})
 
 	// Gin trusts every proxy until it is told not to. TrustProxies does this for it.

@@ -54,9 +54,9 @@ func TestEveryKindHasItsCodeAndStatus(t *testing.T) {
 func TestTheCauseIsForTheLog(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("dial tcp 10.0.0.1: refused")
-	err := apierr.Unavailable("the directory does not answer").Because(cause).With("host", "10.0.0.1")
-	check.Equal(t, "for the log", err.Error(), "the directory does not answer: dial tcp 10.0.0.1: refused")
-	check.Equal(t, "for people", apierr.Message(fmt.Errorf("sign in: %w", err)), "the directory does not answer")
+	err := apierr.Unavailable("The directory does not answer.").Because(cause).With("host", "10.0.0.1")
+	check.Equal(t, "for the log", err.Error(), "The directory does not answer. (dial tcp 10.0.0.1: refused)")
+	check.Equal(t, "for people", apierr.Message(fmt.Errorf("sign in: %w", err)), "The directory does not answer.")
 	check.Equal(t, "for programs", err.Details, map[string]any{"host": "10.0.0.1"})
 	check.True(t, "the cause can be found", errors.Is(err, cause))
 	check.Equal(t, "any other error", apierr.Message(cause), cause.Error())
@@ -66,13 +66,13 @@ func TestFieldsAreSaidAllAtOnce(t *testing.T) {
 	t.Parallel()
 	wrong := apierr.Fields{}
 	check.OK(t, wrong.Err())
-	wrong.Add("name", "a name is %s", "needed")
-	wrong.Add("name", "and this is not said any more")
-	wrong.Add("mac", "this is no MAC address")
+	wrong.Add("name", "A name is %s.", "needed")
+	wrong.Add("name", "And this is not said any more.")
+	wrong.Add("mac", "This is no MAC address.")
 
 	err := wrong.Err()
 	check.Code(t, err, apierr.CodeInvalid)
-	check.Equal(t, "the sentence", err.Error(), "mac: this is no MAC address; name: a name is needed")
+	check.Equal(t, "the sentence", err.Error(), "mac: This is no MAC address. name: A name is needed.")
 	check.Field(t, err, "name", "needed")
 	check.Equal(t, "fields of any other error", apierr.FieldsOf(errors.New("no")), map[string]string(nil))
 }

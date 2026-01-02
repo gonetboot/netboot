@@ -14,8 +14,9 @@
 // Package apierr is what a client can be told went wrong.
 //
 // Services return these, and nothing in between translates them, so that the same thing gets
-// the same answer everywhere. The code is for programs, which branch on it: add as many as
-// it takes, and never have one mean something else.
+// the same answer everywhere. What an error says is a whole sentence, because a page shows it
+// as it is. The code is for programs, which branch on it: add as many as it takes, and never
+// have one mean something else.
 package apierr
 
 import (
@@ -85,7 +86,7 @@ type Error struct {
 // Error is the sentence with its cause, for the log.
 func (e *Error) Error() string {
 	if e.cause != nil {
-		return e.Message + ": " + e.cause.Error()
+		return e.Message + " (" + e.cause.Error() + ")"
 	}
 	return e.Message
 }
@@ -146,11 +147,11 @@ func TooMany(format string, args ...any) *Error { return newError(CodeTooMany, f
 func Unavailable(format string, args ...any) *Error { return newError(CodeUnavailable, format, args) }
 
 // Cancelled is a request that nobody is waiting for any more.
-func Cancelled() *Error { return newError(CodeCancelled, "the request was given up on", nil) }
+func Cancelled() *Error { return newError(CodeCancelled, "The request was given up on.", nil) }
 
 // Internal is a request that failed for a reason a client cannot do anything about, which
 // the log has.
-func Internal() *Error { return newError(CodeInternal, "something went wrong on the server", nil) }
+func Internal() *Error { return newError(CodeInternal, "Something went wrong on the server.", nil) }
 
 // NoMethod is a request to do something with an address that it does not do.
 func NoMethod(format string, args ...any) *Error { return newError(CodeNoMethod, format, args) }
@@ -176,7 +177,7 @@ func (f Fields) Err() error {
 	for _, name := range slices.Sorted(maps.Keys(f)) {
 		sentences = append(sentences, name+": "+f[name])
 	}
-	return &Error{Code: CodeInvalid, Message: strings.Join(sentences, "; "), Fields: f}
+	return &Error{Code: CodeInvalid, Message: strings.Join(sentences, " "), Fields: f}
 }
 
 // CodeOf is the code of an error, and nothing for one that is not for clients.

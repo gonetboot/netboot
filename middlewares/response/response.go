@@ -99,15 +99,15 @@ func forClient(err error) *apierr.Error {
 	}
 	switch {
 	case db.IsNotFound(err):
-		return apierr.NotFound("there is no such thing here")
+		return apierr.NotFound("There is no such thing here.")
 	case db.IsDuplicateKey(err):
-		return apierr.Conflict("there is one like it already")
+		return apierr.Conflict("There is one like it already.")
 	case db.IsForeignKeyViolation(err):
-		return apierr.InUse("something else still needs it")
+		return apierr.InUse("Something else still needs it.")
 	case errors.Is(err, context.Canceled):
 		return apierr.Cancelled()
 	case errors.Is(err, context.DeadlineExceeded):
-		return apierr.Unavailable("this took too long")
+		return apierr.Unavailable("This took too long.")
 	}
 	return apierr.Internal()
 }

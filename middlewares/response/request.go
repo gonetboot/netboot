@@ -39,7 +39,7 @@ func Bind(c *gin.Context, into any) bool {
 	body.DisallowUnknownFields()
 	err := body.Decode(into)
 	if err == nil && body.More() {
-		err = errors.New("there is more after the end of it")
+		err = errors.New("there is more after its end")
 	}
 	if err != nil {
 		Fail(c, whyNot(err))
@@ -53,22 +53,22 @@ func whyNot(err error) *apierr.Error {
 		return e
 	}
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return apierr.TooLarge("a request may be %d MB at most", largestBody>>20)
+		return apierr.TooLarge("A request may be %d MB at most.", largestBody>>20)
 	}
 	if e, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && e.Field != "" {
 		wrong := apierr.Fields{}
-		wrong.Add(e.Field, "this has to be %s", kindOf(e))
+		wrong.Add(e.Field, "This has to be %s.", kindOf(e))
 		if e, ok := errors.AsType[*apierr.Error](wrong.Err()); ok {
 			return e
 		}
 	}
 	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-		return apierr.BadRequest("this request has no field called %s", strings.Trim(name, `"`))
+		return apierr.BadRequest("This request has no field called %s.", strings.Trim(name, `"`))
 	}
 	if errors.Is(err, io.EOF) {
-		return apierr.BadRequest("this request needs a body")
+		return apierr.BadRequest("This request needs a body.")
 	}
-	return apierr.BadRequest("this is not JSON that can be read: %v", err)
+	return apierr.BadRequest("This is not JSON that can be read: %v.", err)
 }
 
 // kindOf says what a field takes, in words.
@@ -92,7 +92,7 @@ func kindOf(e *json.UnmarshalTypeError) string {
 func ID(c *gin.Context, name string) (uint64, bool) {
 	id, err := strconv.ParseUint(c.Param(name), 10, 64)
 	if err != nil || id == 0 {
-		Fail(c, apierr.BadRequest("%q is not a number of anything here", c.Param(name)))
+		Fail(c, apierr.BadRequest("%q is not the number of anything here.", c.Param(name)))
 		return 0, false
 	}
 	return id, true

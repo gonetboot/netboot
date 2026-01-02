@@ -94,7 +94,7 @@ func (m *Metrics) Serve(token string) gin.HandlerFunc {
 		if token != "" {
 			given, _ := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 			if subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
-				response.Fail(c, apierr.Unauthorized("the metrics need their token"))
+				response.Fail(c, apierr.Unauthorized("The metrics need their token."))
 				return
 			}
 		}
