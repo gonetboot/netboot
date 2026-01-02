@@ -11,12 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package response writes every HTTP response this API produces.
-//
-// One envelope for success, one for errors, one place that decides which status
-// an error becomes. Handlers call OK, Created, Items, Paginated or Fail and do
-// not build a body themselves, which is what keeps the shape of the API a
-// property of the codebase rather than of whoever wrote the newest endpoint.
+// Package response reads every request body and writes every response, so that all of the
+// API has one shape.
 package response
 
 import (
@@ -31,26 +27,21 @@ import (
 	"github.com/gonetboot/netboot/db"
 )
 
-// ErrorBody is the body of every non-2xx response.
+// ErrorBody is what a client is sent when something went wrong.
 type ErrorBody struct {
-	Error     string         `json:"error"`
-	Code      string         `json:"code"`
-	Details   map[string]any `json:"details,omitempty"`
-	RequestID string         `json:"request_id,omitempty"`
+	Error     string            `json:"error"`
+	Code      apierr.Code       `json:"code"`
+	Fields    map[string]string `json:"fields,omitempty"`
+	Details   map[string]any    `json:"details,omitempty"`
+	RequestID string            `json:"request_id,omitempty"`
 }
 
-// List is the body of an unpaginated collection.
-//
-// A bare JSON array would be shorter and is a mistake: there is nowhere to add
-// a field later without breaking every client, and an array at the top level of
-// a response has its own history of problems.
+// List is how a list is sent. In an object, so that something can be said beside it.
 type List[T any] struct {
 	Items []T `json:"items"`
 }
 
-// Page is the body of a paginated collection. It echoes the limit and offset
-// actually used, which will differ from what was asked for whenever the request
-// exceeded a bound.
+// Page is a part of a list, with how long the whole is and which part this is.
 type Page[T any] struct {
 	Items  []T   `json:"items"`
 	Total  int64 `json:"total"`
@@ -58,114 +49,88 @@ type Page[T any] struct {
 	Offset int   `json:"offset"`
 }
 
-// OK writes 200 with body.
+// OK sends what was asked for.
 func OK(c *gin.Context, body any) { c.JSON(http.StatusOK, body) }
 
-// Created writes 201 with body.
+// Created sends what was made.
 func Created(c *gin.Context, body any) { c.JSON(http.StatusCreated, body) }
 
-// NoContent writes 204.
+// Accepted sends what was begun and goes on after the answer.
+func Accepted(c *gin.Context, body any) { c.JSON(http.StatusAccepted, body) }
+
+// NoContent says it was done, and that there is nothing more to say.
 func NoContent(c *gin.Context) { c.Status(http.StatusNoContent) }
 
-// Items writes 200 with a collection.
-//
-// A nil slice is normalised to an empty one so the field is always [] and never
-// null. Clients that iterate the result without a nil check are the majority,
-// and there is no reason to make them wrong.
+// Items sends a whole list. An empty one is [] and never null.
 func Items[T any](c *gin.Context, items []T) {
-	if items == nil {
-		items = []T{}
-	}
-	c.JSON(http.StatusOK, List[T]{Items: items})
+	c.JSON(http.StatusOK, List[T]{Items: notNil(items)})
 }
 
-// Paginated writes 200 with a page of a collection.
+// Paginated sends a part of a list.
 func Paginated[T any](c *gin.Context, items []T, total int64, limit, offset int) {
+	c.JSON(http.StatusOK, Page[T]{Items: notNil(items), Total: total, Limit: limit, Offset: offset})
+}
+
+func notNil[T any](items []T) []T {
 	if items == nil {
-		items = []T{}
+		return []T{}
 	}
-	c.JSON(http.StatusOK, Page[T]{Items: items, Total: total, Limit: limit, Offset: offset})
+	return items
 }
 
-// Fail writes the response for err and aborts the handler chain.
-//
-// This is the only function that decides what an error becomes on the wire.
+// Fail sends what went wrong, and ends the request. It alone decides what an error is to a
+// client: one that is not for clients goes to the log, with the number of the request that
+// the client is given.
 func Fail(c *gin.Context, err error) {
-	status, body := translate(c, err)
-
-	log := loggerFrom(c)
-	switch {
-	case status >= http.StatusInternalServerError:
-		// The wrapped cause is logged and not sent. This line and the response
-		// share a request_id, which is what connects a user's report to the
-		// actual failure.
-		log.Error("request failed", "error", err, "code", body.Code, "status", status)
-	default:
-		log.Debug("request rejected", "error", err, "code", body.Code, "status", status)
+	e := forClient(err)
+	if e.Code == apierr.CodeInternal {
+		Logger(c).Error("request failed", "error", err)
+	} else {
+		Logger(c).Debug("request refused", "code", e.Code, "error", err)
 	}
-
-	c.AbortWithStatusJSON(status, body)
+	c.AbortWithStatusJSON(e.Status(), ErrorBody{
+		Error: e.Message, Code: e.Code, Fields: e.Fields, Details: e.Details, RequestID: RequestID(c),
+	})
 }
 
-func translate(c *gin.Context, err error) (int, ErrorBody) {
-	body := ErrorBody{RequestID: RequestID(c)}
-
-	if apiErr, ok := apierr.As(err); ok {
-		body.Error = apiErr.Message
-		body.Code = string(apiErr.Code)
-		body.Details = apiErr.Details
-		return apiErr.Status, body
+func forClient(err error) *apierr.Error {
+	if e, ok := errors.AsType[*apierr.Error](err); ok {
+		return e
 	}
-
 	switch {
-	// Errors that arrive from GORM without a service having classified them.
-	// Mapping them here rather than at each call site means a repository method
-	// that forgets to wrap still produces a sensible status.
 	case db.IsNotFound(err):
-		body.Error = "not found"
-		body.Code = string(apierr.CodeNotFound)
-		return http.StatusNotFound, body
-
+		return apierr.NotFound("there is no such thing here")
 	case db.IsDuplicateKey(err):
-		body.Error = "already exists"
-		body.Code = string(apierr.CodeConflict)
-		return http.StatusConflict, body
-
+		return apierr.Conflict("there is one like it already")
 	case db.IsForeignKeyViolation(err):
-		body.Error = "still referenced by another record"
-		body.Code = string(apierr.CodeInUse)
-		return http.StatusConflict, body
-
-	// The client hung up. 499 is nginx's, not an IANA code, and it is used here
-	// for the same reason nginx invented it: this is not a server error and
-	// counting it as one makes every error-rate alert lie during a deploy.
+		return apierr.InUse("something else still needs it")
 	case errors.Is(err, context.Canceled):
-		body.Error = "client closed request"
-		body.Code = "client_closed_request"
-		return 499, body
-
+		return apierr.Cancelled()
 	case errors.Is(err, context.DeadlineExceeded):
-		body.Error = "request timed out"
-		body.Code = string(apierr.CodeUnavailable)
-		return http.StatusGatewayTimeout, body
+		return apierr.Unavailable("this took too long")
 	}
-
-	body.Error = "internal error"
-	body.Code = string(apierr.CodeInternal)
-	return http.StatusInternalServerError, body
+	return apierr.Internal()
 }
 
-// loggerFrom returns the per-request logger, or the default if none was
-// installed — which happens in tests that exercise a handler without the
-// middleware chain, and should not panic.
-func loggerFrom(c *gin.Context) *slog.Logger {
-	if c == nil {
-		return slog.Default()
-	}
-	if v, ok := c.Get(LoggerKey); ok {
-		if log, ok := v.(*slog.Logger); ok {
-			return log
-		}
+// The names of what a request carries with it.
+const (
+	keyRequestID = "netboot.request_id"
+	keyLogger    = "netboot.logger"
+)
+
+// Begin gives a request its number and its logger.
+func Begin(c *gin.Context, id string, log *slog.Logger) {
+	c.Set(keyRequestID, id)
+	c.Set(keyLogger, log.With("request_id", id))
+}
+
+// RequestID is the number of a request, which its answer and its log lines share.
+func RequestID(c *gin.Context) string { return c.GetString(keyRequestID) }
+
+// Logger is the one for a request.
+func Logger(c *gin.Context) *slog.Logger {
+	if log, ok := c.Value(keyLogger).(*slog.Logger); ok {
+		return log
 	}
 	return slog.Default()
 }

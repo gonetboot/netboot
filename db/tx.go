@@ -15,104 +15,61 @@ package db
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/rand/v2"
-	"strings"
 	"sync"
 	"time"
 
 	"gorm.io/gorm"
 )
 
-// sqliteWriteMu serialises write transactions on SQLite.
-//
-// SQLite allows one writer at a time for the whole database. Two goroutines
-// starting write transactions concurrently do not deadlock — the second gets
-// SQLITE_BUSY — but with busy_timeout set they each sit for ten seconds first,
-// which turns a fast conflict into a slow one and makes a burst of concurrent
-// writes look like the server has hung. Taking the lock in-process means the
-// second waits on a mutex instead, and the retry loop below only ever has to
-// deal with genuine cross-process contention.
-//
-// It is process-wide rather than per-handle because it is standing in for a
-// lock on a file, and two handles opened on the same file are the same
-// database.
-var sqliteWriteMu sync.Mutex
+// attempts is how often a transaction is tried when it keeps losing to others.
+const attempts = 5
 
-// WithTx runs fn inside a transaction, retrying transient conflicts.
+// sqliteWrites is held by whoever is writing to SQLite, which takes one writer at a time.
 //
-// retries is the number of attempts beyond the first. Zero means run once.
-func WithTx(ctx context.Context, gdb *gorm.DB, retries int, fn func(tx *gorm.DB) error) error {
-	if IsSQLite(gdb) {
-		sqliteWriteMu.Lock()
-		defer sqliteWriteMu.Unlock()
+// Without it the second of two writers sits in the engine's own wait, which polls, and under
+// load is the difference between a queue and a server that looks hung. It covers every
+// handle in the process, because it stands in for a lock on a file.
+var sqliteWrites sync.Mutex
+
+// InTx runs fn in a transaction, and again if it lost to another one. So fn must not do
+// anything that cannot be done twice, and must use nothing but tx: on SQLite another
+// connection would wait for this one for ever.
+//
+// Given a handle that is in a transaction already, fn joins that one.
+func InTx(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
+	if _, joined := gdb.Statement.ConnPool.(gorm.TxCommitter); joined {
+		return fn(gdb.WithContext(ctx))
+	}
+	if gdb.Name() == SQLite {
+		sqliteWrites.Lock()
+		defer sqliteWrites.Unlock()
 	}
 
 	var err error
-	for attempt := 0; attempt <= retries; attempt++ {
-		if attempt > 0 {
-			// Exponential backoff with jitter. The jitter is the part that
-			// matters: without it, two goroutines that collided will back off
-			// for exactly the same interval and collide again.
-			base := time.Duration(1<<uint(attempt-1)) * 10 * time.Millisecond
-			// math/rand rather than crypto/rand, deliberately. This decides how
-			// long to wait before retrying a database conflict; it is not a
-			// secret, is never exposed, and predicting it gains an attacker
-			// nothing. crypto/rand would cost a syscall per retry to defend
-			// against nobody.
-			jitter := time.Duration(rand.Int64N(int64(base) + 1)) //nolint:gosec // backoff jitter, not a secret
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(base + jitter):
-			}
-		}
-
-		err = gdb.WithContext(ctx).Transaction(fn)
-		if err == nil {
-			return nil
-		}
-		if !isRetryable(err) {
+	for attempt := range attempts {
+		if err = pause(ctx, attempt); err != nil {
 			return err
 		}
-		// A cancelled context will not become retryable by waiting.
-		if ctx.Err() != nil {
-			return errors.Join(err, ctx.Err())
+		if err = gdb.WithContext(ctx).Transaction(fn); !isBusy(err) {
+			return err
 		}
 	}
-	return fmt.Errorf("transaction failed after %d attempts: %w", retries+1, err)
+	return fmt.Errorf("the database was busy %d times over: %w", attempts, err)
 }
 
-// isRetryable reports whether an error is a transient conflict rather than a
-// problem with the statement.
-//
-// This is string matching, which is unpleasant, and it is unavoidable: GORM's
-// TranslateError covers not-found, duplicate key and foreign keys, but there is
-// no portable sentinel for serialisation failures or lock timeouts, and each
-// driver reports them its own way. Matching is deliberately narrow — anything
-// not recognised is treated as fatal, so a real bug surfaces immediately
-// instead of being retried into a timeout.
-func isRetryable(err error) bool {
-	if err == nil {
-		return false
+// pause waits longer before each attempt, and never quite as long as another transaction
+// doing the same, or the two would meet again.
+func pause(ctx context.Context, attempt int) error {
+	if attempt == 0 {
+		return ctx.Err()
 	}
-	msg := strings.ToLower(err.Error())
-	switch {
-	// PostgreSQL: 40001 serialization_failure, 40P01 deadlock_detected.
-	case strings.Contains(msg, "could not serialize access"),
-		strings.Contains(msg, "deadlock detected"),
-		strings.Contains(msg, "sqlstate 40001"),
-		strings.Contains(msg, "sqlstate 40p01"):
-		return true
-	// MySQL and MariaDB: 1213 deadlock, 1205 lock wait timeout.
-	case strings.Contains(msg, "deadlock found"),
-		strings.Contains(msg, "lock wait timeout exceeded"):
-		return true
-	// SQLite: contention that outlived busy_timeout.
-	case strings.Contains(msg, "database is locked"),
-		strings.Contains(msg, "database table is locked"):
-		return true
+	longest := 10 * time.Millisecond << attempt
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(longest/2 + rand.N(longest/2)): //nolint:gosec // how long to wait is no secret
+		return nil
 	}
-	return false
 }

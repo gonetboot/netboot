@@ -15,215 +15,135 @@ package middlewares_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"net/netip"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/middlewares"
+	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/testsupport/check"
 )
 
-func init() { gin.SetMode(gin.TestMode) }
-
-// capture returns a logger writing JSON into buf, so a test can assert on the
-// lines that were actually emitted rather than on the code that emits them.
-func capture() (*slog.Logger, *bytes.Buffer) {
-	var buf bytes.Buffer
-	return slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})), &buf
+// through sends a request through some middlewares to a handler.
+func through(t *testing.T, change func(*http.Request), handler gin.HandlerFunc, before ...gin.HandlerFunc) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(before...)
+	engine.GET("/here", handler)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/here", http.NoBody)
+	if change != nil {
+		change(request)
+	}
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	return recorder
 }
 
-func lines(t *testing.T, buf *bytes.Buffer) []map[string]any {
-	t.Helper()
-	var out []map[string]any
-	for _, raw := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
-		if raw == "" {
+func TestWhoARequestIsFrom(t *testing.T) {
+	t.Parallel()
+	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	for name, c := range map[string]struct {
+		remote  string
+		headers map[string]string
+		client  string
+		peer    string
+		proxied bool
+	}{
+		"straight from a client": {"192.0.2.1:5000", nil, "192.0.2.1", "192.0.2.1", false},
+		"a client that claims to be another": {
+			"192.0.2.1:5000", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "192.0.2.1", "192.0.2.1", false,
+		},
+		"through a proxy": {"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "198.51.100.7", "10.0.0.1", true},
+		"through two": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "198.51.100.7, 10.0.0.2"}, "198.51.100.7", "10.0.0.1", true,
+		},
+		"through one, from a client that made up another before itself": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "203.0.113.9, 198.51.100.7"}, "198.51.100.7", "10.0.0.1", true,
+		},
+		"from a machine on the network of the proxies": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "10.0.0.9"}, "10.0.0.9", "10.0.0.1", true,
+		},
+		"through a proxy that says it the other way": {"[::1]:5000", map[string]string{"X-Real-IP": "2001:db8::7"}, "2001:db8::7", "::1", true},
+		"through a proxy that says nothing":          {"10.0.0.1:5000", nil, "10.0.0.1", "10.0.0.1", false},
+		"through a proxy that says something odd": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "somebody"}, "10.0.0.1", "10.0.0.1", false,
+		},
+	} {
+		through(t, func(r *http.Request) {
+			r.RemoteAddr = c.remote
+			for name, value := range c.headers {
+				r.Header.Set(name, value)
+			}
+		}, func(g *gin.Context) {
+			check.Equal(t, name+": the client", g.RemoteIP(), c.client)
+			check.Equal(t, name+": what connected", middlewares.Peer(g), c.peer)
+			check.Equal(t, name+": came through a proxy", middlewares.ViaProxy(g), c.proxied)
+		}, middlewares.TrustProxies(func() []netip.Prefix { return trusted }))
+	}
+}
+
+func TestEveryRequestHasANumber(t *testing.T) {
+	t.Parallel()
+	send := func(id string) string {
+		var log bytes.Buffer
+		got := through(t, func(r *http.Request) { r.Header.Set("X-Request-ID", id) }, func(c *gin.Context) {
+			response.Logger(c).Info("here")
+		}, middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))))
+		number := got.Header().Get("X-Request-ID")
+		check.Contains(t, log.String(), "request_id="+number)
+		return number
+	}
+	check.Equal(t, "one that came with it", send("proxy-7"), "proxy-7")
+	for _, odd := range []string{"", "with a space", "with\na line", string(bytes.Repeat([]byte("x"), 200))} {
+		if got := send(odd); got == odd || len(got) < 20 {
+			t.Errorf("%q should have been replaced, and is %q", odd, got)
+		}
+	}
+}
+
+func TestRequestsAreLoggedByHowTheyWent(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		status int
+		quiet  []string
+		want   string
+	}{
+		"one that went well":                    {200, nil, "level=INFO msg=request"},
+		"one that was refused":                  {404, nil, "level=WARN msg=request"},
+		"one that failed":                       {500, nil, "level=ERROR msg=request"},
+		"one of those asked over and over":      {200, []string{"/here"}, ""},
+		"one of those, when something is wrong": {503, []string{"/here"}, "level=ERROR msg=request"},
+	} {
+		var log bytes.Buffer
+		through(t, nil, func(c2 *gin.Context) { c2.Status(c.status) },
+			middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log(c.quiet...))
+		if c.want == "" {
+			check.Equal(t, name, log.String(), "")
 			continue
 		}
-		var m map[string]any
-		if err := json.Unmarshal([]byte(raw), &m); err != nil {
-			t.Fatalf("log line is not JSON: %q", raw)
-		}
-		out = append(out, m)
+		check.Contains(t, log.String(), c.want)
+		check.Contains(t, log.String(), "client=192.0.2.1")
 	}
-	return out
+
+	var log bytes.Buffer
+	through(t, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "198.51.100.7") }, func(*gin.Context) {},
+		middlewares.TrustProxies(func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")} }),
+		middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log())
+	check.Contains(t, log.String(), "client=198.51.100.7 proxy=192.0.2.1")
 }
 
-func TestRecoveryTurnsPanicIntoLoggedJSON(t *testing.T) {
-	log, buf := capture()
-
-	r := gin.New()
-	r.Use(middlewares.RequestID(log), middlewares.Recovery())
-	r.GET("/boom", func(*gin.Context) { panic("kaboom") })
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/boom", nil))
-
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
-	}
-
-	// The same envelope as every other failure: a client should not have to
-	// parse a different shape for the one case it is least able to anticipate.
-	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatalf("panic response is not JSON: %s", w.Body)
-	}
-	if body["code"] != "internal_error" {
-		t.Errorf("code = %v", body["code"])
-	}
-	if body["request_id"] == "" {
-		t.Error("no request_id; the panic cannot be correlated with its log line")
-	}
-
-	found := false
-	for _, l := range lines(t, buf) {
-		if l["msg"] == "panic recovered" {
-			found = true
-			if l["stack"] == nil || l["stack"] == "" {
-				t.Error("the panic was logged without a stack")
-			}
-			if l["request_id"] != body["request_id"] {
-				t.Error("the log line and the response carry different request IDs")
-			}
-		}
-	}
-	if !found {
-		t.Fatalf("no panic was logged:\n%s", buf)
-	}
-}
-
-// A log filtered to warnings should show the requests that failed and nothing
-// else.
-func TestRequestLoggerLevelsByStatus(t *testing.T) {
-	tests := []struct {
-		status    int
-		wantLevel string
-	}{
-		{http.StatusOK, "INFO"},
-		{http.StatusNotFound, "WARN"},
-		{http.StatusUnprocessableEntity, "WARN"},
-		{http.StatusInternalServerError, "ERROR"},
-	}
-
-	for _, tc := range tests {
-		t.Run(http.StatusText(tc.status), func(t *testing.T) {
-			log, buf := capture()
-
-			r := gin.New()
-			r.Use(middlewares.RequestID(log), middlewares.RequestLogger())
-			r.GET("/x", func(c *gin.Context) { c.Status(tc.status) })
-
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", nil))
-
-			got := lines(t, buf)
-			if len(got) != 1 {
-				t.Fatalf("got %d log lines, want 1:\n%s", len(got), buf)
-			}
-			if got[0]["level"] != tc.wantLevel {
-				t.Errorf("level = %v, want %v", got[0]["level"], tc.wantLevel)
-			}
-			if got[0]["msg"] != "http" {
-				t.Errorf("msg = %v, want http", got[0]["msg"])
-			}
-		})
-	}
-}
-
-// The matched route, not the URL: c.FullPath() aggregates across requests,
-// where the path produces one distinct value per system.
-func TestRequestLoggerRecordsRouteNotPath(t *testing.T) {
-	log, buf := capture()
-
-	r := gin.New()
-	r.Use(middlewares.RequestID(log), middlewares.RequestLogger())
-	r.GET("/systems/:id", func(c *gin.Context) { c.Status(http.StatusOK) })
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/systems/42", nil))
-
-	got := lines(t, buf)[0]
-	if got["route"] != "/systems/:id" {
-		t.Errorf("route = %v, want the template", got["route"])
-	}
-	if got["path"] != "/systems/42" {
-		t.Errorf("path = %v, want the concrete path", got["path"])
-	}
-}
-
-// A liveness probe every few seconds produces more lines than the real traffic
-// on a quiet server, and carries no information.
-func TestSkipPaths(t *testing.T) {
-	log, buf := capture()
-
-	r := gin.New()
-	r.Use(middlewares.RequestID(log), middlewares.SkipPaths(middlewares.RequestLogger(), "/health"))
-	r.GET("/health", func(c *gin.Context) { c.Status(http.StatusOK) })
-	r.GET("/other", func(c *gin.Context) { c.Status(http.StatusOK) })
-
-	for _, path := range []string{"/health", "/health", "/other"} {
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
-	}
-
-	got := lines(t, buf)
-	if len(got) != 1 {
-		t.Fatalf("got %d lines, want only the one for /other:\n%s", len(got), buf)
-	}
-	if got[0]["path"] != "/other" {
-		t.Errorf("logged %v, want /other", got[0]["path"])
-	}
-}
-
-func TestLoggerFallsBackWithoutMiddleware(t *testing.T) {
-	// A handler unit test does not run the middleware chain, and this must not
-	// panic there.
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	if middlewares.Logger(c) == nil {
-		t.Fatal("Logger returned nil instead of the default")
-	}
-}
-
-func TestSecurityHeadersHSTSIsOptIn(t *testing.T) {
-	for _, enabled := range []bool{false, true} {
-		r := gin.New()
-		r.Use(middlewares.SecurityHeaders(enabled))
-		r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
-
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", nil))
-
-		got := w.Header().Get("Strict-Transport-Security")
-		if enabled && got == "" {
-			t.Error("HSTS_ENABLED is set but no header was sent")
-		}
-		if !enabled && got != "" {
-			t.Errorf("HSTS sent when not enabled: %q", got)
-		}
-	}
-}
-
-func TestSecurityHeadersCSP(t *testing.T) {
-	r := gin.New()
-	r.Use(middlewares.SecurityHeaders(false))
-	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", nil))
-
-	csp := w.Header().Get("Content-Security-Policy")
-	for _, want := range []string{
-		"default-src 'self'",
-		"connect-src 'self'", // stops an injected script exfiltrating the token
-		"frame-ancestors 'none'",
-		"object-src 'none'",
-	} {
-		if !strings.Contains(csp, want) {
-			t.Errorf("CSP is missing %q: %s", want, csp)
-		}
-	}
+func TestAPanicIsAnswered(t *testing.T) {
+	t.Parallel()
+	var log bytes.Buffer
+	got := through(t, nil, func(*gin.Context) { panic("a secret") },
+		middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Recover())
+	check.Equal(t, "status", got.Code, http.StatusInternalServerError)
+	check.Lacks(t, got.Body.String(), "secret")
+	check.Contains(t, log.String(), "a secret")
+	check.Contains(t, log.String(), "middlewares_test.go")
 }

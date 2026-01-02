@@ -11,46 +11,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package initializers builds the process's external dependencies — the logger
-// and the database handle — from a validated config.
-//
-// Each function here takes what it needs as arguments and returns what it made.
-// Nothing is stored in a package-level variable, so main decides the order
-// things are constructed in and every one of them can be built differently in a
-// test.
+// Package initializers makes what the server cannot do without before it can do anything
+// else: the environment from a file, the logger, and the database handle.
 package initializers
 
 import (
+	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 
 	"github.com/joho/godotenv"
 )
 
-// LoadEnv loads a .env file into the environment if one is present.
+// LoadEnv puts what a .env file says into the environment, where what is there already wins.
 //
-// A missing file is not an error: .env is a convenience for running from a
-// checkout, and every deployed form of this server — container, systemd unit,
-// Kubernetes — sets real environment variables instead. An unparseable file is
-// an error, because it means someone intended settings that are not being
-// applied, and starting with silently-default configuration is worse than not
-// starting.
-//
-// Values already present in the environment win. godotenv.Load does not
-// overwrite, which is what makes `DB_DRIVER=postgres ./netboot` work in a
-// directory that has a .env naming SQLite.
+// No file is no error: it is for running from a checkout, and a deployed server is given its
+// environment. One that cannot be read is, or the server would start without the settings
+// somebody wrote down for it.
 func LoadEnv(path string) error {
-	if path == "" {
-		path = ".env"
-	}
-	if _, err := os.Stat(path); err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return fmt.Errorf("stat %s: %w", path, err)
-	}
-	if err := godotenv.Load(path); err != nil {
-		return fmt.Errorf("load %s: %w", path, err)
+	if err := godotenv.Load(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", path, err)
 	}
 	return nil
 }

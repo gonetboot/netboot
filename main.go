@@ -11,21 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command netboot is network boot and unattended installs for bare metal and virtual machines.
-//
-// This file is the composition root. Every dependency the server has is
-// constructed here, in order, and passed explicitly to whatever needs it —
-// there are no package-level service globals anywhere in this codebase. The
-// cost is a long main; the benefit is that the answer to "what does this server
-// consist of, and in what order does it come up?" is one file, and every piece
-// of it can be built differently in a test.
+// Command netboot boots and installs machines over the network.
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -34,313 +26,135 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
-
-	"github.com/gonetboot/netboot/api"
-	"github.com/gonetboot/netboot/api/metrics"
+	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/initializers"
-	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/migrations"
-	"github.com/gonetboot/netboot/services/widgets"
 )
 
-// Version is stamped in at build time with -ldflags "-X main.Version=...".
-// The Makefile and the release workflow both set it; a plain `go build` leaves
-// it as "dev", which is the honest answer for a binary built from a working
-// tree.
+// Version is put here when a release is built, with -ldflags "-X main.Version=...".
 var Version = "dev"
 
-func main() {
-	if code, handled := handleArgs(os.Args[1:]); handled {
-		os.Exit(code)
-	}
-	if err := run(); err != nil {
-		// Nothing here can assume the logger exists: run() fails before it in
-		// two cases — an unparseable .env and an invalid config — and those are
-		// exactly the ones a user most needs to see.
-		fmt.Fprintf(os.Stderr, "netboot: %v\n", err)
-		os.Exit(1)
-	}
-}
-
-// handleArgs deals with the arguments that must work without configuration.
-//
-// Settings come from the environment, not from flags, so this is deliberately
-// not a flag package: --version has to answer on a machine with no database,
-// and `healthcheck` has to run inside a scratch container that has no shell
-// and no curl.
-func handleArgs(args []string) (code int, handled bool) {
-	if len(args) == 0 {
-		return 0, false
-	}
-	switch args[0] {
-	case "--version", "-v", "version":
-		fmt.Printf("netboot, version %s (%s, %s/%s)\n",
-			Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
-		return 0, true
-
-	case "--help", "-h", "help":
-		printUsage()
-		return 0, true
-
-	case "healthcheck":
-		return healthcheck(), true
-	}
-	return 0, false
-}
-
-func printUsage() {
-	fmt.Print(`netboot — network boot and unattended installs for bare metal and virtual machines
+const usage = `netboot boots and installs machines over the network.
 
 Usage:
   netboot                 run the server
-  netboot healthcheck     probe /health on ADDR; exit 0 if healthy
-  netboot --version       print the version
-  netboot --help          print this message
+  netboot healthcheck     ask the server running here whether it is well
+  netboot --version       say which version this is
+  netboot --help          say this
 
-Configuration is read from the environment, or from a .env file in the working
-directory. See .env.example for every variable and its default.
-`)
-}
+What can be set is set in the environment, or in a file called .env in the folder it is
+started in. .env.example has all of it.
+`
 
-// healthcheck probes the server's own /health endpoint.
-//
-// This exists so the container image can have a HEALTHCHECK. The image is built
-// on scratch and contains nothing but the binary, so there is no curl to call —
-// the binary has to be able to check itself. Kubernetes should use an httpGet
-// probe instead, which is made by the kubelet and never enters the container.
-func healthcheck() int {
-	cfg := config.Load()
-	addr := dialableAddr(cfg.Server.Addr)
+// What a command that did not work exits with.
+const (
+	exitFailed = 1
+	exitUsage  = 2
+)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/health", nil)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
-		return 1
+func run(args []string, stdout, stderr io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	command := ""
+	if len(args) > 0 {
+		command = args[0]
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
-		return 1
+	var err error
+	switch command {
+	case "":
+		err = serve(ctx, stdout)
+	case "healthcheck":
+		err = healthcheck(ctx)
+	case "--version", "-v", "version":
+		_, err = fmt.Fprintf(stdout, "netboot %s (%s, %s/%s)\n", Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+	case "--help", "-h", "help":
+		_, err = fmt.Fprint(stdout, usage)
+	default:
+		_, _ = fmt.Fprintf(stderr, "netboot: there is no command %q\n\n%s", command, usage)
+		return exitUsage
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(os.Stderr, "healthcheck: %s\n", resp.Status)
-		return 1
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "netboot: %v\n", err)
+		return exitFailed
 	}
 	return 0
 }
 
-// dialableAddr turns a listen address into one the healthcheck can connect to.
-//
-// A container sets ADDR=0.0.0.0:8080 so the server is reachable from
-// outside, but the probe runs inside and has to dial something local. A
-// wildcard host is a bind address, not a destination, so it is replaced rather
-// than relied upon. Only the host is rewritten, so any port works.
-func dialableAddr(listen string) string {
-	host, port, err := net.SplitHostPort(listen)
-	if err != nil {
-		return listen
+// settings reads what the server is told, from the environment and the .env file.
+func settings() (config.Config, error) {
+	if err := initializers.LoadEnv(".env"); err != nil {
+		return config.Config{}, err
 	}
-	switch host {
-	case "", "0.0.0.0", "::", "[::]":
-		return net.JoinHostPort("127.0.0.1", port)
-	default:
-		return listen
-	}
-}
-
-func run() error {
-	// NotifyContext, not a signal channel: this context reaches the database
-	// connect loop as well, so a Ctrl-C while the server is waiting for a
-	// database that will never come up exits immediately instead of sitting
-	// through the remaining retries.
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	return runContext(ctx)
-}
-
-// runContext is run with the shutdown signal supplied by the caller.
-//
-// Split out so a test can start the whole server — config, database, router,
-// listener — and stop it by cancelling a context, rather than by sending itself
-// a signal.
-func runContext(ctx context.Context) error {
-	if err := initializers.LoadEnv(""); err != nil {
-		return err
-	}
-
 	cfg := config.Load()
-	cfg.App.Version = Version
+	return cfg, cfg.Validate()
+}
 
-	warnings, err := cfg.Validate()
+// serve runs the server until ctx is done.
+func serve(ctx context.Context, stdout io.Writer) error {
+	cfg, err := settings()
 	if err != nil {
 		return err
 	}
+	log := initializers.NewLogger(cfg.Log, stdout)
+	log.Info("starting", "version", Version, "go", runtime.Version())
 
-	log := initializers.BootstrapLogging(cfg)
-
-	// Replayed here rather than logged inside Validate, which runs before the
-	// logger it is validating the configuration of exists.
-	for _, w := range warnings {
-		log.Warn(w)
-	}
-
-	log.Info("starting netboot",
-		"env", cfg.App.Env,
-		"addr", cfg.Server.Addr,
-		"driver", cfg.Database.Driver,
-		"go", runtime.Version(),
-	)
-
-	gdb, err := initializers.InitDatabase(ctx, cfg, log)
+	gdb, err := initializers.InitDatabase(ctx, cfg.Database, log)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if sqlDB, err := gdb.DB(); err == nil {
-			_ = sqlDB.Close()
+		if pool, err := gdb.DB(); err == nil {
+			_ = pool.Close()
 		}
 	}()
+	if err := migrations.Up(ctx, gdb, log); err != nil {
+		return err
+	}
 
-	// Migrations run at every startup, under a database lock, and there is
-	// deliberately no command to run them separately: a second step is a step
-	// that gets skipped, and a server running against a schema older than its
-	// code fails in ways much harder to diagnose than a slow first boot.
-	pending, err := migrations.Pending(gdb)
+	server, err := app.New(cfg, Version, gdb, log)
 	if err != nil {
 		return err
 	}
-	if len(pending) > 0 {
-		log.Info("applying migrations", "count", len(pending), "pending", pending)
-	}
-	if err := migrations.Run(gdb); err != nil {
-		return err
-	}
-
-	// Applied is not the same as correct. Checked here rather than trusted,
-	// because the alternative failure is a server that starts, reports itself
-	// healthy, and 500s on every query against a table that was never created.
-	if err := migrations.Verify(gdb); err != nil {
-		return err
-	}
-
-	reg := metrics.NewRegistry(Version)
-
-	deps := api.Deps{
-		Config:  cfg,
-		Log:     log,
-		Metrics: reg,
-		DB:      gdb,
-		Widgets: widgets.New(gdb, log),
-	}
-
-	r := newEngine(cfg, log, reg)
-	api.RegisterAPI(r, deps)
-	api.RegisterFallback(r, deps) // last: claims NoRoute
-
-	return serve(ctx, newServer(cfg, r), cfg, log)
+	return server.Run(ctx)
 }
 
-// newEngine builds the Gin engine.
-//
-// gin.New, never gin.Default: Default installs Gin's own logger and recovery,
-// which write their own format to stderr and would sit alongside — not instead
-// of — the ones below.
-//
-// The order of these is load-bearing:
-//
-//	RequestID   first, because everything after it logs through the logger it installs
-//	Metrics     outside Recovery, so a panicking request is still counted, with its real status
-//	Recovery    turns a panic into a logged 500 rather than a dropped connection
-//	Security    headers set before any handler can write a body
-//	Logger      last, so the line it writes reports the status the others produced
-func newEngine(cfg config.Config, log *slog.Logger, reg *metrics.Registry) *gin.Engine {
-	if cfg.App.IsProduction() {
-		gin.SetMode(gin.ReleaseMode)
-	}
-
-	r := gin.New()
-	r.Use(
-		middlewares.RequestID(log),
-		reg.Middleware(),
-		middlewares.Recovery(),
-		middlewares.SecurityHeaders(cfg.Server.HSTSEnabled),
-		middlewares.SkipPaths(middlewares.RequestLogger(), "/health", "/metrics"),
-	)
-
-	// Off by default, Gin answers a wrong method with the 404 the NoRoute
-	// handler produces — which for this server means the HTML shell, for an API
-	// path that exists. Answering 405 tells the client what actually happened.
-	r.HandleMethodNotAllowed = true
-	r.NoMethod(func(c *gin.Context) {
-		c.AbortWithStatusJSON(http.StatusMethodNotAllowed, gin.H{
-			"error": "method not allowed",
-			"code":  "method_not_allowed",
-		})
-	})
-
-	// Empty means trust nobody, so ClientIP is the peer address and a client
-	// cannot forge its own IP with an X-Forwarded-For header.
-	if err := r.SetTrustedProxies(cfg.Server.TrustedProxies); err != nil {
-		log.Warn("could not set trusted proxies; falling back to trusting none", "error", err)
-		_ = r.SetTrustedProxies(nil)
-	}
-
-	return r
-}
-
-func newServer(cfg config.Config, h http.Handler) *http.Server {
-	return &http.Server{
-		Addr:              cfg.Server.Addr,
-		Handler:           h,
-		ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout,
-		ReadTimeout:       cfg.Server.ReadTimeout,
-		WriteTimeout:      cfg.Server.WriteTimeout,
-		IdleTimeout:       cfg.Server.IdleTimeout,
-	}
-}
-
-// serve runs the listener until the context is cancelled, then drains it.
-func serve(ctx context.Context, srv *http.Server, cfg config.Config, log *slog.Logger) error {
-	errCh := make(chan error, 1)
-	go func() {
-		log.Info("listening", "addr", srv.Addr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- fmt.Errorf("listen on %s: %w", srv.Addr, err)
-			return
-		}
-		errCh <- nil
-	}()
-
-	select {
-	case err := <-errCh:
+// healthcheck asks the server running here whether it is well. It is for the container image,
+// which has nothing in it but this program, and so nothing else that could ask.
+func healthcheck(ctx context.Context) error {
+	cfg, err := settings()
+	if err != nil {
 		return err
-	case <-ctx.Done():
 	}
-
-	log.Info("shutting down", "timeout", cfg.Server.ShutdownTimeout.String())
-
-	// context.WithoutCancel: ctx is already done, and passing it to Shutdown
-	// would abort the drain immediately — which is the opposite of what a
-	// graceful shutdown is for.
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.Server.ShutdownTimeout)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		// Deadline exceeded here means requests were still in flight when the
-		// timeout ran out: the difference between a clean restart and one that
-		// cut somebody off.
-		return fmt.Errorf("shutdown: %w", err)
-	}
-	if err := <-errCh; err != nil {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+reachable(cfg.Addr)+"/health", http.NoBody)
+	if err != nil {
 		return err
 	}
-	log.Info("stopped")
+	answer, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = answer.Body.Close() }()
+	if answer.StatusCode != http.StatusOK {
+		return fmt.Errorf("the server answered %s", answer.Status)
+	}
 	return nil
+}
+
+// reachable is where a server that listens on addr can be reached from here. One that listens
+// on every address this machine has is reached at its own.
+func reachable(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	if ip := net.ParseIP(host); host == "" || ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port)
 }

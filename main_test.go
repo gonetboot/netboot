@@ -14,79 +14,108 @@
 package main
 
 import (
-	"context"
+	"bytes"
 	"net"
-	"net/http"
-	"path/filepath"
+	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/gonetboot/netboot/testsupport/check"
 )
 
-func TestDialableAddr(t *testing.T) {
-	for in, want := range map[string]string{
-		"0.0.0.0:8080":   "127.0.0.1:8080",
-		":9000":          "127.0.0.1:9000",
-		"[::]:9000":      "127.0.0.1:9000",
-		"10.0.0.5:8080":  "10.0.0.5:8080",
-		"not-an-address": "not-an-address",
-	} {
-		if got := dialableAddr(in); got != want {
-			t.Errorf("dialableAddr(%q) = %q, want %q", in, got, want)
-		}
-	}
+func command(args ...string) (code int, stdout, stderr string) {
+	var out, failed bytes.Buffer
+	code = run(args, &out, &failed)
+	return code, out.String(), failed.String()
 }
 
-func TestHandleArgs(t *testing.T) {
-	if _, handled := handleArgs(nil); handled {
-		t.Fatal("no arguments must run the server")
+func TestWhatTheProgramSaysOfItself(t *testing.T) {
+	t.Parallel()
+	for _, arg := range []string{"--version", "-v", "version"} {
+		code, stdout, _ := command(arg)
+		check.Equal(t, arg, code, 0)
+		check.Contains(t, stdout, "netboot dev (go")
 	}
-	if code, handled := handleArgs([]string{"--version"}); !handled || code != 0 {
-		t.Fatalf("--version = %d, %v", code, handled)
+	for _, arg := range []string{"--help", "-h", "help"} {
+		code, stdout, _ := command(arg)
+		check.Equal(t, arg, code, 0)
+		check.Contains(t, stdout, "netboot healthcheck")
 	}
+	code, stdout, stderr := command("dance")
+	check.Equal(t, "a command there is not", code, exitUsage)
+	check.Equal(t, "what goes to the output", stdout, "")
+	check.Contains(t, stderr, `there is no command "dance"`)
 }
 
-// TestRunContextServesAndStops starts the whole server — config, database,
-// migrations, router, listener — and stops it by cancelling the context.
-func TestRunContextServesAndStops(t *testing.T) {
-	addr := freeAddr(t)
-	t.Setenv("ADDR", addr)
-	t.Setenv("DB_DRIVER", "sqlite")
-	t.Setenv("DB_NAME", filepath.Join(t.TempDir(), "run.db"))
-	t.Chdir(t.TempDir()) // so a developer's .env is not loaded
+// These change the folder and the environment, so they run one after another.
 
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- runContext(ctx) }()
+func TestAServerThatCannotStartSaysWhy(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("LOG_LEVEL", "loud")
+	for _, args := range [][]string{nil, {"healthcheck"}} {
+		code, _, stderr := command(args...)
+		check.Equal(t, "exit", code, exitFailed)
+		check.Contains(t, stderr, `LOG_LEVEL is "loud"`)
+	}
+	t.Setenv("LOG_LEVEL", "")
+	check.OK(t, os.Mkdir("netboot.db", 0o750))
+	code, _, stderr := command()
+	check.Equal(t, "exit", code, exitFailed)
+	check.Contains(t, stderr, "open the database in netboot.db")
 
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+addr+"/health", nil)
-		resp, err := http.DefaultClient.Do(req)
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				t.Fatalf("/health = %d", resp.StatusCode)
-			}
+	check.OK(t, os.Mkdir(".env", 0o750))
+	code, _, stderr = command()
+	check.Equal(t, "exit", code, exitFailed)
+	check.Contains(t, stderr, "read .env")
+}
+
+func TestServeAndHealthcheck(t *testing.T) {
+	t.Chdir(t.TempDir())
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	check.OK(t, err)
+	addr := listener.Addr().String()
+	check.OK(t, listener.Close())
+	// The file is what both read, so the check finds the server where the file puts it.
+	check.OK(t, os.WriteFile(".env", []byte("ADDR="+addr+"\n"), 0o600))
+	t.Setenv("ADDR", "") // so that what the file sets is taken back afterwards
+	check.OK(t, os.Unsetenv("ADDR"))
+
+	code, _, stderr := command("healthcheck")
+	check.Equal(t, "nobody there", code, exitFailed)
+	check.Contains(t, stderr, "refused")
+
+	done := make(chan string, 1)
+	go func() {
+		code, _, stderr := command()
+		done <- strings.Repeat("failed: ", code) + stderr
+	}()
+	for range 200 {
+		if code, _, stderr = command("healthcheck"); code == 0 {
 			break
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("server did not come up: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
 	}
+	check.Equal(t, "the check of a server that is well: "+stderr, code, 0)
 
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("runContext returned %v after cancel", err)
+	// As a service manager would stop it.
+	process, err := os.FindProcess(os.Getpid())
+	check.OK(t, err)
+	check.OK(t, process.Signal(os.Interrupt))
+	select {
+	case failed := <-done:
+		check.Equal(t, "how it ended", failed, "")
+	case <-time.After(10 * time.Second):
+		t.Fatal("it did not stop")
 	}
 }
 
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+func TestReachable(t *testing.T) {
+	t.Parallel()
+	for addr, want := range map[string]string{
+		":8080": "127.0.0.1:8080", "0.0.0.0:8080": "127.0.0.1:8080", "[::]:8080": "127.0.0.1:8080",
+		"10.0.0.5:8080": "10.0.0.5:8080", "[2001:db8::5]:8080": "[2001:db8::5]:8080", "nonsense": "nonsense",
+	} {
+		check.Equal(t, addr, reachable(addr), want)
 	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().String()
 }

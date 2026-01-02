@@ -16,134 +16,76 @@ package migrations
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/gonetboot/netboot/db"
 )
 
-// lockName identifies the migration lock. A constant string rather than a
-// generated one: every replica has to ask for the same lock, which only works
-// if the name does not depend on the process.
-const lockName = "netboot:migrate"
+// lockFor is how long to wait for another server that is migrating. Longer than any
+// migration takes, or a server would give up on one that is working perfectly.
+const lockFor = 2 * time.Minute
 
-// lockID is the same lock for PostgreSQL, which takes an integer rather than a
-// name. The value is arbitrary and only has to be stable and unlikely to
-// collide with another application sharing the database.
-const lockID int64 = 7639201
+// locks take and release one lock that every server on a database has to agree on, so the
+// name and the number are fixed. SQLite has none and needs none: its database is a file that
+// one server opens.
+var locks = map[string]struct{ take, release string }{
+	db.Postgres: {"SELECT pg_advisory_lock(7639201)", "SELECT pg_advisory_unlock(7639201)"},
+	db.MySQL: {
+		fmt.Sprintf("SELECT GET_LOCK('netboot:migrate', %d)", int(lockFor.Seconds())),
+		"SELECT RELEASE_LOCK('netboot:migrate')",
+	},
+}
 
-// lockTimeout bounds how long a replica waits for whichever one is migrating.
+// locked runs fn while no other server on the same database is running it.
 //
-// Two minutes because a baseline migration against an empty database is the
-// slowest this legitimately is, and a replica that gives up early would report
-// a startup failure for a server that was working perfectly.
-const lockTimeout = 2 * time.Minute
-
-// withLock runs fn while holding an exclusive lock across every process using
-// this database.
-//
-// The mechanism differs per engine and so does what it protects against:
-//
-//   - PostgreSQL and MySQL have advisory locks, so several replicas starting
-//     at once genuinely serialise. This is the case that matters: without it
-//     they race to create the same tables and all but one fail.
-//   - SQLite has no advisory lock and does not need one. The database is a file
-//     that a single process opens, and concurrent writers are already
-//     serialised by the database-level write lock.
-func withLock(gdb *gorm.DB, fn func() error) error {
-	switch gdb.Dialector.Name() {
-	case "postgres":
-		return withPostgresLock(gdb, fn)
-	case "mysql":
-		return withMySQLLock(gdb, fn)
-	default:
+// The lock belongs to a connection, so it is taken on one that is set aside for it. On one
+// from the pool, the release could end up on another and do nothing.
+func locked(ctx context.Context, gdb *gorm.DB, fn func() error) error {
+	lock, needed := locks[gdb.Name()]
+	if !needed {
 		return fn()
 	}
-}
 
-// conn takes a single dedicated connection from the pool.
-//
-// Advisory locks are held by a connection, not by a session or a transaction.
-// Running the lock and the migration on whatever connection the pool happens to
-// hand out would mean releasing a lock that was never taken, or holding one
-// after the work is done — so the connection is pinned for the duration.
-func conn(ctx context.Context, gdb *gorm.DB) (*sql.Conn, error) {
 	pool, err := gdb.DB()
 	if err != nil {
-		return nil, fmt.Errorf("obtain connection pool: %w", err)
+		return fmt.Errorf("take the migration lock: %w", err)
 	}
-	c, err := pool.Conn(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("reserve a connection for the migration lock: %w", err)
-	}
-	return c, nil
-}
-
-func withPostgresLock(gdb *gorm.DB, fn func() error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+	waiting, cancel := context.WithTimeout(ctx, lockFor)
 	defer cancel()
-
-	c, err := conn(ctx, gdb)
+	conn, err := pool.Conn(waiting)
 	if err != nil {
-		return err
+		return fmt.Errorf("take the migration lock: %w", err)
 	}
-	defer func() { _ = c.Close() }()
+	defer func() { _ = conn.Close() }()
 
-	// pg_advisory_lock blocks until it is granted, and the context timeout is
-	// what stops that being forever.
-	if _, err := c.ExecContext(ctx, "SELECT pg_advisory_lock($1)", lockID); err != nil {
-		return fmt.Errorf("acquire the migration lock: %w", err)
+	if err := take(waiting, conn, gdb.Name(), lock.take); err != nil {
+		return fmt.Errorf("take the migration lock: %w", err)
 	}
 	defer func() {
-		// A fresh context: the one above may already be past its deadline, and
-		// failing to release the lock would block every later start until the
-		// connection is reaped.
-		releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer releaseCancel()
-		_, _ = c.ExecContext(releaseCtx, "SELECT pg_advisory_unlock($1)", lockID)
+		// The one above may have run out, and a lock that is kept stops every later start.
+		releasing, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(releasing, lock.release)
 	}()
-
 	return fn()
 }
 
-func withMySQLLock(gdb *gorm.DB, fn func() error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), lockTimeout+30*time.Second)
-	defer cancel()
-
-	c, err := conn(ctx, gdb)
-	if err != nil {
+func take(ctx context.Context, conn *sql.Conn, engine, query string) error {
+	if engine == db.Postgres {
+		_, err := conn.ExecContext(ctx, query)
 		return err
 	}
-	defer func() { _ = c.Close() }()
-
-	// GET_LOCK returns 1 when granted, 0 on timeout, NULL on error.
-	var acquired sql.NullInt64
-	err = c.QueryRowContext(ctx, "SELECT GET_LOCK(?, ?)", lockName, int(lockTimeout.Seconds())).Scan(&acquired)
-	if err != nil {
-		return fmt.Errorf("acquire the migration lock: %w", err)
+	// MySQL answers 1 when the lock is taken, 0 when it waited in vain, and null for an error.
+	var taken sql.NullInt64
+	if err := conn.QueryRowContext(ctx, query).Scan(&taken); err != nil {
+		return err
 	}
-
-	if !acquired.Valid || acquired.Int64 != 1 {
-		// Timing out is not automatically a failure. The usual reason is that
-		// another replica held the lock and has just finished, in which case
-		// there is nothing left to do — so ask, rather than assume either way.
-		pending, pendingErr := Pending(gdb)
-		if pendingErr != nil {
-			return fmt.Errorf("migration lock timed out after %s and the pending set could not be read: %w",
-				lockTimeout, pendingErr)
-		}
-		if len(pending) == 0 {
-			return nil
-		}
-		return fmt.Errorf("migration lock timed out after %s with %d migration(s) still pending: %v",
-			lockTimeout, len(pending), pending)
+	if taken.Int64 != 1 {
+		return errors.New("another server has held it all this time")
 	}
-
-	defer func() {
-		releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer releaseCancel()
-		_, _ = c.ExecContext(releaseCtx, "SELECT RELEASE_LOCK(?)", lockName)
-	}()
-
-	return fn()
+	return nil
 }

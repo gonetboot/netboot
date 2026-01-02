@@ -15,133 +15,53 @@ package migrations
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"gorm.io/gorm"
 )
 
-// expectedTables is every table the running code needs.
+// Verify refuses a database that lacks a table or a column this version reads.
 //
-// Assembled from the same lists the migrations create, so a table added to a
-// migration is checked for without being written down twice — two lists that
-// have to agree eventually do not.
-func expectedTables() []any {
-	// Append each later migration's table list here as it is added, e.g.
-	//	tables = append(tables, accountTables()...)
-	tables := baselineTables()
-	return tables
-}
-
-// expectedColumns is every column added to a table after it was created.
-//
-// Only these, not every column of every model: a table this list does not cover
-// was made by CreateTable from the model itself, so its columns cannot disagree
-// with the model. A column added afterwards can — that is the whole failure
-// this guards against — so each one is named where the migration that adds it
-// declares it.
-//
-// Empty until a migration adds a column to an existing table. When one does,
-// it declares a function returning its columns and this returns that (merged
-// with any others).
-func expectedColumns() map[any][]string {
-	return map[any][]string{}
-}
-
-// MissingTables returns the names of tables the code expects and the database
-// does not have.
-func MissingTables(gdb *gorm.DB) []string {
-	var missing []string
-	for _, table := range expectedTables() {
-		if !gdb.Migrator().HasTable(table) {
-			missing = append(missing, tableNameOf(gdb, table))
-		}
+// The record says which migrations ran, not what they made. A database that another version
+// made can have every migration on record and still lack a column. Without this the server
+// starts, says it is healthy, and fails on every page that needs it.
+func Verify(gdb *gorm.DB) error {
+	missing, err := missing(gdb, tables())
+	if err != nil {
+		return err
 	}
-	return missing
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("this database was made by another version of Netboot, and lacks %s. "+
+		"Start the version that made it, or start this one on a new database", strings.Join(missing, ", "))
 }
 
-// MissingColumns returns table.column names the code expects and the database
-// does not have.
-//
-// Reported separately from tables because the two failures read differently: a
-// missing table is a migration that never ran, a missing column is usually a
-// migration that ran against a model it no longer matches.
-func MissingColumns(gdb *gorm.DB) []string {
-	var missing []string
-	for model, fields := range expectedColumns() {
+func missing(gdb *gorm.DB, models []any) ([]string, error) {
+	var out []string
+	for _, model := range models {
+		stmt := &gorm.Statement{DB: gdb}
+		if err := stmt.Parse(model); err != nil {
+			return nil, fmt.Errorf("read the columns of %T: %w", model, err)
+		}
+		table := stmt.Schema.Table
 		if !gdb.Migrator().HasTable(model) {
-			// Already reported as a missing table, and every column in it
-			// would otherwise be reported a second time.
+			out = append(out, "the table "+table)
 			continue
 		}
-		for _, field := range fields {
-			if !gdb.Migrator().HasColumn(model, field) {
-				missing = append(missing, tableNameOf(gdb, model)+"."+columnNameOf(gdb, model, field))
+		found, err := gdb.Migrator().ColumnTypes(model)
+		if err != nil {
+			return nil, fmt.Errorf("read the columns of %s: %w", table, err)
+		}
+		have := make(map[string]bool, len(found))
+		for _, column := range found {
+			have[column.Name()] = true
+		}
+		for _, name := range stmt.Schema.DBNames {
+			if !have[name] {
+				out = append(out, table+"."+name)
 			}
 		}
 	}
-	sort.Strings(missing)
-	return missing
-}
-
-// Verify fails when the schema is not the one the running code was built for.
-//
-// The migration record says what has been applied, not what it created. A
-// database carried across a change to a migration that had already run there is
-// therefore recorded as up to date while missing whatever the new version of
-// that migration would have made — and nothing notices, because every migration
-// is marked done and the connection itself is fine.
-//
-// What that looks like without this check is the worst version of the failure:
-// the server starts, reports itself healthy, and then answers one request in
-// three with a 500 from a query against a table that was never created. The
-// interface fills with errors that describe the symptom on every page and the
-// cause on none of them. One refusal at startup, naming the tables, is a better
-// answer than a working server that cannot serve half its API.
-func Verify(gdb *gorm.DB) error {
-	var parts []string
-	if tables := MissingTables(gdb); len(tables) > 0 {
-		parts = append(parts, fmt.Sprintf("%d table(s): %s", len(tables), strings.Join(tables, ", ")))
-	}
-	if columns := MissingColumns(gdb); len(columns) > 0 {
-		parts = append(parts, fmt.Sprintf("%d column(s): %s", len(columns), strings.Join(columns, ", ")))
-	}
-	if len(parts) == 0 {
-		return nil
-	}
-
-	return fmt.Errorf(
-		"the database is missing what this version needs — %s.\n"+
-			"Every migration is recorded as applied, so this database was built by a "+
-			"different version of Netboot than the one running. Start the version that "+
-			"created it, or recreate the database if it holds nothing worth keeping",
-		strings.Join(parts, "; "))
-}
-
-// tableNameOf returns the table name GORM would use for a model.
-//
-// Reported rather than the Go type, because the name is what somebody will look
-// for in the database and what an engine's own error will have called it.
-func tableNameOf(gdb *gorm.DB, model any) string {
-	stmt := &gorm.Statement{DB: gdb}
-	if err := stmt.Parse(model); err != nil {
-		return fmt.Sprintf("%T", model)
-	}
-	return stmt.Schema.Table
-}
-
-// columnNameOf returns the column a model's field is stored in.
-//
-// The lists above name Go fields, because that is what Migrator.HasColumn
-// takes; what somebody reading the error needs is the column name, which the
-// tag may have changed.
-func columnNameOf(gdb *gorm.DB, model any, field string) string {
-	stmt := &gorm.Statement{DB: gdb}
-	if err := stmt.Parse(model); err != nil {
-		return field
-	}
-	if f := stmt.Schema.LookUpField(field); f != nil {
-		return f.DBName
-	}
-	return field
+	return out, nil
 }

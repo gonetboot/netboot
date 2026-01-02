@@ -14,45 +14,28 @@
 package initializers
 
 import (
+	"io"
 	"log/slog"
-	"os"
 
 	"github.com/gonetboot/netboot/config"
 )
 
-// BootstrapLogging builds the application logger and installs it as slog's
-// default.
+// NewLogger makes the logger, and the one for whatever cannot be handed it: a library that
+// logs by itself comes out the same way.
 //
-// It is returned *and* set as the default deliberately. Code that has a logger
-// passed to it uses the returned one; code that cannot be reached by dependency
-// injection — a library logging on its own, a goroutine recovering from a panic
-// — falls back to slog.Default, and if that were left as the standard-library
-// default it would write in a different format to a different stream. One
-// configuration, wherever the line comes from.
-func BootstrapLogging(cfg config.Config) *slog.Logger {
-	opts := &slog.HandlerOptions{
-		Level: cfg.App.LogLevel,
-		// Source positions are worth their size in development and not in
-		// production, where the message and its attributes are what get
-		// searched and the file name is noise in every line.
-		AddSource: !cfg.App.IsProduction(),
+// It writes to one stream, which is standard output. How bad a line is, its level says.
+func NewLogger(cfg config.Log, out io.Writer) *slog.Logger {
+	options := &slog.HandlerOptions{
+		Level: cfg.Level,
+		// Where in the code a line comes from is of use to whoever is looking for a fault,
+		// and that is when they ask for debug.
+		AddSource: cfg.Level <= slog.LevelDebug,
 	}
-
-	var handler slog.Handler
-	if cfg.App.LogFormat == "json" {
-		handler = slog.NewJSONHandler(os.Stdout, opts)
-	} else {
-		handler = slog.NewTextHandler(os.Stdout, opts)
+	var handler slog.Handler = slog.NewTextHandler(out, options)
+	if cfg.JSON {
+		handler = slog.NewJSONHandler(out, options)
 	}
-
-	// Logs go to stdout, not stderr. Everything this process writes is a record
-	// of what it did rather than a diagnostic about its own execution, and
-	// every collector that will read it — journald, Docker, a sidecar — treats
-	// stderr as the error stream. Warnings and errors are marked by their level.
-	logger := slog.New(handler).With(
-		"service", "netboot",
-		"version", cfg.App.Version,
-	)
-	slog.SetDefault(logger)
-	return logger
+	log := slog.New(handler)
+	slog.SetDefault(log)
+	return log
 }

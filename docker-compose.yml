@@ -1,89 +1,60 @@
-# `docker compose up` gives you a working server, as you would actually run it.
+# `docker compose up` runs a server the way it is meant to be run.
 #
-# `--profile dev` (what `make up` uses) starts only the three server engines the
-# test suite runs against, which is what `make test-all` needs.
+# `make up` starts only the three database servers that the tests can use, each on a port of
+# its own that nothing else is likely to be on, and only for this machine.
 
 name: netboot
 
 services:
-  app:
+  netboot:
     image: gonetboot/netboot:latest
     build:
       context: .
-      args:
-        VERSION: dev
     restart: unless-stopped
-    ports:
-      - "8080:8080"
-    environment:
-      APP_ENV: production
-      ADDR: 0.0.0.0:8080
-      LOG_FORMAT: json
-      DB_DRIVER: sqlite
-      DB_NAME: /data/netboot.db
-      # Behind Docker's userland proxy every client IP is the gateway without this.
-      TRUSTED_PROXIES: 172.16.0.0/12
+    # Machines that boot have to reach it at the address of this host, and what they send
+    # before they have an address reaches no container that has a network of its own.
+    network_mode: host
     volumes:
-      - app-data:/data
-
-  # ---- development databases -----------------------------------------------
-  #
-  # Ports are offset from the defaults so they cannot collide with an engine
-  # already running on the machine, and the data directories are tmpfs: these
-  # exist to be thrown away between runs.
+      - data:/data
 
   dev-postgres:
     profiles: [dev]
     image: postgres:17-alpine
+    command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
     environment:
-      POSTGRES_DB: netboot
-      POSTGRES_USER: netboot
       POSTGRES_PASSWORD: netboot
-    ports:
-      - "55432:5432"
-    tmpfs:
-      - /var/lib/postgresql/data
+    ports: ["127.0.0.1:56432:5432"]
+    tmpfs: [/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U netboot -d netboot"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 2s
+      retries: 30
 
   dev-mysql:
     profiles: [dev]
     image: mysql:8.4
+    command: --innodb-flush-log-at-trx-commit=0 --sync-binlog=0 --skip-log-bin --max-connections=500
     environment:
-      MYSQL_DATABASE: netboot
-      MYSQL_USER: netboot
-      MYSQL_PASSWORD: netboot
       MYSQL_ROOT_PASSWORD: netboot
-    ports:
-      - "53306:3306"
-    tmpfs:
-      - /var/lib/mysql
+    ports: ["127.0.0.1:56306:3306"]
+    tmpfs: [/var/lib/mysql]
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-unetboot", "-pnetboot"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, -uroot, -pnetboot]
+      interval: 2s
+      retries: 60
 
   dev-mariadb:
     profiles: [dev]
     image: mariadb:11.4
+    command: --innodb-flush-log-at-trx-commit=0 --max-connections=500
     environment:
-      MARIADB_DATABASE: netboot
-      MARIADB_USER: netboot
-      MARIADB_PASSWORD: netboot
       MARIADB_ROOT_PASSWORD: netboot
-    ports:
-      - "53307:3306"
-    tmpfs:
-      - /var/lib/mysql
+    ports: ["127.0.0.1:56307:3306"]
+    tmpfs: [/var/lib/mysql]
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      retries: 60
 
 volumes:
-  app-data:
+  data:

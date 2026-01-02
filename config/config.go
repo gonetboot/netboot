@@ -11,171 +11,73 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package config turns the process environment into one validated Config value.
+// Package config is what the server is told before it starts.
 //
-// The rule this package exists to enforce: configuration is read exactly once,
-// in main, and passed down explicitly. Nothing else in this codebase calls
-// os.Getenv at the point of use. That is what makes the settings a server is
-// running under knowable from one place, testable without touching the
-// environment, and impossible to change halfway through a request.
+// It is read from the environment once, in main, and handed down. Nothing else asks the
+// environment for anything, so what a server runs with can be read in one place, and a test
+// can give it something else.
 package config
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
-	"net"
+	"net/netip"
+	"os"
+	"slices"
 	"strings"
-	"time"
-
-	"github.com/gonetboot/netboot/utils"
 )
 
-// Application environments.
-const (
-	EnvDevelopment = "development"
-	EnvProduction  = "production"
-)
-
-// Config is the whole of the server's configuration.
-//
-// Add a sub-struct per subsystem (SSO, a worker, an outbound integration)
-// rather than growing the existing ones, and give each its own validate method
-// that Validate calls.
+// Config is all of it.
 type Config struct {
-	App      AppConfig
-	Server   ServerConfig
-	Database DatabaseConfig
-}
-
-// AppConfig covers process-wide behaviour that is not specific to one subsystem.
-type AppConfig struct {
-	// Env is "development" or "production". It decides Gin's mode and whether
-	// slog records source positions.
-	Env string
-
-	// Version is stamped in at build time and reported by --version, /health
-	// and the startup log line.
-	Version string
-
-	LogLevel  slog.Level
-	LogFormat string // "text" or "json"
-}
-
-// IsProduction reports whether the server is running in its hardened mode.
-func (a AppConfig) IsProduction() bool { return a.Env == EnvProduction }
-
-// ServerConfig covers the HTTP listener.
-type ServerConfig struct {
+	// Addr is where the web interface and everything machines fetch over HTTP is served.
 	Addr string
 
-	ReadHeaderTimeout time.Duration
-	ReadTimeout       time.Duration
-	WriteTimeout      time.Duration
-	IdleTimeout       time.Duration
-	ShutdownTimeout   time.Duration
+	// TrustedProxies may say who they pass a request on for. With none, the address a
+	// request came from is who sent it, whatever its headers claim.
+	TrustedProxies []netip.Prefix
 
-	// TrustedProxies is passed to Gin. Empty means trust nobody, which is the
-	// safe default: with no trusted proxies Gin reports the peer address, and a
-	// client cannot forge its own IP by sending X-Forwarded-For.
-	TrustedProxies []string
-
-	// HSTSEnabled is opt-in because the header is sticky. A browser that has
-	// seen it will refuse plain HTTP to this host for max-age seconds, which
-	// is unrecoverable from the server side if it was sent by mistake.
-	HSTSEnabled bool
-
-	// MetricsToken, when set, is required as a bearer token on /metrics.
+	// MetricsToken is asked for on /metrics. Without one, anybody can read them.
 	MetricsToken string
+
+	Log      Log
+	Database Database
+
+	problems []string
 }
 
-// Load reads the environment into a Config. It does not validate; call Validate
-// on the result.
-func Load() Config {
-	return Config{
-		App: AppConfig{
-			Env:       strings.ToLower(utils.GetEnv("APP_ENV", EnvDevelopment)),
-			Version:   utils.GetEnv("APP_VERSION", "dev"),
-			LogLevel:  parseLogLevel(utils.GetEnv("LOG_LEVEL", "info")),
-			LogFormat: strings.ToLower(utils.GetEnv("LOG_FORMAT", "text")),
-		},
-		Server: ServerConfig{
-			// Loopback by default, so an unconfigured instance is not reachable
-			// from the network until somebody decides it should be.
-			Addr: utils.GetEnv("ADDR", "127.0.0.1:8080"),
+// Log is how the server reports what it does.
+type Log struct {
+	Level slog.Level
+	JSON  bool
+}
 
-			// ReadHeaderTimeout bounds a connection that has opened and sent
-			// nothing, which is what a slowloris is, and it is cheap to hold
-			// thousands of them.
-			ReadHeaderTimeout: utils.GetEnvAsDuration("SERVER_READ_HEADER_TIMEOUT", 10*time.Second),
-			ReadTimeout:       utils.GetEnvAsDuration("SERVER_READ_TIMEOUT", 30*time.Second),
-			WriteTimeout:      utils.GetEnvAsDuration("SERVER_WRITE_TIMEOUT", 60*time.Second),
-			IdleTimeout:       utils.GetEnvAsDuration("SERVER_IDLE_TIMEOUT", 120*time.Second),
-			ShutdownTimeout:   utils.GetEnvAsDuration("SERVER_SHUTDOWN_TIMEOUT", 20*time.Second),
+// Load reads the environment. What is wrong with it, Validate says.
+func Load() Config { return read(os.LookupEnv) }
 
-			TrustedProxies: utils.GetEnvAsSlice("TRUSTED_PROXIES", nil),
-			HSTSEnabled:    utils.GetEnvAsBool("HSTS_ENABLED", false),
-			MetricsToken:   utils.GetEnv("METRICS_TOKEN", ""),
+func read(lookup func(string) (string, bool)) Config {
+	env := reader{lookup: lookup}
+	c := Config{
+		Addr:           env.address("ADDR", "0.0.0.0:8080"),
+		TrustedProxies: env.networks("TRUSTED_PROXIES"),
+		MetricsToken:   env.text("METRICS_TOKEN"),
+		Log: Log{
+			Level: env.level("LOG_LEVEL", slog.LevelInfo),
+			JSON:  env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		},
-		Database: loadDatabase(),
+		Database: readDatabase(&env),
 	}
+	c.problems = env.problems
+	return c
 }
 
-// Validate reports the first fatal problem with the configuration, and returns
-// any non-fatal concerns as warnings for the caller to log.
+// Validate refuses settings the server cannot run with, and names all of them at once.
 //
-// Warnings are returned rather than logged because Validate runs before the
-// logger exists — the log level and format it configures are themselves part of
-// what is being validated. main replays them once there is somewhere to write.
-func (c Config) Validate() (warnings []string, err error) {
-	switch c.App.Env {
-	case EnvDevelopment, EnvProduction:
-	default:
-		return nil, fmt.Errorf("APP_ENV must be %q or %q, got %q", EnvDevelopment, EnvProduction, c.App.Env)
+// A value that cannot be read is one of them. The default in its place would be a server
+// that does something other than it was told, and says nothing about it.
+func (c Config) Validate() error {
+	problems := slices.Concat(c.problems, c.Database.problems())
+	if len(problems) == 0 {
+		return nil
 	}
-
-	switch c.App.LogFormat {
-	case "text", "json":
-	default:
-		return nil, fmt.Errorf("LOG_FORMAT must be \"text\" or \"json\", got %q", c.App.LogFormat)
-	}
-
-	if _, _, err := net.SplitHostPort(c.Server.Addr); err != nil {
-		return nil, fmt.Errorf("ADDR %q is not host:port: %w", c.Server.Addr, err)
-	}
-
-	if c.Server.ShutdownTimeout <= 0 {
-		return nil, errors.New("SERVER_SHUTDOWN_TIMEOUT must be greater than zero")
-	}
-
-	if err := c.Database.validate(); err != nil {
-		return nil, err
-	}
-
-	// A metrics endpoint reachable without a token exposes the shape of the
-	// installation to anyone who can reach the port. That is a reasonable
-	// trade on a private interface and a poor one in production, so it warns
-	// rather than fails.
-	if c.App.IsProduction() && c.Server.MetricsToken == "" {
-		warnings = append(warnings, "METRICS_TOKEN is unset: /metrics is readable by anyone who can reach the server")
-	}
-
-	if c.Database.Driver == DriverSQLite && c.App.IsProduction() {
-		warnings = append(warnings, "running on SQLite in production: fine for a single instance, but it cannot be shared between replicas")
-	}
-
-	return warnings, nil
-}
-
-func parseLogLevel(v string) slog.Level {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "debug":
-		return slog.LevelDebug
-	case "warn", "warning":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
-	}
+	return errors.New(strings.Join(problems, "\n"))
 }

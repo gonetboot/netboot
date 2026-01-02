@@ -14,197 +14,106 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
 	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/gonetboot/netboot/utils"
+	"github.com/gonetboot/netboot/db"
 )
 
-// Supported database drivers. These are the canonical spellings; normalizeDriver
-// maps the common aliases onto them.
-const (
-	DriverSQLite   = "sqlite"
-	DriverMySQL    = "mysql"
-	DriverPostgres = "postgres"
-)
-
-// DatabaseConfig covers the connection to whichever engine is in use.
-type DatabaseConfig struct {
-	Driver   string
+// Database is where everything is kept.
+type Database struct {
+	Engine   string // db.SQLite, db.MySQL or db.Postgres
 	Host     string
 	Port     string
-	Name     string
+	Name     string // the path of the file on SQLite
 	User     string
 	Password string
-	SSLMode  string
+	SSLMode  string // PostgreSQL's
 
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
-	ConnMaxIdleTime time.Duration
-
-	// ConnectRetries is how many times to retry the initial connection beyond
-	// the first attempt. It exists for compose and Kubernetes, where the server
-	// routinely starts before its database is accepting connections.
-	ConnectRetries int
-	ConnectBackoff time.Duration
-
-	// SlowQueryThreshold is the duration above which a query is logged at warn.
-	SlowQueryThreshold time.Duration
+	// MaxOpenConns is how many connections may be open at once.
+	MaxOpenConns int
 }
 
-// loadDatabase reads the database settings.
-func loadDatabase() DatabaseConfig {
-	return DatabaseConfig{
-		Driver:   normalizeDriver(utils.GetEnv("DB_DRIVER", DriverSQLite)),
-		Host:     utils.GetEnv("DB_HOST", "127.0.0.1"),
-		Port:     utils.GetEnv("DB_PORT", ""),
-		Name:     utils.GetEnv("DB_NAME", "netboot.db"),
-		User:     utils.GetEnv("DB_USER", ""),
-		Password: utils.GetEnv("DB_PASSWORD", ""),
-		SSLMode:  utils.GetEnv("DB_SSLMODE", "disable"),
+// engines is what people call them, and which each one is.
+var engines = map[string]string{
+	"sqlite": db.SQLite, "sqlite3": db.SQLite,
+	"mysql": db.MySQL, "mariadb": db.MySQL,
+	"postgres": db.Postgres, "postgresql": db.Postgres,
+}
 
-		MaxOpenConns:    utils.GetEnvAsInt("DB_MAX_OPEN_CONNS", 25),
-		MaxIdleConns:    utils.GetEnvAsInt("DB_MAX_IDLE_CONNS", 5),
-		ConnMaxLifetime: utils.GetEnvAsDuration("DB_CONN_MAX_LIFETIME", time.Hour),
-		ConnMaxIdleTime: utils.GetEnvAsDuration("DB_CONN_MAX_IDLE_TIME", 10*time.Minute),
-
-		ConnectRetries: utils.GetEnvAsInt("DB_CONNECT_RETRIES", 5),
-		ConnectBackoff: utils.GetEnvAsDuration("DB_CONNECT_BACKOFF", 2*time.Second),
-
-		SlowQueryThreshold: utils.GetEnvAsDuration("DB_SLOW_QUERY_THRESHOLD", 200*time.Millisecond),
+func readDatabase(env *reader) Database {
+	name := env.word("DB_DRIVER", db.SQLite)
+	engine, known := engines[strings.ToLower(name)]
+	if !known {
+		env.refuse("DB_DRIVER", name, "sqlite, postgres, mysql or mariadb")
+		engine = db.SQLite
+	}
+	return Database{
+		Engine:       engine,
+		Host:         env.word("DB_HOST", "127.0.0.1"),
+		Port:         env.word("DB_PORT", map[string]string{db.MySQL: "3306", db.Postgres: "5432"}[engine]),
+		Name:         env.word("DB_NAME", "netboot.db"),
+		User:         env.word("DB_USER", ""),
+		Password:     env.text("DB_PASSWORD"),
+		SSLMode:      env.word("DB_SSLMODE", "prefer"),
+		MaxOpenConns: env.number("DB_MAX_OPEN_CONNS", 25, 1),
 	}
 }
 
-func (d DatabaseConfig) validate() error {
-	switch d.Driver {
-	case DriverSQLite:
-		if d.Name == "" {
-			return errors.New("DB_NAME must be set: on SQLite it is the path to the database file")
+func (d Database) problems() []string {
+	if d.Engine == db.SQLite {
+		// Against the working directory, which for a service is rarely where anyone thinks.
+		if !filepath.IsAbs(d.Name) && strings.ContainsRune(d.Name, filepath.Separator) {
+			return []string{fmt.Sprintf("DB_NAME is %q: give the whole path, from the root", d.Name)}
 		}
-		// A relative path is resolved against the working directory, which for
-		// a systemd unit or a container is rarely where anyone expects.
-		if !filepath.IsAbs(d.Name) && strings.Contains(d.Name, string(filepath.Separator)) {
-			return fmt.Errorf("DB_NAME %q is a relative path with directories in it; use an absolute path or a bare filename", d.Name)
-		}
+		return nil
+	}
 
-	case DriverMySQL, DriverPostgres:
-		if d.Host == "" {
-			return errors.New("DB_HOST must be set")
-		}
-		if d.Name == "" {
-			return errors.New("DB_NAME must be set")
-		}
-		if d.User == "" {
-			return errors.New("DB_USER must be set")
-		}
+	var out []string
+	if d.User == "" {
+		out = append(out, "DB_USER has to be set")
+	}
+	// The lock that keeps two servers from migrating at once is held on a connection of its
+	// own, while the migrations run on another. With one, the server waits for itself.
+	if d.MaxOpenConns < 2 {
+		out = append(out, "DB_MAX_OPEN_CONNS has to be at least 2")
+	}
+	return out
+}
+
+// DSN is how the engine's driver is told where to connect.
+func (d Database) DSN() string { return d.dsn(d.Password) }
+
+// String is the same with the password hidden, for logs.
+func (d Database) String() string {
+	if d.Password == "" {
+		return d.dsn("")
+	}
+	return d.dsn("xxxxx")
+}
+
+func (d Database) dsn(password string) string {
+	switch d.Engine {
+	case db.MySQL:
+		return fmt.Sprintf("%s:%s@tcp(%s)/%s?charset=utf8mb4&parseTime=True&loc=UTC&timeout=5s&readTimeout=30s&writeTimeout=30s",
+			d.User, password, net.JoinHostPort(d.Host, d.Port), d.Name)
+
+	case db.Postgres:
+		return (&url.URL{
+			Scheme:   "postgres",
+			User:     url.UserPassword(d.User, password),
+			Host:     net.JoinHostPort(d.Host, d.Port),
+			Path:     "/" + d.Name,
+			RawQuery: url.Values{"sslmode": {d.SSLMode}, "TimeZone": {"UTC"}}.Encode(),
+		}).String()
 
 	default:
-		return fmt.Errorf("DB_DRIVER must be one of %q, %q, %q (or an alias such as mariadb or postgresql), got %q",
-			DriverSQLite, DriverMySQL, DriverPostgres, d.Driver)
-	}
-
-	if d.MaxOpenConns < 1 {
-		return fmt.Errorf("DB_MAX_OPEN_CONNS must be at least 1, got %d", d.MaxOpenConns)
-	}
-	if d.MaxIdleConns < 0 {
-		return fmt.Errorf("DB_MAX_IDLE_CONNS cannot be negative, got %d", d.MaxIdleConns)
-	}
-	// More idle connections than the pool may open is not an error in
-	// database/sql — it silently reduces MaxIdleConns to match — but it always
-	// means one of the two numbers is not what the operator intended.
-	if d.MaxIdleConns > d.MaxOpenConns {
-		return fmt.Errorf("DB_MAX_IDLE_CONNS (%d) cannot exceed DB_MAX_OPEN_CONNS (%d)", d.MaxIdleConns, d.MaxOpenConns)
-	}
-	if d.ConnectRetries < 0 {
-		return fmt.Errorf("DB_CONNECT_RETRIES cannot be negative, got %d", d.ConnectRetries)
-	}
-	return nil
-}
-
-// DSN builds the connection string for the configured driver.
-func (d DatabaseConfig) DSN() string { return d.buildDSN(d.Password) }
-
-// Redacted returns the DSN with the password replaced, for logging.
-//
-// The server logs which database it is connecting to on every start, and that
-// line is the one most likely to be pasted into an issue. It must never be able
-// to carry a credential.
-func (d DatabaseConfig) Redacted() string {
-	if d.Password == "" {
-		return d.buildDSN("")
-	}
-	return d.buildDSN("xxxxx")
-}
-
-func (d DatabaseConfig) buildDSN(password string) string {
-	switch d.Driver {
-	case DriverSQLite:
-		// busy_timeout turns "database is locked" into a wait. journal_mode=WAL
-		// lets reads proceed during a write. foreign_keys is off by default in
-		// SQLite and has to be asked for per connection, and synchronous=NORMAL
-		// is safe under WAL.
+		// Reads go on during a write with a write-ahead log, a lock is waited for rather
+		// than failed on, and SQLite checks foreign keys only for a connection that asks.
 		return d.Name + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)" +
 			"&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
-
-	case DriverMySQL:
-		port := d.Port
-		if port == "" {
-			port = "3306"
-		}
-		// parseTime makes the driver return time.Time rather than []byte, and
-		// loc=UTC with a UTC NowFunc on the GORM side keeps timestamps in UTC
-		// end to end regardless of the host's timezone.
-		return fmt.Sprintf(
-			"%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=UTC&timeout=5s&readTimeout=30s&writeTimeout=30s",
-			d.User, password, d.Host, port, d.Name,
-		)
-
-	case DriverPostgres:
-		port := d.Port
-		if port == "" {
-			port = "5432"
-		}
-		sslMode := d.SSLMode
-		if sslMode == "" {
-			sslMode = "disable"
-		}
-		// URL form rather than keyword/value, so a password containing spaces
-		// or quotes survives without needing escaping rules nobody remembers.
-		u := url.URL{
-			Scheme: "postgres",
-			User:   url.UserPassword(d.User, password),
-			Host:   net.JoinHostPort(d.Host, port),
-			Path:   "/" + d.Name,
-		}
-		q := url.Values{}
-		q.Set("sslmode", sslMode)
-		q.Set("TimeZone", "UTC")
-		u.RawQuery = q.Encode()
-		return u.String()
-
-	default:
-		return ""
-	}
-}
-
-// normalizeDriver maps the names people actually type onto the three the code
-// branches on. MariaDB speaks the MySQL protocol and uses the same dialector,
-// so it is not a separate driver here even though it is a separate engine.
-func normalizeDriver(v string) string {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "sqlite", "sqlite3", "file":
-		return DriverSQLite
-	case "mysql", "mariadb":
-		return DriverMySQL
-	case "postgres", "postgresql", "pgsql", "pg":
-		return DriverPostgres
-	default:
-		return strings.ToLower(strings.TrimSpace(v))
 	}
 }

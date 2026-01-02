@@ -14,9 +14,12 @@
 package response_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,273 +30,156 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/testsupport/check"
 )
 
-func init() { gin.SetMode(gin.TestMode) }
-
-// run invokes h as a handler and returns the recorded response.
-func run(t *testing.T, h gin.HandlerFunc, req *http.Request) *httptest.ResponseRecorder {
+func ask(t *testing.T, target, body string, handler gin.HandlerFunc) *httptest.ResponseRecorder {
 	t.Helper()
-	w := httptest.NewRecorder()
-	r := gin.New()
-	r.Any("/t", h)
-	r.Any("/t/:id", h)
-	r.ServeHTTP(w, req)
-	return w
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.POST("/things", handler)
+	engine.POST("/things/:id", handler)
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(body)))
+	return recorder
 }
 
-func newReq(t *testing.T, method, path, body string) *http.Request {
-	t.Helper()
-	var r *http.Request
-	if body == "" {
-		r = httptest.NewRequestWithContext(t.Context(), method, path, nil)
-	} else {
-		r = httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
-		r.Header.Set("Content-Type", "application/json")
-	}
-	return r
-}
-
-func decode(t *testing.T, w *httptest.ResponseRecorder) response.ErrorBody {
-	t.Helper()
-	var body response.ErrorBody
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode %s: %v", w.Body, err)
-	}
-	return body
-}
-
-// Fail is the only place that decides what an error becomes on the wire, so
-// this table is the whole of that mapping.
-func TestFailTranslation(t *testing.T) {
-	tests := []struct {
-		name       string
-		err        error
-		wantStatus int
-		wantCode   string
+func TestAnswers(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		handler gin.HandlerFunc
+		status  int
+		body    string
 	}{
-		{"api error keeps its status", apierr.Forbidden("nope"), http.StatusForbidden, "forbidden"},
-		{"gorm not found", gorm.ErrRecordNotFound, http.StatusNotFound, "not_found"},
-		{"gorm duplicate key", gorm.ErrDuplicatedKey, http.StatusConflict, "conflict"},
-		{"gorm foreign key", gorm.ErrForeignKeyViolated, http.StatusConflict, "in_use"},
-		// 499 is nginx's, not IANA's, and is used for the same reason: a client
-		// that hung up is not a server error, and counting it as one makes
-		// every error-rate alert lie during a deploy.
-		{"client hung up", context.Canceled, 499, "client_closed_request"},
-		{"deadline", context.DeadlineExceeded, http.StatusGatewayTimeout, "unavailable"},
-		{"unclassified", errors.New("boom"), http.StatusInternalServerError, "internal_error"},
+		"a thing":       {func(c *gin.Context) { response.OK(c, gin.H{"a": 1}) }, 200, `{"a":1}`},
+		"a new one":     {func(c *gin.Context) { response.Created(c, gin.H{"a": 1}) }, 201, `{"a":1}`},
+		"one to come":   {func(c *gin.Context) { response.Accepted(c, gin.H{"a": 1}) }, 202, `{"a":1}`},
+		"nothing":       {response.NoContent, 204, ``},
+		"a list":        {func(c *gin.Context) { response.Items(c, []int{1}) }, 200, `{"items":[1]}`},
+		"an empty list": {func(c *gin.Context) { response.Items[int](c, nil) }, 200, `{"items":[]}`},
+		"a part of one": {func(c *gin.Context) { response.Paginated(c, []int{3}, 9, 1, 2) }, 200, `{"items":[3],"total":9,"limit":1,"offset":2}`},
+		"past the end":  {func(c *gin.Context) { response.Paginated[int](c, nil, 9, 1, 20) }, 200, `{"items":[],"total":9,"limit":1,"offset":20}`},
+	} {
+		got := ask(t, "/things", "", c.handler)
+		check.Equal(t, name+": status", got.Code, c.status)
+		check.Equal(t, name+": body", got.Body.String(), c.body)
 	}
+}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			w := run(t, func(c *gin.Context) { response.Fail(c, tc.err) }, newReq(t, http.MethodGet, "/t", ""))
-
-			if w.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d (body %s)", w.Code, tc.wantStatus, w.Body)
-			}
-			if got := decode(t, w).Code; got != tc.wantCode {
-				t.Errorf("code = %q, want %q", got, tc.wantCode)
-			}
+func TestFailSaysWhatAClientMayKnow(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]struct {
+		err  error
+		code apierr.Code
+	}{
+		"one for clients":         {fmt.Errorf("save: %w", apierr.Conflict("that name is taken")), apierr.CodeConflict},
+		"a row that is not there": {gorm.ErrRecordNotFound, apierr.CodeNotFound},
+		"a duplicate":             {gorm.ErrDuplicatedKey, apierr.CodeConflict},
+		"something still in use":  {gorm.ErrForeignKeyViolated, apierr.CodeInUse},
+		"a client that hung up":   {context.Canceled, apierr.CodeCancelled},
+		"one that took too long":  {context.DeadlineExceeded, apierr.CodeUnavailable},
+		"anything else":           {errors.New("a secret detail"), apierr.CodeInternal},
+	} {
+		var log bytes.Buffer
+		got := ask(t, "/things", "", func(c *gin.Context) {
+			response.Begin(c, "r-1", slog.New(slog.NewTextHandler(&log, nil)))
+			response.Fail(c, want.err)
 		})
+		var body response.ErrorBody
+		check.OK(t, json.Unmarshal(got.Body.Bytes(), &body))
+		check.Equal(t, name+": code", body.Code, want.code)
+		check.Equal(t, name+": number", body.RequestID, "r-1")
+		check.True(t, name+": has a sentence", body.Error != "")
+		check.Lacks(t, got.Body.String(), "secret")
+		check.Equal(t, name+": is in the log as an error", strings.Contains(log.String(), "request failed"), want.code == apierr.CodeInternal)
 	}
-}
 
-// An unclassified error must not describe itself to the caller.
-func TestFailDoesNotLeakInternalDetail(t *testing.T) {
-	cause := errors.New("dial tcp 192.0.2.254:5432: connection refused")
-	w := run(t, func(c *gin.Context) { response.Fail(c, cause) }, newReq(t, http.MethodGet, "/t", ""))
-
-	if strings.Contains(w.Body.String(), "192.0.2.254") {
-		t.Fatalf("the response leaked the cause: %s", w.Body)
-	}
-	if decode(t, w).Error != "internal error" {
-		t.Errorf("error = %q, want the fixed message", decode(t, w).Error)
-	}
-}
-
-func TestFailAborts(t *testing.T) {
-	reached := false
-	w := httptest.NewRecorder()
-	r := gin.New()
-	r.GET("/t",
-		func(c *gin.Context) { response.Fail(c, apierr.NotFound("gone")); c.Next() },
-		func(c *gin.Context) { reached = true },
-	)
-	r.ServeHTTP(w, newReq(t, http.MethodGet, "/t", ""))
-
-	if reached {
-		t.Fatal("Fail did not abort the chain; a later handler ran after the response was written")
-	}
-}
-
-func TestItemsNeverReturnsNull(t *testing.T) {
-	w := run(t, func(c *gin.Context) { response.Items(c, []string(nil)) }, newReq(t, http.MethodGet, "/t", ""))
-
-	// Clients that iterate the result without a nil check are the majority, and
-	// there is no reason to make them wrong.
-	if got := w.Body.String(); !strings.Contains(got, `"items":[]`) {
-		t.Fatalf("body = %s, want an empty array rather than null", got)
-	}
-}
-
-func TestPaginatedEchoesEffectiveValues(t *testing.T) {
-	w := run(t, func(c *gin.Context) {
-		response.Paginated(c, []string{"a"}, 41, 10, 20)
-	}, newReq(t, http.MethodGet, "/t", ""))
-
-	var page response.Page[string]
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if page.Total != 41 || page.Limit != 10 || page.Offset != 20 {
-		t.Fatalf("page = %+v", page)
-	}
-}
-
-func TestOKCreatedNoContent(t *testing.T) {
-	if w := run(t, func(c *gin.Context) { response.OK(c, gin.H{"a": 1}) }, newReq(t, http.MethodGet, "/t", "")); w.Code != 200 {
-		t.Errorf("OK wrote %d", w.Code)
-	}
-	if w := run(t, func(c *gin.Context) { response.Created(c, gin.H{"a": 1}) }, newReq(t, http.MethodPost, "/t", "")); w.Code != 201 {
-		t.Errorf("Created wrote %d", w.Code)
-	}
-	if w := run(t, func(c *gin.Context) { response.NoContent(c) }, newReq(t, http.MethodDelete, "/t", "")); w.Code != 204 {
-		t.Errorf("NoContent wrote %d", w.Code)
-	}
+	got := ask(t, "/things", "", func(c *gin.Context) {
+		wrong := apierr.Fields{}
+		wrong.Add("name", "a name is needed")
+		response.Fail(c, wrong.Err())
+	})
+	check.Contains(t, got.Body.String(), `"fields":{"name":"a name is needed"}`)
 }
 
 func TestBind(t *testing.T) {
-	type payload struct {
-		Name string `json:"name" binding:"required"`
+	t.Parallel()
+	type thing struct {
+		Name string `json:"name"`
+		Size int    `json:"size"`
+		On   bool   `json:"on"`
+		Tags []struct {
+			Color string `json:"color"`
+		} `json:"tags"`
+		More map[string]string `json:"more"`
 	}
-
-	handler := func(c *gin.Context) {
-		var p payload
-		if !response.Bind(c, &p) {
-			return
-		}
-		response.OK(c, p)
-	}
-
-	t.Run("valid", func(t *testing.T) {
-		w := run(t, handler, newReq(t, http.MethodPost, "/t", `{"name":"Debian-13"}`))
-		if w.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200 (body %s)", w.Code, w.Body)
-		}
-	})
-
-	t.Run("missing required field", func(t *testing.T) {
-		w := run(t, handler, newReq(t, http.MethodPost, "/t", `{}`))
-		if w.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status = %d, want 422", w.Code)
-		}
-		// The binding error names the field and the tag that failed, which is
-		// generated from the struct and so cannot drift from what is enforced.
-		if !strings.Contains(decode(t, w).Error, "Name") {
-			t.Errorf("error does not name the field: %q", decode(t, w).Error)
-		}
-	})
-
-	t.Run("malformed json", func(t *testing.T) {
-		w := run(t, handler, newReq(t, http.MethodPost, "/t", `{`))
-		if w.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status = %d, want 422", w.Code)
-		}
-	})
-}
-
-func TestPathID(t *testing.T) {
-	handler := func(c *gin.Context) {
-		id, ok := response.PathID(c, "id")
-		if !ok {
-			return
-		}
-		response.OK(c, gin.H{"id": id})
-	}
-
-	tests := []struct {
-		path   string
-		status int
-	}{
-		{"/t/42", http.StatusOK},
-		{"/t/0", http.StatusBadRequest}, // zero is never a valid key
-		{"/t/-1", http.StatusBadRequest},
-		{"/t/abc", http.StatusBadRequest},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.path, func(t *testing.T) {
-			w := run(t, handler, newReq(t, http.MethodGet, tc.path, ""))
-			if w.Code != tc.status {
-				t.Fatalf("GET %s = %d, want %d", tc.path, w.Code, tc.status)
-			}
-		})
-	}
-}
-
-// Query parameters clamp rather than reject. A limit of 100000 is a client
-// asking for everything, not a client making a mistake.
-func TestPageParamsClamp(t *testing.T) {
-	tests := []struct {
-		query      string
-		wantLimit  int
-		wantOffset int
-	}{
-		{"", response.DefaultLimit, 0},
-		{"?limit=10&offset=20", 10, 20},
-		{"?limit=100000", response.MaxLimit, 0},
-		{"?limit=0", response.DefaultLimit, 0},
-		{"?limit=-5", response.DefaultLimit, 0},
-		{"?offset=-5", response.DefaultLimit, 0},
-		{"?limit=notanumber", response.DefaultLimit, 0},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.query, func(t *testing.T) {
-			var limit, offset int
-			run(t, func(c *gin.Context) {
-				limit, offset = response.PageParams(c)
+	bind := func(body string) (thing, response.ErrorBody) {
+		var into thing
+		var failed response.ErrorBody
+		got := ask(t, "/things", body, func(c *gin.Context) {
+			if response.Bind(c, &into) {
 				response.NoContent(c)
-			}, newReq(t, http.MethodGet, "/t"+tc.query, ""))
-
-			if limit != tc.wantLimit || offset != tc.wantOffset {
-				t.Fatalf("limit, offset = %d, %d; want %d, %d", limit, offset, tc.wantLimit, tc.wantOffset)
 			}
+		})
+		if got.Code != http.StatusNoContent {
+			check.OK(t, json.Unmarshal(got.Body.Bytes(), &failed))
+		}
+		return into, failed
+	}
+
+	got, failed := bind(`{"name":"a","size":3} `)
+	check.Equal(t, "what went wrong", failed, response.ErrorBody{})
+	check.Equal(t, "what was read", got, thing{Name: "a", Size: 3})
+
+	for body, want := range map[string]response.ErrorBody{
+		``:                         {Code: apierr.CodeBadRequest, Error: "this request needs a body"},
+		`{"title":"a"}`:            {Code: apierr.CodeBadRequest, Error: "this request has no field called title"},
+		`{"name":"a"} {}`:          {Code: apierr.CodeBadRequest, Error: "this is not JSON that can be read: there is more after the end of it"},
+		`{"name":3}`:               {Code: apierr.CodeInvalid, Error: "name: this has to be text", Fields: map[string]string{"name": "this has to be text"}},
+		`{"size":"3"}`:             {Code: apierr.CodeInvalid, Error: "size: this has to be a number", Fields: map[string]string{"size": "this has to be a number"}},
+		`{"on":"yes"}`:             {Code: apierr.CodeInvalid, Error: "on: this has to be true or false", Fields: map[string]string{"on": "this has to be true or false"}},
+		`{"tags":{}}`:              {Code: apierr.CodeInvalid, Error: "tags: this has to be a list", Fields: map[string]string{"tags": "this has to be a list"}},
+		`{"tags":[{"color":1}]}`:   {Code: apierr.CodeInvalid, Error: "tags.0.color: this has to be text", Fields: map[string]string{"tags.0.color": "this has to be text"}},
+		`{"more":[]}`:              {Code: apierr.CodeInvalid, Error: "more: this has to be a set of names and values", Fields: map[string]string{"more": "this has to be a set of names and values"}},
+		strings.Repeat(" ", 5<<20): {Code: apierr.CodeTooLarge, Error: "a request may be 4 MB at most"},
+	} {
+		_, failed := bind(body)
+		check.Equal(t, fmt.Sprintf("%.30s", body), failed, want)
+	}
+}
+
+func TestID(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]uint64{"/things/7": 7, "/things/0": 0, "/things/-1": 0, "/things/x": 0} {
+		got := ask(t, path, "", func(c *gin.Context) {
+			id, ok := response.ID(c, "id")
+			check.Equal(t, path, id, want)
+			check.Equal(t, path+" can be read", ok, want != 0)
+		})
+		check.Equal(t, path+" is refused", got.Code == http.StatusBadRequest, want == 0)
+	}
+}
+
+func TestPageOf(t *testing.T) {
+	t.Parallel()
+	for query, want := range map[string][2]int{
+		"":                    {50, 0},
+		"?limit=20&offset=40": {20, 40},
+		"?limit=9999":         {500, 0},
+		"?limit=0&offset=-3":  {50, 0},
+		"?limit=x&offset=y":   {50, 0},
+	} {
+		ask(t, "/things"+query, "", func(c *gin.Context) {
+			limit, offset := response.PageOf(c)
+			check.Equal(t, query, [2]int{limit, offset}, want)
 		})
 	}
 }
 
-func TestQueryInt(t *testing.T) {
-	var got int
-	run(t, func(c *gin.Context) {
-		got = response.QueryInt(c, "n", 7)
-		response.NoContent(c)
-	}, newReq(t, http.MethodGet, "/t?n=3", ""))
-	if got != 3 {
-		t.Errorf("QueryInt = %d, want 3", got)
-	}
-
-	run(t, func(c *gin.Context) {
-		got = response.QueryInt(c, "missing", 7)
-		response.NoContent(c)
-	}, newReq(t, http.MethodGet, "/t", ""))
-	if got != 7 {
-		t.Errorf("QueryInt with no parameter = %d, want the default 7", got)
-	}
-}
-
-func TestRequestIDIsEmptyWithoutMiddleware(t *testing.T) {
-	// A handler unit test does not run the middleware chain, and this must not
-	// panic there.
-	var id string
-	run(t, func(c *gin.Context) {
-		id = response.RequestID(c)
-		response.NoContent(c)
-	}, newReq(t, http.MethodGet, "/t", ""))
-	if id != "" {
-		t.Errorf("RequestID = %q, want empty", id)
-	}
-	if response.RequestID(nil) != "" {
-		t.Error("RequestID(nil) must be empty, not a panic")
-	}
+func TestARequestWithoutALoggerHasOneAllTheSame(t *testing.T) {
+	t.Parallel()
+	ask(t, "/things", "", func(c *gin.Context) {
+		check.Equal(t, "the logger", response.Logger(c), slog.Default())
+		check.Equal(t, "the number", response.RequestID(c), "")
+	})
 }

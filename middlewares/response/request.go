@@ -14,109 +14,105 @@
 package response
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/apierr"
 )
 
-// Context keys shared between the middleware and this package.
-//
-// They live here rather than in the middlewares package because response reads
-// them and middlewares writes them; putting them in middlewares would make
-// response import it, and middlewares already imports response to write its own
-// error bodies.
-const (
-	// RequestIDKey holds the per-request identifier.
-	RequestIDKey = "netboot.request_id"
-	// LoggerKey holds the per-request logger.
-	LoggerKey = "netboot.logger"
-	// PrincipalKey holds the authenticated caller.
-	PrincipalKey = "netboot.principal"
-)
+// largestBody is the most a request may carry, which is plenty for the longest answer file.
+// An image that is uploaded is read by its own handler, and not by Bind.
+const largestBody = 4 << 20
 
-// RequestID returns the identifier for this request, or "" if none was set.
-func RequestID(c *gin.Context) string {
-	if c == nil {
-		return ""
-	}
-	if v, ok := c.Get(RequestIDKey); ok {
-		if id, ok := v.(string); ok {
-			return id
-		}
-	}
-	return ""
-}
-
-// Bind decodes and validates a JSON body into dst, writing a 422 and returning
-// false if it fails.
+// Bind reads the body of a request. When it cannot, it says why and answers false.
 //
-// The binding error is passed through rather than replaced. It names the field
-// and the tag that failed, which is exactly what the caller needs, and it is
-// generated from the struct tags so it cannot drift from what is actually
-// enforced.
-func Bind(c *gin.Context, dst any) bool {
-	if err := c.ShouldBindJSON(dst); err != nil {
-		Fail(c, apierr.Validation("%s", err.Error()).Wrap(err))
+// A field that is not one of the request's is refused: whoever misspells one is better told so
+// than left to wonder why nothing changed.
+func Bind(c *gin.Context, into any) bool {
+	body := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, largestBody))
+	body.DisallowUnknownFields()
+	err := body.Decode(into)
+	if err == nil && body.More() {
+		err = errors.New("there is more after the end of it")
+	}
+	if err != nil {
+		Fail(c, whyNot(err))
 		return false
 	}
 	return true
 }
 
-// PathID reads a positive integer path parameter, writing a 400 and returning
-// false if it is missing or not one.
-func PathID(c *gin.Context, name string) (uint64, bool) {
-	raw := c.Param(name)
-	id, err := strconv.ParseUint(raw, 10, 64)
+func whyNot(err error) *apierr.Error {
+	if e, ok := errors.AsType[*apierr.Error](err); ok {
+		return e
+	}
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return apierr.TooLarge("a request may be %d MB at most", largestBody>>20)
+	}
+	if e, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && e.Field != "" {
+		wrong := apierr.Fields{}
+		wrong.Add(e.Field, "this has to be %s", kindOf(e))
+		if e, ok := errors.AsType[*apierr.Error](wrong.Err()); ok {
+			return e
+		}
+	}
+	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+		return apierr.BadRequest("this request has no field called %s", strings.Trim(name, `"`))
+	}
+	if errors.Is(err, io.EOF) {
+		return apierr.BadRequest("this request needs a body")
+	}
+	return apierr.BadRequest("this is not JSON that can be read: %v", err)
+}
+
+// kindOf says what a field takes, in words.
+func kindOf(e *json.UnmarshalTypeError) string {
+	switch kind := e.Type.Kind().String(); {
+	case kind == "string":
+		return "text"
+	case kind == "bool":
+		return "true or false"
+	case strings.HasPrefix(kind, "int"), strings.HasPrefix(kind, "uint"), strings.HasPrefix(kind, "float"):
+		return "a number"
+	case kind == "slice":
+		return "a list"
+	default:
+		return "a set of names and values"
+	}
+}
+
+// ID reads the number in the address of a thing. When it is none, it says so and answers
+// false.
+func ID(c *gin.Context, name string) (uint64, bool) {
+	id, err := strconv.ParseUint(c.Param(name), 10, 64)
 	if err != nil || id == 0 {
-		Fail(c, apierr.BadRequest("%s must be a positive integer, got %q", name, raw).Wrap(err))
+		Fail(c, apierr.BadRequest("%q is not a number of anything here", c.Param(name)))
 		return 0, false
 	}
 	return id, true
 }
 
-// QueryInt reads an integer query parameter, returning def when it is absent or
-// unparseable.
-//
-// Query parameters clamp rather than reject, throughout. A limit of 100000 is
-// a client asking for everything, not a client making a mistake, and answering
-// it with the maximum page is more useful than answering it with an error. The
-// response echoes what was actually used, so nothing is hidden.
-func QueryInt(c *gin.Context, name string, def int) int {
-	raw := c.Query(name)
-	if raw == "" {
-		return def
-	}
-	v, err := strconv.Atoi(raw)
-	if err != nil {
-		return def
-	}
-	return v
-}
-
-// Pagination bounds. Exported because handlers document them in their
-// annotations and tests assert against them.
+// The parts a long list is sent in.
 const (
-	DefaultLimit = 50
-	MaxLimit     = 500
+	usualLimit   = 50
+	largestLimit = 500
 )
 
-// PageParams reads limit and offset from the query string, clamped to sane
-// bounds. Named for the parameters rather than the result, so it does not
-// collide with the Page envelope it feeds.
-func PageParams(c *gin.Context) (limit, offset int) {
-	limit = QueryInt(c, "limit", DefaultLimit)
-	if limit <= 0 {
-		limit = DefaultLimit
+// PageOf reads which part of a list is asked for. Asking for too much gets the most there
+// is, and the answer says how much that was.
+func PageOf(c *gin.Context) (limit, offset int) {
+	limit, offset = usualLimit, 0
+	if n, err := strconv.Atoi(c.Query("limit")); err == nil && n > 0 {
+		limit = min(n, largestLimit)
 	}
-	if limit > MaxLimit {
-		limit = MaxLimit
-	}
-
-	offset = QueryInt(c, "offset", 0)
-	if offset < 0 {
-		offset = 0
+	if n, err := strconv.Atoi(c.Query("offset")); err == nil && n > 0 {
+		offset = n
 	}
 	return limit, offset
 }

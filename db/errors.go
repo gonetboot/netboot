@@ -16,34 +16,41 @@ package db
 import (
 	"errors"
 
+	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
+	engine "modernc.org/sqlite"
+	codes "modernc.org/sqlite/lib"
 )
 
-// The handle is opened with gorm.Config{TranslateError: true}, which is what
-// turns each driver's own error for these three conditions into one shared
-// sentinel. Without it, a duplicate key is a *pq.Error on PostgreSQL, a
-// *mysql.MySQLError on MySQL and a bare string on SQLite, and every caller
-// wanting to answer "was that a conflict?" has to know all three.
+// IsNotFound reports whether a query for one row found none.
+func IsNotFound(err error) bool { return errors.Is(err, gorm.ErrRecordNotFound) }
 
-// IsNotFound reports whether err is GORM's record-not-found error.
-func IsNotFound(err error) bool {
-	return errors.Is(err, gorm.ErrRecordNotFound)
-}
+// IsDuplicateKey reports whether a write was refused because a row like it is there already.
+func IsDuplicateKey(err error) bool { return errors.Is(err, gorm.ErrDuplicatedKey) }
 
-// IsDuplicateKey reports whether err is a unique-constraint violation.
-//
-// This is what separates a 409 from a 500 on every create and rename in the
-// API, so it is worth being exact about: it means the row conflicts with one
-// that already exists, not that the request was malformed.
-func IsDuplicateKey(err error) bool {
-	return errors.Is(err, gorm.ErrDuplicatedKey)
-}
+// IsForeignKeyViolation reports whether a write was refused because it would leave a row
+// pointing at one that is not there, which is mostly a delete of something still in use.
+func IsForeignKeyViolation(err error) bool { return errors.Is(err, gorm.ErrForeignKeyViolated) }
 
-// IsForeignKeyViolation reports whether err is a foreign-key violation.
-//
-// In practice this is almost always a delete that would orphan something — a
-// row still referenced by another — and it deserves a message naming what is
-// still pointing at it rather than a generic conflict.
-func IsForeignKeyViolation(err error) bool {
-	return errors.Is(err, gorm.ErrForeignKeyViolated)
+// isBusy reports whether a transaction lost to another one and may well succeed if it is
+// tried again. Anything else is a fault in the statement, and trying it again would only
+// delay the news.
+func isBusy(err error) bool {
+	if e, ok := errors.AsType[interface {
+		error
+		SQLState() string
+	}](err); ok {
+		const serializationFailure, deadlockDetected = "40001", "40P01"
+		return e.SQLState() == serializationFailure || e.SQLState() == deadlockDetected
+	}
+	if e, ok := errors.AsType[*mysql.MySQLError](err); ok {
+		const lockWaitTimeout, deadlock = 1205, 1213
+		return e.Number == lockWaitTimeout || e.Number == deadlock
+	}
+	if e, ok := errors.AsType[*engine.Error](err); ok {
+		// The low byte is the error, and what is above it says which kind of it.
+		primary := e.Code() & 0xff
+		return primary == codes.SQLITE_BUSY || primary == codes.SQLITE_LOCKED
+	}
+	return false
 }

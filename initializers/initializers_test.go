@@ -11,90 +11,134 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package initializers_test
+package initializers
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/config"
-	"github.com/gonetboot/netboot/initializers"
+	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/testsupport/check"
 )
 
 func TestLoadEnv(t *testing.T) {
-	t.Run("missing file is not an error", func(t *testing.T) {
-		// .env is a convenience for running from a checkout; every deployed
-		// form of this server sets real environment variables instead.
-		if err := initializers.LoadEnv(filepath.Join(t.TempDir(), "absent.env")); err != nil {
-			t.Fatalf("LoadEnv on a missing file = %v, want nil", err)
-		}
-	})
+	dir := t.TempDir()
+	check.OK(t, LoadEnv(filepath.Join(dir, "none")))
 
-	t.Run("loads values", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), ".env")
-		if err := os.WriteFile(path, []byte("SKELETON_TEST_FROM_DOTENV=yes\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("SKELETON_TEST_FROM_DOTENV", "")
-		_ = os.Unsetenv("SKELETON_TEST_FROM_DOTENV")
+	file := filepath.Join(dir, ".env")
+	check.OK(t, os.WriteFile(file, []byte("NETBOOT_TEST_FILE=from the file\nNETBOOT_TEST_BOTH=from the file\n"), 0o600))
+	t.Setenv("NETBOOT_TEST_BOTH", "from the environment")
+	t.Setenv("NETBOOT_TEST_FILE", "") // so that it is put back afterwards
+	check.OK(t, os.Unsetenv("NETBOOT_TEST_FILE"))
+	check.OK(t, LoadEnv(file))
+	check.Equal(t, "what only the file has", os.Getenv("NETBOOT_TEST_FILE"), "from the file")
+	check.Equal(t, "what both have", os.Getenv("NETBOOT_TEST_BOTH"), "from the environment")
 
-		if err := initializers.LoadEnv(path); err != nil {
-			t.Fatalf("LoadEnv = %v", err)
-		}
-		if got := os.Getenv("SKELETON_TEST_FROM_DOTENV"); got != "yes" {
-			t.Fatalf("value = %q, want yes", got)
-		}
-		t.Cleanup(func() { _ = os.Unsetenv("SKELETON_TEST_FROM_DOTENV") })
-	})
-
-	t.Run("the environment wins over the file", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), ".env")
-		if err := os.WriteFile(path, []byte("SKELETON_TEST_PRECEDENCE=from-file\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("SKELETON_TEST_PRECEDENCE", "from-env")
-
-		if err := initializers.LoadEnv(path); err != nil {
-			t.Fatalf("LoadEnv = %v", err)
-		}
-		// This is what makes `DB_DRIVER=postgres ./netboot` work in a directory
-		// whose .env names SQLite.
-		if got := os.Getenv("SKELETON_TEST_PRECEDENCE"); got != "from-env" {
-			t.Fatalf("value = %q, want the environment to win", got)
-		}
-	})
-
-	t.Run("an unparseable file is an error", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), ".env")
-		if err := os.WriteFile(path, []byte("this is not = a valid \x00 line\n\x00\x00"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		// Starting with silently-default configuration is worse than not
-		// starting: the operator intended settings that are not being applied.
-		if err := initializers.LoadEnv(path); err == nil {
-			t.Skip("godotenv accepted this input; the guard is still correct for input it rejects")
-		}
-	})
+	check.Fails(t, LoadEnv(dir), dir)
 }
 
-func TestBootstrapLogging(t *testing.T) {
-	tests := []struct {
-		format string
-		env    string
+func TestNewLogger(t *testing.T) {
+	was := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(was) })
+
+	var text, json bytes.Buffer
+	NewLogger(config.Log{Level: slog.LevelWarn}, &text).Info("quiet")
+	check.Equal(t, "what is logged below its level", text.String(), "")
+
+	NewLogger(config.Log{Level: slog.LevelDebug, JSON: true}, &json)
+	slog.Warn("from a library")
+	check.Contains(t, json.String(), `"msg":"from a library"`)
+	check.Contains(t, json.String(), `"source"`)
+}
+
+func TestQueriesAreLoggedByHowTheyWent(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		took time.Duration
+		err  error
+		want string
 	}{
-		{format: "text", env: config.EnvDevelopment},
-		{format: "json", env: config.EnvProduction},
+		"a good one":               {0, nil, `level=DEBUG msg=query`},
+		"one that found nothing":   {0, gorm.ErrRecordNotFound, `level=DEBUG msg=query`},
+		"one that was given up on": {0, context.Canceled, `level=DEBUG msg=query`},
+		"one that failed":          {0, errors.New("no such table"), `level=ERROR msg="query failed"`},
+		"one that took long":       {time.Second, nil, `level=WARN msg="slow query"`},
+	} {
+		var out bytes.Buffer
+		q := queryLog{slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+		q.Trace(t.Context(), time.Now().Add(-c.took), func() (string, int64) { return "SELECT 1", 1 }, c.err)
+		if !strings.Contains(out.String(), c.want) {
+			t.Errorf("%s: %s, want %s", name, out.String(), c.want)
+		}
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.format, func(t *testing.T) {
-			cfg := config.Config{App: config.AppConfig{
-				Env: tc.env, Version: "test", LogFormat: tc.format,
-			}}
-			if log := initializers.BootstrapLogging(cfg); log == nil {
-				t.Fatal("BootstrapLogging returned nil")
-			}
-		})
+	var out bytes.Buffer
+	q := queryLog{slog.New(slog.NewTextHandler(&out, nil))}
+	q.Trace(t.Context(), time.Now(), func() (string, int64) { t.Error("this need not be worked out"); return "", 0 }, nil)
+	q.Info(t.Context(), "one %d", 1)
+	q.LogMode(0).Warn(t.Context(), "two %d", 2)
+	q.Error(t.Context(), "three %d", 3)
+	for _, want := range []string{"one 1", "two 2", "three 3"} {
+		check.Contains(t, out.String(), want)
 	}
+}
+
+func TestValuesStayOutOfTheLog(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	gdb, err := InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "deep", "er", "n.db"), MaxOpenConns: 1}, log)
+	check.OK(t, err)
+	check.OK(t, gdb.Exec("SELECT ?", "a password").Error)
+	check.Contains(t, out.String(), "SELECT ?")
+	check.Lacks(t, out.String(), "a password")
+	pool, err := gdb.DB()
+	check.OK(t, err)
+	check.OK(t, pool.Close())
+}
+
+func TestInitDatabaseSaysWhatIsWrongWithAFile(t *testing.T) {
+	t.Parallel()
+	dir, log := t.TempDir(), slog.New(slog.DiscardHandler)
+	_, err := InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: dir}, log)
+	check.Fails(t, err, dir, "write to")
+
+	file := filepath.Join(dir, "file")
+	check.OK(t, os.WriteFile(file, nil, 0o600))
+	_, err = InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: filepath.Join(file, "n.db")}, log)
+	check.Fails(t, err, "make the folder")
+
+	_, err = InitDatabase(t.Context(), config.Database{Engine: "oracle"}, log)
+	check.Fails(t, err, "oracle")
+}
+
+// pool answers after it has been asked a number of times.
+type pool struct{ silent int }
+
+func (p *pool) PingContext(context.Context) error {
+	if p.silent--; p.silent >= 0 {
+		return errors.New("connection refused")
+	}
+	return nil
+}
+
+func TestConnectWaitsForAServer(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.DiscardHandler)
+	check.OK(t, connect(t.Context(), &pool{silent: 1}, config.Database{Engine: db.Postgres}, log))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	err := connect(ctx, &pool{silent: 1000}, config.Database{Engine: db.Postgres}, log)
+	check.True(t, "it stops when the server is told to", errors.Is(err, context.DeadlineExceeded))
 }

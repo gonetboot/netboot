@@ -1,0 +1,164 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/gonetboot/netboot/app"
+	"github.com/gonetboot/netboot/app/apptest"
+	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/testsupport"
+	"github.com/gonetboot/netboot/testsupport/check"
+)
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	type health struct {
+		Status, Version, Database string
+		Interface                 bool
+	}
+	answer := server.Client().Get("/health").Is(http.StatusOK)
+	got := apptest.Read[health](answer)
+	got.Interface = false // As this was built, or not.
+	check.Equal(t, "how it is", got, health{Status: "ok", Version: apptest.Version, Database: "ok"})
+	check.Equal(t, "whether it is kept", answer.Header.Get("Cache-Control"), "no-store")
+
+	pool, err := server.DB.DB()
+	check.OK(t, err)
+	check.OK(t, pool.Close())
+	got = apptest.Read[health](server.Client().Get("/health").Is(http.StatusServiceUnavailable))
+	check.Equal(t, "without its database", got.Status+" "+got.Database, "degraded unreachable")
+}
+
+func TestMetrics(t *testing.T) {
+	t.Parallel()
+	open := apptest.Start(t)
+	open.Client().Get("/api/v1/nothing").Is(http.StatusNotFound)
+	open.Client().Get("/health")
+	got := string(open.Client().Get("/metrics").Is(http.StatusOK).Body)
+	for _, want := range []string{
+		`netboot_build_info{goversion="go`, `version="` + apptest.Version + `"} 1`,
+		`netboot_http_requests_total{method="GET",route="/health",status="200"} 1`,
+		`netboot_http_requests_total{method="GET",route="none",status="404"} 1`,
+		`netboot_http_requests_in_flight 1`,
+	} {
+		check.Contains(t, got, want)
+	}
+
+	closed := apptest.Start(t, func(c *config.Config) { c.MetricsToken = "a token" }).Client()
+	closed.Get("/metrics").Is(http.StatusUnauthorized)
+	closed.With("Authorization", "Bearer another").Get("/metrics").Is(http.StatusUnauthorized)
+	closed.With("Authorization", "Bearer a token").Get("/metrics").Is(http.StatusOK)
+}
+
+func TestEveryAnswerSaysWhatABrowserMayDoWithIt(t *testing.T) {
+	t.Parallel()
+	client := apptest.Start(t).Client()
+	for _, path := range []string{"/health", "/nothing.txt"} {
+		header := client.Get(path).Header
+		check.Contains(t, header.Get("Content-Security-Policy"), "default-src 'self'")
+		check.Equal(t, "guessing what a file is", header.Get("X-Content-Type-Options"), "nosniff")
+		check.Equal(t, "being put into another page", header.Get("X-Frame-Options"), "DENY")
+		check.True(t, "it has its number", header.Get("X-Request-ID") != "")
+	}
+}
+
+func TestAWrongMethodIsRefused(t *testing.T) {
+	t.Parallel()
+	answer := apptest.Start(t).Client().Do(http.MethodPost, "/health", nil).Is(http.StatusMethodNotAllowed)
+	check.Contains(t, string(answer.Body), "POST is not something /health does")
+}
+
+func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
+	t.Parallel()
+	var log bytes.Buffer
+	cfg := config.Config{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
+	server, err := app.New(cfg, "", testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)))
+	check.OK(t, err)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/nothing.txt", http.NoBody)
+	request.RemoteAddr = "10.0.0.1:5000"
+	request.Header.Set("X-Forwarded-For", "198.51.100.7")
+	server.ServeHTTP(httptest.NewRecorder(), request)
+	check.Contains(t, log.String(), "client=198.51.100.7 proxy=10.0.0.1")
+}
+
+func freeAddress(t *testing.T) string {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	check.OK(t, err)
+	defer func() { _ = listener.Close() }()
+	return listener.Addr().String()
+}
+
+func TestRunServesUntilItIsToldToStop(t *testing.T) {
+	t.Parallel()
+	addr := freeAddress(t)
+	server, err := app.New(config.Config{Addr: addr}, "", testsupport.OpenDB(t), testsupport.Logger())
+	check.OK(t, err)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx) }()
+
+	check.OK(t, answers(t, addr))
+	stop()
+	select {
+	case err := <-done:
+		check.OK(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("it did not stop")
+	}
+}
+
+func answers(t *testing.T, addr string) error {
+	t.Helper()
+	var last error
+	for range 100 {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/health", http.NoBody)
+		if err != nil {
+			return err
+		}
+		answer, err := http.DefaultClient.Do(request)
+		if err == nil {
+			defer func() { _ = answer.Body.Close() }()
+			if answer.StatusCode != http.StatusOK {
+				return fmt.Errorf("the server answered %s", answer.Status)
+			}
+			return nil
+		}
+		last = err
+		time.Sleep(20 * time.Millisecond)
+	}
+	return last
+}
+
+func TestRunSaysWhenItsAddressIsTaken(t *testing.T) {
+	t.Parallel()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	check.OK(t, err)
+	defer func() { _ = listener.Close() }()
+	server, err := app.New(config.Config{Addr: listener.Addr().String()}, "", testsupport.OpenDB(t), testsupport.Logger())
+	check.OK(t, err)
+	check.Fails(t, server.Run(t.Context()), "in use")
+}

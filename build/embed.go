@@ -11,33 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package build carries the generated artefacts that are compiled into the
-// binary, and is the only hand-written file in this directory.
+// Package build is what `make build` puts into the server.
 //
-// Two things about //go:embed shape this package and are worth stating, because
-// both are the kind of constraint that is discovered by a broken build rather
-// than read about:
-//
-// The `all:` prefix is required. Without it, embed skips files beginning with
-// "." or "_", which means build/spa/.gitkeep is not embedded, which means an
-// empty spa directory has nothing in it to embed, which means a clean checkout
-// does not compile. The .gitkeep is what keeps the directory present in git and
-// `all:` is what keeps it visible to embed.
-//
-// An embed pattern cannot contain "..", so the generated tree has to live
-// beside the package that embeds it. That is why Vite is configured to write
-// into build/spa rather than into a dist directory under frontend/, and why
-// both `make build` and `make run` build the SPA before the binary. //go:embed
-// resolves at compile time, so getting that order wrong produces a server that
-// builds cleanly and serves the interface as it was at the last SPA build —
-// which is a 404 on the front page of a clean checkout, and something subtler
-// on a working one: a page that loads and is simply the version it was before
-// whatever you just changed.
-//
-// A missing interface is a supported state, not an error. Running the API
-// without a UI is useful — during development, and for anyone who only wants
-// the JSON — so HasSPA reports it and the router adapts rather than refusing to
-// start.
+// The interface is built into spa/ here, beside this file, because go:embed takes nothing
+// from outside the folder of the package that asks for it. It is taken in when the server is
+// compiled, so the interface has to be built first. The `all:` has it take .gitkeep along,
+// without which a fresh checkout, where the folder is otherwise empty, would not compile.
 package build
 
 import (
@@ -46,22 +25,14 @@ import (
 )
 
 //go:embed all:spa
-var spaFS embed.FS
+var embedded embed.FS
 
-// SPA returns the built single-page application rooted at its index.
-func SPA() (fs.FS, error) {
-	return fs.Sub(spaFS, "spa")
-}
-
-// HasSPA reports whether an interface was compiled in.
-//
-// The test is for index.html rather than for the directory: the directory
-// always exists, because .gitkeep keeps it there.
-func HasSPA() bool {
-	sub, err := SPA()
+// Interface is the web interface as it was built, or an empty folder for a server that was
+// compiled without it.
+func Interface() fs.FS {
+	files, err := fs.Sub(embedded, "spa")
 	if err != nil {
-		return false
+		panic(err) // The name of the folder is wrong, and it is written ten lines above.
 	}
-	info, err := fs.Stat(sub, "index.html")
-	return err == nil && !info.IsDir()
+	return files
 }

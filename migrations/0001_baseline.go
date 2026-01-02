@@ -15,64 +15,44 @@ package migrations
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
 
-	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/db"
 )
 
-// baselineTables is every table in the initial schema, in dependency order.
-//
-// Order matters because foreign keys are created with the table that holds
-// them: a table cannot reference one that does not exist yet.
-func baselineTables() []any {
-	return []any{
-		&models.Widget{},
-	}
+// tables is every table, each after those it points at.
+func tables() []any {
+	return []any{}
 }
 
-// m0001Baseline creates the initial schema.
-//
-// Until the first release this migration may be edited freely. From the first
-// tag onwards it has run somewhere and is frozen: every later change is a new
-// NNNN_short_description.go appended to All().
-func m0001Baseline() *gormigrate.Migration {
+// baseline makes the whole schema. Until the first release it changes with it, and nothing
+// else is added: a database made before a change is refused at the next start, by Verify.
+func baseline() *gormigrate.Migration {
 	return &gormigrate.Migration{
 		ID: "0001_baseline",
-
 		Migrate: func(tx *gorm.DB) error {
-			// Table options are pinned on MySQL and MariaDB. Left to the
-			// server's defaults, the character set depends on how the engine
-			// was configured — and utf8mb3, which older installations still
-			// default to, silently truncates anything outside the basic plane.
-			if tx.Dialector.Name() == "mysql" {
-				tx = tx.Set("gorm:table_options",
-					"ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
+			if tx.Name() == db.MySQL {
+				// Said rather than left to the server, whose own may not hold every letter.
+				tx = tx.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
 			}
-
-			for _, table := range baselineTables() {
-				// Skipped rather than failed, so this is safe to re-run against
-				// a database where a previous attempt got part way.
+			for _, table := range tables() {
+				// What a start that was cut short has made already.
 				if tx.Migrator().HasTable(table) {
 					continue
 				}
 				if err := tx.Migrator().CreateTable(table); err != nil {
-					return fmt.Errorf("create table for %T: %w", table, err)
+					return fmt.Errorf("make the table for %T: %w", table, err)
 				}
 			}
 			return nil
 		},
-
 		Rollback: func(tx *gorm.DB) error {
-			// Reverse order, so a table is dropped before whatever it points at.
-			tables := baselineTables()
-			for i := len(tables) - 1; i >= 0; i-- {
-				if !tx.Migrator().HasTable(tables[i]) {
-					continue
-				}
-				if err := tx.Migrator().DropTable(tables[i]); err != nil {
-					return fmt.Errorf("drop table for %T: %w", tables[i], err)
+			for _, table := range slices.Backward(tables()) {
+				if err := tx.Migrator().DropTable(table); err != nil {
+					return fmt.Errorf("remove the table for %T: %w", table, err)
 				}
 			}
 			return nil

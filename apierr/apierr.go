@@ -11,149 +11,195 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package apierr is the vocabulary of errors the API can return.
+// Package apierr is what a client can be told went wrong.
 //
-// Services return these; handlers do not translate them. The alternative — each
-// handler mapping its service's errors onto status codes — means the same
-// condition becomes a 404 in one endpoint and a 400 in another, and nobody
-// notices because no single file shows both.
-//
-// The Code on each error is part of the API contract. Clients branch on it, so
-// the string is as much an interface as the JSON field names are: add codes
-// freely, never repurpose one.
+// Services return these, and nothing in between translates them, so that the same thing gets
+// the same answer everywhere. The code is for programs, which branch on it: add as many as
+// it takes, and never have one mean something else.
 package apierr
 
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 )
 
-// Code is a stable, machine-readable identifier for a class of failure.
+// Code says what kind of thing went wrong.
 type Code string
 
-// The codes. Grouped by the status they map to.
+// The codes.
 const (
 	CodeBadRequest   Code = "bad_request"
-	CodeValidation   Code = "validation_failed"
+	CodeInvalid      Code = "invalid"
 	CodeUnauthorized Code = "unauthorized"
 	CodeForbidden    Code = "forbidden"
 	CodeNotFound     Code = "not_found"
+	CodeNoMethod     Code = "method_not_allowed"
 	CodeConflict     Code = "conflict"
 	CodeInUse        Code = "in_use"
-	CodeRateLimited  Code = "rate_limited"
-	CodeInternal     Code = "internal_error"
+	CodeTooLarge     Code = "too_large"
+	CodeTooMany      Code = "too_many_requests"
+	CodeCancelled    Code = "cancelled"
 	CodeUnavailable  Code = "unavailable"
+	CodeInternal     Code = "internal"
 )
 
-// Error is an API-level failure: something a client can be told about.
-//
-// Wrapped holds the underlying cause. It is never serialised — a client is told
-// what went wrong in terms of its own request, and the driver error that
-// produced it goes to the log, where it is useful and not a disclosure.
+// clientClosedRequest is no official status. It is nginx's for a client that hung up, which
+// is neither a success nor a fault of the server's.
+const clientClosedRequest = 499
+
+var statuses = map[Code]int{
+	CodeBadRequest:   http.StatusBadRequest,
+	CodeInvalid:      http.StatusUnprocessableEntity,
+	CodeUnauthorized: http.StatusUnauthorized,
+	CodeForbidden:    http.StatusForbidden,
+	CodeNotFound:     http.StatusNotFound,
+	CodeNoMethod:     http.StatusMethodNotAllowed,
+	CodeConflict:     http.StatusConflict,
+	CodeInUse:        http.StatusConflict,
+	CodeTooLarge:     http.StatusRequestEntityTooLarge,
+	CodeTooMany:      http.StatusTooManyRequests,
+	CodeCancelled:    clientClosedRequest,
+	CodeUnavailable:  http.StatusServiceUnavailable,
+	CodeInternal:     http.StatusInternalServerError,
+}
+
+// Error is something a client can be told about, in a sentence for people.
 type Error struct {
 	Code    Code
-	Status  int
 	Message string
+
+	// Fields is what is wrong with each field of the request, by its name in the request.
+	Fields map[string]string
+
+	// Details is what a program may need beyond the code.
 	Details map[string]any
-	Wrapped error
+
+	// cause is for the log. A client is never shown it.
+	cause error
 }
 
+// Error is the sentence with its cause, for the log.
 func (e *Error) Error() string {
-	if e.Wrapped != nil {
-		return fmt.Sprintf("%s: %s: %v", e.Code, e.Message, e.Wrapped)
+	if e.cause != nil {
+		return e.Message + ": " + e.cause.Error()
 	}
-	return fmt.Sprintf("%s: %s", e.Code, e.Message)
+	return e.Message
 }
 
-func (e *Error) Unwrap() error { return e.Wrapped }
+func (e *Error) Unwrap() error { return e.cause }
 
-// WithDetails attaches structured detail to the error, for the cases where a
-// sentence is not enough — which field failed validation, what is still
-// referencing the row being deleted.
-func (e *Error) WithDetails(details map[string]any) *Error {
-	e.Details = details
+// Status is the HTTP status that goes with it.
+func (e *Error) Status() int { return statuses[e.Code] }
+
+// Because keeps what led to it, for the log.
+func (e *Error) Because(cause error) *Error {
+	e.cause = cause
 	return e
 }
 
-// Wrap attaches the underlying cause, for the log.
-func (e *Error) Wrap(err error) *Error {
-	e.Wrapped = err
+// With adds a detail for programs.
+func (e *Error) With(name string, value any) *Error {
+	if e.Details == nil {
+		e.Details = map[string]any{}
+	}
+	e.Details[name] = value
 	return e
 }
 
-// As returns err as an *Error, and whether it was one.
-func As(err error) (*Error, bool) {
-	var e *Error
-	ok := errors.As(err, &e)
-	return e, ok
+func newError(code Code, format string, args []any) *Error {
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
 }
 
-// BadRequest is a request the server could not act on: malformed JSON, a path
-// parameter that is not a number.
-func BadRequest(format string, args ...any) *Error {
-	return &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Message: fmt.Sprintf(format, args...)}
-}
+// BadRequest is a request that makes no sense: no JSON, or a letter where a number goes.
+func BadRequest(format string, args ...any) *Error { return newError(CodeBadRequest, format, args) }
 
-// Validation is a well-formed request whose contents are not acceptable.
-//
-// Distinct from BadRequest because the client can act on it differently: a
-// validation failure names a field the user can correct, a bad request means
-// the client itself is wrong.
-func Validation(format string, args ...any) *Error {
-	return &Error{Code: CodeValidation, Status: http.StatusUnprocessableEntity, Message: fmt.Sprintf(format, args...)}
-}
+// Invalid is a request that makes sense and cannot be done as it stands. What is wrong with
+// a field of it is better said with Fields.
+func Invalid(format string, args ...any) *Error { return newError(CodeInvalid, format, args) }
 
-// Unauthorized means the caller is not authenticated.
-func Unauthorized(format string, args ...any) *Error {
-	return &Error{Code: CodeUnauthorized, Status: http.StatusUnauthorized, Message: fmt.Sprintf(format, args...)}
-}
+// Unauthorized is a request from somebody who has not said who they are.
+func Unauthorized(format string, args ...any) *Error { return newError(CodeUnauthorized, format, args) }
 
-// Forbidden means the caller is authenticated but not permitted.
-func Forbidden(format string, args ...any) *Error {
-	return &Error{Code: CodeForbidden, Status: http.StatusForbidden, Message: fmt.Sprintf(format, args...)}
-}
+// Forbidden is a request from somebody who may not do this.
+func Forbidden(format string, args ...any) *Error { return newError(CodeForbidden, format, args) }
 
-// NotFound means the addressed resource does not exist.
-func NotFound(format string, args ...any) *Error {
-	return &Error{Code: CodeNotFound, Status: http.StatusNotFound, Message: fmt.Sprintf(format, args...)}
-}
+// NotFound is a request about something that is not there.
+func NotFound(format string, args ...any) *Error { return newError(CodeNotFound, format, args) }
 
-// Conflict means the request collides with existing state — a duplicate name,
-// a concurrent modification.
-func Conflict(format string, args ...any) *Error {
-	return &Error{Code: CodeConflict, Status: http.StatusConflict, Message: fmt.Sprintf(format, args...)}
-}
+// Conflict is a request that does not go with how things are, such as a name that is taken.
+func Conflict(format string, args ...any) *Error { return newError(CodeConflict, format, args) }
 
-// InUse means the resource cannot be removed because something references it.
-//
-// Separate from Conflict despite sharing a status: it is the single most common
-// failed delete in a system built on inheritance, and a client that can
-// recognise it can offer to show what is still pointing at the row.
-func InUse(format string, args ...any) *Error {
-	return &Error{Code: CodeInUse, Status: http.StatusConflict, Message: fmt.Sprintf(format, args...)}
-}
+// InUse is a request to remove what something else still needs.
+func InUse(format string, args ...any) *Error { return newError(CodeInUse, format, args) }
 
-// RateLimited means the caller should slow down.
-func RateLimited(format string, args ...any) *Error {
-	return &Error{Code: CodeRateLimited, Status: http.StatusTooManyRequests, Message: fmt.Sprintf(format, args...)}
-}
+// TooLarge is a request bigger than this server takes.
+func TooLarge(format string, args ...any) *Error { return newError(CodeTooLarge, format, args) }
 
-// Internal is an unexpected failure.
-//
-// The message is deliberately fixed and uninformative. Everything worth knowing
-// about a 500 belongs in the log, correlated by request ID; putting it in the
-// response only tells an unauthenticated caller about the internals.
-func Internal(err error) *Error {
-	return &Error{
-		Code:    CodeInternal,
-		Status:  http.StatusInternalServerError,
-		Message: "internal error",
-		Wrapped: err,
+// TooMany is a request from somebody who has made too many.
+func TooMany(format string, args ...any) *Error { return newError(CodeTooMany, format, args) }
+
+// Unavailable is a request that something this server depends on could not answer.
+func Unavailable(format string, args ...any) *Error { return newError(CodeUnavailable, format, args) }
+
+// Cancelled is a request that nobody is waiting for any more.
+func Cancelled() *Error { return newError(CodeCancelled, "the request was given up on", nil) }
+
+// Internal is a request that failed for a reason a client cannot do anything about, which
+// the log has.
+func Internal() *Error { return newError(CodeInternal, "something went wrong on the server", nil) }
+
+// NoMethod is a request to do something with an address that it does not do.
+func NoMethod(format string, args ...any) *Error { return newError(CodeNoMethod, format, args) }
+
+// Fields collects what is wrong with a request, by the field it is about, so that a form can
+// say all of it at once and each where it belongs.
+type Fields map[string]string
+
+// Add says what is wrong with a field. The first thing said about one stands: what comes
+// after is mostly a consequence.
+func (f Fields) Add(name, format string, args ...any) {
+	if _, said := f[name]; !said {
+		f[name] = fmt.Sprintf(format, args...)
 	}
 }
 
-// Unavailable means a dependency the request needed is down.
-func Unavailable(format string, args ...any) *Error {
-	return &Error{Code: CodeUnavailable, Status: http.StatusServiceUnavailable, Message: fmt.Sprintf(format, args...)}
+// Err is nothing when nothing was said, and an Invalid otherwise.
+func (f Fields) Err() error {
+	if len(f) == 0 {
+		return nil
+	}
+	sentences := make([]string, 0, len(f))
+	for _, name := range slices.Sorted(maps.Keys(f)) {
+		sentences = append(sentences, name+": "+f[name])
+	}
+	return &Error{Code: CodeInvalid, Message: strings.Join(sentences, "; "), Fields: f}
+}
+
+// CodeOf is the code of an error, and nothing for one that is not for clients.
+func CodeOf(err error) Code {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e.Code
+	}
+	return ""
+}
+
+// FieldsOf is what an error says is wrong with each field.
+func FieldsOf(err error) map[string]string {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e.Fields
+	}
+	return nil
+}
+
+// Message is the sentence in an error for whoever reads it: a client's, without the cause,
+// and any other as it is.
+func Message(err error) string {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e.Message
+	}
+	return err.Error()
 }

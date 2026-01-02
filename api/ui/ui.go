@@ -11,172 +11,107 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package ui serves the embedded single-page application.
-//
-// It is registered last and claims Gin's NoRoute handler, so it can never
-// shadow a real endpoint: anything the router matched has already been handled
-// by the time this runs.
+// Package ui serves the web interface, which is compiled into the server.
 package ui
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
 	"io/fs"
-	"log/slog"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/apierr"
-	"github.com/gonetboot/netboot/build"
 	"github.com/gonetboot/netboot/middlewares/response"
 )
 
-// The paths that must 404 as JSON rather than fall through to the application
-// shell.
-//
-// Without this, a typo in an API path returns 200 and a page of HTML, and the
-// client reports "unexpected token < in JSON" — which sends whoever is
-// debugging it looking at their parser instead of at their URL.
-//
-// The two lists differ in how they match, and the distinction is load-bearing.
-// apiPrefixes end in "/" and own their whole subtree. apiRoots are bare names,
-// and matching those by prefix would swallow any interface route that merely
-// starts with the same letters — "/healthy-systems" is not "/health", and
-// answering it with a JSON 404 would break a page rather than protect an
-// endpoint.
-var (
-	apiPrefixes = []string{"/api/"}
-	apiRoots    = []string{"/health", "/metrics", "/swagger"}
-)
+// page is the one page there is. Which of its views is shown, the address says, and the page
+// works that out by itself.
+const page = "index.html"
 
-// RegisterRoutes mounts the interface. Call it last.
-func RegisterRoutes(r *gin.Engine, log *slog.Logger) {
-	sub, err := build.SPA()
-	if err != nil || !build.HasSPA() {
-		log.Warn("web interface not compiled in; serving the API only",
-			"hint", "run `make build`, which builds the SPA before the binary")
-		r.NoRoute(jsonNotFound)
-		return
+// UI is the interface.
+type UI struct {
+	files fs.FS
+	html  []byte
+}
+
+// New takes the interface as it was built. Without a page in it, a server answers its API
+// and nothing else.
+func New(files fs.FS) (*UI, error) {
+	html, err := fs.ReadFile(files, page)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
+	return &UI{files: files, html: html}, nil
+}
 
-	// Both are conventionally fetched from the root by browsers and crawlers
-	// regardless of what the application does, so they get real routes rather
-	// than relying on the fallback.
-	r.GET("/favicon.ico", func(c *gin.Context) { serveFile(c, sub, "favicon.ico") })
-	r.GET("/robots.txt", func(c *gin.Context) { serveFile(c, sub, "robots.txt") })
+// Built reports whether there is an interface to serve.
+func (u *UI) Built() bool { return len(u.html) > 0 }
 
-	r.NoRoute(func(c *gin.Context) {
-		if isAPIPath(c.Request.URL.Path) {
-			jsonNotFound(c)
-			return
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// Policy says where the page may load anything from, which is here. The one script written
+// into the page itself, which sets light or dark before anything is drawn, is allowed by
+// what is in it, so that no other can be slipped in.
+func (u *UI) Policy() string {
+	scripts := []string{"script-src 'self'"}
+	for _, script := range inlineScript.FindAllSubmatch(u.html, -1) {
+		sum := sha256.Sum256(script[1])
+		scripts = append(scripts, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+	}
+	return strings.Join([]string{
+		"default-src 'self'",
+		strings.Join(scripts, " "),
+		"style-src 'self'",
+		"img-src 'self' data:",
+		"object-src 'none'",
+		"base-uri 'self'",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
+	}, "; ")
+}
+
+// Handle answers whatever address nothing else here answers: a file of the interface, or the
+// page, which knows what to show at its own addresses.
+func (u *UI) Handle(c *gin.Context) {
+	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
+	switch {
+	case !u.Built(), !reads(c.Request.Method), strings.HasPrefix(name+"/", "api/"):
+		response.Fail(c, apierr.NotFound("there is nothing at %s", c.Request.URL.Path))
+
+	case name != page && u.has(name):
+		// What is in a file under assets is in its name, so it never changes under it.
+		if strings.HasPrefix(name, "assets/") {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			c.Header("Cache-Control", "no-cache")
 		}
-		serveSPA(c, sub)
-	})
-}
+		http.ServeFileFS(c.Writer, c.Request, u.files, name)
 
-func isAPIPath(p string) bool {
-	for _, prefix := range apiPrefixes {
-		if strings.HasPrefix(p, prefix) {
-			return true
-		}
-	}
-	for _, root := range apiRoots {
-		if p == root || strings.HasPrefix(p, root+"/") {
-			return true
-		}
-	}
-	return false
-}
+	case name != page && meansAFile(name):
+		response.Fail(c, apierr.NotFound("there is no file %s", c.Request.URL.Path))
 
-func jsonNotFound(c *gin.Context) {
-	response.Fail(c, apierr.NotFound("no such endpoint"))
-}
-
-// serveSPA serves a real file when one exists at the path, and the application
-// shell otherwise.
-//
-// The fallback is what makes client-side routing work: a browser asked to open
-// /systems/42 directly requests that path from the server, which has no such
-// file, and must answer with index.html so the router can take over.
-func serveSPA(c *gin.Context, sub fs.FS) {
-	name := strings.TrimPrefix(path.Clean("/"+c.Request.URL.Path), "/")
-	if name == "" {
-		name = "index.html"
-	}
-
-	// path.Clean has already resolved any "..", so a traversal cannot survive
-	// it. This is the belt to that braces: fs.FS rejects such names anyway, and
-	// being explicit costs one comparison on a path that serves static assets.
-	if name == ".." || strings.HasPrefix(name, "../") {
-		jsonNotFound(c)
-		return
-	}
-
-	if info, err := fs.Stat(sub, name); err == nil && !info.IsDir() {
-		serveFile(c, sub, name)
-		return
-	}
-	serveFile(c, sub, "index.html")
-}
-
-func serveFile(c *gin.Context, sub fs.FS, name string) {
-	data, err := fs.ReadFile(sub, name)
-	if err != nil {
-		jsonNotFound(c)
-		return
-	}
-
-	// Vite content-hashes everything under assets/, so those names change
-	// whenever their contents do and can be cached forever. The shell must not
-	// be cached at all: it is the file that names the current asset bundle, and
-	// a stale copy points a browser at a bundle that no longer exists.
-	if strings.HasPrefix(name, "assets/") {
-		c.Header("Cache-Control", "public, max-age=31536000, immutable")
-	} else {
-		c.Header("Cache-Control", "no-store")
-	}
-
-	c.Data(http.StatusOK, contentType(name), data)
-}
-
-// contentType maps an extension to a MIME type explicitly.
-//
-// http.DetectContentType is not usable here: it sniffs content, and for
-// JavaScript and CSS it returns text/plain. With X-Content-Type-Options set to
-// nosniff — which the security headers do set — a browser refuses to execute or
-// apply either, and the page loads blank with no error anyone can act on.
-func contentType(name string) string {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".html":
-		return "text/html; charset=utf-8"
-	case ".js", ".mjs":
-		return "text/javascript; charset=utf-8"
-	case ".css":
-		return "text/css; charset=utf-8"
-	case ".json":
-		return "application/json; charset=utf-8"
-	case ".svg":
-		return "image/svg+xml"
-	case ".png":
-		return "image/png"
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".webp":
-		return "image/webp"
-	case ".gif":
-		return "image/gif"
-	case ".ico":
-		return "image/x-icon"
-	case ".woff2":
-		return "font/woff2"
-	case ".woff":
-		return "font/woff"
-	case ".map":
-		return "application/json; charset=utf-8"
-	case ".txt":
-		return "text/plain; charset=utf-8"
 	default:
-		return "application/octet-stream"
+		c.Header("Cache-Control", "no-cache")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", u.html)
 	}
+}
+
+// meansAFile reports whether whoever asks for this wants a file and not a page. A browser
+// with an old page open asks for that one's scripts, and would try to run the page it was
+// sent in their place.
+func meansAFile(name string) bool {
+	return strings.HasPrefix(name+"/", "assets/") || (!strings.Contains(name, "/") && path.Ext(name) != "")
+}
+
+func reads(method string) bool { return method == http.MethodGet || method == http.MethodHead }
+
+func (u *UI) has(name string) bool {
+	info, err := fs.Stat(u.files, name)
+	return err == nil && !info.IsDir()
 }

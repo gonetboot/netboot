@@ -11,44 +11,76 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package migrations_test
+package migrations
 
 import (
+	"errors"
+	"path/filepath"
 	"testing"
 
-	"github.com/gonetboot/netboot/migrations"
-	"github.com/gonetboot/netboot/testsupport"
+	"github.com/go-gormigrate/gormigrate/v2"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
+	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/db"
 )
 
-// TestUpDownUp runs every migration forward, all the way back, and forward
-// again. A Rollback that does not undo its Migrate fails here rather than on
-// the day somebody needs it.
-func TestUpDownUp(t *testing.T) {
-	gdb := testsupport.OpenDB(t)
-
-	if err := migrations.Run(gdb); err != nil {
-		t.Fatalf("migrate: %v", err)
+// file is a database without tables. The engines that are servers are for the tests in
+// engines_test.go, which can use testsupport.
+func file(t *testing.T) *gorm.DB {
+	t.Helper()
+	dsn := config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "n.db")}.DSN()
+	gdb, err := db.Open(db.SQLite, dsn, logger.Discard)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := migrations.Verify(gdb); err != nil {
-		t.Fatalf("verify after migrate: %v", err)
-	}
-	if pending, err := migrations.Pending(gdb); err != nil || len(pending) != 0 {
-		t.Fatalf("pending after migrate = %v, %v", pending, err)
-	}
-
-	for range migrations.All() {
-		if err := migrations.Rollback(gdb); err != nil {
-			t.Fatalf("rollback: %v", err)
+	t.Cleanup(func() {
+		if pool, err := gdb.DB(); err == nil {
+			_ = pool.Close()
 		}
-	}
-	if missing := migrations.MissingTables(gdb); len(missing) == 0 {
-		t.Fatal("rolling everything back left every table in place")
-	}
+	})
+	return gdb
+}
 
-	if err := migrations.Run(gdb); err != nil {
-		t.Fatalf("migrate again: %v", err)
+type lamp struct {
+	ID    uint64
+	Watts int
+	Color string
+}
+
+func TestMissingNamesTablesAndColumns(t *testing.T) {
+	t.Parallel()
+	gdb := file(t)
+	models := []any{&lamp{}}
+	if got, err := missing(gdb, models); err != nil || len(got) != 1 || got[0] != "the table lamps" {
+		t.Errorf("%v and %v, want the table", got, err)
 	}
-	if err := migrations.Verify(gdb); err != nil {
-		t.Fatalf("verify after re-migrate: %v", err)
+	if err := gdb.Exec("CREATE TABLE lamps (id INTEGER PRIMARY KEY, color TEXT, old TEXT)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if got, err := missing(gdb, models); err != nil || len(got) != 1 || got[0] != "lamps.watts" {
+		t.Errorf("%v and %v, want the column", got, err)
+	}
+	if _, err := missing(gdb, []any{"no model"}); err == nil {
+		t.Error("something that is no model should be refused")
+	}
+}
+
+func TestAMigrationThatFailsIsNotOnRecord(t *testing.T) {
+	t.Parallel()
+	gdb := file(t)
+	sorry := errors.New("sorry")
+	broken := []*gormigrate.Migration{{ID: "broken", Migrate: func(tx *gorm.DB) error {
+		if err := tx.Exec("CREATE TABLE half (n INTEGER)").Error; err != nil {
+			return err
+		}
+		return sorry
+	}}}
+	if err := gormigrate.New(gdb, options(gdb), broken).Migrate(); !errors.Is(err, sorry) {
+		t.Fatalf("%v, want the reason", err)
+	}
+	if gdb.Migrator().HasTable("half") {
+		t.Error("what it had done should have gone with it")
 	}
 }

@@ -14,83 +14,34 @@
 package testsupport_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/gonetboot/netboot/testsupport"
+	"github.com/gonetboot/netboot/testsupport/check"
 )
 
-type row struct {
-	ID   uint64 `gorm:"column:id;primaryKey;autoIncrement"`
-	Name string `gorm:"column:name;size:50"`
+func TestEveryTestHasADatabaseOfItsOwn(t *testing.T) {
+	t.Parallel()
+	one, other := testsupport.OpenDB(t), testsupport.OpenDB(t)
+	check.OK(t, one.Exec("CREATE TABLE notes (id INTEGER PRIMARY KEY)").Error)
+	t.Cleanup(func() { one.Exec("DROP TABLE notes") })
+	check.True(t, "it is there", one.Migrator().HasTable("notes"))
+	check.True(t, "the other one does not have it", !other.Migrator().HasTable("notes"))
+	check.True(t, "both have their tables", one.Migrator().HasTable("schema_migrations"))
 }
 
-func (row) TableName() string { return "rows" }
-
-func TestOpenDBIsUsable(t *testing.T) {
-	gdb := testsupport.OpenDB(t)
-
-	if err := gdb.AutoMigrate(&row{}); err != nil {
-		t.Fatalf("migrate: %v", err)
+func TestADatabaseIsHandedOnEmpty(t *testing.T) {
+	// One after another, so that the second gets what the first gave back.
+	for range 2 {
+		t.Run("", func(t *testing.T) {
+			gdb := testsupport.OpenDB(t)
+			if !gdb.Migrator().HasTable("marks") {
+				check.OK(t, gdb.Exec("CREATE TABLE marks (id INTEGER PRIMARY KEY)").Error)
+			}
+			var n int64
+			check.OK(t, gdb.Table("marks").Count(&n).Error)
+			check.Equal(t, "rows", n, int64(0))
+			check.OK(t, gdb.Exec("INSERT INTO marks VALUES (1)").Error)
+		})
 	}
-	if err := gdb.Create(&row{Name: "x"}).Error; err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-
-	var count int64
-	if err := gdb.Model(&row{}).Count(&count).Error; err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("count = %d, want 1", count)
-	}
-}
-
-// Each test gets its own database. Sharing one would make a test's result
-// depend on which others ran first, which is the failure that is hardest to
-// reproduce and easiest to introduce.
-func TestOpenDBIsIsolatedPerTest(t *testing.T) {
-	first := testsupport.OpenDB(t)
-	if err := first.AutoMigrate(&row{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	if err := first.Create(&row{Name: "only in the first"}).Error; err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-
-	second := testsupport.OpenDB(t)
-	if second.Migrator().HasTable(&row{}) {
-		t.Fatal("a second handle saw the first one's schema")
-	}
-}
-
-func TestResetSchemaDropsEverything(t *testing.T) {
-	gdb := testsupport.OpenDB(t)
-	if err := gdb.AutoMigrate(&row{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-
-	testsupport.ResetSchema(t, gdb)
-
-	if gdb.Migrator().HasTable(&row{}) {
-		t.Fatal("the table survived ResetSchema")
-	}
-
-	// SQLite's own bookkeeping tables are expected to remain; they are not
-	// droppable and were not created by the test.
-	tables, err := gdb.Migrator().GetTables()
-	if err != nil {
-		t.Fatalf("list tables: %v", err)
-	}
-	for _, table := range tables {
-		if !strings.HasPrefix(table, "sqlite_") {
-			t.Errorf("table %q survived ResetSchema", table)
-		}
-	}
-}
-
-func TestLoggerDiscards(t *testing.T) {
-	// Constructing components in a test that is not asserting on output must
-	// not print anything.
-	testsupport.Logger().Info("this must not appear in the test output")
 }
