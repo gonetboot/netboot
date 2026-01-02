@@ -100,6 +100,10 @@ cover: ## Say how much of the code the tests go through, and fail below the floo
 test-ui: frontend/node_modules/.package-lock.json ## Run the interface's checks and tests
 	cd frontend && npm run check
 
+.PHONY: e2e
+e2e: build ## Build everything and try it in Chromium and Firefox
+	cd frontend && npm run e2e
+
 # ---- check --------------------------------------------------------------------------------
 
 .PHONY: check
