@@ -23,7 +23,8 @@ User=netboot
 Group=netboot
 
 ExecStart=/usr/local/bin/netboot
-EnvironmentFile=/etc/netboot/netboot.env
+# Without it, everything is as .env.example says it is when it is not set.
+EnvironmentFile=-/etc/netboot/netboot.env
 WorkingDirectory=/var/lib/netboot
 
 Restart=on-failure
@@ -33,8 +34,7 @@ RestartSec=5s
 # slowest a legitimate start ever is.
 TimeoutStartSec=120
 
-# Matches SERVER_SHUTDOWN_TIMEOUT with room to spare, so systemd does not kill
-# the process part-way through draining in-flight requests.
+# The server gives requests it is answering 20 seconds when it is told to stop.
 TimeoutStopSec=30
 
 # ---- hardening -------------------------------------------------------------

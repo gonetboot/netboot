@@ -1,23 +1,16 @@
-# The image builds the interface and the binary from source in its own stages, so
-# nothing built or kept locally should enter the context: a stale build/spa copied in
-# would silently win over the one the ui stage produces.
+# The image builds everything itself. What was built or kept here must not get into it.
 
-# Nothing whose name starts with a dot is needed, and .env has secrets in it.
+# Nothing whose name begins with a dot is needed, and .env has secrets in it.
 .*
-
 build/bin
 build/spa
-build/openapi
 dist
-stage
 data
-vendor
 *.db
 *.db-shm
 *.db-wal
 coverage.out
-cover*.out
-node_modules
-frontend/node_modules
-frontend/test-results
+**/node_modules
+frontend/coverage
 frontend/playwright-report
+frontend/test-results

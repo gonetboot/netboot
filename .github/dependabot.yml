@@ -63,6 +63,12 @@ updates:
       npm-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+    # Why, frontend/README.md says under "Held back".
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: sass
+        update-types: ["version-update:semver-major"]
     cooldown:
       default-days: 7
     commit-message:

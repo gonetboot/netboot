@@ -36,5 +36,5 @@ jobs:
         with:
           destination_container_repo: gonetboot/netboot
           provider: dockerhub
-          short_description: "network boot and unattended installs for bare metal and virtual machines"
+          short_description: "Boots and installs Linux and Windows over the network, on bare metal and virtual machines"
           readme_file: README.md
