@@ -1,12 +1,26 @@
+<div align="center">
+
 # Netboot
 
-network boot and unattended installs for bare metal and virtual machines.
+[![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/gonetboot/netboot/test.yml?style=for-the-badge&color=22C55E)](https://github.com/gonetboot/netboot/actions/workflows/test.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/gonetboot/netboot?style=for-the-badge&color=22C55E)](https://github.com/gonetboot/netboot/releases/latest)
+[![Docker Pulls](https://img.shields.io/docker/pulls/gonetboot/netboot?style=for-the-badge&color=1D63ED)](https://hub.docker.com/r/gonetboot/netboot)
+[![Docker Image Size](https://img.shields.io/docker/image-size/gonetboot/netboot/latest?style=for-the-badge&color=1D63ED)](https://hub.docker.com/r/gonetboot/netboot)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/gonetboot/netboot?style=for-the-badge&label=OpenSSF)](https://scorecard.dev/viewer/?uri=github.com/gonetboot/netboot)
+[![License](https://img.shields.io/badge/license-Apache%202-g?style=for-the-badge&color=8B5CF6)](LICENSE)
 
-[![Test](https://github.com/gonetboot/netboot/actions/workflows/test.yml/badge.svg?branch=develop)](https://github.com/gonetboot/netboot/actions/workflows/test.yml)
-[![Docker Pulls](https://img.shields.io/docker/pulls/gonetboot/netboot)](https://hub.docker.com/r/gonetboot/netboot)
+Boots and installs Linux and Windows over the network,
+on bare metal and virtual machines.
 
-One static binary with the web interface compiled in.
-It runs on SQLite with no configuration, or on PostgreSQL, MySQL or MariaDB.
+</div>
+
+---
+
+> [!WARNING]
+> Early development. Nothing is released yet.
+
+One static binary with the web interface compiled in. It runs on SQLite with
+nothing to set up, or on PostgreSQL, MySQL or MariaDB.
 
 ## Install
 
