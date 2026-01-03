@@ -9,8 +9,7 @@
 [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/gonetboot/netboot?style=for-the-badge&label=OpenSSF)](https://scorecard.dev/viewer/?uri=github.com/gonetboot/netboot)
 [![License](https://img.shields.io/badge/license-Apache%202-g?style=for-the-badge&color=8B5CF6)](LICENSE)
 
-Boots and installs Linux and Windows over the network,
-on bare metal and virtual machines.
+Boots and installs Linux and Windows over the network, on bare metal and virtual machines.
 
 </div>
 
@@ -19,61 +18,64 @@ on bare metal and virtual machines.
 > [!WARNING]
 > Early development. Nothing is released yet.
 
-One static binary with the web interface compiled in. It runs on SQLite with
-nothing to set up, or on PostgreSQL, MySQL or MariaDB.
+One program with its web interface in it. It keeps what it knows in a file, or in
+PostgreSQL, MySQL or MariaDB.
 
 ## Install
 
 ### Docker
 
 ```bash
-docker run -d --name netboot -p 8080:8080 -v netboot-data:/data gonetboot/netboot:latest
+docker run --detach --name netboot --network host --volume netboot:/data gonetboot/netboot
 ```
+
+On the host's own network, because the machines that boot have to reach it. For
+only a look, `--publish 8080:8080` in its place will do.
 
 ### Binary
 
-Download an archive for your platform from the
-[releases page](https://github.com/gonetboot/netboot/releases), verify it against `sha256sums.txt`,
-and run `./netboot`. Each archive includes a hardened systemd unit and an
-annotated `.env.example`.
+The [releases](https://github.com/gonetboot/netboot/releases) have one for Linux,
+macOS, FreeBSD and Windows, each with a unit for systemd. `sha256sums.txt` says
+whether it came through whole.
 
-Then open <http://localhost:8080/health>.
+Then open <http://localhost:8080>.
 
-## Configuration
+## Settings
 
-Everything is read from the environment, or from a `.env` file in the working
-directory. [`.env.example`](.env.example) lists every variable with its default.
+Nothing has to be set. What can be, where it starts, is read from the environment,
+or from a file called `.env` in the folder it is started in.
+[`.env.example`](.env.example) has all of it, with what each is for. The few that
+matter:
 
-| Variable | Default | Purpose |
+| Variable | When it is not set | |
 |---|---|---|
-| `ADDR` | `127.0.0.1:8080` | Listen address |
-| `APP_ENV` | `development` | `development` or `production` |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
-| `LOG_FORMAT` | `text` | `text` or `json` |
-| `DB_DRIVER` | `sqlite` | `sqlite`, `mysql`, `mariadb`, `postgres` |
-| `DB_NAME` | `netboot.db` | File path on SQLite, database name elsewhere |
-| `METRICS_TOKEN` | *(empty)* | Bearer token required on `/metrics` |
+| `ADDR` | `0.0.0.0:8080` | Where the interface and what machines fetch are served |
+| `DB_DRIVER` | `sqlite` | Or `postgres`, `mysql`, `mariadb` |
+| `DB_NAME` | `netboot.db` | The file, or the name of the database |
+| `LOG_FORMAT` | `text` | Or `json`, for something that collects logs |
 
-## Endpoints
+## What it answers
 
-| Path | Purpose |
+| | |
 |---|---|
-| `/` | Web interface |
-| `/api/v1/…` | JSON API |
-| `/health` | Health check (no credential, never cached) |
-| `/metrics` | Prometheus metrics |
+| `/` | The interface |
+| `/api/v1/` | What the interface uses, and scripts can too |
+| `/health` | Whether it is well, for whatever watches over it |
+| `/metrics` | What Prometheus can read of it |
 
 ## Development
 
+It takes Go and Node.js, in the versions [`go.mod`](go.mod) and
+[`frontend/.nvmrc`](frontend/.nvmrc) name.
+
 ```bash
-make build      # build the binary
-make run        # run from source
-make test       # tests; need nothing installed
-make check      # everything CI runs
+make build      # build it
+make run        # build it and run it
+make check      # everything a change has to pass, on SQLite
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the branching model, commit rules
-and release process.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how the code is arranged and how a change
+gets in.
 
 ## License
 

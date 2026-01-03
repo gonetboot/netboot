@@ -1,2 +1,2 @@
-Netboot: network boot and unattended installs for bare metal and virtual machines.
+Netboot: boots and installs Linux and Windows over the network, on bare metal and virtual machines.
 Copyright Netboot Authors
