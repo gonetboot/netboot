@@ -1,0 +1,149 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package middlewares_test
+
+import (
+	"bytes"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/gonetboot/netboot/middlewares"
+	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/testsupport/check"
+)
+
+// through sends a request through some middlewares to a handler.
+func through(t *testing.T, change func(*http.Request), handler gin.HandlerFunc, before ...gin.HandlerFunc) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(before...)
+	engine.GET("/here", handler)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/here", http.NoBody)
+	if change != nil {
+		change(request)
+	}
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestWhoARequestIsFrom(t *testing.T) {
+	t.Parallel()
+	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	for name, c := range map[string]struct {
+		remote  string
+		headers map[string]string
+		client  string
+		peer    string
+		proxied bool
+	}{
+		"straight from a client": {"192.0.2.1:5000", nil, "192.0.2.1", "192.0.2.1", false},
+		"a client that claims to be another": {
+			"192.0.2.1:5000", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "192.0.2.1", "192.0.2.1", false,
+		},
+		"through a proxy": {"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "198.51.100.7", "10.0.0.1", true},
+		"through two": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "198.51.100.7, 10.0.0.2"}, "198.51.100.7", "10.0.0.1", true,
+		},
+		"through one, from a client that made up another before itself": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "203.0.113.9, 198.51.100.7"}, "198.51.100.7", "10.0.0.1", true,
+		},
+		"from a machine on the network of the proxies": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "10.0.0.9"}, "10.0.0.9", "10.0.0.1", true,
+		},
+		"through a proxy that says it the other way": {"[::1]:5000", map[string]string{"X-Real-IP": "2001:db8::7"}, "2001:db8::7", "::1", true},
+		"through a proxy that says nothing":          {"10.0.0.1:5000", nil, "10.0.0.1", "10.0.0.1", false},
+		"through a proxy that says something odd": {
+			"10.0.0.1:5000", map[string]string{"X-Forwarded-For": "somebody"}, "10.0.0.1", "10.0.0.1", false,
+		},
+	} {
+		through(t, func(r *http.Request) {
+			r.RemoteAddr = c.remote
+			for name, value := range c.headers {
+				r.Header.Set(name, value)
+			}
+		}, func(g *gin.Context) {
+			check.Equal(t, name+": the client", g.RemoteIP(), c.client)
+			check.Equal(t, name+": what connected", middlewares.Peer(g), c.peer)
+			check.Equal(t, name+": came through a proxy", middlewares.ViaProxy(g), c.proxied)
+		}, middlewares.TrustProxies(func() []netip.Prefix { return trusted }))
+	}
+}
+
+func TestEveryRequestHasANumber(t *testing.T) {
+	t.Parallel()
+	send := func(id string) string {
+		var log bytes.Buffer
+		got := through(t, func(r *http.Request) { r.Header.Set("X-Request-ID", id) }, func(c *gin.Context) {
+			response.Logger(c).Info("here")
+		}, middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))))
+		number := got.Header().Get("X-Request-ID")
+		check.Contains(t, log.String(), "request_id="+number)
+		return number
+	}
+	check.Equal(t, "one that came with it", send("proxy-7"), "proxy-7")
+	for _, odd := range []string{"", "with a space", "with\na line", string(bytes.Repeat([]byte("x"), 200))} {
+		if got := send(odd); got == odd || len(got) < 20 {
+			t.Errorf("%q should have been replaced, and is %q", odd, got)
+		}
+	}
+}
+
+func TestRequestsAreLoggedByHowTheyWent(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		status int
+		quiet  []string
+		want   string
+	}{
+		"one that went well":                    {200, nil, "level=INFO msg=request"},
+		"one that was refused":                  {404, nil, "level=WARN msg=request"},
+		"one that failed":                       {500, nil, "level=ERROR msg=request"},
+		"one of those asked over and over":      {200, []string{"/here"}, ""},
+		"one of those, when something is wrong": {503, []string{"/here"}, "level=ERROR msg=request"},
+	} {
+		var log bytes.Buffer
+		through(t, nil, func(c2 *gin.Context) { c2.Status(c.status) },
+			middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log(c.quiet...))
+		if c.want == "" {
+			check.Equal(t, name, log.String(), "")
+			continue
+		}
+		check.Contains(t, log.String(), c.want)
+		check.Contains(t, log.String(), "client=192.0.2.1")
+	}
+
+	var log bytes.Buffer
+	through(t, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "198.51.100.7") }, func(*gin.Context) {},
+		middlewares.TrustProxies(func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")} }),
+		middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log())
+	check.Contains(t, log.String(), "client=198.51.100.7 proxy=192.0.2.1")
+}
+
+func TestAPanicIsAnswered(t *testing.T) {
+	t.Parallel()
+	var log bytes.Buffer
+	got := through(t, nil, func(*gin.Context) { panic("a secret") },
+		middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Recover())
+	check.Equal(t, "status", got.Code, http.StatusInternalServerError)
+	check.Lacks(t, got.Body.String(), "secret")
+	check.Contains(t, log.String(), "a secret")
+	check.Contains(t, log.String(), "middlewares_test.go")
+}

@@ -1,0 +1,117 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package ui serves the web interface, which is compiled into the server.
+package ui
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"io/fs"
+	"net/http"
+	"path"
+	"regexp"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/middlewares/response"
+)
+
+// page is the one page there is. Which of its views is shown, the address says, and the page
+// works that out by itself.
+const page = "index.html"
+
+// UI is the interface.
+type UI struct {
+	files fs.FS
+	html  []byte
+}
+
+// New takes the interface as it was built. Without a page in it, a server answers its API
+// and nothing else.
+func New(files fs.FS) (*UI, error) {
+	html, err := fs.ReadFile(files, page)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return &UI{files: files, html: html}, nil
+}
+
+// Built reports whether there is an interface to serve.
+func (u *UI) Built() bool { return len(u.html) > 0 }
+
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// Policy says where the page may load anything from, which is here. The one script written
+// into the page itself, which sets light or dark before anything is drawn, is allowed by
+// what is in it, so that no other can be slipped in.
+func (u *UI) Policy() string {
+	scripts := []string{"script-src 'self'"}
+	for _, script := range inlineScript.FindAllSubmatch(u.html, -1) {
+		sum := sha256.Sum256(script[1])
+		scripts = append(scripts, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+	}
+	return strings.Join([]string{
+		"default-src 'self'",
+		strings.Join(scripts, " "),
+		"style-src 'self'",
+		"img-src 'self' data:",
+		"object-src 'none'",
+		"base-uri 'self'",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
+	}, "; ")
+}
+
+// Handle answers whatever address nothing else here answers: a file of the interface, or the
+// page, which knows what to show at its own addresses.
+func (u *UI) Handle(c *gin.Context) {
+	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
+	switch {
+	case !u.Built(), !reads(c.Request.Method), strings.HasPrefix(name+"/", "api/"):
+		response.Fail(c, apierr.NotFound("There is nothing at %s.", c.Request.URL.Path))
+
+	case name != page && u.has(name):
+		// What is in a file under assets is in its name, so it never changes under it.
+		if strings.HasPrefix(name, "assets/") {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			c.Header("Cache-Control", "no-cache")
+		}
+		http.ServeFileFS(c.Writer, c.Request, u.files, name)
+
+	case name != page && meansAFile(name):
+		response.Fail(c, apierr.NotFound("There is no file %s.", c.Request.URL.Path))
+
+	default:
+		c.Header("Cache-Control", "no-cache")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", u.html)
+	}
+}
+
+// meansAFile reports whether whoever asks for this wants a file and not a page. A browser
+// with an old page open asks for that one's scripts, and would try to run the page it was
+// sent in their place.
+func meansAFile(name string) bool {
+	return strings.HasPrefix(name+"/", "assets/") || (!strings.Contains(name, "/") && path.Ext(name) != "")
+}
+
+func reads(method string) bool { return method == http.MethodGet || method == http.MethodHead }
+
+func (u *UI) has(name string) bool {
+	info, err := fs.Stat(u.files, name)
+	return err == nil && !info.IsDir()
+}

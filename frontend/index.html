@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The colour of the browser's own bar on a phone, in each theme. The script below picks one. -->
+    <meta name="theme-color" content="#dce5f4" data-light="#dce5f4" data-dark="#080b14" />
+    <title>Netboot</title>
+    <!--
+      Light or dark, before anything is drawn. Whatever is not here and at once, such as a module, runs after the first
+      frame, and whoever has it dark would see a white flash at every page. src/stores/theme.ts does the same from then
+      on, so change both. The server lets this script run by what is in it (api/ui/ui.go).
+    -->
+    <script>
+      (function () {
+        var mode = "auto";
+        try {
+          var stored = localStorage.getItem("netboot-theme");
+          if (stored === "light" || stored === "dark") mode = stored;
+        } catch (e) {
+          /* A private window may not let us look. */
+        }
+        var dark = mode === "dark" || (mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        meta.setAttribute("content", meta.getAttribute(dark ? "data-dark" : "data-light"));
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

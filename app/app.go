@@ -1,0 +1,150 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package app puts the server together. Everything it consists of is made in New, in order,
+// and handed what it needs, so what depends on what can be read there. There is no service
+// anywhere that can be had without being handed it.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/errgroup"
+	"gorm.io/gorm"
+
+	"github.com/gonetboot/netboot/api"
+	"github.com/gonetboot/netboot/api/metrics"
+	"github.com/gonetboot/netboot/api/ui"
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/build"
+	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/middlewares"
+	"github.com/gonetboot/netboot/middlewares/response"
+)
+
+// App is a server, put together and not yet listening.
+type App struct {
+	cfg     config.Config
+	log     *slog.Logger
+	handler http.Handler
+}
+
+// New puts a server together, on a database that is up to date.
+func New(cfg config.Config, version string, gdb *gorm.DB, log *slog.Logger) (*App, error) {
+	web, err := ui.New(build.Interface())
+	if err != nil {
+		return nil, fmt.Errorf("read the web interface: %w", err)
+	}
+	if !web.Built() {
+		log.Warn("this server was built without its web interface: make build builds both")
+	}
+
+	counted := metrics.New(version)
+	engine := newEngine(cfg, log, counted, web)
+	api.RegisterRoutes(engine, api.Deps{
+		Config:  cfg,
+		Version: version,
+		DB:      gdb,
+		Metrics: counted,
+		UI:      web,
+	})
+	return &App{cfg: cfg, log: log, handler: engine}, nil
+}
+
+// newEngine sets what every request goes through, and in which order:
+//
+//	TrustProxies  first, because what follows goes by the address it settles on
+//	Begin         next, because what follows logs with the logger it makes
+//	Log, Count    around Recover, so that a panic is logged and counted as the error it is
+//	Recover       before anything that could panic
+//	Secure        before anything writes
+func newEngine(cfg config.Config, log *slog.Logger, counted *metrics.Metrics, web *ui.UI) *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	engine := gin.New()
+	engine.Use(
+		middlewares.TrustProxies(func() []netip.Prefix { return cfg.TrustedProxies }),
+		middlewares.Begin(log),
+		middlewares.Log("/health", "/metrics"),
+		counted.Count(),
+		middlewares.Recover(),
+		middlewares.Secure(web.Policy()),
+	)
+
+	// Otherwise a wrong method would get the page of the interface.
+	engine.HandleMethodNotAllowed = true
+	engine.NoMethod(func(c *gin.Context) {
+		response.Fail(c, apierr.NoMethod("%s is not something %s does.", c.Request.Method, c.Request.URL.Path))
+	})
+
+	// Gin trusts every proxy until it is told not to. TrustProxies does this for it.
+	if err := engine.SetTrustedProxies(nil); err != nil {
+		panic(err) // It only fails to read a list, and there is none.
+	}
+	return engine
+}
+
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.ServeHTTP(w, r) }
+
+const (
+	// stopFor is how long requests that are being answered get to finish when the server is
+	// told to stop.
+	stopFor = 20 * time.Second
+
+	// Nothing keeps a connection that says nothing, and nothing is slower than two minutes.
+	// Handlers that send images set their own limit.
+	headerFor = 10 * time.Second
+	readFor   = 30 * time.Second
+	writeFor  = 2 * time.Minute
+	idleFor   = 2 * time.Minute
+)
+
+// Run serves until ctx is done, and then finishes what it is in the middle of.
+func (a *App) Run(ctx context.Context) error {
+	server := &http.Server{
+		Addr:              a.cfg.Addr,
+		Handler:           a,
+		ReadHeaderTimeout: headerFor,
+		ReadTimeout:       readFor,
+		WriteTimeout:      writeFor,
+		IdleTimeout:       idleFor,
+		ErrorLog:          slog.NewLogLogger(a.log.Handler(), slog.LevelDebug),
+	}
+
+	group, stopping := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		a.log.Info("listening", "addr", a.cfg.Addr)
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	})
+	group.Go(func() error {
+		<-stopping.Done()
+		a.log.Info("stopping")
+		// Not from the context that is done, or nothing would get to finish.
+		finishing, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopFor)
+		defer cancel()
+		if err := server.Shutdown(finishing); err != nil {
+			return fmt.Errorf("stop: %w", err)
+		}
+		return nil
+	})
+	return group.Wait()
+}

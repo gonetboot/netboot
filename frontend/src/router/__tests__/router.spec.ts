@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { afterEach, describe, expect, it } from "vitest";
+import { START_LOCATION, type RouteLocationNormalized } from "vue-router";
+
+import router, { focusMain, scrollBehavior } from "@/router";
+import { routes } from "@/router/routes";
+
+const at = (path: string, hash = ""): RouteLocationNormalized => ({ ...START_LOCATION, path, hash });
+
+describe("the routes", () => {
+  it("keep their names, which links use", () => {
+    expect(routes.map((r) => r.name)).toEqual(["home", "not-found"]);
+  });
+  it("have a page each", async () => {
+    for (const path of ["/", "/no/such/page"]) {
+      await router.push(path);
+      expect(router.currentRoute.value.matched[0]!.components!.default, path).toBeTruthy();
+    }
+  });
+});
+
+describe("where a page is on the screen", () => {
+  it("is its top for a new one, and where it was left for one gone back to", () => {
+    expect(scrollBehavior(at("/b"), at("/a"), null)).toEqual({ top: 0 });
+    expect(scrollBehavior(at("/b"), at("/a"), { left: 0, top: 300 })).toEqual({ left: 0, top: 300 });
+    expect(scrollBehavior(at("/b", "#part"), at("/a"), null)).toEqual({ el: "#part" });
+    expect(scrollBehavior(at("/a"), at("/a"), null)).toBe(false);
+  });
+});
+
+describe("the focus", () => {
+  afterEach(() => (document.body.innerHTML = ""));
+
+  it("goes to the page, unless the page has it", async () => {
+    document.body.innerHTML = '<a href="#">menu</a><main id="main" tabindex="-1"><input /></main>';
+    const main = document.getElementById("main")!;
+    await focusMain(at("/b"), START_LOCATION);
+    await focusMain(at("/a"), at("/a"));
+    expect(document.activeElement, "on the first page, and when only the query changes").toBe(document.body);
+    await focusMain(at("/b"), at("/a"));
+    expect(document.activeElement).toBe(main);
+    main.querySelector("input")!.focus();
+    await focusMain(at("/c"), at("/b"));
+    expect(document.activeElement).toBe(main.querySelector("input"));
+  });
+});

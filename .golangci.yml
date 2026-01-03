@@ -1,0 +1,71 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    - bodyclose # a response body left open keeps its connection
+    - depguard
+    - errorlint # finds == and %v on errors, which break errors.Is and errors.As
+    - gosec
+    - misspell
+    - modernize
+    - nilerr # finds nil returned after an error was found
+    - noctx # a request without a context can be neither stopped nor timed out
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+
+  settings:
+    depguard:
+      rules:
+        # What this server is given in a request must never reach a command line.
+        no-commands:
+          files: ["!$test"]
+          deny:
+            - pkg: os/exec
+              desc: this server runs no other programs
+        # Anything random here is a password, a token or a session, and has to be unguessable.
+        no-weak-random:
+          files: ["!$test", "!**/db/tx.go"]
+          deny:
+            - pkg: math/rand
+              desc: use crypto/rand
+            - pkg: math/rand/v2
+              desc: use crypto/rand
+
+    gosec:
+      excludes:
+        - G104 # errcheck says the same
+
+    staticcheck:
+      checks:
+        - all
+        - -ST1000 # a package comment on every file's package is revive's to ask for
+
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+        - name: unused-parameter
+          disabled: true
+
+  exclusions:
+    rules:
+      - path: (_test\.go|testsupport/|apptest/)
+        linters: [errcheck, gosec, unparam]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [github.com/gonetboot/netboot]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

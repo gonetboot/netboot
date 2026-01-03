@@ -1,0 +1,60 @@
+# `docker compose up` runs a server the way it is meant to be run.
+#
+# `make up` starts only the three database servers that the tests can use, each on a port of
+# its own that nothing else is likely to be on, and only for this machine.
+
+name: netboot
+
+services:
+  netboot:
+    image: gonetboot/netboot:latest
+    build:
+      context: .
+    restart: unless-stopped
+    # Machines that boot have to reach it at the address of this host, and what they send
+    # before they have an address reaches no container that has a network of its own.
+    network_mode: host
+    volumes:
+      - data:/data
+
+  dev-postgres:
+    profiles: [dev]
+    image: postgres:17-alpine
+    command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
+    environment:
+      POSTGRES_PASSWORD: netboot
+    ports: ["127.0.0.1:56432:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 2s
+      retries: 30
+
+  dev-mysql:
+    profiles: [dev]
+    image: mysql:8.4
+    command: --innodb-flush-log-at-trx-commit=0 --sync-binlog=0 --skip-log-bin --max-connections=500
+    environment:
+      MYSQL_ROOT_PASSWORD: netboot
+    ports: ["127.0.0.1:56306:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, -uroot, -pnetboot]
+      interval: 2s
+      retries: 60
+
+  dev-mariadb:
+    profiles: [dev]
+    image: mariadb:11.4
+    command: --innodb-flush-log-at-trx-commit=0 --max-connections=500
+    environment:
+      MARIADB_ROOT_PASSWORD: netboot
+    ports: ["127.0.0.1:56307:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      retries: 60
+
+volumes:
+  data:

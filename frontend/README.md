@@ -1,0 +1,68 @@
+# The interface
+
+Vue 3 with TypeScript, Pinia and Vue Router, drawn with Bootstrap compiled from its
+Sass. The build goes into `../build/spa`, which the server takes in when it is
+compiled.
+
+```bash
+npm ci
+npm run dev           # with a server on 127.0.0.1:8080, at http://localhost:5173
+npm run check         # everything below but the browsers, at the same time
+npm run typecheck
+npm run structure     # that each folder uses only those it may
+npm run license       # that each file names the licence
+npm run lint          # lint:fix mends what it can
+npm run format        # format:check only looks
+npm test              # test:watch goes on as you write
+npm run build
+npm run e2e           # in Chromium and Firefox, with the server that make build built
+```
+
+The browsers come with `npx playwright install chromium firefox`.
+
+## Where things are
+
+```text
+index.html            the page, with the script that sets light or dark before the first frame
+src/
+  main.ts, App.vue    how it starts, and what is around every page
+  content/            what is written once: names, the menu
+  api/                http.ts, the one place that asks the server, and types several features read
+  utils/              plain functions
+  stores/             what the whole interface knows: who is signed in, the theme, what was said
+  composables/        useLoad, useAction and what else several features share
+  components/         what several features draw
+  features/<name>/    a part of the interface: its pages, its api.ts, its components and tests
+  views/              pages that belong to no part
+  plugins/            what is put in as it starts
+  router/             the addresses, and who may go to them
+  styles/             all of the Sass
+e2e/                  tests in real browsers
+scripts/              the checks of the arrangement and the licence
+```
+
+A folder uses only those above it in this list: `content`, `api`, `utils`, `stores`,
+`composables`, `components`, then `features`, `views` and `plugins`, then `router`.
+Nothing uses `main.ts` or `App.vue`, and nothing goes round in a circle.
+`npm run structure` sees to it, and the build runs that.
+
+## Where a new thing goes
+
+| | |
+|---|---|
+| A page | `features/<name>/<What>View.vue`, with a line in `router/routes.ts` |
+| Something asked of the server | the `api.ts` of the feature that asks. A type two of them read goes to `api/types.ts` |
+| A component | the feature's `components/`, and `src/components/` once a second one needs it |
+| What more than one page knows | a store |
+| Logic with state | a `use…` in the feature's `composables/`, or in `src/composables/` |
+| A colour | `styles/_tokens.scss`, once for light and once for dark |
+| A test | `__tests__/` beside what it tests |
+
+Components have no styles of their own: a class is looked for in one place.
+
+## Held back
+
+| | At | Because |
+|---|---|---|
+| `typescript` | 6.0 | typescript-eslint takes no newer one yet |
+| `sass` | 1 | Vite takes no newer one yet |

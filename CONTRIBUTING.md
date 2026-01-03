@@ -1,0 +1,105 @@
+# Contributing
+
+Netboot uses GitHub to manage reviews of pull requests.
+
+* If you have a trivial fix or improvement, go ahead and create a pull request,
+  addressing (with `@...`) the maintainer of this repository (see
+  [MAINTAINERS.md](MAINTAINERS.md)) in the description of the pull request.
+
+* The [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) apply,
+  and the conventions below.
+
+* Sign your work to certify that your changes were created by yourself, or you
+  have the right to submit it under our license. Read
+  https://developercertificate.org/ for all details and append your sign-off to
+  every commit message like this:
+
+        Signed-off-by: Random J Developer <example@example.com>
+
+  Commits must also be GPG-signed. `git commit -s -S` does both.
+
+## Branching
+
+`develop` is the default branch and is where pull requests are opened. Nobody
+pushes to it directly. `master` only ever receives a merge from `develop` at
+release time, and a merge to `master` is what cuts a release, so a pull request
+against `master` from any other branch is rejected by CI.
+
+Work happens on `feature/<short-description>` branches taken from `develop`.
+That includes fixes and documentation.
+
+## Commit messages
+
+One idea a commit. The subject is a plain sentence in the imperative that says
+what the commit does, and the body says why.
+
+## Building and testing
+
+`make help` lists everything there is. What is used most:
+
+```bash
+make build          # the server with its interface, in build/bin/netboot
+make check          # everything a change has to pass, on SQLite
+make up test-all    # the server's tests on SQLite, PostgreSQL, MySQL and MariaDB, side by side
+make e2e            # the whole of it, in Chromium and Firefox
+```
+
+The interface is compiled into the server, so it has to be built first. `make
+build` does that. After a bare `go build` the server has the interface that was
+built last, or none.
+
+A change to anything in `models/`, `migrations/` or `db/`, and any query, can pass
+on one engine and fail on another. `make up` starts the three that are servers, on
+ports of their own and only for your machine, and `make down` stops them.
+
+## How the server is arranged
+
+Everything it consists of is put together in `app/`, in order, and handed what it
+needs. There is no service anywhere that can be had without being handed it.
+
+| Package | |
+|---|---|
+| `main.go` | The commands, and what has to happen before there is a server |
+| `config/` | What it is told where it starts, read once |
+| `initializers/` | The logger and the database |
+| `app/` | The server, put together |
+| `api/v1/<resource>/` | One file for each thing that can be asked, which calls a service |
+| `services/<subject>/` | The rules and the queries, one package for each subject |
+| `models/` | The rows, and no queries |
+| `db/` | What differs between the engines, which nothing else knows |
+| `migrations/` | The schema, and how a database gets to it |
+| `apierr/`, `middlewares/response/` | What can go wrong for a client, and every answer |
+| `testsupport/`, `app/apptest/` | A database, and the whole server, for a test |
+
+* A file for each endpoint, named for what it does: `post_machine.go`,
+  `get_machines.go`. `handler.go` has the types, `routes.go` the addresses.
+* Who may do what is said once, in `api/v1/routes.go`. `api/routes_test.go` has
+  every address the server answers at, so a new one needs a line there.
+* A service returns an `apierr` for what whoever asks can do something about, as a
+  whole sentence, because a page shows it as it is. Any other error is wrapped and
+  goes to the log.
+* What differs between the engines goes in `db/`. Never write a quoted identifier
+  in a query, and never name a column with a word that is reserved in one of them.
+* A setting that cannot be read stops the server. A new one goes into
+  `.env.example` too, which a test compares with what is read.
+* Tests use the standard library and the comparisons in `testsupport/check`. New
+  code comes with its tests, and the coverage floor in the Makefile only goes up.
+* Every Go file has the licence header. Comments say why, in full sentences.
+
+[frontend/README.md](frontend/README.md) says the same of the interface.
+
+## Changing the database
+
+Until the first release the whole schema is the first migration, which changes with
+it: a database made before a change is refused at the next start. After that a
+migration that was released is never changed. Add one, as
+`NNNN_what_it_does.go`, safe to run twice, with its `Rollback`.
+
+## Releasing
+
+1. On a `feature/release-x.y.z` branch, set `VERSION` to `x.y.z` and rename
+   `## main / unreleased` in `CHANGELOG.md` to `## x.y.z / YYYY-MM-DD` (then add
+   a fresh `## main / unreleased` above it). Merge to `develop`.
+2. Open a pull request from `develop` to `master` and merge it.
+3. CI tags `vx.y.z` on `master`, and the tag builds the binaries, the image and
+   the GitHub release. Nobody tags by hand.

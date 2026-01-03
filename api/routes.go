@@ -1,0 +1,46 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package api is every address this server answers at.
+//
+// It is written in three levels, each of which knows only the next: here is what is outside a
+// version, api/v1/routes.go has what is in it and who may use it, and each resource there has
+// the addresses of its own.
+package api
+
+import (
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"github.com/gonetboot/netboot/api/metrics"
+	"github.com/gonetboot/netboot/api/ui"
+	"github.com/gonetboot/netboot/config"
+)
+
+// Deps is what the handlers need.
+type Deps struct {
+	Config  config.Config
+	Version string
+	DB      *gorm.DB
+	Metrics *metrics.Metrics
+	UI      *ui.UI
+}
+
+// RegisterRoutes adds them all.
+func RegisterRoutes(r *gin.Engine, d Deps) {
+	r.GET("/health", getHealth(d.Version, d.DB, d.UI.Built()))
+	r.GET("/metrics", d.Metrics.Serve(d.Config.MetricsToken))
+
+	// Every address that is not above, which are the interface's.
+	r.NoRoute(d.UI.Handle)
+}

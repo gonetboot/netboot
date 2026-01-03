@@ -1,0 +1,138 @@
+# Copyright Netboot Authors
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+SHELL := /bin/bash
+
+# From the tag when there is one, so that it can always be told which build is running. The
+# VERSION file is what the next release will be called: tag.yml makes a tag of it.
+VERSION      ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS      := -s -w -X main.Version=$(VERSION)
+DOCKER_IMAGE ?= gonetboot/netboot
+
+# How much of the code the tests have to go through. It only ever goes up.
+COVERAGE_FLOOR ?= 90.0
+
+# The Go that go.mod asks for. golangci-lint is built with one release, and cannot read the
+# standard library of a newer one.
+GO_TOOLCHAIN := go$(shell awk '/^go /{print $$2; exit}' go.mod)
+
+.DEFAULT_GOAL := help
+
+.PHONY: help
+help: ## Show this
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+# ---- build --------------------------------------------------------------------------------
+
+# The interface goes into the server when that is compiled, so it has to be there first.
+.PHONY: build
+build: ui build-bin ## Build the server with its interface
+
+.PHONY: ui
+ui: frontend/node_modules/.package-lock.json ## Build only the interface
+	cd frontend && npm run build
+
+frontend/node_modules/.package-lock.json: frontend/package-lock.json
+	cd frontend && npm ci
+
+.PHONY: build-bin
+build-bin: ## Build only the server, with the interface as it was last built
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o build/bin/netboot .
+
+.PHONY: run
+run: ui ## Build the interface and run the server
+	go run -ldflags "$(LDFLAGS)" .
+
+.PHONY: docker-build
+docker-build: ## Build the container image
+	docker build --build-arg VERSION=$(VERSION) -t $(DOCKER_IMAGE):$(VERSION) .
+
+.PHONY: clean
+clean: ## Remove what was built
+	rm -rf build/bin dist coverage.out
+	find build/spa -mindepth 1 ! -name .gitkeep -delete
+
+# ---- test ---------------------------------------------------------------------------------
+
+.PHONY: test
+test: ## Run the server's tests, on SQLite
+	go test -race -shuffle=on ./...
+
+.PHONY: up
+up: ## Start PostgreSQL, MySQL and MariaDB for the tests
+	docker compose --profile dev up --detach --wait dev-postgres dev-mysql dev-mariadb
+
+.PHONY: down
+down: ## Stop them again, which empties them
+	docker compose --profile dev stop dev-postgres dev-mysql dev-mariadb
+
+# Every test has a database of its own, so no engine has to wait for another.
+.PHONY: test-all
+test-all: ## Run the server's tests on every engine, side by side
+	@$(MAKE) --no-print-directory -j 4 test-sqlite test-postgres test-mysql test-mariadb
+
+.PHONY: test-sqlite test-postgres test-mysql test-mariadb
+test-sqlite test-postgres test-mysql test-mariadb: test-%:
+	@set -o pipefail; TEST_ENGINE=$* go test -race -shuffle=on ./... 2>&1 \
+		| awk '!/no test files/ {print "$*: " $$0; fflush()}'
+
+# Of what is there only for tests, nothing is measured.
+.PHONY: cover
+cover: ## Say how much of the code the tests go through, and fail below the floor
+	@set -o pipefail; go test -coverprofile=coverage.out \
+		-coverpkg=$$(go list ./... | grep -vE '/testsupport|/apptest' | paste -s -d , -) ./... \
+		| awk '!/^ok|no test files|coverage: 0.0%/'
+	@go tool cover -func=coverage.out | awk '/^total:/ { \
+		print $$3 " of the code, and it has to be $(COVERAGE_FLOOR)%"; exit ($$3 + 0 < $(COVERAGE_FLOOR)) }'
+
+.PHONY: test-ui
+test-ui: frontend/node_modules/.package-lock.json ## Run the interface's checks and tests
+	cd frontend && npm run check
+
+.PHONY: e2e
+e2e: build ## Build everything and try it in Chromium and Firefox
+	cd frontend && npm run e2e
+
+# ---- check --------------------------------------------------------------------------------
+
+.PHONY: check
+check: tidy lint check-license cover test-ui ## Everything that has to pass, but for the other engines
+
+.PHONY: lint
+lint: ## Run golangci-lint
+	GOTOOLCHAIN=$(GO_TOOLCHAIN) golangci-lint run
+
+.PHONY: fmt
+fmt: ## Format the server's code
+	GOTOOLCHAIN=$(GO_TOOLCHAIN) golangci-lint fmt
+
+.PHONY: tidy
+tidy: ## Fail if go.mod is not as go mod tidy would have it
+	go mod tidy -diff
+
+.PHONY: check-license
+check-license: ## Fail if a Go file lacks the licence header
+	@missing=$$(git ls-files --cached --others --exclude-standard '*.go' | while read -r f; do \
+		[ ! -f "$$f" ] || head -n 1 "$$f" | grep -q '^// Copyright' || echo "$$f"; done); \
+	[ -z "$$missing" ] || { echo "no licence header:"; echo "$$missing"; exit 1; }
+
+.PHONY: govulncheck
+govulncheck: ## Look for known holes in what this is built from
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+# tag.yml refuses to make a release that the changelog does not describe.
+.PHONY: check-changelog
+check-changelog: ## Fail if the changelog does not describe the version in VERSION
+	@grep -Eq "^## $$(cat VERSION) / [0-9]{4}-[0-9]{2}-[0-9]{2}$$" CHANGELOG.md || { \
+		echo "CHANGELOG.md has no '## $$(cat VERSION) / YYYY-MM-DD'"; exit 1; }
