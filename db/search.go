@@ -29,8 +29,12 @@ var escapes = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 // written.
 func Containing(gdb *gorm.DB, text string, columns ...string) *gorm.DB {
 	like := " LIKE ? ESCAPE '!'"
-	if gdb.Name() == Postgres {
+	switch gdb.Name() {
+	case Postgres:
 		like = " ILIKE ? ESCAPE '!'"
+	case MySQL:
+		// The tables tell letters apart by how they are written: see migrations.
+		like = " COLLATE utf8mb4_unicode_ci" + like
 	}
 	pattern := "%" + escapes.Replace(text) + "%"
 
