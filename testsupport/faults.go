@@ -1,0 +1,80 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package testsupport
+
+import (
+	"errors"
+	"sync/atomic"
+	"testing"
+
+	"gorm.io/gorm"
+)
+
+// ErrDatabase is what a database says that was told to fail.
+var ErrDatabase = errors.New("the database went away")
+
+// Faults has a database fail at a statement of the test's choosing.
+type Faults struct{ until atomic.Int64 }
+
+// FaultsIn gives a test the say over when a database fails. Until it says so, none does.
+func FaultsIn(t testing.TB, gdb *gorm.DB) *Faults {
+	t.Helper()
+	f := &Faults{}
+	fail := func(tx *gorm.DB) {
+		if f.until.Add(-1) == 0 {
+			_ = tx.AddError(ErrDatabase)
+		}
+	}
+	on := gdb.Callback()
+	for _, err := range []error{
+		on.Create().Before("*").Register("test:fail", fail),
+		on.Query().Before("*").Register("test:fail", fail),
+		on.Update().Before("*").Register("test:fail", fail),
+		on.Delete().Before("*").Register("test:fail", fail),
+		on.Row().Before("*").Register("test:fail", fail),
+		on.Raw().Before("*").Register("test:fail", fail),
+	} {
+		if err != nil {
+			t.Fatalf("have the database fail: %v", err)
+		}
+	}
+	return f
+}
+
+// At has the statement fail that is the nth from now, and only that one.
+func (f *Faults) At(n int) { f.until.Store(int64(n)) }
+
+// Off has none fail, and reports whether one did.
+func (f *Faults) Off() (failed bool) { return f.until.Swap(0) <= 0 }
+
+// Each does something with the first statement of it failing, then with the second, and so
+// on until none is left to fail. Whatever it does then is done for real. Each failure has to
+// be reported by it, and has to leave nothing behind that keeps the last from working.
+func (f *Faults) Each(t testing.TB, do func() error) {
+	t.Helper()
+	const most = 100
+	for n := 1; n < most; n++ {
+		f.At(n)
+		err := do()
+		switch failed := f.Off(); {
+		case !failed && err != nil:
+			t.Fatalf("after %d failures that were reported, this should have worked: %v", n-1, err)
+		case !failed:
+			return
+		case err == nil:
+			t.Fatalf("statement %d failed, and nothing was said of it", n)
+		}
+	}
+	t.Fatalf("this is still not done after %d statements", most)
+}

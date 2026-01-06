@@ -21,11 +21,17 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/models"
 )
 
 // tables is every table, each after those it points at.
 func tables() []any {
-	return []any{}
+	return []any{
+		&models.Setting{},
+		&models.User{},
+		&models.Session{},
+		&models.APIToken{},
+	}
 }
 
 // baseline makes the whole schema. Until the first release it changes with it, and nothing
