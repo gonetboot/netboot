@@ -21,11 +21,17 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/models"
 )
 
 // tables is every table, each after those it points at.
 func tables() []any {
-	return []any{}
+	return []any{
+		&models.Setting{},
+		&models.User{},
+		&models.Session{},
+		&models.APIToken{},
+	}
 }
 
 // baseline makes the whole schema. Until the first release it changes with it, and nothing
@@ -35,8 +41,10 @@ func baseline() *gormigrate.Migration {
 		ID: "0001_baseline",
 		Migrate: func(tx *gorm.DB) error {
 			if tx.Name() == db.MySQL {
-				// Said rather than left to the server, whose own may not hold every letter.
-				tx = tx.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
+				// Said rather than left to the server, whose own may not hold every letter. With
+				// _bin two names are the same when they are written the same, as they are on the
+				// other engines, and not when they look alike: jose is not josé.
+				tx = tx.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 			}
 			for _, table := range tables() {
 				// What a start that was cut short has made already.

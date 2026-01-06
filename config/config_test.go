@@ -93,6 +93,22 @@ func TestWhatCannotBeReadIsRefusedByNameAllAtOnce(t *testing.T) {
 	}
 }
 
+func TestTheFirstAccountTakesANameAndAPassword(t *testing.T) {
+	t.Parallel()
+	c := from(map[string]string{"BOOTSTRAP_ADMIN_USERNAME": " alice ", "BOOTSTRAP_ADMIN_PASSWORD": " as it is ", "BOOTSTRAP_ADMIN_EMAIL": "alice@example.net"})
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if want := (FirstAdmin{Username: "alice", Password: " as it is ", Email: "alice@example.net"}); c.FirstAdmin != want {
+		t.Errorf("%+v, want %+v", c.FirstAdmin, want)
+	}
+	for _, half := range []string{"BOOTSTRAP_ADMIN_USERNAME", "BOOTSTRAP_ADMIN_PASSWORD"} {
+		if err := from(map[string]string{half: "alice"}).Validate(); err == nil || !strings.Contains(err.Error(), "only good together") {
+			t.Errorf("only %s should have been refused, and gave %v", half, err)
+		}
+	}
+}
+
 func TestADatabaseThatCannotWorkIsRefused(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

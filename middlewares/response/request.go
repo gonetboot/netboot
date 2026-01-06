@@ -14,10 +14,12 @@
 package response
 
 import (
+	"encoding"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -73,8 +75,9 @@ func whyNot(err error) *apierr.Error {
 
 // kindOf says what a field takes, in words.
 func kindOf(e *json.UnmarshalTypeError) string {
+	readsText := reflect.PointerTo(e.Type).Implements(reflect.TypeFor[encoding.TextUnmarshaler]())
 	switch kind := e.Type.Kind().String(); {
-	case kind == "string":
+	case kind == "string", readsText:
 		return "text"
 	case kind == "bool":
 		return "true or false"

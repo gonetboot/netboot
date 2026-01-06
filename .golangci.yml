@@ -40,6 +40,7 @@ linters:
     gosec:
       excludes:
         - G104 # errcheck says the same
+        - G124 # a cookie that is always Secure never comes back over plain HTTP: see middlewares/session.go
 
     staticcheck:
       checks:

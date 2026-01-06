@@ -46,6 +46,9 @@ const (
 	CodeCancelled    Code = "cancelled"
 	CodeUnavailable  Code = "unavailable"
 	CodeInternal     Code = "internal"
+
+	// CodePasswordChange is a request from somebody who has to choose a password first.
+	CodePasswordChange Code = "password_change_required"
 )
 
 // clientClosedRequest is no official status. It is nginx's for a client that hung up, which
@@ -66,7 +69,13 @@ var statuses = map[Code]int{
 	CodeCancelled:    clientClosedRequest,
 	CodeUnavailable:  http.StatusServiceUnavailable,
 	CodeInternal:     http.StatusInternalServerError,
+
+	CodePasswordChange: http.StatusForbidden,
 }
+
+// RetryAfter is the detail that says how many seconds to wait before trying again. It is sent
+// as the header of that name too.
+const RetryAfter = "retry_after"
 
 // Error is something a client can be told about, in a sentence for people.
 type Error struct {
@@ -127,6 +136,12 @@ func Unauthorized(format string, args ...any) *Error { return newError(CodeUnaut
 
 // Forbidden is a request from somebody who may not do this.
 func Forbidden(format string, args ...any) *Error { return newError(CodeForbidden, format, args) }
+
+// PasswordChange is a request from somebody whose password was chosen by somebody else, who
+// can do nothing before they have chosen their own.
+func PasswordChange() *Error {
+	return newError(CodePasswordChange, "Choose a password of your own first.", nil)
+}
 
 // NotFound is a request about something that is not there.
 func NotFound(format string, args ...any) *Error { return newError(CodeNotFound, format, args) }

@@ -1,0 +1,114 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package api_test
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gonetboot/netboot/app/apptest"
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/testsupport/check"
+)
+
+// Who may use an address: the least role it takes, and whether a script can.
+type access struct {
+	role     models.Role
+	inPerson bool
+}
+
+var (
+	anybody = access{}
+	known   = access{role: models.RoleViewer}
+	own     = access{role: models.RoleViewer, inPerson: true}
+	keeper  = access{role: models.RoleAdmin, inPerson: true}
+)
+
+// addresses is every address there is, and who may use it. A new one is refused by this test
+// until somebody has written down here who it is for.
+var addresses = map[string]access{
+	"GET /health":  anybody,
+	"GET /metrics": anybody,
+
+	"GET /api/v1/auth/setup":     anybody,
+	"POST /api/v1/auth/setup":    anybody,
+	"POST /api/v1/auth/sign-in":  anybody,
+	"GET /api/v1/auth/me":        known,
+	"POST /api/v1/auth/sign-out": known,
+	"POST /api/v1/auth/password": own,
+
+	"GET /api/v1/sessions":        own,
+	"DELETE /api/v1/sessions":     own,
+	"DELETE /api/v1/sessions/:id": own,
+
+	"GET /api/v1/tokens":        own,
+	"POST /api/v1/tokens":       own,
+	"DELETE /api/v1/tokens/:id": own,
+
+	"GET /api/v1/users":               keeper,
+	"POST /api/v1/users":              keeper,
+	"GET /api/v1/users/:id":           keeper,
+	"PATCH /api/v1/users/:id":         keeper,
+	"DELETE /api/v1/users/:id":        keeper,
+	"POST /api/v1/users/:id/password": keeper,
+}
+
+// beforeAPassword is what somebody can use whose password was chosen by somebody else.
+var beforeAPassword = []string{"GET /api/v1/auth/me", "POST /api/v1/auth/sign-out", "POST /api/v1/auth/password"}
+
+func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+
+	served := map[string]bool{}
+	for _, route := range server.App.Routes() {
+		name := route.Method + " " + route.Path
+		served[name] = true
+		if _, written := addresses[name]; !written {
+			t.Errorf("%s is served, and addresses in this test does not say for whom", name)
+		}
+	}
+
+	roles := []models.Role{models.RoleViewer, models.RoleOperator, models.RoleAdmin}
+	for name, who := range addresses {
+		if !served[name] {
+			t.Errorf("%s is in this test and is not served", name)
+			continue
+		}
+		method, path, _ := strings.Cut(name, " ")
+		path = strings.ReplaceAll(path, ":id", "4040404")
+		ask := func(c *apptest.Client) int { return c.Do(method, path, nil).Status }
+
+		if who == anybody {
+			check.True(t, name+" is for anybody", !refused(ask(server.Client())))
+			continue
+		}
+		check.Equal(t, name+", for nobody in particular", ask(server.Client()), http.StatusUnauthorized)
+		for _, role := range roles {
+			may := role.AtLeast(who.role)
+			check.Equal(t, name+", for "+role.String()+", may be used", !refused(ask(server.As(role))), may)
+			check.Equal(t, name+", for a script as "+role.String()+", may be used", !refused(ask(server.Script(role))), may && !who.inPerson)
+		}
+
+		newcomer := server.Somebody(models.RoleAdmin, func(u *models.User) { u.MustChangePassword = true })
+		check.Equal(t, name+", before they have a password of their own, may be used",
+			!refused(ask(server.SignedIn(newcomer))), slices.Contains(beforeAPassword, name))
+	}
+}
+
+func refused(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
+}
