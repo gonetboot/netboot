@@ -20,6 +20,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -87,6 +88,9 @@ func Fail(c *gin.Context, err error) {
 		Logger(c).Error("request failed", "error", err)
 	} else {
 		Logger(c).Debug("request refused", "code", e.Code, "error", err)
+	}
+	if seconds, ok := e.Details[apierr.RetryAfter].(int); ok {
+		c.Header("Retry-After", strconv.Itoa(seconds))
 	}
 	c.AbortWithStatusJSON(e.Status(), ErrorBody{
 		Error: e.Message, Code: e.Code, Fields: e.Fields, Details: e.Details, RequestID: RequestID(c),

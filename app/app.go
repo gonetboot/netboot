@@ -32,18 +32,22 @@ import (
 	"github.com/gonetboot/netboot/api"
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
+	v1 "github.com/gonetboot/netboot/api/v1"
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/build"
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/services/accounts"
 )
 
 // App is a server, put together and not yet listening.
 type App struct {
-	cfg     config.Config
-	log     *slog.Logger
-	handler http.Handler
+	cfg    config.Config
+	log    *slog.Logger
+	engine *gin.Engine
+
+	accounts *accounts.Service
 }
 
 // New puts a server together, on a database that is up to date.
@@ -57,15 +61,23 @@ func New(cfg config.Config, version string, gdb *gorm.DB, log *slog.Logger) (*Ap
 	}
 
 	counted := metrics.New(version)
-	engine := newEngine(cfg, log, counted, web)
-	api.RegisterRoutes(engine, api.Deps{
+	a := &App{
+		cfg:      cfg,
+		log:      log,
+		engine:   newEngine(cfg, log, counted, web),
+		accounts: accounts.New(gdb, log),
+	}
+	api.RegisterRoutes(a.engine, api.Deps{
 		Config:  cfg,
 		Version: version,
 		DB:      gdb,
 		Metrics: counted,
 		UI:      web,
+		V1: v1.Deps{
+			Accounts: a.accounts,
+		},
 	})
-	return &App{cfg: cfg, log: log, handler: engine}, nil
+	return a, nil
 }
 
 // newEngine sets what every request goes through, and in which order:
@@ -100,7 +112,10 @@ func newEngine(cfg config.Config, log *slog.Logger, counted *metrics.Metrics, we
 	return engine
 }
 
-func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.ServeHTTP(w, r) }
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.engine.ServeHTTP(w, r) }
+
+// Routes is every address this server answers at, for the test that says who may use each.
+func (a *App) Routes() gin.RoutesInfo { return a.engine.Routes() }
 
 const (
 	// stopFor is how long requests that are being answered get to finish when the server is
@@ -117,6 +132,10 @@ const (
 
 // Run serves until ctx is done, and then finishes what it is in the middle of.
 func (a *App) Run(ctx context.Context) error {
+	first := a.cfg.FirstAdmin
+	if err := a.accounts.FirstFromEnvironment(ctx, first.Username, first.Password, first.Email); err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              a.cfg.Addr,
 		Handler:           a,
@@ -136,6 +155,10 @@ func (a *App) Run(ctx context.Context) error {
 		return nil
 	})
 	group.Go(func() error {
+		a.keepUp(stopping)
+		return nil
+	})
+	group.Go(func() error {
 		<-stopping.Done()
 		a.log.Info("stopping")
 		// Not from the context that is done, or nothing would get to finish.
@@ -147,4 +170,18 @@ func (a *App) Run(ctx context.Context) error {
 		return nil
 	})
 	return group.Wait()
+}
+
+// keepUp does what has to be done now and then: when the server starts, and once a day.
+func (a *App) keepUp(ctx context.Context) {
+	for {
+		if err := a.accounts.Prune(ctx); err != nil && ctx.Err() == nil {
+			a.log.Warn("could not tidy up", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
+		}
+	}
 }

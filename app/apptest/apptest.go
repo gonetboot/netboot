@@ -18,16 +18,25 @@ package apptest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"runtime/debug"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -40,7 +49,9 @@ type Server struct {
 	App *app.App
 	DB  *gorm.DB
 
-	t testing.TB
+	t      testing.TB
+	faults *testsupport.Faults
+	people atomic.Int64
 }
 
 // Start starts one, with any change to what it is told.
@@ -53,7 +64,29 @@ func Start(t testing.TB, change ...func(*config.Config)) *Server {
 	gdb := testsupport.OpenDB(t)
 	server, err := app.New(cfg, Version, gdb, testsupport.Logger())
 	check.OK(t, err)
-	return &Server{App: server, DB: gdb, t: t}
+	refuseGinsContext(t, gdb)
+	return &Server{App: server, DB: gdb, t: t, faults: testsupport.FaultsIn(t, gdb)}
+}
+
+// refuseGinsContext ends a test in which a handler hands the database what Gin gave it, in
+// place of the context of the request. It passes for one, but Gin gives it to the next
+// request while the database may still be looking at it, and it does not say when whoever
+// asked has gone.
+func refuseGinsContext(t testing.TB, gdb *gorm.DB) {
+	look := func(tx *gorm.DB) {
+		if tx.Statement.Context.Value(gin.ContextKey) != nil {
+			t.Errorf("a handler passed c where c.Request.Context() goes, to:\n%s", debug.Stack())
+		}
+	}
+	on := gdb.Callback()
+	check.OK(t, errors.Join(
+		on.Create().Before("*").Register("test:context", look),
+		on.Query().Before("*").Register("test:context", look),
+		on.Update().Before("*").Register("test:context", look),
+		on.Delete().Before("*").Register("test:context", look),
+		on.Row().Before("*").Register("test:context", look),
+		on.Raw().Before("*").Register("test:context", look),
+	))
 }
 
 // Client asks a server things.
@@ -66,6 +99,44 @@ type Client struct {
 // Client is one that has not said who it is.
 func (s *Server) Client() *Client {
 	return &Client{server: s, header: http.Header{}, remote: "192.0.2.10:40000"}
+}
+
+// Somebody makes an account, as whatever else a test wants it to be. Without a password,
+// because what that takes is a lot of time.
+func (s *Server) Somebody(role models.Role, change ...func(*models.User)) *models.User {
+	s.t.Helper()
+	user := &models.User{Username: fmt.Sprintf("%s-%d", role, s.people.Add(1)), Role: role, Source: models.SourceLocal}
+	for _, c := range change {
+		c(user)
+	}
+	check.OK(s.t, s.DB.Create(user).Error)
+	return user
+}
+
+// SignedIn is a browser that somebody is signed in with.
+func (s *Server) SignedIn(user *models.User) *Client {
+	s.t.Helper()
+	credential, digest := accounts.NewCredential(accounts.SessionPrefix)
+	check.OK(s.t, s.DB.Omit("User").Create(&models.Session{
+		UserID: user.ID, Digest: digest, LastSeenAt: db.Now(), ExpiresAt: db.Now().Add(time.Hour),
+	}).Error)
+	return s.Client().With("Cookie", "netboot_session="+credential)
+}
+
+// As is a browser that somebody new with this role is signed in with.
+func (s *Server) As(role models.Role) *Client {
+	s.t.Helper()
+	return s.SignedIn(s.Somebody(role))
+}
+
+// Script is a client with an API token that has this role.
+func (s *Server) Script(role models.Role) *Client {
+	s.t.Helper()
+	credential, digest := accounts.NewCredential(accounts.TokenPrefix)
+	check.OK(s.t, s.DB.Omit("User").Create(&models.APIToken{
+		UserID: s.Somebody(models.RoleAdmin).ID, Name: "a script", Digest: digest, Prefix: credential[:8], Role: role,
+	}).Error)
+	return s.Client().With("Authorization", "Bearer "+credential)
 }
 
 // With sends a header along with everything.
@@ -89,7 +160,25 @@ type Answer struct {
 	Header http.Header
 	Body   []byte
 
-	t testing.TB
+	t       testing.TB
+	from    *Client
+	cookies []*http.Cookie
+}
+
+// Cookie is the one that came with an answer, and ends the test when none did.
+func (a *Answer) Cookie() *http.Cookie {
+	a.t.Helper()
+	if len(a.cookies) != 1 {
+		a.t.Fatalf("%d cookies came with this, not one: %d %s", len(a.cookies), a.Status, a.Body)
+	}
+	return a.cookies[0]
+}
+
+// Browser is the client with the cookie that came with an answer, as a browser goes on.
+func (a *Answer) Browser() *Client {
+	a.t.Helper()
+	cookie := a.Cookie()
+	return a.from.With("Cookie", cookie.Name+"="+cookie.Value)
 }
 
 // Do sends a request. A body that is not text already goes as JSON.
@@ -112,13 +201,51 @@ func (c *Client) Do(method, path string, body any) *Answer {
 
 	recorder := httptest.NewRecorder()
 	c.server.App.ServeHTTP(recorder, request)
-	return &Answer{Status: recorder.Code, Header: recorder.Header(), Body: recorder.Body.Bytes(), t: t}
+	return &Answer{
+		Status: recorder.Code, Header: recorder.Header(), Body: recorder.Body.Bytes(),
+		t: t, from: c, cookies: recorder.Result().Cookies(), //nolint:bodyclose // it is not a real one
+	}
+}
+
+// Survive asks for something while the database fails, at each statement it takes in turn,
+// and then for real. Each failure has to be answered as one of the server's, and nothing may
+// come of it: a request that is only half done would keep the last one from working.
+func (c *Client) Survive(method, path string, body any) *Answer {
+	t := c.server.t
+	t.Helper()
+	var answer *Answer
+	c.server.faults.Each(t, func() error {
+		answer = c.Do(method, path, body)
+		if answer.Status == http.StatusInternalServerError {
+			return testsupport.ErrDatabase
+		}
+		return nil
+	})
+	return answer
 }
 
 // Get asks for something.
 func (c *Client) Get(path string) *Answer {
 	c.server.t.Helper()
 	return c.Do(http.MethodGet, path, nil)
+}
+
+// Post sends something.
+func (c *Client) Post(path string, body any) *Answer {
+	c.server.t.Helper()
+	return c.Do(http.MethodPost, path, body)
+}
+
+// Patch changes something.
+func (c *Client) Patch(path string, body any) *Answer {
+	c.server.t.Helper()
+	return c.Do(http.MethodPatch, path, body)
+}
+
+// Delete removes something.
+func (c *Client) Delete(path string) *Answer {
+	c.server.t.Helper()
+	return c.Do(http.MethodDelete, path, nil)
 }
 
 // Is ends the test unless the answer has this status.

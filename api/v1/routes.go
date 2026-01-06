@@ -1,0 +1,55 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package v1 is the first version of the API, and who may use which part of it.
+package v1
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"github.com/gonetboot/netboot/api/v1/auth"
+	"github.com/gonetboot/netboot/api/v1/sessions"
+	"github.com/gonetboot/netboot/api/v1/tokens"
+	"github.com/gonetboot/netboot/api/v1/users"
+	"github.com/gonetboot/netboot/middlewares"
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/accounts"
+)
+
+// Deps is what the handlers need.
+type Deps struct {
+	Accounts *accounts.Service
+}
+
+// RegisterRoutes adds them all.
+//
+// Who may do what is decided here and nowhere else, by the group a route is put in. So a new
+// one has an answer to it without anybody having to think of it, and one put in the wrong
+// place is mostly one that too few can use.
+func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
+	// Anybody. What it needs of who asks, each of these handlers sees to.
+	public := v1.Group("", middlewares.OwnPages())
+
+	// Whoever is signed in or has a token, and may still have to choose a password. It is only
+	// for what that takes.
+	known := v1.Group("", middlewares.Who(d.Accounts))
+
+	// Everybody else has a password of their own.
+	viewer := known.Group("", middlewares.OwnPassword())
+	admin := viewer.Group("", middlewares.AtLeast(models.RoleAdmin))
+
+	auth.RegisterRoutes(public, known, auth.NewHandler(d.Accounts))
+	sessions.RegisterRoutes(viewer.Group("", middlewares.InPerson()), sessions.NewHandler(d.Accounts))
+	tokens.RegisterRoutes(viewer.Group("", middlewares.InPerson()), tokens.NewHandler(d.Accounts))
+	users.RegisterRoutes(admin.Group("", middlewares.InPerson()), users.NewHandler(d.Accounts))
+}

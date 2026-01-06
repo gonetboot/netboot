@@ -39,10 +39,21 @@ type Config struct {
 	// MetricsToken is asked for on /metrics. Without one, anybody can read them.
 	MetricsToken string
 
+	// FirstAdmin is made when nobody has an account yet, for a server that is set up without
+	// anybody opening a page of it.
+	FirstAdmin FirstAdmin
+
 	Log      Log
 	Database Database
 
 	problems []string
+}
+
+// FirstAdmin is the first account. There is none without a name.
+type FirstAdmin struct {
+	Username string
+	Password string
+	Email    string
 }
 
 // Log is how the server reports what it does.
@@ -60,11 +71,19 @@ func read(lookup func(string) (string, bool)) Config {
 		Addr:           env.address("ADDR", "0.0.0.0:8080"),
 		TrustedProxies: env.networks("TRUSTED_PROXIES"),
 		MetricsToken:   env.text("METRICS_TOKEN"),
+		FirstAdmin: FirstAdmin{
+			Username: env.word("BOOTSTRAP_ADMIN_USERNAME", ""),
+			Password: env.text("BOOTSTRAP_ADMIN_PASSWORD"),
+			Email:    env.word("BOOTSTRAP_ADMIN_EMAIL", ""),
+		},
 		Log: Log{
 			Level: env.level("LOG_LEVEL", slog.LevelInfo),
 			JSON:  env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		},
 		Database: readDatabase(&env),
+	}
+	if (c.FirstAdmin.Username == "") != (c.FirstAdmin.Password == "") {
+		env.problems = append(env.problems, "BOOTSTRAP_ADMIN_USERNAME and BOOTSTRAP_ADMIN_PASSWORD are only good together, and one of them is not set")
 	}
 	c.problems = env.problems
 	return c

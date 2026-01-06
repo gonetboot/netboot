@@ -24,6 +24,7 @@ import (
 
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
+	v1 "github.com/gonetboot/netboot/api/v1"
 	"github.com/gonetboot/netboot/config"
 )
 
@@ -34,12 +35,16 @@ type Deps struct {
 	DB      *gorm.DB
 	Metrics *metrics.Metrics
 	UI      *ui.UI
+
+	V1 v1.Deps
 }
 
 // RegisterRoutes adds them all.
 func RegisterRoutes(r *gin.Engine, d Deps) {
 	r.GET("/health", getHealth(d.Version, d.DB, d.UI.Built()))
 	r.GET("/metrics", d.Metrics.Serve(d.Config.MetricsToken))
+
+	v1.RegisterRoutes(r.Group("/api/v1"), d.V1)
 
 	// Every address that is not above, which are the interface's.
 	r.NoRoute(d.UI.Handle)

@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,6 +130,31 @@ func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("it did not stop")
 	}
+}
+
+func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
+	t.Parallel()
+	addr := freeAddress(t)
+	cfg := config.Config{Addr: addr, FirstAdmin: config.FirstAdmin{Username: "alice", Password: "correct horse battery"}}
+	server, err := app.New(cfg, "", testsupport.OpenDB(t), testsupport.Logger())
+	check.OK(t, err)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx) }()
+	check.OK(t, answers(t, addr))
+
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/sign-in",
+		strings.NewReader(`{"username":"alice","password":"correct horse battery"}`))
+	answer := httptest.NewRecorder()
+	server.ServeHTTP(answer, request)
+	check.Contains(t, answer.Body.String(), `"must_change_password":true`)
+	stop()
+	check.OK(t, <-done)
+
+	cfg.FirstAdmin.Password = "short"
+	server, err = app.New(cfg, "", testsupport.OpenDB(t), testsupport.Logger())
+	check.OK(t, err)
+	check.Fails(t, server.Run(t.Context()), "BOOTSTRAP_ADMIN_PASSWORD", "It has 5 characters")
 }
 
 func answers(t *testing.T, addr string) error {
