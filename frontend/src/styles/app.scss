@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-@import "bootstrap/scss/functions";
-@import "bootstrap/scss/variables";
-@import "bootstrap/scss/variables-dark";
-@import "bootstrap/scss/maps";
-@import "bootstrap/scss/mixins";
-@import "bootstrap/scss/utilities";
-@import "bootstrap/scss/root";
-@import "bootstrap/scss/reboot";
-@import "bootstrap/scss/type";
-@import "bootstrap/scss/containers";
-@import "bootstrap/scss/helpers";
-@import "bootstrap/scss/utilities/api";
-
-main:focus {
-  outline: none; // the router puts the focus here, and nobody pressed anything
-}
+// The styles of every page. Bootstrap comes first, then the colours, then what is drawn with them.
+@import "functions";
+@import "bootstrap";
+@import "fonts";
+@import "icons";
+@import "tokens";
+@import "theme";
+@import "frame";
+@import "pictures";
+@import "tiles";
+@import "windows";

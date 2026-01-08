@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Every colour there is, by the job it does. Nothing outside this file names one. The dark ones are chosen, and not the
+// light ones turned round. Letters have at least 4.5:1 with what they stand on.
+
+:root,
+[data-bs-theme="light"] {
+  color-scheme: light;
+
+  --nb-ground: #dce5f4; // the page behind the tiles
+  --nb-side: #e9eff9; // the menu
+  --nb-tile: #fff;
+  --nb-up: #fff; // what is pressed in a menu
+  --nb-soft: #eef3fa; // a part of a tile
+  --nb-soft-2: #e1e9f5; // and what is pointed at in it
+  --nb-ink: #10152a;
+  --nb-mut: #525d78; // letters that matter less
+  --nb-line: #e2e8f3;
+  --nb-line-2: #c5d0e3; // a line that has to be seen, such as the edge of a field
+
+  --nb-btn: #10152a;
+  --nb-btn-h: #262d4a;
+  --nb-btn-t: #fff;
+
+  // What is going on now: a dark tile, also while the page is light.
+  --nb-now: #10152a;
+  --nb-now-2: #252c47;
+  --nb-now-t: #fff;
+  --nb-now-m: #aab4cf;
+  --nb-now-line: #4b557c;
+  --nb-now-under: #39415f;
+  --nb-now-btn: #fff;
+  --nb-now-btn-h: #e3e8f5;
+  --nb-now-btn-t: #10152a;
+
+  // What needs somebody: a coral tile.
+  --nb-bad: #ff5b45;
+  --nb-bad-t: #2b0703;
+  --nb-bad-m: #4d150c;
+  --nb-bad-h: #46120a;
+  --nb-bad-soft: rgba(43, 7, 3, 0.13);
+  --nb-bad-soft-2: rgba(43, 7, 3, 0.2);
+
+  // Of each of these there are three: the colour, letters in it, and a ground for those.
+  --nb-red: #d92318;
+  --nb-red-t: #c22014;
+  --nb-red-g: #ffe9e6;
+  --nb-ok: #17a05a;
+  --nb-ok-t: #0c6f3d;
+  --nb-ok-g: #e0f5ea;
+  --nb-amb: #f2a600;
+  --nb-amb-t: #7d5200;
+  --nb-amb-g: #fff1cf;
+  --nb-on: #2f7bf6;
+  --nb-on-t: #1c5cd0;
+  --nb-on-g: #e4eeff;
+  --nb-vio-t: #6431c4;
+  --nb-vio-g: #f0e9fd;
+  --nb-over: #fff; // letters and icons on any of the colours
+  --nb-over-amb: #2a1c00; // but amber, which is too light for white
+
+  --nb-me: #10152a; // whoever is signed in
+  --nb-key: #b9c5dd; // the key in the logo, its cap and what is on it
+  --nb-key-cap: #fff;
+  --nb-key-t: #10152a;
+
+  --nb-shade: 0 1px 2px rgba(24, 38, 80, 0.07), 0 8px 22px -14px rgba(24, 38, 80, 0.28);
+  --nb-float: 0 2px 6px rgba(16, 21, 42, 0.1), 0 24px 60px -18px rgba(16, 21, 42, 0.42);
+  --nb-veil: rgba(30, 41, 74, 0.46); // over the page, behind a window
+}
+
+[data-bs-theme="dark"] {
+  color-scheme: dark;
+
+  --nb-ground: #080b14;
+  --nb-side: #0e1220;
+  --nb-tile: #161b2b;
+  --nb-up: #2a3350;
+  --nb-soft: #20273b;
+  --nb-soft-2: #2a324a;
+  --nb-ink: #eef1fa;
+  --nb-mut: #a0aac4;
+  --nb-line: #283049;
+  --nb-line-2: #3d4766;
+
+  --nb-btn: #eef1fa;
+  --nb-btn-h: #d3daee;
+  --nb-btn-t: #10152a;
+
+  --nb-now: #1b2340;
+  --nb-now-2: #2c3659;
+  --nb-now-m: #b3bdd9;
+
+  --nb-bad: #ff6a55;
+
+  --nb-red: #dc3126;
+  --nb-red-t: #ff8b7c;
+  --nb-red-g: #3a1a1c;
+  --nb-ok-t: #5fd598;
+  --nb-ok-g: #12301f;
+  --nb-amb-t: #ffc658;
+  --nb-amb-g: #35290f;
+  --nb-on: #4a8dfa;
+  --nb-on-t: #8db6ff;
+  --nb-on-g: #1b2c50;
+  --nb-vio-t: #c4a8fb;
+  --nb-vio-g: #2e2352;
+
+  --nb-me: #46507a;
+
+  --nb-shade: none;
+  --nb-float: 0 0 0 1px #2f3956, 0 24px 60px -18px #000;
+  --nb-veil: rgba(3, 5, 11, 0.68);
+}
+
+// What Bootstrap calls the same colours, so that whatever it draws has them, in the light and in the dark.
+:root,
+[data-bs-theme] {
+  --bs-body-bg: var(--nb-ground);
+  --bs-body-color: var(--nb-ink);
+  --bs-emphasis-color: var(--nb-ink);
+  --bs-secondary-color: var(--nb-mut);
+  --bs-secondary-bg: var(--nb-soft-2);
+  --bs-tertiary-bg: var(--nb-soft);
+  --bs-border-color: var(--nb-line);
+  --bs-border-color-translucent: var(--nb-line);
+  --bs-link-color: var(--nb-on-t);
+  --bs-link-hover-color: var(--nb-on-t);
+  --bs-primary: var(--nb-on);
+  --bs-primary-text-emphasis: var(--nb-on-t);
+  --bs-primary-bg-subtle: var(--nb-on-g);
+  --bs-success: var(--nb-ok);
+  --bs-success-text-emphasis: var(--nb-ok-t);
+  --bs-success-bg-subtle: var(--nb-ok-g);
+  --bs-warning: var(--nb-amb);
+  --bs-warning-text-emphasis: var(--nb-amb-t);
+  --bs-warning-bg-subtle: var(--nb-amb-g);
+  --bs-danger: var(--nb-red);
+  --bs-danger-text-emphasis: var(--nb-red-t);
+  --bs-danger-bg-subtle: var(--nb-red-g);
+  --bs-form-invalid-color: var(--nb-red-t);
+  --bs-form-invalid-border-color: var(--nb-red);
+}
+
+// The parts of Netboot, each with a colour that it has wherever it is met. White icons stand on them.
+.nb-blue {
+  --c: #2f7bf6;
+}
+.nb-slate {
+  --c: #5a6480;
+}
+.nb-violet {
+  --c: #8a56e8;
+}
+.nb-teal {
+  --c: #0c9a8d;
+}
+.nb-orange {
+  --c: #e5482d;
+}
+.nb-gold {
+  --c: #d98200;
+}
+.nb-green {
+  --c: #3b8f3e;
+}
+.nb-brown {
+  --c: #7a6a55;
+}
+.nb-pink {
+  --c: #c23a73;
+}

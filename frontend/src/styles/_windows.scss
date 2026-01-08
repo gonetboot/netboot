@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// What comes over a page: windows, which are the browser's own <dialog>, what opens from a button, and what is said for a
+// moment at the foot.
+
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
+.nb-window {
+  width: min(#{px(560)}, 100% - #{px(48)});
+  max-width: none;
+  max-height: calc(100dvh - #{px(80)});
+  margin: px(56) auto auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: px(30);
+  background: var(--nb-tile);
+  box-shadow: var(--nb-float);
+  color: inherit;
+  &::backdrop {
+    background: var(--nb-veil);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: nb-rise 0.18s ease-out;
+  }
+  @include media-breakpoint-down(sm) {
+    width: 100%;
+    max-height: calc(100dvh - #{px(24)});
+    margin: auto 0 0;
+    border-radius: px(28) px(28) 0 0;
+  }
+}
+@keyframes nb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(#{px(10)});
+  }
+}
+.nb-window-in {
+  padding: px(26) px(28) px(24);
+  > header {
+    display: flex;
+    align-items: flex-start;
+    gap: px(14);
+    margin-bottom: px(18);
+    > div {
+      flex: 1;
+      min-width: 0;
+    }
+    h2 {
+      font-size: px(23);
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      font-weight: 750;
+    }
+    p {
+      padding-top: px(5);
+      color: var(--nb-mut);
+    }
+  }
+  > footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: px(8);
+    margin-top: px(24);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(22) px(18) calc(#{px(24)} + env(safe-area-inset-bottom));
+    > footer > .btn {
+      flex: 1;
+    }
+  }
+}
+.nb-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: px(36);
+  height: px(36);
+  margin: px(-4) px(-8) 0 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--nb-soft);
+  color: var(--nb-mut);
+  font-size: px(15);
+  &:hover {
+    background: var(--nb-soft-2);
+    color: var(--nb-ink);
+  }
+}
+
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: px(11);
+  min-height: px(42);
+  font-weight: 600;
+  > .bi {
+    font-size: px(17);
+  }
+}
+.dropdown-header {
+  font-weight: 500;
+  white-space: normal;
+}
+.dropdown-divider {
+  margin-inline: px(12);
+}
+
+.toast-container {
+  inset: auto auto px(34) 50%;
+  display: grid;
+  justify-items: center;
+  max-width: calc(100% - #{px(32)});
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  transform: translateX(-50%);
+  @include media-breakpoint-down(sm) {
+    bottom: calc(#{px(112)} + env(safe-area-inset-bottom));
+  }
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: px(12);
+  padding: px(11) px(20) px(11) px(12);
+  font-weight: 600;
+  small {
+    display: block;
+    color: var(--nb-now-m);
+    font-size: px(13.5);
+    font-weight: 500;
+  }
+  .nb-close {
+    width: px(28);
+    height: px(28);
+    margin: 0 px(-10) 0 0;
+    background: var(--nb-now-2);
+    color: var(--nb-now-t);
+    font-size: px(12);
+  }
+}

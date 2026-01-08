@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Bootstrap's icons, as letters of a font. Every browser that runs the interface reads woff2, and the other formats would
+// make the server larger by as much again.
+$bootstrap-icons-font-src: url("bootstrap-icons/font/fonts/bootstrap-icons.woff2") format("woff2");
+@import "bootstrap-icons/font/bootstrap-icons";

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Pages are made of tiles. A white one is as things are, a dark one is what is going on now, and a coral one needs somebody.
+.card {
+  box-shadow: var(--nb-shade);
+  @include media-breakpoint-down(sm) {
+    --bs-card-border-radius: #{px(24)};
+    --bs-card-spacer-y: #{px(18)};
+    --bs-card-spacer-x: #{px(18)};
+  }
+}
+.nb-need {
+  --bs-card-bg: var(--nb-bad);
+  --bs-card-color: var(--nb-bad-t);
+  h2 {
+    font-size: px(25);
+    line-height: 1.12;
+    letter-spacing: -0.022em;
+    font-weight: 750;
+  }
+  p {
+    max-width: 62ch;
+    padding-top: px(8);
+    font-weight: 550;
+  }
+  .btn-primary {
+    @include btn-colours(var(--nb-bad-t), var(--nb-over), var(--nb-bad-h));
+  }
+  .btn-soft {
+    @include btn-colours(var(--nb-bad-soft), var(--nb-bad-t), var(--nb-bad-soft-2));
+  }
+}
+.nb-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(8);
+  .nb-need & {
+    padding-top: px(16);
+  }
+}
+
+// A page or a list with nothing in it.
+.nb-empty .card-body {
+  display: grid;
+  justify-items: center;
+  gap: px(8);
+  padding: px(64) px(20) px(72);
+  text-align: center;
+  h1,
+  h2 {
+    margin-top: px(14);
+    font-size: px(25);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 750;
+  }
+  p {
+    max-width: 48ch;
+    color: var(--nb-mut);
+    font-size: px(16);
+  }
+  .nb-acts {
+    justify-content: center;
+    margin-top: px(14);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(44) px(20) px(48);
+  }
+}
