@@ -49,8 +49,8 @@ func Who(service *accounts.Service) gin.HandlerFunc {
 		// came from a browser somebody is signed in with.
 		credential, byCookie := bearer(c), false
 		if credential == "" {
-			cookie, err := c.Cookie(sessionCookie)
-			credential, byCookie = cookie, err == nil && cookie != ""
+			credential = cookieOf(c)
+			byCookie = credential != ""
 		}
 		if credential == "" {
 			response.Fail(c, apierr.Unauthorized("Sign in first, or send an API token as a bearer token."))
@@ -70,6 +70,26 @@ func Who(service *accounts.Service) gin.HandlerFunc {
 		}
 		c.Set(keyCaller, caller)
 	}
+}
+
+// Visitor is who a browser is signed in as, for what anybody may ask: nil is nobody.
+func Visitor(c *gin.Context, service *accounts.Service) (*accounts.Caller, error) {
+	cookie := cookieOf(c)
+	if cookie == "" {
+		return nil, nil
+	}
+	caller, err := service.Who(c.Request.Context(), cookie)
+	if apierr.CodeOf(err) == apierr.CodeUnauthorized {
+		ClearSession(c)
+		return nil, nil
+	}
+	return caller, err
+}
+
+// cookieOf is the session that a browser shows, and nothing where it has none.
+func cookieOf(c *gin.Context) string {
+	cookie, _ := c.Cookie(sessionCookie) // which fails for nothing but there being none
+	return cookie
 }
 
 func bearer(c *gin.Context) string {

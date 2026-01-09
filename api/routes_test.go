@@ -43,7 +43,7 @@ var addresses = map[string]access{
 	"GET /health":  anybody,
 	"GET /metrics": anybody,
 
-	"GET /api/v1/auth/setup":     anybody,
+	"GET /api/v1/auth":           anybody,
 	"POST /api/v1/auth/setup":    anybody,
 	"POST /api/v1/auth/sign-in":  anybody,
 	"GET /api/v1/auth/me":        known,

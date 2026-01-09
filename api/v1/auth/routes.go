@@ -21,7 +21,7 @@ import (
 
 // RegisterRoutes adds the addresses.
 func RegisterRoutes(public, known *gin.RouterGroup, h *Handler) {
-	public.GET("/auth/setup", h.GetSetup)
+	public.GET("/auth", h.GetAuth)
 	public.POST("/auth/setup", h.PostSetup)
 	public.POST("/auth/sign-in", h.PostSignIn)
 
