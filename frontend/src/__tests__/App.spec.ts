@@ -38,6 +38,6 @@ describe("the tab", () => {
 
     await router.push("/");
     await flushPromises();
-    expect(document.title).toBe("Netboot");
+    expect(document.title).toBe("Overview · Netboot");
   });
 });
