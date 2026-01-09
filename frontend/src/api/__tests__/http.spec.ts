@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, call, errorMessage, NOT_REACHED, onUnauthorized } from "@/api/http";
+import { ApiError, call, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
 
 function answer(status: number, body?: unknown): ReturnType<typeof vi.fn> {
   const fetched = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
@@ -53,9 +53,28 @@ describe("call", () => {
     ]);
   });
 
-  it("says so when what refused was no Netboot", async () => {
+  it("says that Netboot does not answer when only what stands in front of it does", async () => {
     vi.stubGlobal("fetch", async () => new Response("<h1>Bad gateway</h1>", { status: 502 }));
-    expect((await failure(call("GET", "/machines"))).message).toBe("The server answered 502, and did not say why.");
+    expect((await failure(call("GET", "/machines"))).message).toBe(NOT_REACHED);
+  });
+
+  it("has something to say for an answer that says nothing", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<h1>Not here</h1>", { status: 404 }));
+    expect((await failure(call("GET", "/machines"))).message).toBe("The server answered 404, and did not say why.");
+  });
+
+  it("tells whoever watches whether the server is there, also when it refuses", async () => {
+    const seen: boolean[] = [];
+    const stop = onAnswer((answers) => seen.push(answers));
+    answer(200, {});
+    await call("GET", "/machines");
+    answer(503, { error: "The database does not answer.", code: "internal" });
+    await failure(call("GET", "/machines"));
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    await failure(call("GET", "/machines"));
+    stop();
+    await failure(call("GET", "/machines"));
+    expect(seen).toEqual([true, true, false]);
   });
 
   it("says so when nobody answers", async () => {

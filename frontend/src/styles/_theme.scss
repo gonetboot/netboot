@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// What Bootstrap draws, where a variable of it does not reach far enough.
+
+:root {
+  scrollbar-gutter: stable; // the page does not jump when a window takes its scrollbar away
+}
+body {
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+h1 {
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  @include media-breakpoint-down(sm) {
+    font-size: px(29);
+  }
+}
+h2 {
+  letter-spacing: -0.01em;
+}
+h3 {
+  line-height: 1.3;
+}
+b,
+strong {
+  font-weight: 700;
+}
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+fieldset {
+  min-width: 0;
+}
+a,
+a:hover {
+  color: inherit;
+}
+code {
+  color: inherit;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 3px solid var(--nb-on);
+  outline-offset: 2px;
+}
+main:focus-visible {
+  outline: none; // the router puts the focus here, and nobody pressed anything
+}
+
+// A link in a sentence. Elsewhere it is plain enough what can be pressed.
+.nb-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nb-on-t);
+  font-weight: 650;
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--nb-ink);
+  }
+}
+
+// ---- grids: columns that never grow for what is in them
+
+.grid {
+  grid-template-columns: repeat(var(--bs-columns, 12), minmax(0, 1fr));
+  > * {
+    min-width: 0;
+  }
+  @include media-breakpoint-down(sm) {
+    --bs-gap: #{px(12)};
+  }
+}
+
+// ---- buttons
+
+@mixin btn-colours($ground, $letters, $pointed-at) {
+  --bs-btn-bg: #{$ground};
+  --bs-btn-color: #{$letters};
+  --bs-btn-hover-bg: #{$pointed-at};
+  --bs-btn-hover-color: #{$letters};
+  --bs-btn-active-bg: #{$pointed-at};
+  --bs-btn-active-color: #{$letters};
+  --bs-btn-disabled-bg: var(--nb-soft-2);
+  --bs-btn-disabled-color: var(--nb-mut);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: px(8);
+  min-height: px(44);
+  &:focus-visible {
+    outline: 3px solid var(--nb-on);
+    box-shadow: none;
+  }
+  > .bi {
+    font-size: px(16);
+  }
+}
+.btn-sm {
+  min-height: px(36);
+  > .bi {
+    font-size: px(14);
+  }
+}
+.btn-primary {
+  @include btn-colours(var(--nb-btn), var(--nb-btn-t), var(--nb-btn-h));
+}
+.btn-soft {
+  @include btn-colours(var(--nb-soft), var(--nb-ink), var(--nb-soft-2));
+}
+.btn-tile {
+  @include btn-colours(var(--nb-tile), var(--nb-ink), color-mix(in srgb, var(--nb-tile) 70%, var(--nb-soft)));
+  box-shadow: var(--nb-shade);
+}
+.btn-danger {
+  @include btn-colours(var(--nb-red), var(--nb-over), color-mix(in srgb, var(--nb-red) 88%, black));
+}
+.btn-round {
+  width: px(44);
+  padding: 0;
+  &.btn-sm {
+    width: px(36);
+  }
+}
+
+// ---- fields
+
+.form-label small {
+  color: var(--nb-mut);
+  font-size: px(13);
+  font-weight: 500;
+}
+.form-control {
+  min-height: px(46);
+  &.is-invalid,
+  &.is-invalid:focus {
+    padding-right: $input-padding-x;
+    background-image: none; // it is told in words, beneath
+  }
+  @include media-breakpoint-down(sm) {
+    font-size: px(16); // a phone zooms in on a field with smaller letters, and does not zoom out again
+  }
+}
+.form-text,
+.invalid-feedback {
+  max-width: 66ch;
+}
+.invalid-feedback {
+  color: var(--nb-red-t);
+  font-weight: 600;
+}
+.form-check {
+  display: flex;
+  align-items: flex-start;
+  gap: px(11);
+  min-height: 0;
+  .form-check-input {
+    flex: none;
+    float: none;
+    margin: 0;
+  }
+}
+.form-check-label {
+  font-weight: 600;
+  line-height: 1.45;
+  small {
+    display: block;
+    color: var(--nb-mut);
+    font-size: px(13.5);
+    font-weight: 500;
+  }
+}
+
+// ---- what is said in a word, and in a line
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: px(5);
+  height: px(24);
+  background: var(--nb-soft);
+}
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: px(12);
+  background: var(--bs-alert-bg, var(--nb-soft));
+  font-size: px(14.5);
+  > .bi {
+    margin-top: px(1);
+    font-size: px(18);
+    line-height: 1.1;
+  }
+  > p {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.alert-danger {
+  font-weight: 600;
+}
+.alert-warning,
+.alert-success {
+  --bs-alert-color: var(--nb-ink);
+}
+.alert-warning > .bi {
+  color: var(--nb-amb-t);
+}
+.alert-success > .bi {
+  color: var(--nb-ok-t);
+}

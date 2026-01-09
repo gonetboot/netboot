@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { createPinia, setActivePinia } from "pinia";
-import { beforeEach } from "vitest";
+import { enableAutoUnmount } from "@vue/test-utils";
+import { createPinia, disposePinia, setActivePinia, type Pinia } from "pinia";
+import { afterEach, beforeEach } from "vitest";
 
-// Every test has stores of its own, as every visit does.
+// Every test has stores of its own, as every visit does, and leaves nothing on the page.
+let pinia: Pinia;
 beforeEach(() => {
-  setActivePinia(createPinia());
+  pinia = createPinia();
+  setActivePinia(pinia);
 });
+afterEach(() => disposePinia(pinia));
+enableAutoUnmount(afterEach);
 
 // There is no screen here to say whether the system has it dark. It has it light, and a test about that says so itself.
 window.matchMedia = (query: string): MediaQueryList =>
@@ -21,3 +26,14 @@ window.matchMedia = (query: string): MediaQueryList =>
     dispatchEvent: () => false,
   }) as MediaQueryList;
 window.scrollTo = () => undefined;
+
+// It has windows, and does not know how one opens.
+HTMLDialogElement.prototype.showModal = function () {
+  this.setAttribute("open", "");
+  this.querySelector<HTMLElement>("[autofocus]")?.focus();
+};
+HTMLDialogElement.prototype.close = function () {
+  if (!this.open) return;
+  this.removeAttribute("open");
+  this.dispatchEvent(new Event("close"));
+};

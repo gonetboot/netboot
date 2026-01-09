@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 
-import { ApiError } from "@/api/http";
+import { ApiError, NOT_REACHED } from "@/api/http";
 import { useAction } from "@/composables/useAction";
 import { useLoad } from "@/composables/useLoad";
+import { useConnectionStore } from "@/stores/connection";
 
 describe("useLoad", () => {
   it("keeps only the answer to the last read", async () => {
@@ -42,6 +45,24 @@ describe("useLoad", () => {
     down = false;
     await load();
     expect(error.value).toBe("");
+  });
+
+  it("leaves it to the frame to say that nobody answers, and reads again once somebody does", async () => {
+    const connection = useConnectionStore();
+    let there = false;
+    const { data, error, load } = useLoad(async () => {
+      if (!there) throw new ApiError(0, NOT_REACHED);
+      return 1;
+    });
+    connection.returns++;
+    await nextTick();
+    expect(data.value).toBeUndefined();
+    await load();
+    expect(error.value).toBe("");
+    there = true;
+    connection.returns++;
+    await flushPromises();
+    expect(data.value).toBe(1);
   });
 });
 

@@ -3,6 +3,8 @@
 import { computed, watchEffect } from "vue";
 import { useRoute } from "vue-router";
 
+import AppFrame from "@/components/AppFrame.vue";
+import AppToasts from "@/components/AppToasts.vue";
 import { APP_NAME } from "@/content/app";
 import { useTitleStore } from "@/stores/title";
 
@@ -16,7 +18,7 @@ watchEffect(() => {
 </script>
 
 <template>
-  <main id="main" tabindex="-1" class="container py-5">
-    <RouterView />
-  </main>
+  <a class="nb-skip visually-hidden-focusable" href="#main">Skip to the page</a>
+  <AppFrame><RouterView /></AppFrame>
+  <AppToasts />
 </template>

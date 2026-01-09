@@ -1,2 +1,12 @@
 Netboot: boots and installs Linux and Windows over the network, on bare metal and virtual machines.
 Copyright Netboot Authors
+
+The interface comes with letters and icons made by others:
+
+Figtree, Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree),
+and Spline Sans Mono, Copyright 2022 The Spline Sans Mono Project Authors
+(https://github.com/SorkinType/SplineSansMono), under the SIL Open Font License, Version 1.1
+(http://scripts.sil.org/OFL).
+
+Bootstrap, Copyright 2011-2026 The Bootstrap Authors, and Bootstrap Icons, Copyright 2019-2024
+The Bootstrap Authors (https://getbootstrap.com), under the MIT License.

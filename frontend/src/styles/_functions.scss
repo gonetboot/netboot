@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+@use "sass:math";
+
+// Sizes are thought of in pixels and written in rem, so that a page grows for whoever has larger letters in their browser.
+@function px($pixels) {
+  @return math.div($pixels, 16) * 1rem;
+}

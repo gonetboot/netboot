@@ -42,6 +42,23 @@ export function onUnauthorized(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+// Whoever wants to know, of every request, whether Netboot was there to answer it. The connection store does.
+const watchers = new Set<(answers: boolean) => void>();
+
+// onAnswer adds one, and gives back what removes it.
+export function onAnswer(watcher: (answers: boolean) => void): () => void {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}
+
+function notReached(status: number): ApiError {
+  watchers.forEach((watcher) => watcher(false));
+  return new ApiError(status, NOT_REACHED);
+}
+
+// What a proxy says of a server that is not there. Netboot itself always says why.
+const FROM_A_PROXY = [502, 503, 504];
+
 // refusal is the error for an answer that is one. For what does not go through call, such as an upload.
 export function refusal(status: number, body: Refused): ApiError {
   if (status === 401) listeners.forEach((listener) => listener());
@@ -68,12 +85,23 @@ async function ask<T>(method: string, url: string, body?: unknown, signal?: Abor
     });
   } catch (e) {
     if (signal?.aborted) throw e;
-    throw new ApiError(0, NOT_REACHED);
+    throw notReached(0);
   }
-  if (answer.status === 204) return undefined as T;
-  const read: unknown = await answer.json().catch(() => ({}));
-  if (!answer.ok) throw refusal(answer.status, read as Refused);
+  const read: unknown = answer.status === 204 ? undefined : await answer.json().catch(() => null);
+  if (read === null && FROM_A_PROXY.includes(answer.status)) throw notReached(answer.status);
+  watchers.forEach((watcher) => watcher(true));
+  if (!answer.ok) throw refusal(answer.status, (read ?? {}) as Refused);
   return read as T;
+}
+
+export interface Health {
+  status: string;
+  version: string;
+}
+
+// health asks whether the server is well, and which version it is. Anybody may.
+export function health(): Promise<Health> {
+  return ask<Health>("GET", "/health");
 }
 
 // call asks the API.
