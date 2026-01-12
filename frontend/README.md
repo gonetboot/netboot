@@ -58,7 +58,38 @@ Nothing uses `main.ts` or `App.vue`, and nothing goes round in a circle.
 | A colour | `styles/_tokens.scss`, once for light and once for dark |
 | A test | `__tests__/` beside what it tests |
 
-Components have no styles of their own: a class is looked for in one place.
+## Who sees what
+
+A page is for whoever is signed in. One with `meta.role` takes that role or a higher
+one, and only those with `meta.door` are there for nobody. `router/guards.ts` leads
+everybody else to the right place. It keeps nobody out: the server does that.
+
+## How it is drawn
+
+What Bootstrap has goes by its name there, drawn our way in `_theme.scss`: a tile is a
+`.card`, a word beside a name a `.badge`, a note an `.alert`. What it does not have
+begins with `nb-`. Components have no styles of their own, so that a class is looked
+for in one place.
+
+| In `styles/` | |
+|---|---|
+| `_tokens.scss` | Every colour, for light and for dark. `nb-blue` and the like colour a picture |
+| `_variables.scss` | Sizes, and where a tablet (1000 px) and a phone (600 px) begin |
+| `_theme.scss` | Bootstrap's parts, drawn our way |
+| `_frame.scss`, `_door.scss` | What is around a page, with a menu and without |
+| `_tiles.scss`, `_forms.scss`, `_pictures.scss`, `_windows.scss` | What is on one |
+
+What a phone has otherwise stands beside what it changes. A window is a `BaseWindow`,
+which is the browser's own `<dialog>`: it keeps the keyboard in it, closes with
+Escape, and gives the focus back. A menu that opens is Bootstrap's dropdown.
+
+## How it is tested
+
+`openApp` in `src/__tests__/app.ts` opens all of it at an address, with a server that
+gives the answers a test has for it. Most of what somebody can do is best tried like
+that. What takes a real browser or the real server is in `e2e/`. Those tests share one
+server and begin signed in as alice, so one that ends sessions, changes a password or
+saves settings has somebody of its own do it (`e2e/people.ts`).
 
 ## Held back
 
