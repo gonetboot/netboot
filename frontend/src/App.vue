@@ -1,24 +1,50 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, watchEffect } from "vue";
-import { useRoute } from "vue-router";
+import { computed, onScopeDispose, watch, watchEffect } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
+import { onUnauthorized } from "@/api/http";
 import AppFrame from "@/components/AppFrame.vue";
 import AppToasts from "@/components/AppToasts.vue";
+import AppUnreached from "@/components/AppUnreached.vue";
 import { APP_NAME } from "@/content/app";
+import { signInFirst } from "@/router/guards";
+import { useConnectionStore } from "@/stores/connection";
+import { useSessionStore } from "@/stores/session";
 import { useTitleStore } from "@/stores/title";
 
 const route = useRoute();
+const router = useRouter();
+const session = useSessionStore();
+const connection = useConnectionStore();
 const titles = useTitleStore();
 
 const title = computed(() => titles.own || route.meta.title || "");
 watchEffect(() => {
   document.title = title.value ? `${title.value} · ${APP_NAME}` : APP_NAME;
 });
+
+// A session that ends while a page is open, here or in another tab, leads to the sign-in page and back again.
+onScopeDispose(
+  onUnauthorized(() => {
+    if (!route.meta.door) void router.push(signInFirst(route));
+  }),
+);
+
+// Without knowing who is there no page can be shown, so the same one is gone to once more.
+const again = (): void => void router.replace({ ...router.resolve(route.fullPath), force: true });
+watch(
+  () => connection.returns,
+  () => {
+    if (session.trouble) again();
+  },
+);
 </script>
 
 <template>
   <a class="nb-skip visually-hidden-focusable" href="#main">Skip to the page</a>
-  <AppFrame><RouterView /></AppFrame>
+  <AppUnreached v-if="session.trouble" @retry="again" />
+  <RouterView v-else-if="route.meta.door" />
+  <AppFrame v-else-if="session.me"><RouterView /></AppFrame>
   <AppToasts />
 </template>

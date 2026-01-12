@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Forms. A field's own look is Bootstrap's, in _theme.scss.
+.nb-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: px(16);
+}
+.nb-mono {
+  font-family: $font-family-monospace;
+  font-size: px(13.5);
+}
+// A part of a tile or a window, a shade apart from it.
+.nb-soft {
+  padding: px(16);
+  border-radius: px(20);
+  background: var(--nb-soft);
+}

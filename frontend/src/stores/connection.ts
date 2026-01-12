@@ -14,12 +14,15 @@ const ASK_EVERY_MS = 5000;
 export const useConnectionStore = defineStore("connection", () => {
   const lost = shallowRef<Date | null>(null); // when the server was heard last, for as long as it is not
   const returns = ref(0); // how often it answered again after a request it did not, which a page then makes once more
+  const version = ref(""); // of the server, once it was asked
   let heard = new Date();
   let timer: number | undefined; // set while there is a doubt
 
   function ask(): Promise<void> {
     return health().then(
-      () => undefined,
+      (well) => {
+        version.value = well.version;
+      },
       () => undefined, // which has been told already, as of every request
     );
   }
@@ -49,7 +52,7 @@ export const useConnectionStore = defineStore("connection", () => {
 
   onScopeDispose(onAnswer(told));
 
-  return { lost, returns, ask };
+  return { lost, returns, version, ask };
 });
 
 if (import.meta.hot) {
