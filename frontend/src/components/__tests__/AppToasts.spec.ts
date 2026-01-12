@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import AppToasts from "@/components/AppToasts.vue";
 import { useToastsStore } from "@/stores/toasts";
-
-afterEach(() => vi.restoreAllMocks());
 
 describe("what is said for a moment", () => {
   it("says what was done, and what went wrong with a way to put it away", async () => {

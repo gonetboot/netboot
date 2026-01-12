@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createPinia, setActivePinia } from "pinia";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { THEME_STORAGE_KEY } from "@/content/app";
 import { useThemeStore } from "@/stores/theme";
@@ -22,7 +22,6 @@ beforeEach(() => {
   localStorage.clear();
   document.head.innerHTML = '<meta name="theme-color" content="" data-light="#fff" data-dark="#000" />';
 });
-afterEach(() => vi.restoreAllMocks());
 
 describe("the theme", () => {
   it("is the system's until somebody chooses, and follows it", () => {

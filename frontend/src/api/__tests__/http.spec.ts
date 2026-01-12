@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ApiError, call, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
 
@@ -9,7 +9,6 @@ function answer(status: number, body?: unknown): ReturnType<typeof vi.fn> {
   vi.stubGlobal("fetch", fetched);
   return fetched;
 }
-afterEach(() => vi.unstubAllGlobals());
 
 const failure = (asked: Promise<unknown>): Promise<ApiError> =>
   asked.then(

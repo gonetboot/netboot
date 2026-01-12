@@ -18,10 +18,7 @@ beforeEach(() => {
   fetched.mockClear();
   vi.stubGlobal("fetch", fetched);
 });
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
+afterEach(() => void vi.useRealTimers());
 
 describe("the connection", () => {
   it("is lost once a second try finds nobody either, and says since when", async () => {
@@ -35,13 +32,13 @@ describe("the connection", () => {
     expect(connection.lost).toEqual(new Date("2000-12-23T14:31:00"));
   });
 
-  it("is not lost for a single request that got nowhere", async () => {
+  it("is not lost for a single request that got nowhere, which is made once more", async () => {
     const connection = useConnectionStore();
     there = false;
     await ask();
     there = true;
     await vi.advanceTimersByTimeAsync(60_000);
-    expect([connection.lost, connection.returns]).toEqual([null, 0]);
+    expect([connection.lost, connection.returns]).toEqual([null, 1]);
     expect(fetched).toHaveBeenCalledTimes(2); // that request, and the second try
   });
 

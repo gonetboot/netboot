@@ -68,3 +68,55 @@
     padding: px(44) px(20) px(48);
   }
 }
+
+// ---- rows of a list: a picture, a name with a word about it, and what can be done
+
+.nb-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: px(14);
+  min-width: 0;
+}
+.nb-row-words {
+  flex: 1;
+  min-width: 0;
+  color: var(--nb-mut);
+  font-size: px(14);
+  line-height: 1.35;
+  > b {
+    display: block;
+    color: var(--nb-ink);
+    font-size: px(15);
+    overflow-wrap: anywhere;
+  }
+}
+
+// ---- what comes after what
+
+.nb-steps {
+  display: grid;
+  gap: px(12);
+  li {
+    display: grid;
+    grid-template-columns: px(24) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 px(11);
+    font-size: px(14.5);
+  }
+  .nb-disc {
+    width: px(24);
+    height: px(24);
+  }
+  time,
+  small {
+    color: var(--nb-mut);
+    font-size: px(13.5);
+  }
+  small {
+    grid-column: 2 / -1;
+  }
+}
+.nb-step-todo {
+  color: var(--nb-mut);
+}

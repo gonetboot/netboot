@@ -3,19 +3,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { START_LOCATION, type RouteLocationNormalized } from "vue-router";
 
-import router, { focusMain, scrollBehavior } from "@/router";
+import { focusMain, scrollBehavior } from "@/router";
 import { routes } from "@/router/routes";
 
 const at = (path: string, hash = ""): RouteLocationNormalized => ({ ...START_LOCATION, path, hash });
 
 describe("the routes", () => {
   it("keep their names, which links use", () => {
-    expect(routes.map((r) => r.name)).toEqual(["overview", "not-found"]);
+    expect(routes.map((r) => r.name)).toEqual(["sign-in", "setup", "first-password", "overview", "not-found"]);
   });
   it("have a page each", async () => {
-    for (const path of ["/", "/no/such/page"]) {
-      await router.push(path);
-      expect(router.currentRoute.value.matched[0]!.components!.default, path).toBeTruthy();
+    for (const route of routes) {
+      const { default: page } = await (route.component as () => Promise<{ default: unknown }>)();
+      expect(page, String(route.name)).toBeTruthy();
     }
   });
 });

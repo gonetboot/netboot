@@ -22,6 +22,10 @@
 .nb-ico-xl {
   --s: #{px(104)};
 }
+// Of a person.
+.nb-ico-round {
+  border-radius: 50%;
+}
 // Of something that is not there.
 .nb-ico-none {
   border: 2px dashed currentcolor;
@@ -51,6 +55,14 @@
 .nb-disc-bad {
   background: var(--nb-red);
   color: var(--nb-over);
+}
+.nb-disc-now {
+  background: var(--nb-on);
+  color: var(--nb-over);
+}
+.nb-disc-todo {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--nb-line-2);
 }
 
 // The logo.

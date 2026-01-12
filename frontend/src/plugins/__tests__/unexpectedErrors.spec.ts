@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 
 import { ApiError } from "@/api/http";
@@ -12,7 +12,6 @@ const said = (): (string | undefined)[][] => useToastsStore().items.map((t) => [
 const again = "Loading it again may help.";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => undefined));
-afterEach(() => vi.restoreAllMocks());
 
 // The window's listeners are never taken off, as the app is there for as long as the page. So it is put in once.
 mount(defineComponent({ render: () => h("div") }), { global: { plugins: [unexpectedErrors] } });

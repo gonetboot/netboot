@@ -2,8 +2,12 @@
 
 import type { RouteRecordRaw } from "vue-router";
 
+import type { Role } from "@/content/roles";
+
 declare module "vue-router" {
   interface RouteMeta {
+    door?: boolean; // it is there before anybody is signed in, and has no menu
+    role?: Role; // it takes this role, or a higher one
     title?: string; // of the tab. A page that has to load something first calls usePageTitle.
     part?: string; // the part of the menu that it belongs to, where it is not that part's first page
   }
@@ -11,6 +15,24 @@ declare module "vue-router" {
 
 // Every page, fetched when it is first gone to.
 export const routes: RouteRecordRaw[] = [
+  {
+    path: "/login",
+    name: "sign-in",
+    component: () => import("@/features/signing-in/SignInView.vue"),
+    meta: { title: "Sign in", door: true },
+  },
+  {
+    path: "/setup",
+    name: "setup",
+    component: () => import("@/features/signing-in/SetupView.vue"),
+    meta: { title: "Set up", door: true },
+  },
+  {
+    path: "/first-password",
+    name: "first-password",
+    component: () => import("@/features/signing-in/FirstPasswordView.vue"),
+    meta: { title: "Choose your password", door: true },
+  },
   {
     path: "/",
     name: "overview",

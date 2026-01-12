@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The pages before somebody is signed in, which have no menu.
+.nb-door {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100dvh;
+  padding: px(72) px(20) px(64);
+  @include media-breakpoint-down(sm) {
+    padding: px(44) px(16) px(40);
+  }
+}
+.nb-door-in {
+  width: 100%;
+  max-width: px(400);
+  text-align: center;
+  h1 {
+    font-size: px(32);
+  }
+  > p {
+    margin-top: px(8);
+    color: var(--nb-mut);
+    font-size: px(16);
+  }
+  .nb-key {
+    margin: 0 auto px(24);
+    box-shadow: 0 px(18) px(34) px(-18) var(--nb-key-shade);
+  }
+  .card {
+    --bs-card-spacer-y: #{px(26)};
+    --bs-card-spacer-x: #{px(26)};
+    margin-top: px(26);
+    text-align: left;
+  }
+  .btn {
+    width: 100%;
+  }
+}
+.nb-door-foot {
+  margin-top: auto;
+  padding-top: px(40);
+  color: var(--nb-mut);
+  font-size: px(14);
+}

@@ -6,9 +6,12 @@ import {
   createWebHistory,
   START_LOCATION,
   type NavigationHookAfter,
+  type Router,
+  type RouterHistory,
   type RouterScrollBehavior,
 } from "vue-router";
 
+import { requireSignIn } from "@/router/guards";
 import { routes } from "@/router/routes";
 
 // A new page starts at its top, one that is gone back to is where it was left, and a change of the query alone, which is
@@ -28,8 +31,11 @@ export const focusMain: NavigationHookAfter = async (to, from, failure) => {
   if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
 };
 
-const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL), routes, scrollBehavior });
+export function makeRouter(history: RouterHistory): Router {
+  const router = createRouter({ history, routes, scrollBehavior });
+  router.beforeEach(requireSignIn);
+  router.afterEach(focusMain);
+  return router;
+}
 
-router.afterEach(focusMain);
-
-export default router;
+export default makeRouter(createWebHistory(import.meta.env.BASE_URL));
