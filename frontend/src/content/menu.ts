@@ -2,7 +2,7 @@
 
 // The parts of the interface, each with the name, the icon and the colour that it has wherever it is met: in the menu, in
 // the dock on a phone and at the head of its pages. A page that belongs to a part without being its first says so in its
-// route (meta.part).
+// route (meta.part). Who can go to one is said there too (meta.role), and whoever cannot does not have it in the menu.
 export interface Part {
   to: string; // the name of its route
   name: string;
@@ -16,6 +16,19 @@ export interface Parts {
 }
 
 export const MENU: Parts[] = [{ parts: [{ to: "overview", name: "Overview", icon: "grid-1x2", colour: "blue" }] }];
+
+// The settings have a menu of their own, which is there in place of the other one.
+export const SETTINGS: Parts[] = [
+  {
+    title: "Your account",
+    parts: [
+      { to: "settings-account", name: "Profile", icon: "person", colour: "blue" },
+      { to: "settings-sessions", name: "Sessions", icon: "laptop", colour: "teal" },
+      { to: "settings-tokens", name: "API tokens", icon: "key", colour: "gold" },
+    ],
+  },
+];
+export const TO_SETTINGS: Part = { to: "settings-account", name: "Settings", icon: "gear", colour: "slate" };
 
 // On a phone these are in reach of the thumb, and the rest is behind More.
 export const DOCK = ["overview", "machines", "groups", "media"];

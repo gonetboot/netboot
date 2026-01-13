@@ -27,6 +27,13 @@ const { signOut, leaving } = useSignOut();
     </button>
     <div class="dropdown-menu">
       <p class="dropdown-header">Signed in as {{ session.me.username }}, {{ ROLES[session.me.role].one }}</p>
+      <RouterLink class="dropdown-item" :to="{ name: 'settings-account' }">
+        <i class="bi bi-person" aria-hidden="true"></i>Your account
+      </RouterLink>
+      <RouterLink class="dropdown-item" :to="{ name: 'settings-sessions' }">
+        <i class="bi bi-laptop" aria-hidden="true"></i>Sessions
+      </RouterLink>
+      <hr class="dropdown-divider" />
       <button type="button" class="dropdown-item" :disabled="leaving" @click="signOut">
         <i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out
       </button>
