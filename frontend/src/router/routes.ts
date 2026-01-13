@@ -40,6 +40,24 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Overview" },
   },
   {
+    path: "/settings/account",
+    name: "settings-account",
+    component: () => import("@/features/your-account/ProfileView.vue"),
+    meta: { title: "Profile" },
+  },
+  {
+    path: "/settings/sessions",
+    name: "settings-sessions",
+    component: () => import("@/features/your-account/SessionsView.vue"),
+    meta: { title: "Sessions" },
+  },
+  {
+    path: "/settings/tokens",
+    name: "settings-tokens",
+    component: () => import("@/features/your-account/TokensView.vue"),
+    meta: { title: "API tokens" },
+  },
+  {
     path: "/:pathMatch(.*)*",
     name: "not-found",
     component: () => import("@/views/NotFoundView.vue"),
