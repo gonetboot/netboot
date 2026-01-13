@@ -48,6 +48,23 @@ describe("a window", () => {
     expect(window.emitted("close")).toBeUndefined();
   });
 
+  it("stays while it has to, and comes back when the browser closes it all the same", async () => {
+    const window = open();
+    await window.setProps({ stay: true });
+    await window.get("dialog").trigger("cancel");
+    await window.get("dialog").trigger("mousedown");
+    await window.get("dialog").trigger("click");
+    const dialog = window.get("dialog").element as HTMLDialogElement;
+    dialog.close(); // as browsers do when Escape is pressed often enough
+    expect(dialog.open).toBe(true);
+    expect(window.emitted("close")).toBeUndefined();
+    await window.get(".nb-close").trigger("click");
+    expect(window.emitted("close")).toHaveLength(1);
+    await window.setProps({ stay: false });
+    dialog.close();
+    expect(window.emitted("close")).toHaveLength(2);
+  });
+
   it("is closed when it goes, which has the browser give the keyboard back", () => {
     const window = open();
     const dialog = window.get("dialog").element as HTMLDialogElement;

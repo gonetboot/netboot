@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { count } from "@/utils/words";
+
 // Times as people say them. The words are English, as all of the interface is, and the clock is the one that the browser
 // is set to: 2:31 PM, or 14:31.
 
@@ -15,6 +17,32 @@ const dayFormat = new Intl.DateTimeFormat(english, { weekday: "long", month: "lo
 
 // day is a day of this year: Saturday, December 23.
 export const day = (at: Date): string => dayFormat.format(at);
+
+// A date says its year only when that is not the one it is.
+function dates(month: "long" | "short"): (at: Date, now?: Date) => string {
+  const thisYear = new Intl.DateTimeFormat(english, { month, day: "numeric" });
+  const another = new Intl.DateTimeFormat(english, { month, day: "numeric", year: "numeric" });
+  return (at, now = new Date()) =>
+    (at.getFullYear() === now.getFullYear() ? thisYear : another).format(at).replaceAll(" ", "\u00a0");
+}
+
+// date is a day in a sentence, and shortDate one in a list: December 23, and Dec 23.
+export const date = dates("long");
+export const shortDate = dates("short");
+
+// ago is how long ago something was, for as long as that is easier to grasp than when it was. It goes after a word, as in
+// "last used 4 min ago", and in a sentence as in "it was last used 4 minutes ago" or "on December 17".
+export function ago(at: Date, now: Date, inASentence = false): string {
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return "just now"; // or a little ahead, where two clocks do not quite agree
+  if (minutes < 60) return inASentence ? `${count(minutes, "minute")} ago` : `${minutes}\u00a0min ago`;
+  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
+  if (days === 0) return `${count(Math.floor(minutes / 60), "hour")} ago`;
+  if (days === 1) return "yesterday";
+  return inASentence ? `on ${date(at, now)}` : shortDate(at, now);
+}
+
+const midnight = (at: Date): number => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 
 // greeting is what one says at that time of day.
 export function greeting(at: Date): string {

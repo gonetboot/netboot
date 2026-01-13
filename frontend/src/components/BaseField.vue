@@ -1,26 +1,30 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, useAttrs, useId, useTemplateRef } from "vue";
+import { computed, useAttrs, useTemplateRef } from "vue";
 
-// A field to write in: its name above it, and under it what is wrong, or else what to know. What else is said of it, such
-// as autocomplete, goes to the field itself, and a class to the whole.
+import BaseLabelled from "@/components/BaseLabelled.vue";
+
+// A field to write in. What else is said of it, such as autocomplete, goes to the field itself, and a class to the whole.
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ label: string; optional?: string; help?: string; wrong?: string; mono?: boolean }>();
+defineProps<{ label: string; optional?: string; help?: string; wrong?: string; mono?: boolean }>();
 const value = defineModel<string>({ required: true });
 
-const id = useId();
-const more = computed(() => props.wrong || props.help);
-const { class: ofTheWhole, ...ofTheField } = useAttrs();
+const attrs = useAttrs();
+const ofTheField = computed(() => ({ ...attrs, class: undefined }));
 
 const field = useTemplateRef<HTMLInputElement>("field");
 defineExpose({ focus: () => field.value?.focus() });
 </script>
 
 <template>
-  <div :class="ofTheWhole">
-    <label class="form-label" :for="id">
-      {{ label }}<small v-if="optional">{{ ` ${optional}` }}</small>
-    </label>
+  <BaseLabelled
+    v-slot="{ id, more }"
+    :label="label"
+    :optional="optional"
+    :help="help"
+    :wrong="wrong"
+    :class="attrs.class"
+  >
     <input
       :id="id"
       ref="field"
@@ -33,8 +37,7 @@ defineExpose({ focus: () => field.value?.focus() });
       class="form-control"
       :class="{ 'is-invalid': wrong, 'nb-mono': mono }"
       :aria-invalid="wrong ? true : undefined"
-      :aria-describedby="more ? `${id}-more` : undefined"
+      :aria-describedby="more"
     />
-    <div v-if="more" :id="`${id}-more`" :class="wrong ? 'invalid-feedback' : 'form-text'">{{ more }}</div>
-  </div>
+  </BaseLabelled>
 </template>

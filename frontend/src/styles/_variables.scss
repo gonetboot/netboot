@@ -80,6 +80,14 @@ $input-disabled-bg: var(--nb-soft);
 $input-disabled-color: var(--nb-mut);
 $input-disabled-border-color: transparent;
 
+$form-select-bg: var(--nb-tile);
+$form-select-padding-x: px(15);
+$form-select-indicator-padding: px(38);
+$form-select-bg-position: right px(14) center;
+$form-select-focus-border-color: var(--nb-on);
+$form-select-border-color: var(--nb-line-2);
+$form-select-focus-box-shadow: 0 0 0 3px color-mix(in srgb, var(--nb-on) 30%, transparent);
+
 $form-check-input-width: px(22);
 $form-check-padding-start: 0;
 $form-check-margin-bottom: 0;

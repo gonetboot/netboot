@@ -30,6 +30,17 @@
     @include btn-colours(var(--nb-bad-soft), var(--nb-bad-t), var(--nb-bad-soft-2));
   }
 }
+.nb-tile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: px(2) px(9);
+  margin-bottom: px(16);
+  > span {
+    color: var(--nb-mut);
+    font-size: px(14);
+  }
+}
 .nb-acts {
   display: flex;
   flex-wrap: wrap;
@@ -71,12 +82,26 @@
 
 // ---- rows of a list: a picture, a name with a word about it, and what can be done
 
+.nb-rows {
+  display: grid;
+  > li + li {
+    border-top: 1px solid var(--nb-line);
+  }
+}
 .nb-row {
   position: relative;
   display: flex;
   align-items: center;
   gap: px(14);
   min-width: 0;
+  padding-block: px(12);
+  .nb-rows-tight & {
+    padding-block: px(9);
+  }
+  @include media-breakpoint-down(sm) {
+    flex-wrap: wrap;
+    gap: px(10) px(13);
+  }
 }
 .nb-row-words {
   flex: 1;
@@ -85,10 +110,57 @@
   font-size: px(14);
   line-height: 1.35;
   > b {
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: px(2) px(9);
     color: var(--nb-ink);
     font-size: px(15);
     overflow-wrap: anywhere;
+  }
+  @include media-breakpoint-down(sm) {
+    flex: 1 1 px(140);
+  }
+}
+.nb-row-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: px(12);
+  color: var(--nb-mut);
+  font-size: px(14);
+  > .bi-chevron-right {
+    color: var(--nb-line-2);
+    font-size: px(15);
+  }
+}
+.nb-row-under {
+  @include media-breakpoint-down(sm) {
+    flex-basis: 100%;
+    > .btn {
+      flex: 1;
+    }
+  }
+}
+// One that is pressed as a whole reaches a little further than what is in it, and has no line above it.
+a.nb-row {
+  margin-inline: px(-12);
+  padding-inline: px(12);
+  border-radius: px(16);
+  &:hover {
+    background: var(--nb-soft);
+  }
+}
+.nb-rows > li + li:has(> a),
+.nb-rows > li:has(> a) + li {
+  border-top-color: transparent;
+}
+.nb-soft {
+  a.nb-row:hover {
+    background: var(--nb-soft-2);
+  }
+  &.nb-rows {
+    padding-block: px(7);
   }
 }
 
@@ -119,4 +191,95 @@
 }
 .nb-step-todo {
   color: var(--nb-mut);
+}
+
+// ---- scripts and answer files, to read
+
+.nb-code {
+  overflow-x: auto;
+  padding: px(14) 0;
+  border-radius: px(18);
+  background: var(--nb-soft);
+  font-family: $font-family-monospace;
+  font-size: px(13);
+  font-weight: 450;
+  line-height: 1.7;
+  tab-size: 2;
+  ol {
+    width: max-content;
+    min-width: 100%;
+    counter-reset: line;
+  }
+  li {
+    position: relative;
+    padding: 0 px(20) 0 px(58);
+    white-space: pre;
+    counter-increment: line;
+    &::before {
+      content: counter(line);
+      position: absolute;
+      left: 0;
+      width: px(42);
+      color: var(--nb-mut);
+      text-align: right;
+    }
+    &:empty::after {
+      content: "\200b"; // a line with nothing in it is a line too
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    font-size: px(12.5);
+    li {
+      padding-left: px(46);
+      &::before {
+        width: px(32);
+      }
+    }
+  }
+}
+.nb-code-wrap {
+  ol {
+    width: auto;
+  }
+  li {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+.nb-code-comment {
+  color: var(--nb-code-comment);
+}
+.nb-code-command {
+  color: var(--nb-code-command);
+  font-weight: 600;
+}
+.nb-code-quoted {
+  color: var(--nb-code-quoted);
+}
+.nb-code-filled {
+  color: var(--nb-code-filled);
+}
+
+// ---- the shape of what is being read. It only comes up when that takes long enough to be noticed.
+
+.nb-ghosts {
+  animation: nb-late 0.2s 0.25s both;
+}
+@keyframes nb-late {
+  from {
+    opacity: 0;
+  }
+}
+.nb-ghost {
+  background: var(--nb-soft-2);
+  .nb-row-words > & {
+    display: block;
+    width: min(#{px(180)}, 60%);
+    height: px(13);
+    border-radius: px(7);
+    + .nb-ghost {
+      width: min(#{px(300)}, 90%);
+      margin-top: px(9);
+    }
+  }
 }
