@@ -247,6 +247,9 @@
   > .bi {
     font-size: px(17);
   }
+  &.nb-bad {
+    color: var(--nb-red-t);
+  }
 }
 .dropdown-header {
   font-weight: 500;
