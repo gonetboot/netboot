@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, call, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
+import { ApiError, call, callForAll, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
 
 function answer(status: number, body?: unknown): ReturnType<typeof vi.fn> {
   const fetched = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
@@ -96,6 +96,39 @@ describe("call", () => {
     stop();
     await failure(call("GET", "/machines"));
     expect(told).toHaveBeenCalledOnce();
+  });
+});
+
+describe("callForAll", () => {
+  // A list of so many, as the server sends it: in parts of no more than 500.
+  function listOf(many: number): ReturnType<typeof vi.fn> {
+    const all = Array.from({ length: many }, (_, i) => i);
+    const fetched = vi.fn(async (url: string) => {
+      const from = Number(new URL(url, "http://netboot").searchParams.get("offset"));
+      return new Response(JSON.stringify({ items: all.slice(from, from + 500), total: many }));
+    });
+    vi.stubGlobal("fetch", fetched);
+    return fetched;
+  }
+
+  it("reads a list to its end, however long it is", async () => {
+    const fetched = listOf(1100);
+    const all = await callForAll<number>("/machines");
+    expect([all.length, all[0], all.at(-1)]).toEqual([1100, 0, 1099]);
+    expect(fetched.mock.calls.map(([url]) => url as string)).toEqual([
+      "/api/v1/machines?limit=500&offset=0",
+      "/api/v1/machines?limit=500&offset=500",
+      "/api/v1/machines?limit=500&offset=1000",
+    ]);
+  });
+
+  it("asks no more than once where that is all, and gives up where there is less than was said", async () => {
+    const short = listOf(3);
+    expect(await callForAll("/machines")).toEqual([0, 1, 2]);
+    expect(short).toHaveBeenCalledOnce();
+    const less = answer(200, { items: [], total: 7 });
+    expect(await callForAll("/machines")).toEqual([]);
+    expect(less).toHaveBeenCalledOnce();
   });
 });
 
