@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, type PlaywrightWorkerArgs } from "@playwright/test";
+import { expect, type APIRequestContext, type PlaywrightWorkerArgs } from "@playwright/test";
+
+type BrowserState = Awaited<ReturnType<APIRequestContext["storageState"]>>;
 
 // The server's first account, which setup.ts makes.
 export const ALICE = { username: "alice", password: "correct horse battery" };
@@ -23,4 +25,20 @@ export async function addSomebody(
   expect(made.status(), await made.text()).toBe(201);
   await asAlice.dispose();
   return password;
+}
+
+// signInSomebody makes an account like that whose password is already their own, and signs in with it.
+export async function signInSomebody(
+  playwright: PlaywrightWorkerArgs["playwright"],
+  baseURL: string,
+  username: string,
+): Promise<{ password: string; browser: BrowserState }> {
+  const given = await addSomebody(playwright, baseURL, username);
+  const password = "a lantern in the harbor";
+  const theirs = await playwright.request.newContext({ baseURL });
+  await expect(await theirs.post("/api/v1/auth/sign-in", { data: { username, password: given } })).toBeOK();
+  await expect(await theirs.post("/api/v1/auth/password", { data: { current: given, password } })).toBeOK();
+  const browser = await theirs.storageState();
+  await theirs.dispose();
+  return { password, browser };
 }
