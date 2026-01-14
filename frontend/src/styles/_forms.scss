@@ -6,6 +6,11 @@
   grid-template-columns: minmax(0, 1fr);
   gap: px(16);
 }
+.nb-form-two {
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .nb-mono {
   font-family: $font-family-monospace;
   font-size: px(13.5);
@@ -19,9 +24,13 @@
 
 // One of a few, each a card that says what it is. What is chosen is the radio button, which lies over all of its card.
 .nb-cards {
+  --at-least: #{px(160)};
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(px(140), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--at-least), 1fr));
   gap: px(8);
+  .nb-window & {
+    --at-least: #{px(140)};
+  }
 }
 .nb-choice {
   position: relative;
@@ -72,5 +81,66 @@
   }
   .btn {
     flex: none;
+  }
+}
+
+// ---- a page whose fields are saved together, and the bar that comes up once one of them is changed
+
+.nb-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.nb-save {
+  position: fixed;
+  z-index: 9;
+  right: 0;
+  bottom: calc(#{px(20)} + env(safe-area-inset-bottom));
+  left: px(248);
+  display: flex;
+  justify-content: center;
+  padding: 0 px(36);
+  pointer-events: none;
+  > div {
+    display: flex;
+    align-items: center;
+    gap: px(10);
+    width: 100%;
+    max-width: px(560);
+    padding: px(9) px(10) px(9) px(24);
+    border-radius: px(32);
+    background: var(--nb-now);
+    box-shadow: var(--nb-float);
+    color: var(--nb-now-t);
+    pointer-events: auto;
+  }
+  p {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .btn-primary {
+    @include btn-colours(white, #10152a, #e3e8f5);
+  }
+  .btn-soft {
+    @include btn-colours(transparent, var(--nb-now-t), var(--nb-now-2));
+  }
+  @include media-breakpoint-down(lg) {
+    left: px(76);
+    padding: 0 px(24);
+  }
+  // On a phone it takes the place of the dock.
+  @include media-breakpoint-down(sm) {
+    left: 0;
+    padding: 0 px(12);
+    > div {
+      padding-left: px(20);
+    }
+  }
+}
+.nb-main:has(.nb-save) {
+  padding-bottom: px(120);
+  ~ .nb-dock {
+    display: none;
   }
 }
