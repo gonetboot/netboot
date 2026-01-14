@@ -157,6 +157,12 @@ main:focus-visible {
     font-size: px(16); // a phone zooms in on a field with smaller letters, and does not zoom out again
   }
 }
+.form-select {
+  min-height: px(46);
+  @include media-breakpoint-down(sm) {
+    font-size: px(16);
+  }
+}
 .form-text,
 .invalid-feedback {
   max-width: 66ch;
@@ -196,12 +202,20 @@ main:focus-visible {
   height: px(24);
   background: var(--nb-soft);
 }
+.bg-violet-subtle {
+  background: var(--nb-vio-g);
+}
+.text-violet-emphasis {
+  color: var(--nb-vio-t);
+}
 .alert {
   display: flex;
   align-items: flex-start;
   gap: px(12);
-  background: var(--bs-alert-bg, var(--nb-soft));
   font-size: px(14.5);
+  &:not([class*="alert-"]) {
+    --bs-alert-bg: var(--nb-soft);
+  }
   > .bi {
     margin-top: px(1);
     font-size: px(18);
@@ -210,6 +224,10 @@ main:focus-visible {
   > p {
     flex: 1;
     min-width: 0;
+  }
+  > .btn {
+    flex: none;
+    margin-block: px(-5);
   }
 }
 .alert-danger {

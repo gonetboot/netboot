@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { clock, day, greeting } from "@/utils/time";
+import { ago, clock, date, day, greeting, shortDate } from "@/utils/time";
 
 const at = (hour: number, minute = 0): Date => new Date(2000, 11, 23, hour, minute);
 
@@ -22,5 +22,26 @@ describe("times", () => {
       "Good evening",
       "Good evening",
     ]);
+  });
+
+  it("have the year in a date only when it is another one", () => {
+    const now = at(12);
+    expect(date(new Date(2000, 8, 14), now)).toBe("September\u00a014");
+    expect(date(new Date(2001, 2, 1), now)).toBe("March\u00a01,\u00a02001");
+    expect(shortDate(new Date(2000, 10, 12), now)).toBe("Nov\u00a012");
+    expect(shortDate(new Date(1999, 10, 12), now)).toBe("Nov\u00a012,\u00a01999");
+  });
+
+  it("are so long ago while that is easier to grasp, and then a day", () => {
+    const now = at(14, 31);
+    const said = (then: Date): string[] => [ago(then, now), ago(then, now, true)];
+    expect(said(at(14, 32))).toEqual(["just now", "just now"]); // by a clock that is a little ahead
+    expect(said(at(14, 30))).toEqual(["1\u00a0min ago", "1 minute ago"]);
+    expect(said(at(14, 27))).toEqual(["4\u00a0min ago", "4 minutes ago"]);
+    expect(said(at(13, 31))).toEqual(["1 hour ago", "1 hour ago"]);
+    expect(said(at(0, 5))).toEqual(["14 hours ago", "14 hours ago"]);
+    expect(said(new Date(2000, 11, 22, 23, 50))).toEqual(["yesterday", "yesterday"]);
+    expect(said(new Date(2000, 11, 17, 15))).toEqual(["Dec\u00a017", "on December\u00a017"]);
+    expect(ago(new Date(2000, 11, 22, 23, 50), at(0, 10))).toBe("20\u00a0min ago");
   });
 });

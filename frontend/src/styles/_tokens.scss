@@ -65,6 +65,11 @@
   --nb-key-t: #10152a;
   --nb-key-shade: rgba(24, 38, 80, 0.55);
 
+  --nb-code-comment: #5a6685; // in scripts and answer files
+  --nb-code-command: #1c5cd0;
+  --nb-code-quoted: #0c6f3d;
+  --nb-code-filled: #9a2f9e;
+
   --nb-shade: 0 1px 2px rgba(24, 38, 80, 0.07), 0 8px 22px -14px rgba(24, 38, 80, 0.28);
   --nb-float: 0 2px 6px rgba(16, 21, 42, 0.1), 0 24px 60px -18px rgba(16, 21, 42, 0.42);
   --nb-veil: rgba(30, 41, 74, 0.46); // over the page, behind a window
@@ -108,6 +113,11 @@
   --nb-vio-g: #2e2352;
 
   --nb-me: #46507a;
+
+  --nb-code-comment: #93a0c2;
+  --nb-code-command: #8db6ff;
+  --nb-code-quoted: #6fd8a1;
+  --nb-code-filled: #e59be8;
 
   --nb-shade: none;
   --nb-float: 0 0 0 1px #2f3956, 0 24px 60px -18px #000;
@@ -170,4 +180,7 @@
 }
 .nb-pink {
   --c: #c23a73;
+}
+.nb-grey {
+  --c: #98a1b5; // somebody who cannot sign in
 }

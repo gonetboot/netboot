@@ -6,13 +6,14 @@ import { useRoute } from "vue-router";
 import AppMenuEntry from "@/components/AppMenuEntry.vue";
 import AppMore from "@/components/AppMore.vue";
 import BaseSquare from "@/components/BaseSquare.vue";
-import { DOCK, MENU } from "@/content/menu";
+import { useMenu } from "@/composables/useMenu";
+import { DOCK } from "@/content/menu";
 
 // The menu of a phone.
-const route = useRoute();
-const parts = MENU.flatMap((group) => group.parts).filter((part) => DOCK.includes(part.to));
-const elsewhere = computed(() => !DOCK.includes(String(route.meta.part ?? route.name)));
+const { here, menu } = useMenu();
+const parts = computed(() => menu.value.flatMap((group) => group.parts).filter((part) => DOCK.includes(part.to)));
 
+const route = useRoute();
 const more = ref(false);
 watch(
   () => route.path,
@@ -22,8 +23,8 @@ watch(
 
 <template>
   <nav class="nb-dock" aria-label="Main, on a phone">
-    <AppMenuEntry v-for="part in parts" :key="part.to" :part="part" />
-    <button type="button" :class="{ active: elsewhere }" aria-haspopup="dialog" @click="more = true">
+    <AppMenuEntry v-for="part in parts" :key="part.to" :part="part" :here="part.to === here" />
+    <button type="button" :class="{ active: !DOCK.includes(here) }" aria-haspopup="dialog" @click="more = true">
       <BaseSquare icon="three-dots" colour="slate" />
       <span>More</span>
     </button>

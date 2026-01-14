@@ -73,6 +73,153 @@
     }
   }
 }
+// A window that asks: why at the left, and everything that will change at the right. On a phone the one is over the other.
+.nb-ask[open] {
+  width: min(#{px(780)}, 100% - #{px(48)});
+  display: grid;
+  grid-template: "say will" 1fr "acts will" auto / minmax(0, 1fr) minmax(0, 1fr);
+  @include media-breakpoint-down(sm) {
+    grid-template: "say" auto "will" auto "acts" auto / minmax(0, 1fr);
+    width: 100%;
+  }
+}
+.nb-ask-say {
+  grid-area: say;
+  padding: px(28) px(26) 0 px(28);
+  > .nb-ico {
+    margin-bottom: px(18);
+  }
+  > h2 {
+    font-size: px(25);
+    line-height: 1.14;
+    letter-spacing: -0.022em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  > p {
+    padding-top: px(10);
+    color: var(--nb-mut);
+    font-size: px(15.5);
+  }
+  > .alert {
+    margin-top: px(16);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(24) px(20) px(18);
+  }
+}
+.nb-ask-will {
+  grid-area: will;
+  padding: px(28) px(28) px(26);
+  background: var(--nb-soft);
+  > h3 {
+    margin-bottom: px(14);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(20) px(20) 0;
+  }
+}
+.nb-ask-acts {
+  grid-area: acts;
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(8);
+  padding: px(26) px(26) px(26) px(28);
+  @include media-breakpoint-down(sm) {
+    padding: px(22) px(20) calc(#{px(24)} + env(safe-area-inset-bottom));
+    background: var(--nb-soft);
+    > .btn {
+      flex: 1;
+    }
+    > .btn-soft {
+      @include btn-colours(var(--nb-soft-2), var(--nb-ink), var(--nb-line-2));
+    }
+  }
+}
+.nb-will {
+  display: grid;
+  gap: px(14);
+  li {
+    display: flex;
+    gap: px(12);
+    font-size: px(14.5);
+    > div {
+      flex: 1;
+      min-width: 0;
+      color: var(--nb-mut);
+    }
+  }
+  b {
+    display: block;
+    color: var(--nb-ink);
+  }
+  .nb-disc:not(.nb-disc-bad) {
+    background: var(--nb-tile);
+  }
+}
+
+// A window that makes something shows at its left what will be there.
+.nb-make[open] {
+  width: min(#{px(820)}, 100% - #{px(48)});
+  display: grid;
+  grid-template-columns: px(250) minmax(0, 1fr);
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+}
+.nb-look {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: px(16);
+  padding: px(30) px(22);
+  background: var(--nb-soft);
+  text-align: center;
+  b {
+    display: block;
+    font-size: px(21);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  p {
+    max-width: 24ch;
+    color: var(--nb-mut);
+    font-size: px(14);
+  }
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    padding: px(18) px(20);
+    text-align: left;
+    .nb-ico-xl {
+      --s: #{px(60)};
+    }
+    p {
+      max-width: none;
+    }
+  }
+}
+
+// What a phone has behind More.
+.nb-more {
+  display: grid;
+  gap: px(14);
+  > h3 {
+    color: var(--nb-mut);
+    font-weight: 600;
+  }
+  > .nb-apps + h3 {
+    margin-top: px(8);
+  }
+}
+.nb-window-in > .nb-apps + .nb-soft {
+  margin-top: px(22);
+}
+
 .nb-close {
   flex: none;
   display: grid;

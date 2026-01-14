@@ -251,6 +251,9 @@
   padding-bottom: px(6);
   @include media-breakpoint-down(sm) {
     gap: px(10);
+    > .btn {
+      flex: 1 0 auto;
+    }
   }
 }
 .nb-head-words {
@@ -267,6 +270,60 @@
   }
   @include media-breakpoint-down(sm) {
     flex-basis: 100%;
+  }
+}
+.nb-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(16) px(22);
+  padding: px(2) 0 px(6);
+  > .nb-ico-xl {
+    @include media-breakpoint-down(sm) {
+      --s: #{px(76)};
+    }
+  }
+  .badge {
+    height: px(30);
+    padding: 0 px(13);
+    border-radius: px(15);
+    font-size: px(14);
+    letter-spacing: 0;
+    // What somebody or something is stands on white here. How it is keeps its colour.
+    &:not([class*="subtle"]),
+    &.bg-violet-subtle {
+      background: var(--nb-tile);
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    gap: px(14) px(16);
+  }
+}
+.nb-hero-words {
+  flex: 1 1 px(320);
+  min-width: 0;
+  > :first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: px(4) px(14);
+    font-size: px(34);
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  > p {
+    max-width: 64ch;
+    padding-top: px(6);
+    color: var(--nb-mut);
+    font-size: px(16);
+  }
+  @include media-breakpoint-down(sm) {
+    flex-basis: px(200);
+    > :first-child {
+      font-size: px(27);
+    }
   }
 }
 .nb-back {

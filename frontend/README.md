@@ -79,9 +79,21 @@ for in one place.
 | `_frame.scss`, `_door.scss` | What is around a page, with a menu and without |
 | `_tiles.scss`, `_forms.scss`, `_pictures.scss`, `_windows.scss` | What is on one |
 
-What a phone has otherwise stands beside what it changes. A window is a `BaseWindow`,
-which is the browser's own `<dialog>`: it keeps the keyboard in it, closes with
-Escape, and gives the focus back. A menu that opens is Bootstrap's dropdown.
+What a phone has otherwise stands beside what it changes. A window is the browser's
+own `<dialog>`: it keeps the keyboard in it, closes with Escape, and gives the focus
+back. A menu that opens is Bootstrap's dropdown.
+
+What pages are made of is in `components/`:
+
+| | |
+|---|---|
+| `PageHeader`, `PageHero`, `PageBack` | The head of a page, that of a page about one thing, and the way back |
+| `BaseTile`, `BaseRow` in `.nb-rows` | A card, and one of a list, with what can be done with it |
+| `BaseLoaded` | What a `useLoad` reads: its shape until it is there, or why it cannot be read and a way to try again |
+| `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
+| `BaseField`, `SelectField`, `CardChoice`, `BaseTick`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
+| `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Pictures, and words beside a name |
+| `BaseNote`, `BaseEmptyState`, `BaseSteps`, `CodeLines` | A line to read first, a list with nothing in it, how far something is, and a script to read |
 
 ## How it is tested
 

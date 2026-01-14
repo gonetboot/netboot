@@ -10,7 +10,16 @@ const at = (path: string, hash = ""): RouteLocationNormalized => ({ ...START_LOC
 
 describe("the routes", () => {
   it("keep their names, which links use", () => {
-    expect(routes.map((r) => r.name)).toEqual(["sign-in", "setup", "first-password", "overview", "not-found"]);
+    expect(routes.map((r) => r.name)).toEqual([
+      "sign-in",
+      "setup",
+      "first-password",
+      "overview",
+      "settings-account",
+      "settings-sessions",
+      "settings-tokens",
+      "not-found",
+    ]);
   });
   it("have a page each", async () => {
     for (const route of routes) {

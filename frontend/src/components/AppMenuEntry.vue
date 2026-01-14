@@ -1,15 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed } from "vue";
-import { useRoute } from "vue-router";
-
 import BaseSquare from "@/components/BaseSquare.vue";
 import type { Part } from "@/content/menu";
 
-const props = defineProps<{ part: Part }>();
-
-const route = useRoute();
-const here = computed(() => (route.meta.part ?? route.name) === props.part.to);
+defineProps<{ part: Part; here?: boolean }>();
 </script>
 
 <template>

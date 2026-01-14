@@ -26,5 +26,15 @@ export const ROLES: Record<Role, RoleWords> = {
   },
 };
 
+// What there is to do here, and which role it takes at least.
+export const DEEDS: { words: string; role: Role }[] = [
+  { words: "Look at everything", role: "viewer" },
+  { words: "Add and change machines, groups and networks", role: "operator" },
+  { words: "Get systems, and write what they are sent", role: "operator" },
+  { words: "Have a machine install again", role: "operator" },
+  { words: "Change the settings", role: "admin" },
+  { words: "Say who can sign in", role: "admin" },
+];
+
 // From the one that may do least. Each may do what those before it may.
 export const RANKS = Object.keys(ROLES) as Role[];

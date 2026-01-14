@@ -16,3 +16,61 @@
   border-radius: px(20);
   background: var(--nb-soft);
 }
+
+// One of a few, each a card that says what it is. What is chosen is the radio button, which lies over all of its card.
+.nb-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(px(140), 1fr));
+  gap: px(8);
+}
+.nb-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: px(52);
+  padding: px(10) px(15);
+  border-radius: px(17);
+  background: var(--nb-soft);
+  color: var(--nb-mut);
+  font-size: px(13.5);
+  line-height: 1.32;
+  cursor: pointer;
+  b {
+    display: block;
+    color: var(--nb-ink);
+    font-size: px(15);
+    font-weight: 650;
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  &:hover {
+    background: var(--nb-soft-2);
+  }
+  &:has(:checked) {
+    background: var(--nb-on-g);
+    box-shadow: inset 0 0 0 2px var(--nb-on);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+}
+
+// Something to take along, and the button that copies it.
+.nb-copy {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  .form-control {
+    flex: 1;
+    min-width: 0;
+  }
+  .btn {
+    flex: none;
+  }
+}
