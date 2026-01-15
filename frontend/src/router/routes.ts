@@ -58,6 +58,19 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "API tokens" },
   },
   {
+    path: "/settings/users",
+    name: "settings-users",
+    component: () => import("@/features/users/UsersView.vue"),
+    meta: { title: "Users", role: "admin" },
+  },
+  {
+    path: "/settings/users/:id(\\d+)",
+    name: "settings-user",
+    component: () => import("@/features/users/UserView.vue"),
+    props: true,
+    meta: { title: "User", role: "admin", part: "settings-users" },
+  },
+  {
     path: "/:pathMatch(.*)*",
     name: "not-found",
     component: () => import("@/views/NotFoundView.vue"),

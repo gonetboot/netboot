@@ -12,6 +12,7 @@ import RoleChip from "@/components/RoleChip.vue";
 import { useLoad } from "@/composables/useLoad";
 import { useNow } from "@/composables/useNow";
 import { DEEDS, ROLES } from "@/content/roles";
+import { SOURCES } from "@/content/sources";
 import { endOf, getSessions, getTokens, type Session } from "@/features/your-account/api";
 import ChangePassword from "@/features/your-account/components/ChangePassword.vue";
 import { useSessionStore } from "@/stores/session";
@@ -71,7 +72,7 @@ const changing = ref(false);
   <div class="grid">
     <BaseTile title="How you sign in" class="g-col-12 g-col-lg-7 align-self-start">
       <ul class="nb-rows nb-rows-tight">
-        <BaseRow v-if="me.source === 'local'" name="A password kept here" under>
+        <BaseRow v-if="me.source === 'local'" :name="SOURCES.local" under>
           <template #picture><BasePicture icon="key" size="sm" /></template>
           Changing it signs you out everywhere else
           <template #end>

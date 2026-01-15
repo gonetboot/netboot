@@ -34,12 +34,13 @@ describe("the menu", () => {
     await settled();
     expect(at()).toBe("/settings/account");
     expect(menu.attributes("aria-label")).toBe("Settings");
-    expect(menu.findAll(".nb-side-title").map((title) => title.text())).toEqual(["Your account"]);
+    expect(menu.findAll(".nb-side-title").map((title) => title.text())).toEqual(["Your account", "Server"]);
     expect(menu.findAll("a.nb-entry").map((link) => link.text())).toEqual([
       "Settings",
       "Profile",
       "Sessions",
       "API tokens",
+      "Users",
     ]);
     expect(menu.get("[aria-current=page]").text()).toBe("Profile");
     await menu.get("a.nb-entry").trigger("click");

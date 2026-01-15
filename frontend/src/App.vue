@@ -39,12 +39,23 @@ watch(
     if (session.trouble) again();
   },
 );
+
+// Whoever may do less than before, or more, is asked at the same door again.
+watch(
+  () => session.me?.role,
+  (now, before) => {
+    if (now && before) again();
+  },
+);
 </script>
 
 <template>
   <a class="nb-skip visually-hidden-focusable" href="#main">Skip to the page</a>
   <AppUnreached v-if="session.trouble" @retry="again" />
   <RouterView v-else-if="route.meta.door" />
-  <AppFrame v-else-if="session.me"><RouterView /></AppFrame>
+  <AppFrame v-else-if="session.me">
+    <!-- A page for each address: going from one machine to another begins anew. -->
+    <RouterView v-slot="{ Component }"><component :is="Component" :key="route.path" /></RouterView>
+  </AppFrame>
   <AppToasts />
 </template>

@@ -9,3 +9,6 @@ export function count(n: number, one: string, several = `${one}s`): string {
 export function listed(words: string[]): string {
   return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
+
+// capital begins words with a capital letter, for where they stand by themselves: Yesterday.
+export const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);

@@ -27,6 +27,10 @@ export const SETTINGS: Parts[] = [
       { to: "settings-tokens", name: "API tokens", icon: "key", colour: "gold" },
     ],
   },
+  {
+    title: "Server",
+    parts: [{ to: "settings-users", name: "Users", icon: "people", colour: "violet" }],
+  },
 ];
 export const TO_SETTINGS: Part = { to: "settings-account", name: "Settings", icon: "gear", colour: "slate" };
 

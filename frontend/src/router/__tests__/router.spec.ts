@@ -18,6 +18,8 @@ describe("the routes", () => {
       "settings-account",
       "settings-sessions",
       "settings-tokens",
+      "settings-users",
+      "settings-user",
       "not-found",
     ]);
   });

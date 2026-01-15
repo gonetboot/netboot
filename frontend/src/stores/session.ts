@@ -5,6 +5,7 @@ import { computed, onScopeDispose, ref } from "vue";
 
 import { ApiError, call, errorMessage, onUnauthorized } from "@/api/http";
 import { RANKS, type Role } from "@/content/roles";
+import type { Source } from "@/content/sources";
 
 // Who is signed in, as far as the page knows. The session itself is a cookie that no script can read, and that the
 // browser sends along with every request.
@@ -15,7 +16,7 @@ export interface Me {
   full_name: string;
   email: string;
   role: Role;
-  source: "local" | "directory" | "oidc" | "saml"; // of the account: who keeps the password
+  source: Source;
   must_change_password: boolean; // because somebody else chose it
   created_at: string;
 }

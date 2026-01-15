@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { count, listed } from "@/utils/words";
+import { capital, count, listed } from "@/utils/words";
 
 describe("words", () => {
   it("say how many there are of something", () => {
@@ -22,5 +22,9 @@ describe("words", () => {
       "a phone and a tablet",
       "a phone, a tablet and 2 computers",
     ]);
+  });
+
+  it("begin with a capital letter where they stand by themselves", () => {
+    expect([capital("yesterday"), capital("4 min ago"), capital("")]).toEqual(["Yesterday", "4 min ago", ""]);
   });
 });
