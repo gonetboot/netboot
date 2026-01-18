@@ -30,6 +30,12 @@
     @include btn-colours(var(--nb-bad-soft), var(--nb-bad-t), var(--nb-bad-soft-2));
   }
 }
+// Tiles one under the other, beside others.
+.nb-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--bs-gap, #{$grid-gutter-width});
+}
 .nb-tile-head {
   display: flex;
   flex-wrap: wrap;
@@ -191,6 +197,29 @@ a.nb-row {
 }
 .nb-step-todo {
   color: var(--nb-mut);
+}
+
+// ---- facts: what something has, and what that is
+
+.nb-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: px(11) px(20);
+  font-size: px(14.5);
+  dt {
+    color: var(--nb-mut);
+    font-weight: 500;
+  }
+  dd {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+// When something was, at the end of its row, one under the other.
+.nb-when {
+  width: px(112);
+  text-align: right;
 }
 
 // ---- scripts and answer files, to read

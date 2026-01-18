@@ -23,6 +23,8 @@ export async function settled(): Promise<void> {
   await flushPromises();
   await vi.dynamicImportSettled();
   await flushPromises();
+  // Vue leaves out a handler that is no older than what happens, and where the clock stands still none of them is.
+  if (vi.isFakeTimers()) vi.advanceTimersByTime(1);
 }
 
 // openApp opens the whole of it at an address, as a browser does, with a server that gives these answers.

@@ -92,6 +92,8 @@ What pages are made of is in `components/`:
 | `BaseLoaded` | What a `useLoad` reads: its shape until it is there, or why it cannot be read and a way to try again |
 | `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
 | `BaseField`, `SelectField`, `CardChoice`, `BaseTick`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
+| `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
+| `BaseMenu` with `MenuItem` | What is seldom wanted, behind a ⋯ |
 | `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Pictures, and words beside a name |
 | `BaseNote`, `BaseEmptyState`, `BaseSteps`, `CodeLines` | A line to read first, a list with nothing in it, how far something is, and a script to read |
 

@@ -15,3 +15,4 @@ release notes from pull request labels, not here.
 ## main / unreleased
 
 * [FEATURE] A server that boots and installs machines over the network, with its web interface in one binary.
+* [FEATURE] Accounts for viewers, operators and admins, with API tokens for scripts.

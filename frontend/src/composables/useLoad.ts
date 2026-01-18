@@ -2,12 +2,13 @@
 
 import { ref, shallowRef, watch, type Ref, type ShallowRef } from "vue";
 
-import { errorMessage, NOT_REACHED } from "@/api/http";
+import { ApiError, errorMessage, NOT_REACHED } from "@/api/http";
 import { useConnectionStore } from "@/stores/connection";
 
 export interface Load<T> {
   data: ShallowRef<T | undefined>; // what was read last, and nothing until something was
   error: Ref<string>; // why the last read failed, in words
+  gone: Ref<boolean>; // because there is no such thing, or none any more
   load: () => Promise<void>; // reads, and never throws
 }
 
@@ -17,6 +18,7 @@ export interface Load<T> {
 export function useLoad<T>(read: () => Promise<T>): Load<T> {
   const data = shallowRef<T>();
   const error = ref("");
+  const gone = ref(false);
   let last = 0;
 
   async function load(): Promise<void> {
@@ -26,9 +28,12 @@ export function useLoad<T>(read: () => Promise<T>): Load<T> {
       if (mine !== last) return;
       data.value = got;
       error.value = "";
+      gone.value = false;
     } catch (e) {
       const why = errorMessage(e);
-      if (mine === last && why !== NOT_REACHED) error.value = why;
+      if (mine !== last || why === NOT_REACHED) return;
+      error.value = why;
+      gone.value = e instanceof ApiError && e.status === 404;
     }
   }
 
@@ -40,5 +45,5 @@ export function useLoad<T>(read: () => Promise<T>): Load<T> {
     },
   );
 
-  return { data, error, load };
+  return { data, error, gone, load };
 }

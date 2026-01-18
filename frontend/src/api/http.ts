@@ -108,3 +108,18 @@ export function health(): Promise<Health> {
 export function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   return ask<T>(method, `/api/v1${path}`, body, signal);
 }
+
+const LARGEST_PART = 500; // the server sends no more of a list at once
+
+// callForAll reads a list that the server sends in parts, to its end.
+export async function callForAll<T>(path: string): Promise<T[]> {
+  const items: T[] = [];
+  for (;;) {
+    const part = await call<{ items: T[]; total: number }>(
+      "GET",
+      `${path}?limit=${LARGEST_PART}&offset=${items.length}`,
+    );
+    items.push(...part.items);
+    if (!part.items.length || items.length >= part.total) return items;
+  }
+}
