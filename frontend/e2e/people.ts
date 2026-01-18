@@ -18,10 +18,11 @@ export async function addSomebody(
   playwright: PlaywrightWorkerArgs["playwright"],
   baseURL: string,
   username: string,
+  role = "operator",
 ): Promise<string> {
   const password = "maple-harbor-lantern";
   const asAlice = await playwright.request.newContext({ baseURL, storageState: SIGNED_IN });
-  const made = await asAlice.post("/api/v1/users", { data: { username, password, role: "operator" } });
+  const made = await asAlice.post("/api/v1/users", { data: { username, password, role } });
   expect(made.status(), await made.text()).toBe(201);
   await asAlice.dispose();
   return password;
@@ -32,8 +33,9 @@ export async function signInSomebody(
   playwright: PlaywrightWorkerArgs["playwright"],
   baseURL: string,
   username: string,
+  role?: string,
 ): Promise<{ password: string; browser: BrowserState }> {
-  const given = await addSomebody(playwright, baseURL, username);
+  const given = await addSomebody(playwright, baseURL, username, role);
   const password = "a lantern in the harbor";
   const theirs = await playwright.request.newContext({ baseURL });
   await expect(await theirs.post("/api/v1/auth/sign-in", { data: { username, password: given } })).toBeOK();
