@@ -20,6 +20,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/credential"
 )
 
 const (
@@ -41,11 +42,11 @@ const sessionWorks = "expires_at > ? AND (remembered = ? OR last_seen_at > ?)"
 
 func sessionWorksAt(now time.Time) []any { return []any{now, true, now.Add(-idleFor)} }
 
-func (s *Service) whoseSession(ctx context.Context, credential string) (*Caller, error) {
+func (s *Service) whoseSession(ctx context.Context, given string) (*Caller, error) {
 	now := s.now()
 	var session models.Session
 	err := s.db.WithContext(ctx).Preload("User").
-		Where("digest = ?", digestOf(credential)).Where(sessionWorks, sessionWorksAt(now)...).
+		Where("digest = ?", credential.Digest(given)).Where(sessionWorks, sessionWorksAt(now)...).
 		Take(&session).Error
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err

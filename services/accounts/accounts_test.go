@@ -27,6 +27,7 @@ import (
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/accounts"
+	"github.com/gonetboot/netboot/services/credential"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -84,9 +85,9 @@ func (h *here) in(name string) *accounts.Signed {
 }
 
 // out checks that a credential no longer lets anybody in.
-func (h *here) out(credential string) {
+func (h *here) out(given string) {
 	h.t.Helper()
-	_, err := h.Who(h.t.Context(), credential)
+	_, err := h.Who(h.t.Context(), given)
 	check.Code(h.t, err, apierr.CodeUnauthorized)
 }
 
@@ -280,19 +281,19 @@ func TestATokenMayDoNoMoreThanItsOwner(t *testing.T) {
 	h.add("carla", models.RoleViewer)
 	_, _, err = h.MakeToken(t.Context(), &h.in("carla").Caller, accounts.NewToken{Name: "script", Role: models.RoleOperator})
 	check.Field(t, err, "role", "you are a viewer")
-	credential, token, err := h.MakeToken(t.Context(), &there.Caller, accounts.NewToken{Name: " script ", Role: models.RoleOperator})
+	secret, token, err := h.MakeToken(t.Context(), &there.Caller, accounts.NewToken{Name: " script ", Role: models.RoleOperator})
 	check.OK(t, err)
 	check.Equal(t, "its name", token.Name, "script")
-	check.True(t, "it can be told by how it begins", strings.HasPrefix(credential, token.Prefix))
+	check.True(t, "it can be told by how it begins", strings.HasPrefix(secret, token.Prefix))
 
-	who := check.Must[*accounts.Caller](t)(h.Who(t.Context(), credential))
+	who := check.Must[*accounts.Caller](t)(h.Who(t.Context(), secret))
 	check.True(t, "it is not somebody in person", !who.InPerson())
 	check.Equal(t, "what it may do", who.Role, models.RoleOperator)
 
 	viewer := models.RoleViewer
 	_, err = h.ChangeUser(t.Context(), &h.in("alice").Caller, ben.ID, accounts.UserChange{Role: &viewer})
 	check.OK(t, err)
-	who = check.Must[*accounts.Caller](t)(h.Who(t.Context(), credential))
+	who = check.Must[*accounts.Caller](t)(h.Who(t.Context(), secret))
 	check.Equal(t, "what it may do now", who.Role, models.RoleViewer)
 }
 
@@ -620,9 +621,9 @@ func TestADatabaseThatFailsIsSaidToHaveFailed(t *testing.T) {
 	token, _, err := h.MakeToken(t.Context(), &alice.Caller, accounts.NewToken{Name: "script", Role: models.RoleViewer})
 	check.OK(t, err)
 	h.later(time.Minute)
-	for _, credential := range []string{alice.Credential, token} {
+	for _, given := range []string{alice.Credential, token} {
 		faults.At(3)
-		check.Must[*accounts.Caller](t)(h.Who(t.Context(), credential))
+		check.Must[*accounts.Caller](t)(h.Who(t.Context(), given))
 		check.True(t, "the third statement did fail", faults.Off())
 	}
 }
@@ -637,11 +638,11 @@ func onlyInternal(err error) error {
 
 func TestWhatIsNoCredentialIsNotLookedUp(t *testing.T) {
 	h := start(t)
-	for _, credential := range []string{"", "nbs_", "nba_short", "Basic x", strings.Repeat("n", 47)} {
-		h.out(credential)
+	for _, given := range []string{"", "nbs_", "nba_short", "Basic x", strings.Repeat("n", 47)} {
+		h.out(given)
 	}
-	unknown, _ := accounts.NewCredential(accounts.SessionPrefix)
+	unknown, _ := credential.New(credential.Session)
 	h.out(unknown)
-	unknown, _ = accounts.NewCredential(accounts.TokenPrefix)
+	unknown, _ = credential.New(credential.Token)
 	h.out(unknown)
 }

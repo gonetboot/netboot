@@ -36,7 +36,7 @@ import (
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
-	"github.com/gonetboot/netboot/services/accounts"
+	"github.com/gonetboot/netboot/services/credential"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -116,11 +116,11 @@ func (s *Server) Somebody(role models.Role, change ...func(*models.User)) *model
 // SignedIn is a browser that somebody is signed in with.
 func (s *Server) SignedIn(user *models.User) *Client {
 	s.t.Helper()
-	credential, digest := accounts.NewCredential(accounts.SessionPrefix)
+	cookie, digest := credential.New(credential.Session)
 	check.OK(s.t, s.DB.Omit("User").Create(&models.Session{
 		UserID: user.ID, Digest: digest, LastSeenAt: db.Now(), ExpiresAt: db.Now().Add(time.Hour),
 	}).Error)
-	return s.Client().With("Cookie", "netboot_session="+credential)
+	return s.Client().With("Cookie", "netboot_session="+cookie)
 }
 
 // As is a browser that somebody new with this role is signed in with.
@@ -132,11 +132,11 @@ func (s *Server) As(role models.Role) *Client {
 // Script is a client with an API token that has this role.
 func (s *Server) Script(role models.Role) *Client {
 	s.t.Helper()
-	credential, digest := accounts.NewCredential(accounts.TokenPrefix)
+	token, digest := credential.New(credential.Token)
 	check.OK(s.t, s.DB.Omit("User").Create(&models.APIToken{
-		UserID: s.Somebody(models.RoleAdmin).ID, Name: "a script", Digest: digest, Prefix: credential[:8], Role: role,
+		UserID: s.Somebody(models.RoleAdmin).ID, Name: "a script", Digest: digest, Prefix: token[:8], Role: role,
 	}).Error)
-	return s.Client().With("Authorization", "Bearer "+credential)
+	return s.Client().With("Authorization", "Bearer "+token)
 }
 
 // With sends a header along with everything.

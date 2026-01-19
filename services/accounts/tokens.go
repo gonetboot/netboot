@@ -21,20 +21,21 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/credential"
 )
 
 const (
 	// prefixShown is how much of a token is kept to know it by, which leaves far too much to
 	// guess.
-	prefixShown = len(TokenPrefix) + 4
+	prefixShown = len(credential.Token) + 4
 
 	// keepGoneTokens is how long a token that no longer works stays on its owner's list.
 	keepGoneTokens = 90 * 24 * time.Hour
 )
 
-func (s *Service) whoseToken(ctx context.Context, credential string) (*Caller, error) {
+func (s *Service) whoseToken(ctx context.Context, given string) (*Caller, error) {
 	var token models.APIToken
-	err := s.db.WithContext(ctx).Preload("User").Where("digest = ?", digestOf(credential)).Take(&token).Error
+	err := s.db.WithContext(ctx).Preload("User").Where("digest = ?", credential.Digest(given)).Take(&token).Error
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
 	}
@@ -84,9 +85,9 @@ func (s *Service) MakeToken(ctx context.Context, who *Caller, want NewToken) (st
 		return "", nil, err
 	}
 
-	credential, digest := NewCredential(TokenPrefix)
+	secret, digest := credential.New(credential.Token)
 	token := models.APIToken{
-		UserID: who.User.ID, Name: name, Digest: digest, Prefix: credential[:prefixShown], Role: want.Role,
+		UserID: who.User.ID, Name: name, Digest: digest, Prefix: secret[:prefixShown], Role: want.Role,
 	}
 	if want.ExpiresAt != nil {
 		at := want.ExpiresAt.UTC().Truncate(time.Millisecond)
@@ -96,7 +97,7 @@ func (s *Service) MakeToken(ctx context.Context, who *Caller, want NewToken) (st
 		return "", nil, err
 	}
 	s.log.Info("an API token was made", "user", who.User.Username, "token", name, "role", want.Role)
-	return credential, &token, nil
+	return secret, &token, nil
 }
 
 // RevokeToken ends one of somebody's tokens. It stays on their list for a while.

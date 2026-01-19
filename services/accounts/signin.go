@@ -23,6 +23,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/credential"
 )
 
 // How many wrong passwords in a row lock an account, and for how long. It opens by itself,
@@ -147,7 +148,7 @@ func (s *Service) renewHash(ctx context.Context, user *models.User, password str
 // begin gives somebody who has shown who they are a session.
 func (s *Service) begin(ctx context.Context, gdb *gorm.DB, user *models.User, remember bool, from Client) (*Signed, error) {
 	now := s.now()
-	credential, digest := NewCredential(SessionPrefix)
+	cookie, digest := credential.New(credential.Session)
 	session := models.Session{
 		UserID:     user.ID,
 		Digest:     digest,
@@ -174,7 +175,7 @@ func (s *Service) begin(ctx context.Context, gdb *gorm.DB, user *models.User, re
 	}
 	user.LastSignInAt = &now
 	s.log.Info("signed in", "user", user.Username, "from", from.Address, "with", user.Source)
-	return &Signed{Credential: credential, User: *user, Session: &session, Role: user.Role}, nil
+	return &Signed{Credential: cookie, User: *user, Session: &session, Role: user.Role}, nil
 }
 
 // cut keeps as much of a text as a column holds, and no half letters.

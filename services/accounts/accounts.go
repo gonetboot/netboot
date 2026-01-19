@@ -27,6 +27,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/credential"
 )
 
 // Service is all of it.
@@ -75,12 +76,12 @@ type Client struct {
 // Who says whose a credential is, which is a session's or an API token. Everything a request
 // may do follows from this, so a session that ended or a token that was revoked is refused
 // from the next request on.
-func (s *Service) Who(ctx context.Context, credential string) (*Caller, error) {
+func (s *Service) Who(ctx context.Context, given string) (*Caller, error) {
 	switch {
-	case shaped(credential, SessionPrefix):
-		return s.whoseSession(ctx, credential)
-	case shaped(credential, TokenPrefix):
-		return s.whoseToken(ctx, credential)
+	case credential.Is(given, credential.Session):
+		return s.whoseSession(ctx, given)
+	case credential.Is(given, credential.Token):
+		return s.whoseToken(ctx, given)
 	}
 	// Nothing is looked up for what cannot be one.
 	return nil, apierr.Unauthorized("What was sent is neither a session nor an API token.")
