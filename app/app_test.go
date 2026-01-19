@@ -21,7 +21,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +28,7 @@ import (
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -68,7 +68,7 @@ func TestMetrics(t *testing.T) {
 		check.Contains(t, got, want)
 	}
 
-	closed := apptest.Start(t, func(c *config.Config) { c.MetricsToken = "a token" }).Client()
+	closed := apptest.Start(t, func(c *config.Config) { c.Settings = map[string]string{"METRICS_TOKEN": "a token"} }).Client()
 	closed.Get("/metrics").Is(http.StatusUnauthorized)
 	closed.With("Authorization", "Bearer another").Get("/metrics").Is(http.StatusUnauthorized)
 	closed.With("Authorization", "Bearer a token").Get("/metrics").Is(http.StatusOK)
@@ -95,8 +95,8 @@ func TestAWrongMethodIsRefused(t *testing.T) {
 func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
 	t.Parallel()
 	var log bytes.Buffer
-	cfg := config.Config{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
-	server, err := app.New(cfg, "", testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)))
+	cfg := config.Config{Settings: map[string]string{"TRUSTED_PROXIES": "10.0.0.0/8"}}
+	server, err := app.New(t.Context(), cfg, "", testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{})
 	check.OK(t, err)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/nothing.txt", http.NoBody)
 	request.RemoteAddr = "10.0.0.1:5000"
@@ -116,7 +116,7 @@ func freeAddress(t *testing.T) string {
 func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	t.Parallel()
 	addr := freeAddress(t)
-	server, err := app.New(config.Config{Addr: addr}, "", testsupport.OpenDB(t), testsupport.Logger())
+	server, err := app.New(t.Context(), config.Config{Addr: addr}, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -136,7 +136,7 @@ func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 	t.Parallel()
 	addr := freeAddress(t)
 	cfg := config.Config{Addr: addr, FirstAdmin: config.FirstAdmin{Username: "alice", Password: "correct horse battery"}}
-	server, err := app.New(cfg, "", testsupport.OpenDB(t), testsupport.Logger())
+	server, err := app.New(t.Context(), cfg, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -152,7 +152,7 @@ func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 	check.OK(t, <-done)
 
 	cfg.FirstAdmin.Password = "short"
-	server, err = app.New(cfg, "", testsupport.OpenDB(t), testsupport.Logger())
+	server, err = app.New(t.Context(), cfg, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	check.Fails(t, server.Run(t.Context()), "BOOTSTRAP_ADMIN_PASSWORD", "It has 5 characters")
 }
@@ -184,7 +184,7 @@ func TestRunSaysWhenItsAddressIsTaken(t *testing.T) {
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	check.OK(t, err)
 	defer func() { _ = listener.Close() }()
-	server, err := app.New(config.Config{Addr: listener.Addr().String()}, "", testsupport.OpenDB(t), testsupport.Logger())
+	server, err := app.New(t.Context(), config.Config{Addr: listener.Addr().String()}, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	check.Fails(t, server.Run(t.Context()), "in use")
 }

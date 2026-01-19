@@ -15,7 +15,6 @@
 package metrics
 
 import (
-	"crypto/subtle"
 	"runtime"
 	"strconv"
 	"strings"
@@ -87,16 +86,14 @@ func (m *Metrics) Count() gin.HandlerFunc {
 	}
 }
 
-// Serve answers with all of it, to whoever has the token when there is one.
-func (m *Metrics) Serve(token string) gin.HandlerFunc {
+// Serve answers with all of it, to whoever may read it with the token they give.
+func (m *Metrics) Serve(may func(token string) bool) gin.HandlerFunc {
 	handler := promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
 	return func(c *gin.Context) {
-		if token != "" {
-			given, _ := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
-			if subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
-				response.Fail(c, apierr.Unauthorized("The metrics need their token."))
-				return
-			}
+		given, _ := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if !may(given) {
+			response.Fail(c, apierr.Unauthorized("The metrics need their token."))
+			return
 		}
 		handler.ServeHTTP(c.Writer, c.Request)
 	}

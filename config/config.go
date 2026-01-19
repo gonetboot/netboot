@@ -20,8 +20,6 @@ package config
 
 import (
 	"errors"
-	"log/slog"
-	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -32,18 +30,17 @@ type Config struct {
 	// Addr is where the web interface and everything machines fetch over HTTP is served.
 	Addr string
 
-	// TrustedProxies may say who they pass a request on for. With none, the address a
-	// request came from is who sent it, whatever its headers claim.
-	TrustedProxies []netip.Prefix
+	// Settings are the variables of what can also be set on a page, and only those that are
+	// set. What they say, and that they win, is services/settings' to know.
+	Settings map[string]string
 
-	// MetricsToken is asked for on /metrics. Without one, anybody can read them.
-	MetricsToken string
+	// LogJSON writes the log for something that collects logs, and not for people.
+	LogJSON bool
 
 	// FirstAdmin is made when nobody has an account yet, for a server that is set up without
 	// anybody opening a page of it.
 	FirstAdmin FirstAdmin
 
-	Log      Log
 	Database Database
 
 	problems []string
@@ -56,11 +53,8 @@ type FirstAdmin struct {
 	Email    string
 }
 
-// Log is how the server reports what it does.
-type Log struct {
-	Level slog.Level
-	JSON  bool
-}
+// onPages are the variables of what can also be set on a page.
+var onPages = []string{"PUBLIC_URL", "TRUSTED_PROXIES", "LOG_LEVEL", "METRICS_TOKEN"}
 
 // Load reads the environment. What is wrong with it, Validate says.
 func Load() Config { return read(os.LookupEnv) }
@@ -68,17 +62,13 @@ func Load() Config { return read(os.LookupEnv) }
 func read(lookup func(string) (string, bool)) Config {
 	env := reader{lookup: lookup}
 	c := Config{
-		Addr:           env.address("ADDR", "0.0.0.0:8080"),
-		TrustedProxies: env.networks("TRUSTED_PROXIES"),
-		MetricsToken:   env.text("METRICS_TOKEN"),
+		Addr:     env.address("ADDR", "0.0.0.0:8080"),
+		Settings: env.those(onPages),
+		LogJSON:  env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		FirstAdmin: FirstAdmin{
 			Username: env.word("BOOTSTRAP_ADMIN_USERNAME", ""),
 			Password: env.text("BOOTSTRAP_ADMIN_PASSWORD"),
 			Email:    env.word("BOOTSTRAP_ADMIN_EMAIL", ""),
-		},
-		Log: Log{
-			Level: env.level("LOG_LEVEL", slog.LevelInfo),
-			JSON:  env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		},
 		Database: readDatabase(&env),
 	}

@@ -15,7 +15,6 @@ package auth_test
 
 import (
 	"net/http"
-	"net/netip"
 	"strconv"
 	"testing"
 
@@ -66,7 +65,7 @@ func TestTheFirstMinuteOfAServer(t *testing.T) {
 func TestSigningIn(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t, func(c *config.Config) {
-		c.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("10.0.0.1/32")}
+		c.Settings = map[string]string{"TRUSTED_PROXIES": "10.0.0.1"}
 	})
 	admin := server.As(models.RoleAdmin)
 	admin.Post("/api/v1/users", body{"username": "frank", "role": "operator", "password": password}).Is(201)

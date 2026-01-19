@@ -14,6 +14,8 @@
 package api_test
 
 import (
+	"cmp"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -34,6 +36,7 @@ var (
 	anybody = access{}
 	known   = access{role: models.RoleViewer}
 	own     = access{role: models.RoleViewer, inPerson: true}
+	admin   = access{role: models.RoleAdmin}
 	keeper  = access{role: models.RoleAdmin, inPerson: true}
 )
 
@@ -64,6 +67,12 @@ var addresses = map[string]access{
 	"PATCH /api/v1/users/:id":         keeper,
 	"DELETE /api/v1/users/:id":        keeper,
 	"POST /api/v1/users/:id/password": keeper,
+
+	"GET /api/v1/settings/general":          admin,
+	"PATCH /api/v1/settings/general":        admin,
+	"POST /api/v1/settings/metrics-token":   admin,
+	"DELETE /api/v1/settings/metrics-token": admin,
+	"GET /api/v1/logs":                      admin,
 }
 
 // beforeAPassword is what somebody can use whose password was chosen by somebody else.
@@ -82,8 +91,14 @@ func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
 		}
 	}
 
+	// What anybody may ask for comes first. Among the others is one that has the metrics take a
+	// token.
+	names := slices.SortedFunc(maps.Keys(addresses), func(a, b string) int {
+		return cmp.Compare(addresses[a].role, addresses[b].role)
+	})
 	roles := []models.Role{models.RoleViewer, models.RoleOperator, models.RoleAdmin}
-	for name, who := range addresses {
+	for _, name := range names {
+		who := addresses[name]
 		if !served[name] {
 			t.Errorf("%s is in this test and is not served", name)
 			continue

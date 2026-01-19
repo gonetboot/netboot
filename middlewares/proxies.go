@@ -80,6 +80,18 @@ func ViaProxy(c *gin.Context) bool {
 	return ok
 }
 
+// Unheeded is a proxy that says who it passes a request on for and is not believed, because
+// nobody has said that it is one of ours: its address, and who it names.
+func Unheeded(c *gin.Context) (proxy, client netip.Addr, ok bool) {
+	if ViaProxy(c) {
+		return proxy, client, false
+	}
+	if client, ok = forwardedFor(c, nil); ok {
+		proxy, ok = addressIn(c.Request.RemoteAddr)
+	}
+	return proxy, client, ok
+}
+
 // Peer is what connected to this server: the proxy a request came through, or the client.
 func Peer(c *gin.Context) string {
 	if ViaProxy(c) {

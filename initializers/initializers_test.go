@@ -28,6 +28,7 @@ import (
 
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
@@ -52,13 +53,18 @@ func TestNewLogger(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(was) })
 
 	var text, json bytes.Buffer
-	NewLogger(config.Log{Level: slog.LevelWarn}, &text).Info("quiet")
+	log, book := NewLogger(false, &text)
+	log.Debug("nobody asked")
 	check.Equal(t, "what is logged below its level", text.String(), "")
+	book.Level.Set(slog.LevelDebug)
+	log.Debug("now they do", "machine", "web-01")
+	check.Contains(t, text.String(), `msg="now they do" machine=web-01`)
+	lines, _ := book.Lines(logbook.Look{Level: slog.LevelDebug, Limit: 10})
+	check.Equal(t, "what is kept of it", []string{lines[0].Message, lines[0].Details}, []string{"now they do", "machine=web-01"})
 
-	NewLogger(config.Log{Level: slog.LevelDebug, JSON: true}, &json)
+	NewLogger(true, &json)
 	slog.Warn("from a library")
 	check.Contains(t, json.String(), `"msg":"from a library"`)
-	check.Contains(t, json.String(), `"source"`)
 }
 
 func TestQueriesAreLoggedByHowTheyWent(t *testing.T) {

@@ -16,9 +16,7 @@ package config
 import (
 	"cmp"
 	"fmt"
-	"log/slog"
 	"net"
-	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,17 +68,15 @@ func (r *reader) oneOf(name string, choices ...string) string {
 	return value
 }
 
-func (r *reader) level(name string, otherwise slog.Level) slog.Level {
-	value := r.word(name, "")
-	if value == "" {
-		return otherwise
+// those is what these variables say, without the ones that say nothing.
+func (r *reader) those(names []string) map[string]string {
+	set := map[string]string{}
+	for _, name := range names {
+		if value := r.text(name); strings.TrimSpace(value) != "" {
+			set[name] = value
+		}
 	}
-	var level slog.Level
-	if err := level.UnmarshalText([]byte(value)); err != nil {
-		r.refuse(name, value, "debug, info, warn or error")
-		return otherwise
-	}
-	return level
+	return set
 }
 
 // address takes a host and a port. An empty host is every address this machine has.
@@ -91,37 +87,4 @@ func (r *reader) address(name, otherwise string) string {
 		return otherwise
 	}
 	return value
-}
-
-// networks takes a list with commas between, of networks and of single addresses.
-func (r *reader) networks(name string) []netip.Prefix {
-	var out []netip.Prefix
-	for item := range strings.SplitSeq(r.text(name), ",") {
-		if item = strings.TrimSpace(item); item == "" {
-			continue
-		}
-		prefix, err := ParseNetwork(item)
-		if err != nil {
-			r.refuse(name, item, "an address or a network, such as 10.0.0.0/8")
-			continue
-		}
-		out = append(out, prefix)
-	}
-	return out
-}
-
-// ParseNetwork reads a network, or a single address as the network of only that one.
-func ParseNetwork(text string) (netip.Prefix, error) {
-	if !strings.Contains(text, "/") {
-		addr, err := netip.ParseAddr(text)
-		if err != nil {
-			return netip.Prefix{}, err
-		}
-		return netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()), nil
-	}
-	prefix, err := netip.ParsePrefix(text)
-	if err != nil {
-		return netip.Prefix{}, err
-	}
-	return prefix.Masked(), nil
 }

@@ -33,12 +33,15 @@ import (
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
 	v1 "github.com/gonetboot/netboot/api/v1"
+	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/build"
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/accounts"
+	"github.com/gonetboot/netboot/services/logbook"
+	"github.com/gonetboot/netboot/services/settings"
 )
 
 // App is a server, put together and not yet listening.
@@ -48,10 +51,18 @@ type App struct {
 	engine *gin.Engine
 
 	accounts *accounts.Service
+	settings *settings.Service
 }
 
-// New puts a server together, on a database that is up to date.
-func New(cfg config.Config, version string, gdb *gorm.DB, log *slog.Logger) (*App, error) {
+// New puts a server together, on a database that is up to date. The book is what keeps the
+// last lines of the log.
+func New(ctx context.Context, cfg config.Config, version string, gdb *gorm.DB, log *slog.Logger, book *logbook.Book) (*App, error) {
+	set, err := settings.New(ctx, gdb, cfg.Settings, log)
+	if err != nil {
+		return nil, err
+	}
+	set.Tell(func(now settings.Values) { book.Level.Set(now.LogLevel) })
+
 	web, err := ui.New(build.Interface())
 	if err != nil {
 		return nil, fmt.Errorf("read the web interface: %w", err)
@@ -64,17 +75,22 @@ func New(cfg config.Config, version string, gdb *gorm.DB, log *slog.Logger) (*Ap
 	a := &App{
 		cfg:      cfg,
 		log:      log,
-		engine:   newEngine(cfg, log, counted, web),
+		engine:   newEngine(set, log, counted, web),
 		accounts: accounts.New(gdb, log),
+		settings: set,
 	}
 	api.RegisterRoutes(a.engine, api.Deps{
-		Config:  cfg,
 		Version: version,
 		DB:      gdb,
 		Metrics: counted,
 		UI:      web,
 		V1: v1.Deps{
 			Accounts: a.accounts,
+			Settings: set,
+			Log:      book,
+			Server: general.Server{
+				Version: version, StartedAt: time.Now(), Address: cfg.Addr, Engine: cfg.Database.Brand, Database: cfg.Database.Name,
+			},
 		},
 	})
 	return a, nil
@@ -87,13 +103,13 @@ func New(cfg config.Config, version string, gdb *gorm.DB, log *slog.Logger) (*Ap
 //	Log, Count    around Recover, so that a panic is logged and counted as the error it is
 //	Recover       before anything that could panic
 //	Secure        before anything writes
-func newEngine(cfg config.Config, log *slog.Logger, counted *metrics.Metrics, web *ui.UI) *gin.Engine {
+func newEngine(set *settings.Service, log *slog.Logger, counted *metrics.Metrics, web *ui.UI) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
 	engine.Use(
-		middlewares.TrustProxies(func() []netip.Prefix { return cfg.TrustedProxies }),
+		middlewares.TrustProxies(func() []netip.Prefix { return set.Now().TrustedProxies }),
 		middlewares.Begin(log),
-		middlewares.Log("/health", "/metrics"),
+		middlewares.Log("/health", "/metrics", "/api/v1/logs"),
 		counted.Count(),
 		middlewares.Recover(),
 		middlewares.Secure(web.Policy()),
@@ -156,6 +172,10 @@ func (a *App) Run(ctx context.Context) error {
 	})
 	group.Go(func() error {
 		a.keepUp(stopping)
+		return nil
+	})
+	group.Go(func() error {
+		a.settings.Follow(stopping)
 		return nil
 	})
 	group.Go(func() error {

@@ -55,6 +55,9 @@ func plainWord(s string) bool {
 	return !slices.ContainsFunc([]byte(s), func(b byte) bool { return b <= ' ' || b > '~' })
 }
 
+// LineOfRequest is the message of the line that every request gets.
+const LineOfRequest = "request"
+
 // Log writes a line for every request, at the level of how it went. What is asked over and
 // over while a page is open is left out unless it failed, or it would be most of the log.
 func Log(quiet ...string) gin.HandlerFunc {
@@ -81,7 +84,7 @@ func Log(quiet ...string) gin.HandlerFunc {
 		if ViaProxy(c) {
 			log = log.With("proxy", Peer(c))
 		}
-		log.Log(c.Request.Context(), level, "request")
+		log.Log(c.Request.Context(), level, LineOfRequest)
 	}
 }
 

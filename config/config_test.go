@@ -14,8 +14,7 @@
 package config
 
 import (
-	"log/slog"
-	"net/netip"
+	"maps"
 	"os"
 	"regexp"
 	"strings"
@@ -37,7 +36,7 @@ func TestNothingHasToBeSet(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "0.0.0.0:8080" || c.Log.Level != slog.LevelInfo || c.Log.JSON || c.MetricsToken != "" || c.TrustedProxies != nil {
+	if c.Addr != "0.0.0.0:8080" || c.LogJSON || len(c.Settings) > 0 {
 		t.Errorf("%+v", c)
 	}
 	if c.Database.Engine != db.SQLite || c.Database.Name != "netboot.db" {
@@ -48,25 +47,20 @@ func TestNothingHasToBeSet(t *testing.T) {
 func TestWhatIsSetIsRead(t *testing.T) {
 	t.Parallel()
 	c := from(map[string]string{
-		"ADDR": " [::1]:9000 ", "TRUSTED_PROXIES": "10.1.2.3/8, 192.0.2.7,, ::ffff:192.0.2.8", "METRICS_TOKEN": " kept as it is ",
-		"LOG_LEVEL": "WARN", "LOG_FORMAT": "JSON", "DB_DRIVER": "MariaDB", "DB_USER": "netboot", "DB_MAX_OPEN_CONNS": "7",
+		"ADDR": " [::1]:9000 ", "TRUSTED_PROXIES": " ", "METRICS_TOKEN": " kept as it is ",
+		"LOG_FORMAT": "JSON", "DB_DRIVER": "MariaDB", "DB_USER": "netboot", "DB_MAX_OPEN_CONNS": "7",
 	})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "[::1]:9000" || c.MetricsToken != " kept as it is " || c.Log.Level != slog.LevelWarn || !c.Log.JSON {
+	if c.Addr != "[::1]:9000" || !c.LogJSON {
 		t.Errorf("%+v", c)
 	}
-	want := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32"), netip.MustParsePrefix("192.0.2.8/32")}
-	if len(c.TrustedProxies) != len(want) {
-		t.Fatalf("%v, want %v", c.TrustedProxies, want)
+	// What is on a page too is read elsewhere, and what says nothing is not set.
+	if want := map[string]string{"METRICS_TOKEN": " kept as it is "}; !maps.Equal(c.Settings, want) {
+		t.Errorf("%v, want %v", c.Settings, want)
 	}
-	for i := range want {
-		if c.TrustedProxies[i] != want[i] {
-			t.Errorf("%v, want %v", c.TrustedProxies[i], want[i])
-		}
-	}
-	if d := c.Database; d.Engine != db.MySQL || d.Port != "3306" || d.MaxOpenConns != 7 {
+	if d := c.Database; d.Engine != db.MySQL || d.Brand != "MariaDB" || d.Port != "3306" || d.MaxOpenConns != 7 {
 		t.Errorf("%+v", d)
 	}
 }
@@ -74,7 +68,7 @@ func TestWhatIsSetIsRead(t *testing.T) {
 func TestWhatCannotBeReadIsRefusedByNameAllAtOnce(t *testing.T) {
 	t.Parallel()
 	err := from(map[string]string{
-		"ADDR": "8080", "TRUSTED_PROXIES": "10.0.0.0/8,proxy,10.0.0.0/99", "LOG_LEVEL": "loud", "LOG_FORMAT": "xml",
+		"ADDR": "8080", "LOG_FORMAT": "xml",
 		"DB_DRIVER": "oracle", "DB_MAX_OPEN_CONNS": "many",
 	}).Validate()
 	if err == nil {
@@ -82,8 +76,6 @@ func TestWhatCannotBeReadIsRefusedByNameAllAtOnce(t *testing.T) {
 	}
 	for _, want := range []string{
 		`ADDR is "8080", which is not a host and a port, such as 0.0.0.0:8080`,
-		`TRUSTED_PROXIES is "proxy"`, `TRUSTED_PROXIES is "10.0.0.0/99"`,
-		`LOG_LEVEL is "loud", which is not debug, info, warn or error`,
 		`LOG_FORMAT is "xml", which is not text or json`,
 		`DB_DRIVER is "oracle"`, `DB_MAX_OPEN_CONNS is "many", which is not a number of at least 1`,
 	} {

@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -30,6 +31,7 @@ import (
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/initializers"
 	"github.com/gonetboot/netboot/migrations"
+	"github.com/gonetboot/netboot/services/settings"
 )
 
 // Version is put here when a release is built, with -ldflags "-X main.Version=...".
@@ -84,22 +86,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// settings reads what the server is told, from the environment and the .env file.
-func settings() (config.Config, error) {
+// configuration is what the server is told, by the environment and the .env file.
+func configuration() (config.Config, error) {
 	if err := initializers.LoadEnv(".env"); err != nil {
 		return config.Config{}, err
 	}
 	cfg := config.Load()
-	return cfg, cfg.Validate()
+	return cfg, errors.Join(cfg.Validate(), settings.Check(cfg.Settings))
 }
 
 // serve runs the server until ctx is done.
 func serve(ctx context.Context, stdout io.Writer) error {
-	cfg, err := settings()
+	cfg, err := configuration()
 	if err != nil {
 		return err
 	}
-	log := initializers.NewLogger(cfg.Log, stdout)
+	log, book := initializers.NewLogger(cfg.LogJSON, stdout)
+	book.Level.Set(settings.Before(cfg.Settings).LogLevel)
 	log.Info("starting", "version", Version, "go", runtime.Version())
 
 	gdb, err := initializers.InitDatabase(ctx, cfg.Database, log)
@@ -115,7 +118,7 @@ func serve(ctx context.Context, stdout io.Writer) error {
 		return err
 	}
 
-	server, err := app.New(cfg, Version, gdb, log)
+	server, err := app.New(ctx, cfg, Version, gdb, log, book)
 	if err != nil {
 		return err
 	}
@@ -125,7 +128,7 @@ func serve(ctx context.Context, stdout io.Writer) error {
 // healthcheck asks the server running here whether it is well. It is for the container image,
 // which has nothing in it but this program, and so nothing else that could ask.
 func healthcheck(ctx context.Context) error {
-	cfg, err := settings()
+	cfg, err := configuration()
 	if err != nil {
 		return err
 	}

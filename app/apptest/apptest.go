@@ -37,6 +37,7 @@ import (
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/credential"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -48,6 +49,7 @@ const Version = "1.2.3-test"
 type Server struct {
 	App *app.App
 	DB  *gorm.DB
+	Log *logbook.Book // which has nothing in it but what a test puts there
 
 	t      testing.TB
 	faults *testsupport.Faults
@@ -61,11 +63,11 @@ func Start(t testing.TB, change ...func(*config.Config)) *Server {
 	for _, c := range change {
 		c(&cfg)
 	}
-	gdb := testsupport.OpenDB(t)
-	server, err := app.New(cfg, Version, gdb, testsupport.Logger())
+	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
+	server, err := app.New(t.Context(), cfg, Version, gdb, testsupport.Logger(), book)
 	check.OK(t, err)
 	refuseGinsContext(t, gdb)
-	return &Server{App: server, DB: gdb, t: t, faults: testsupport.FaultsIn(t, gdb)}
+	return &Server{App: server, DB: gdb, Log: book, t: t, faults: testsupport.FaultsIn(t, gdb)}
 }
 
 // refuseGinsContext ends a test in which a handler hands the database what Gin gave it, in
