@@ -89,6 +89,6 @@ func (s *Service) keepMetricsToken(ctx context.Context, text string) error {
 	if err := s.keep(ctx, models.Setting{Name: metricsToken.name, Value: text, UpdatedAt: db.Now()}); err != nil {
 		return err
 	}
-	s.log.Info("who can read the metrics was changed", "token", text != "")
+	s.log.InfoContext(ctx, "who can read the metrics was changed", "token", text != "")
 	return nil
 }

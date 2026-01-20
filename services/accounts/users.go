@@ -72,7 +72,7 @@ func (s *Service) AddUser(ctx context.Context, want NewUser) (*models.User, erro
 		}
 		return nil, err
 	}
-	s.log.Info("an account was made", "user", user.Username, "role", user.Role)
+	s.log.InfoContext(ctx, "an account was made", "user", user.Username, "role", user.Role)
 	return user, nil
 }
 
@@ -161,7 +161,7 @@ func (s *Service) ChangeUser(ctx context.Context, by *Caller, id uint64, change 
 	if err != nil {
 		return nil, err
 	}
-	s.log.Info("an account was changed", "user", user.Username, "by", by.User.Username, "role", user.Role, "disabled", user.Disabled)
+	s.log.InfoContext(ctx, "an account was changed", "user", user.Username, "role", user.Role, "disabled", user.Disabled)
 	return user, nil
 }
 
@@ -217,6 +217,6 @@ func (s *Service) DeleteUser(ctx context.Context, by *Caller, id uint64) error {
 	if err != nil {
 		return err
 	}
-	s.log.Info("an account was deleted", "user", user.Username, "by", by.User.Username)
+	s.log.InfoContext(ctx, "an account was deleted", "user", user.Username)
 	return nil
 }

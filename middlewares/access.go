@@ -22,6 +22,7 @@ import (
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/accounts"
+	"github.com/gonetboot/netboot/services/actor"
 )
 
 // keyCaller is where who a request is from is kept.
@@ -69,6 +70,7 @@ func Who(service *accounts.Service) gin.HandlerFunc {
 			return
 		}
 		c.Set(keyCaller, caller)
+		c.Request = c.Request.WithContext(actor.With(c.Request.Context(), caller.Actor()))
 	}
 }
 

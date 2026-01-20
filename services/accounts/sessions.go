@@ -65,7 +65,7 @@ func (s *Service) whoseSession(ctx context.Context, given string) (*Caller, erro
 // did not work.
 func (s *Service) note(ctx context.Context, what any, column string, now time.Time) {
 	if err := s.db.WithContext(ctx).Model(what).UpdateColumn(column, now).Error; err != nil {
-		s.log.Warn("could not write down that a credential was used", "error", err)
+		s.log.WarnContext(ctx, "could not write down that a credential was used", "error", err)
 	}
 }
 
@@ -87,7 +87,7 @@ func (s *Service) EndSession(ctx context.Context, who *Caller, id uint64) error 
 	if result.RowsAffected == 0 {
 		return apierr.NotFound("That browser is signed out already.")
 	}
-	s.log.Info("a session was ended", "user", who.User.Username, "session", id)
+	s.log.InfoContext(ctx, "a session was ended", "session", id)
 	return nil
 }
 
@@ -95,7 +95,7 @@ func (s *Service) EndSession(ctx context.Context, who *Caller, id uint64) error 
 func (s *Service) EndOtherSessions(ctx context.Context, who *Caller) error {
 	result := s.db.WithContext(ctx).Where("user_id = ? AND id <> ?", who.User.ID, who.Session.ID).Delete(&models.Session{})
 	if result.RowsAffected > 0 {
-		s.log.Info("every other session was ended", "user", who.User.Username, "sessions", result.RowsAffected)
+		s.log.InfoContext(ctx, "every other session was ended", "sessions", result.RowsAffected)
 	}
 	return result.Error
 }

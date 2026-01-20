@@ -16,6 +16,8 @@ package accounts_test
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +30,7 @@ import (
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/credential"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -43,6 +46,7 @@ type here struct {
 
 	t   *testing.T
 	db  *gorm.DB
+	log *logbook.Book
 	mu  sync.Mutex
 	now time.Time
 }
@@ -50,8 +54,9 @@ type here struct {
 func start(t *testing.T) *here {
 	t.Helper()
 	t.Parallel()
-	gdb := testsupport.OpenDB(t)
-	h := &here{Service: accounts.New(gdb, testsupport.Logger()), t: t, db: gdb, now: db.Now()}
+	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
+	log := slog.New(book.Keep(slog.NewTextHandler(io.Discard, nil)))
+	h := &here{Service: accounts.New(gdb, log), t: t, db: gdb, log: book, now: db.Now()}
 	h.SetClock(func() time.Time {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -125,6 +130,26 @@ func TestNothingTellsWhoHasAnAccount(t *testing.T) {
 		check.Code(t, err, apierr.CodeUnauthorized)
 		check.Equal(t, "what is said", err.Error(), "That name and that password don’t go together.")
 	}
+}
+
+func TestWhoIsRefusedIsWrittenDown(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleViewer)
+	check.OK(t, h.db.Model(h.add("ben", models.RoleViewer)).Update("disabled", true).Error)
+	for name, tried := range map[string]string{"alice": "not her password", "ben": password, "a password in the wrong field": "alice"} {
+		_, err := h.signIn(name, tried)
+		check.True(t, name+" is refused", err != nil)
+	}
+	lines, _ := h.log.Lines(logbook.Look{Search: "refused", Limit: 10})
+	said := map[string]bool{}
+	for _, line := range lines {
+		said[line.Message+" "+line.Details] = true
+	}
+	check.Equal(t, "what is written", said, map[string]bool{
+		"a sign-in was refused user=alice from=192.0.2.10":                              true,
+		"a sign-in was refused, to an account that is stopped user=ben from=192.0.2.10": true,
+		"a sign-in was refused, by a name that nobody has from=192.0.2.10":              true,
+	})
 }
 
 func TestWrongPasswordsLockAnAccountForAWhile(t *testing.T) {

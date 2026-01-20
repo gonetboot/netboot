@@ -17,6 +17,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/gonetboot/netboot/services/actor"
 	"github.com/gonetboot/netboot/services/logbook"
 )
 
@@ -32,7 +33,7 @@ func NewLogger(asJSON bool, out io.Writer) (*slog.Logger, *logbook.Book) {
 	if asJSON {
 		handler = slog.NewJSONHandler(out, options)
 	}
-	log := slog.New(book.Keep(handler))
+	log := slog.New(actor.Named(book.Keep(handler)))
 	slog.SetDefault(log)
 	return log, book
 }

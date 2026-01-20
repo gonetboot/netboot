@@ -220,7 +220,7 @@ func (s *Service) Save(ctx context.Context, section Section, changes map[string]
 	if err := s.keep(ctx, rows...); err != nil {
 		return err
 	}
-	s.log.Info("settings were changed", "settings", slices.Sorted(maps.Keys(changes)))
+	s.log.InfoContext(ctx, "settings were changed", "settings", slices.Sorted(maps.Keys(changes)))
 	return nil
 }
 

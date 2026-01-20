@@ -96,7 +96,7 @@ func (s *Service) MakeToken(ctx context.Context, who *Caller, want NewToken) (st
 	if err := s.db.WithContext(ctx).Omit("User").Create(&token).Error; err != nil {
 		return "", nil, err
 	}
-	s.log.Info("an API token was made", "user", who.User.Username, "token", name, "role", want.Role)
+	s.log.InfoContext(ctx, "an API token was made", "token", name, "role", want.Role)
 	return secret, &token, nil
 }
 
@@ -111,7 +111,7 @@ func (s *Service) RevokeToken(ctx context.Context, who *Caller, id uint64) error
 	if result.RowsAffected == 0 {
 		return apierr.NotFound("There is no such token, or it was revoked already.")
 	}
-	s.log.Info("an API token was revoked", "user", who.User.Username, "token_id", id)
+	s.log.InfoContext(ctx, "an API token was revoked", "token_id", id)
 	return nil
 }
 

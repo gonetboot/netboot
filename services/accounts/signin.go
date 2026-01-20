@@ -57,12 +57,20 @@ func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (*S
 	if wait := s.tries.take(from.Address, s.now()); wait > 0 {
 		return nil, tooMany(wait)
 	}
-	user, err := s.checkPassword(ctx, with)
-	if err != nil {
+	user, right, err := s.checkPassword(ctx, with)
+	switch {
+	case err != nil:
 		return nil, err
-	}
-	if user.Disabled {
+	case user == nil:
+		// The name is not written down: some of these are passwords, in the wrong field.
+		s.log.InfoContext(ctx, "a sign-in was refused, by a name that nobody has", "from", from.Address)
+		return nil, dontGoTogether()
+	case !right:
+		s.log.InfoContext(ctx, "a sign-in was refused", "user", user.Username, "from", from.Address)
+		return nil, dontGoTogether()
+	case user.Disabled:
 		// Whoever gets this far has shown that the account is theirs, and can be told.
+		s.log.InfoContext(ctx, "a sign-in was refused, to an account that is stopped", "user", user.Username, "from", from.Address)
 		return nil, apierr.Forbidden("This account can’t sign in here any more. Ask whoever looks after Netboot.")
 	}
 	signed, err := s.begin(ctx, s.db, user, with.Remember, from)
@@ -82,30 +90,26 @@ func dontGoTogether() error {
 	return apierr.Unauthorized("That name and that password don’t go together.")
 }
 
-// checkPassword finds the account that a name and a password belong to.
-func (s *Service) checkPassword(ctx context.Context, with Credentials) (*models.User, error) {
-	user, err := s.byName(ctx, with.Username)
+// checkPassword finds the account that a name belongs to, which is none where nobody has the
+// name, and says whether the password does too.
+func (s *Service) checkPassword(ctx context.Context, with Credentials) (user *models.User, right bool, err error) {
+	user, err = s.byName(ctx, with.Username)
 	if err != nil && !db.IsNotFound(err) {
-		return nil, err
+		return nil, false, err
 	}
 	if user == nil || user.PasswordHash == "" || user.Locked(s.now()) {
-		if _, err := passwordIs(ctx, with.Password, nobodysHash()); err != nil {
-			return nil, err
-		}
-		return nil, dontGoTogether()
+		_, err := passwordIs(ctx, with.Password, nobodysHash())
+		return user, false, err
 	}
-	right, err := passwordIs(ctx, with.Password, user.PasswordHash)
-	if err != nil {
-		return nil, err
+	right, err = passwordIs(ctx, with.Password, user.PasswordHash)
+	switch {
+	case err != nil:
+	case right:
+		s.renewHash(ctx, user, with.Password)
+	default:
+		err = s.countWrong(ctx, user)
 	}
-	if !right {
-		if err := s.countWrong(ctx, user); err != nil {
-			return nil, err
-		}
-		return nil, dontGoTogether()
-	}
-	s.renewHash(ctx, user, with.Password)
-	return user, nil
+	return user, right, err
 }
 
 // countWrong counts a wrong password, and locks the account when there have been enough. The
@@ -124,7 +128,7 @@ func (s *Service) countWrong(ctx context.Context, user *models.User) error {
 		return result.Error
 	})
 	if locked {
-		s.log.Warn("an account is locked after too many wrong passwords", "user", user.Username, "for", lockedFor)
+		s.log.WarnContext(ctx, "an account is locked after too many wrong passwords", "user", user.Username, "for", lockedFor)
 	}
 	return err
 }
@@ -141,7 +145,7 @@ func (s *Service) renewHash(ctx context.Context, user *models.User, password str
 	}
 	if err != nil {
 		// They are who they say they are all the same.
-		s.log.Warn("a password could not be kept in today’s form", "user", user.Username, "error", err)
+		s.log.WarnContext(ctx, "a password could not be kept in today’s form", "user", user.Username, "error", err)
 	}
 }
 
@@ -174,7 +178,7 @@ func (s *Service) begin(ctx context.Context, gdb *gorm.DB, user *models.User, re
 		return nil, err
 	}
 	user.LastSignInAt = &now
-	s.log.Info("signed in", "user", user.Username, "from", from.Address, "with", user.Source)
+	s.log.InfoContext(ctx, "signed in", "user", user.Username, "from", from.Address, "with", user.Source)
 	return &Signed{Credential: cookie, User: *user, Session: &session, Role: user.Role}, nil
 }
 
