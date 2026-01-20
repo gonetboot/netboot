@@ -23,6 +23,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -129,6 +130,11 @@ func TestRequestsAreLoggedByHowTheyWent(t *testing.T) {
 		check.Contains(t, log.String(), c.want)
 		check.Contains(t, log.String(), "client=192.0.2.1")
 	}
+
+	var refused bytes.Buffer
+	through(t, nil, func(c *gin.Context) { response.Fail(c, apierr.NotFound("There is no such machine.")) },
+		middlewares.Begin(slog.New(slog.NewTextHandler(&refused, nil))), middlewares.Log())
+	check.Contains(t, refused.String(), `error="There is no such machine."`)
 
 	var log bytes.Buffer
 	through(t, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "198.51.100.7") }, func(*gin.Context) {},
