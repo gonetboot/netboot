@@ -1,23 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "@playwright/test";
-
-import { NOBODY, signInSomebody } from "./people";
-
-test.use({ storageState: NOBODY });
+import { expect, test } from "./test";
 
 const PHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
 
-test("a token is made, copied, used by a script, and revoked", async ({
-  page,
-  context,
-  playwright,
-  baseURL,
-  browserName,
-}) => {
-  const { browser } = await signInSomebody(playwright, baseURL!, `grace-${browserName}`);
-  await context.addCookies(browser.cookies);
+test("a token is made, copied, used by a script, and revoked", async ({ page, people }) => {
+  await people.become("grace");
   // As on a network of its own, where Netboot is spoken to over plain HTTP: a browser gives a page no clipboard there.
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "clipboard", { value: undefined }));
   await page.goto("/settings/tokens");
@@ -45,11 +34,7 @@ test("a token is made, copied, used by a script, and revoked", async ({
   await expect(window.getByLabel("What will use it")).toHaveValue(token);
   await window.getByRole("button", { name: "Cancel" }).click();
 
-  const script = await playwright.request.newContext({
-    baseURL,
-    storageState: NOBODY,
-    extraHTTPHeaders: { Authorization: `Bearer ${token}` },
-  });
+  const script = await people.elsewhere({ extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
   await expect(await script.get("/api/v1/auth/me")).toBeOK();
   await page.reload();
   const row = page.getByRole("listitem").filter({ hasText: "Rack labels" });
@@ -59,22 +44,14 @@ test("a token is made, copied, used by a script, and revoked", async ({
   await window.getByRole("button", { name: "Revoke" }).click();
   await expect(row).toContainText("Revoked");
   expect((await script.get("/api/v1/auth/me")).status()).toBe(401);
-  await script.dispose();
 });
 
-test("sessions end one by one, and all the others with another password", async ({
-  page,
-  context,
-  playwright,
-  baseURL,
-  browserName,
-}) => {
-  const username = `heidi-${browserName}`;
-  const { password, browser } = await signInSomebody(playwright, baseURL!, username);
-  await context.addCookies(browser.cookies);
+test("sessions end one by one, and all the others with another password", async ({ page, people }) => {
+  const username = "heidi";
+  const password = await people.become(username);
   const others = await Promise.all(
     [PHONE, "Rack-Tablet/2.1"].map(async (userAgent) => {
-      const other = await playwright.request.newContext({ baseURL, userAgent, storageState: NOBODY });
+      const other = await people.elsewhere({ userAgent });
       await expect(await other.post("/api/v1/auth/sign-in", { data: { username, password } })).toBeOK();
       return other;
     }),
@@ -100,12 +77,10 @@ test("sessions end one by one, and all the others with another password", async 
   await expect(page.getByText("Your password is changed.")).toBeVisible();
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
   expect(await signedIn()).toEqual([false, false]);
-  await Promise.all(others.map((other) => other.dispose()));
 });
 
-test("on a phone the settings are behind More", async ({ page, context, playwright, baseURL, browserName }) => {
-  const { browser } = await signInSomebody(playwright, baseURL!, `ivan-${browserName}`);
-  await context.addCookies(browser.cookies);
+test("on a phone the settings are behind More", async ({ page, people }) => {
+  await people.become("ivan");
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/");
   await page.getByRole("button", { name: "More" }).click();

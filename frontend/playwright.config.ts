@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 
-import { SIGNED_IN } from "./e2e/people";
+import { signedInWith } from "./e2e/alice";
 
-// The interface in real browsers, served by the real server. A port of its own, so that it does not matter whether a
-// server is running for development.
-const ADDR = "127.0.0.1:18083";
+// The interface in real browsers, served by the real server. Each browser has one of its own, so that both can be tested
+// at the same time and may change whatever they like. Their ports are used by nothing else, so it does not matter whether
+// a server is running for development.
+const BROWSERS = [
+  { name: "chromium", device: devices["Desktop Chrome"], addr: "127.0.0.1:18083" },
+  { name: "firefox", device: devices["Desktop Firefox"], addr: "127.0.0.1:18084" },
+];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -14,23 +18,17 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL: `http://${ADDR}`, trace: "retain-on-failure" },
-  projects: [
-    { name: "setup", testMatch: "setup.ts", use: { ...devices["Desktop Chrome"] } },
-    {
-      name: "chromium",
-      dependencies: ["setup"],
-      use: { ...devices["Desktop Chrome"], storageState: SIGNED_IN },
-    },
-    {
-      name: "firefox",
-      dependencies: ["setup"],
-      use: { ...devices["Desktop Firefox"], storageState: SIGNED_IN },
-    },
-  ],
-  webServer: {
-    command: `node e2e/server.mjs ${ADDR}`,
-    url: `http://${ADDR}/health`,
-    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-  },
+  use: { trace: "retain-on-failure" },
+  projects: BROWSERS.flatMap(({ name, device, addr }): PlaywrightTestConfig["projects"] & object => {
+    const use = { ...device, baseURL: `http://${addr}` };
+    return [
+      { name: `${name}-setup`, testMatch: "setup.ts", use },
+      { name, dependencies: [`${name}-setup`], use: { ...use, storageState: signedInWith(name) } },
+    ];
+  }),
+  webServer: BROWSERS.map(({ addr }) => ({
+    command: `node e2e/server.mjs ${addr}`,
+    url: `http://${addr}/health`,
+    gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5000 },
+  })),
 });

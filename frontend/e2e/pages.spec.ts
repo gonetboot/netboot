@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("the interface is served, and nothing in it is refused by its own rules", async ({ page }) => {
   const problems: string[] = [];
