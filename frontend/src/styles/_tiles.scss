@@ -46,6 +46,12 @@
     color: var(--nb-mut);
     font-size: px(14);
   }
+  // What comes last stands at the other end, where there is room for that.
+  @include media-breakpoint-up(sm) {
+    > :last-child:not(h2) {
+      margin-left: auto;
+    }
+  }
 }
 .nb-acts {
   display: flex;
@@ -55,14 +61,19 @@
   .nb-need & {
     padding-top: px(16);
   }
+  .nb-rows + & {
+    padding-top: px(12);
+  }
 }
 
 // A page or a list with nothing in it.
 .nb-empty .card-body {
+  padding: px(64) px(20) px(72);
+}
+.nb-nothing {
   display: grid;
   justify-items: center;
   gap: px(8);
-  padding: px(64) px(20) px(72);
   text-align: center;
   h1,
   h2 {
@@ -81,7 +92,12 @@
     justify-content: center;
     margin-top: px(14);
   }
-  @include media-breakpoint-down(sm) {
+  .nb-find + & {
+    padding: px(44) px(20) px(52);
+  }
+}
+@include media-breakpoint-down(sm) {
+  .nb-empty .card-body {
     padding: px(44) px(20) px(48);
   }
 }
@@ -170,6 +186,145 @@ a.nb-row {
   }
 }
 
+// ---- which of a list are shown, over the list
+
+.nb-over-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(10);
+  > .nb-pills {
+    flex: 1 1 auto;
+  }
+  @include media-breakpoint-down(sm) {
+    > .nb-pills {
+      flex-basis: 100%;
+    }
+  }
+}
+.nb-pills {
+  display: flex;
+  gap: px(6);
+  min-width: 0;
+  > a {
+    display: flex;
+    align-items: center;
+    gap: px(8);
+    height: px(40);
+    padding: 0 px(16);
+    border-radius: px(20);
+    color: var(--nb-mut);
+    font-weight: 600;
+    white-space: nowrap;
+    &:hover {
+      background: color-mix(in srgb, var(--nb-tile) 60%, transparent);
+    }
+    b {
+      color: var(--nb-ink);
+      font-weight: 750;
+    }
+    &[aria-current="true"] {
+      background: var(--nb-btn);
+      color: var(--nb-btn-t);
+      b {
+        color: inherit;
+      }
+    }
+  }
+  // What does not fit is pulled into sight, from one edge of a phone to the other.
+  @include media-breakpoint-down(sm) {
+    margin-inline: px(-14);
+    padding-inline: px(14);
+    overflow-x: auto;
+    scrollbar-width: none;
+    > a {
+      height: px(44);
+    }
+  }
+}
+.nb-find {
+  display: flex;
+  align-items: center;
+  gap: px(10);
+  height: px(44);
+  padding: 0 px(16);
+  border-radius: px(22);
+  background: var(--nb-tile);
+  color: var(--nb-mut);
+  > input {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--nb-ink);
+    text-overflow: ellipsis;
+    &::placeholder {
+      color: var(--nb-mut);
+      opacity: 1;
+    }
+    &:focus-visible {
+      outline: none; // the whole of it has one
+    }
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 1px;
+  }
+  .card & {
+    background: var(--nb-soft);
+  }
+  @include media-breakpoint-down(sm) {
+    > input {
+      font-size: px(16);
+    }
+  }
+}
+
+// ---- what the server has said: when, how bad it is, and what
+
+.nb-log {
+  margin-top: px(10);
+  li {
+    display: grid;
+    grid-template-columns: px(92) px(28) minmax(0, 1fr);
+    align-items: baseline;
+    gap: px(2) px(12);
+    padding: px(10) 0;
+    + li {
+      border-top: 1px solid var(--nb-line);
+    }
+  }
+  time {
+    color: var(--nb-mut);
+    font-size: px(13.5);
+  }
+  .nb-disc {
+    align-self: center;
+    width: px(24);
+    height: px(24);
+    font-size: px(13);
+  }
+  b {
+    overflow-wrap: anywhere;
+  }
+  code {
+    display: block;
+    color: var(--nb-mut);
+    font-size: px(12.5);
+  }
+  @include media-breakpoint-down(sm) {
+    li {
+      grid-template-columns: px(24) minmax(0, 1fr);
+    }
+    time {
+      grid-column: 2;
+      order: 3;
+    }
+  }
+}
+
 // ---- what comes after what
 
 .nb-steps {
@@ -213,6 +368,14 @@ a.nb-row {
   dd {
     font-weight: 600;
     overflow-wrap: anywhere;
+    > small {
+      color: var(--nb-mut);
+      font-size: px(13.5);
+      font-weight: 500;
+    }
+  }
+  + .form-text {
+    margin-top: px(16);
   }
 }
 

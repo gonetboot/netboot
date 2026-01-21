@@ -95,6 +95,6 @@ onBeforeUnmount(() => {
     @close="leave(false)"
   >
     <template #picture><slot name="picture" /></template>
-    You changed {{ what }}, and it is not saved.
+    You changed {{ what }}, and that is not saved.
   </AskWindow>
 </template>

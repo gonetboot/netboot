@@ -193,6 +193,20 @@ main:focus-visible {
   }
 }
 
+.form-switch {
+  align-items: center;
+  &:has(small) {
+    align-items: flex-start;
+  }
+  .form-check-input {
+    height: px(28);
+    border-color: transparent;
+    &:not(:checked) {
+      background-color: var(--nb-line-2);
+    }
+  }
+}
+
 // ---- what is said in a word, and in a line
 
 .badge {
@@ -228,6 +242,16 @@ main:focus-visible {
   > .btn {
     flex: none;
     margin-block: px(-5);
+  }
+  // Rather under the words than beside a column of them that is a word wide.
+  @include media-breakpoint-down(sm) {
+    flex-wrap: wrap;
+    > p {
+      flex-basis: px(170);
+    }
+    > .btn {
+      margin: 0 0 0 px(30);
+    }
   }
 }
 .alert-danger {

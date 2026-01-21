@@ -15,14 +15,14 @@ const value = defineModel<T>({ required: true });
 </script>
 
 <template>
-  <BaseLabelled v-slot="{ id, more }" :label="label" :optional="optional" :help="help" :wrong="wrong">
+  <BaseLabelled v-slot="{ id, line }" :label="label" :optional="optional" :help="help" :wrong="wrong">
     <select
       :id="id"
       v-model="value"
       class="form-select"
       :class="{ 'is-invalid': wrong }"
       :aria-invalid="wrong ? true : undefined"
-      :aria-describedby="more"
+      :aria-describedby="line"
     >
       <option v-for="option in options" :key="option.value" :value="option.value">{{ option.name }}</option>
     </select>

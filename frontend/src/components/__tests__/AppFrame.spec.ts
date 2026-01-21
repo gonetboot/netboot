@@ -40,6 +40,8 @@ describe("the menu", () => {
       "Profile",
       "Sessions",
       "API tokens",
+      "General",
+      "Logs",
       "Users",
     ]);
     expect(menu.get("[aria-current=page]").text()).toBe("Profile");

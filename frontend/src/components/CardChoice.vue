@@ -8,18 +8,31 @@ export interface Card<T> {
 </script>
 
 <script setup lang="ts" generic="T extends string">
-import { useId } from "vue";
+import { computed, useId, useSlots } from "vue";
 
-// One of a few, each a card that says what it is.
-defineProps<{ label: string; cards: Card<T>[]; bare?: boolean; help?: string; wrong?: string }>(); // bare: the label is only heard
+import FieldLine from "@/components/FieldLine.vue";
+
+// One of a few, each a card that says what it is. It takes the same words as a field does (BaseLabelled).
+const props = defineProps<{
+  label: string;
+  bare?: boolean; // the label is only heard
+  cards: Card<T>[];
+  short?: boolean; // there is only a word or two on each
+  help?: string;
+  wrong?: string;
+  fixed?: string;
+}>();
 const value = defineModel<T>({ required: true });
+
 const id = useId();
+const slots = useSlots();
+const line = computed(() => (props.wrong || props.fixed || props.help || slots.help ? `${id}-line` : undefined));
 </script>
 
 <template>
-  <fieldset :aria-describedby="wrong || help ? `${id}-more` : undefined">
+  <fieldset :aria-describedby="line" :disabled="!!fixed">
     <legend class="form-label" :class="{ 'visually-hidden': bare }">{{ label }}</legend>
-    <div class="nb-cards">
+    <div class="nb-cards" :class="{ 'nb-cards-short': short }">
       <label v-for="card in cards" :key="card.value" class="nb-choice">
         <input v-model="value" type="radio" :name="id" :value="card.value" />
         <span>
@@ -27,8 +40,8 @@ const id = useId();
         </span>
       </label>
     </div>
-    <div v-if="wrong || help" :id="`${id}-more`" :class="wrong ? 'invalid-feedback' : 'form-text'">
-      {{ wrong || help }}
-    </div>
+    <FieldLine v-if="line" :id="line" :wrong="wrong" :fixed="fixed">
+      <slot name="help">{{ help }}</slot>
+    </FieldLine>
   </fieldset>
 </template>

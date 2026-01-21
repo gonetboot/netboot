@@ -7,7 +7,8 @@
   overflow: hidden;
 }
 .nb-window {
-  width: min(#{px(560)}, 100% - #{px(48)});
+  --wide: #{px(560)};
+  width: min(var(--wide), 100% - #{px(48)});
   max-width: none;
   max-height: calc(100dvh - #{px(80)});
   margin: px(56) auto auto;
@@ -30,6 +31,10 @@
     margin: auto 0 0;
     border-radius: px(28) px(28) 0 0;
   }
+}
+// For a line of a script.
+.nb-window-md {
+  --wide: #{px(640)};
 }
 @keyframes nb-rise {
   from {
@@ -75,7 +80,7 @@
 }
 // A window that asks: why at the left, and everything that will change at the right. On a phone the one is over the other.
 .nb-ask[open] {
-  width: min(#{px(780)}, 100% - #{px(48)});
+  --wide: #{px(780)};
   display: grid;
   grid-template: "say will" 1fr "acts will" auto / minmax(0, 1fr) minmax(0, 1fr);
   @include media-breakpoint-down(sm) {
@@ -160,7 +165,7 @@
 
 // A window that makes something shows at its left what will be there.
 .nb-make[open] {
-  width: min(#{px(820)}, 100% - #{px(48)});
+  --wide: #{px(820)};
   display: grid;
   grid-template-columns: px(250) minmax(0, 1fr);
   @include media-breakpoint-down(sm) {

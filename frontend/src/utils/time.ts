@@ -13,6 +13,13 @@ const clockFormat = new Intl.DateTimeFormat(english, { hour: "numeric", minute: 
 // clock is the time of day.
 export const clock = (at: Date): string => clockFormat.format(at).replace(/\s/, "\u00a0");
 
+const secondsFormat = new Intl.DateTimeFormat(english, {
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12,
+});
+
 const dayFormat = new Intl.DateTimeFormat(english, { weekday: "long", month: "long", day: "numeric" });
 
 // day is a day of this year: Saturday, December 23.
@@ -40,6 +47,19 @@ export function ago(at: Date, now: Date, inASentence = false): string {
   if (days === 0) return `${count(Math.floor(minutes / 60), "hour")} ago`;
   if (days === 1) return "yesterday";
   return inASentence ? `on ${date(at, now)}` : shortDate(at, now);
+}
+
+// when is the day and the time of something: Today, 9:00 AM.
+export function when(at: Date, now: Date): string {
+  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
+  const day = days === 0 ? "Today" : days === 1 ? "Yesterday" : shortDate(at, now);
+  return `${day}, ${clock(at)}`;
+}
+
+// exactly is when something was to the second, with its day once that is over: 2:31:47 PM, or Dec 22, 2:31:47 PM.
+export function exactly(at: Date, now: Date): string {
+  const time = secondsFormat.format(at).replace(/\s/, "\u00a0");
+  return midnight(at) === midnight(now) ? time : `${shortDate(at, now)}, ${time}`;
 }
 
 const midnight = (at: Date): number => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
