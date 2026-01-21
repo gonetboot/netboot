@@ -39,7 +39,7 @@ type book struct {
 	ID      uint64
 	Title   string `gorm:"size:100"`
 	ShelfID uint64
-	Shelf   *shelf
+	Shelf   *shelf `gorm:"constraint:OnDelete:RESTRICT"`
 }
 
 func shelves(t *testing.T) *gorm.DB {
