@@ -9,7 +9,9 @@ defineProps<{ title?: string; note?: string }>();
     <div class="card-body">
       <header v-if="title" class="nb-tile-head">
         <h2>{{ title }}</h2>
-        <span v-if="note">{{ note }}</span>
+        <span v-if="note || $slots.note"
+          ><slot name="note">{{ note }}</slot></span
+        >
         <slot name="end" />
       </header>
       <slot />

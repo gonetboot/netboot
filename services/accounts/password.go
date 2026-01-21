@@ -85,7 +85,7 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 	if err := s.setPassword(ctx, who.User.ID, next, false, who.Session.ID); err != nil {
 		return err
 	}
-	s.log.Info("a password was changed", "user", who.User.Username)
+	s.log.InfoContext(ctx, "a password was changed", "user", who.User.Username)
 	return nil
 }
 
@@ -110,7 +110,7 @@ func (s *Service) ResetPassword(ctx context.Context, by *Caller, id uint64, pass
 	if err := s.setPassword(ctx, id, password, true); err != nil {
 		return err
 	}
-	s.log.Info("a password was reset", "user", user.Username, "by", by.User.Username)
+	s.log.InfoContext(ctx, "a password was reset", "user", user.Username)
 	return nil
 }
 

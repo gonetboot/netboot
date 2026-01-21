@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { ago, clock, date, day, greeting, shortDate } from "@/utils/time";
+import { ago, clock, date, day, exactly, greeting, shortDate, when } from "@/utils/time";
 
 const at = (hour: number, minute = 0): Date => new Date(2000, 11, 23, hour, minute);
 
@@ -43,5 +43,18 @@ describe("times", () => {
     expect(said(new Date(2000, 11, 22, 23, 50))).toEqual(["yesterday", "yesterday"]);
     expect(said(new Date(2000, 11, 17, 15))).toEqual(["Dec\u00a017", "on December\u00a017"]);
     expect(ago(new Date(2000, 11, 22, 23, 50), at(0, 10))).toBe("20\u00a0min ago");
+  });
+
+  it("have their day with them where it is not plain", () => {
+    const now = at(9, 30);
+    const time = clock(at(9));
+    expect([at(9), new Date(2000, 11, 22, 9), new Date(2000, 11, 17, 9)].map((then) => when(then, now))).toEqual([
+      `Today, ${time}`,
+      `Yesterday, ${time}`,
+      `Dec\u00a017, ${time}`,
+    ]);
+    const seconds = exactly(new Date(2000, 11, 23, 9, 0, 7), now);
+    expect(seconds).toMatch(/^0?9:00:07(\u00a0AM)?$/);
+    expect(exactly(new Date(2000, 11, 22, 9, 0, 7), now)).toBe(`Dec\u00a022, ${seconds}`);
   });
 });

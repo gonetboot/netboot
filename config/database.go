@@ -26,6 +26,7 @@ import (
 // Database is where everything is kept.
 type Database struct {
 	Engine   string // db.SQLite, db.MySQL or db.Postgres
+	Brand    string // which of them it is, for people: MariaDB is one of MySQL's kind
 	Host     string
 	Port     string
 	Name     string // the path of the file on SQLite
@@ -38,23 +39,24 @@ type Database struct {
 }
 
 // engines is what people call them, and which each one is.
-var engines = map[string]string{
-	"sqlite": db.SQLite, "sqlite3": db.SQLite,
-	"mysql": db.MySQL, "mariadb": db.MySQL,
-	"postgres": db.Postgres, "postgresql": db.Postgres,
+var engines = map[string]struct{ engine, brand string }{
+	"sqlite": {db.SQLite, "SQLite"}, "sqlite3": {db.SQLite, "SQLite"},
+	"mysql": {db.MySQL, "MySQL"}, "mariadb": {db.MySQL, "MariaDB"},
+	"postgres": {db.Postgres, "PostgreSQL"}, "postgresql": {db.Postgres, "PostgreSQL"},
 }
 
 func readDatabase(env *reader) Database {
 	name := env.word("DB_DRIVER", db.SQLite)
-	engine, known := engines[strings.ToLower(name)]
+	chosen, known := engines[strings.ToLower(name)]
 	if !known {
 		env.refuse("DB_DRIVER", name, "sqlite, postgres, mysql or mariadb")
-		engine = db.SQLite
+		chosen = engines["sqlite"]
 	}
 	return Database{
-		Engine:       engine,
+		Engine:       chosen.engine,
+		Brand:        chosen.brand,
 		Host:         env.word("DB_HOST", "127.0.0.1"),
-		Port:         env.word("DB_PORT", map[string]string{db.MySQL: "3306", db.Postgres: "5432"}[engine]),
+		Port:         env.word("DB_PORT", map[string]string{db.MySQL: "3306", db.Postgres: "5432"}[chosen.engine]),
 		Name:         env.word("DB_NAME", "netboot.db"),
 		User:         env.word("DB_USER", ""),
 		Password:     env.text("DB_PASSWORD"),

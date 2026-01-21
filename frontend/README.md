@@ -91,19 +91,24 @@ What pages are made of is in `components/`:
 | `BaseTile`, `BaseRow` in `.nb-rows` | A card, and one of a list, with what can be done with it |
 | `BaseLoaded` | What a `useLoad` reads: its shape until it is there, or why it cannot be read and a way to try again |
 | `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
-| `BaseField`, `SelectField`, `CardChoice`, `BaseTick`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
+| `BaseField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
 | `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
+| `BasePills`, `FindField` with `useAsked` | Which of a list are shown, and what is looked for in it. Both are in the address |
 | `BaseMenu` with `MenuItem` | What is seldom wanted, behind a ⋯ |
 | `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Pictures, and words beside a name |
-| `BaseNote`, `BaseEmptyState`, `BaseSteps`, `CodeLines` | A line to read first, a list with nothing in it, how far something is, and a script to read |
+| `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script to read |
+| `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
+
+A page that shows what is going on reads it again every few seconds with `useKeepUp`.
 
 ## How it is tested
 
 `openApp` in `src/__tests__/app.ts` opens all of it at an address, with a server that
 gives the answers a test has for it. Most of what somebody can do is best tried like
-that. What takes a real browser or the real server is in `e2e/`. Those tests share one
-server and begin signed in as alice, so one that ends sessions, changes a password or
-saves settings has somebody of its own do it (`e2e/people.ts`).
+that. What takes a real browser or the real server is in `e2e/`. Each browser has a server
+of its own there. Its tests share that and begin signed in as alice, so one that ends
+sessions or changes a password becomes somebody else first (`people` in `e2e/test.ts`).
+The settings of the server are changed by one test only.
 
 ## Held back
 

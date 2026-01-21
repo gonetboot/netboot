@@ -14,7 +14,7 @@ onMounted(() => (password.value ||= passphrase()));
 </script>
 
 <template>
-  <BaseLabelled v-slot="{ id, more }" :label="label" :help="help" :wrong="wrong">
+  <BaseLabelled v-slot="{ id, line }" :label="label" :help="help" :wrong="wrong">
     <div class="nb-copy">
       <input
         :id="id"
@@ -26,7 +26,7 @@ onMounted(() => (password.value ||= passphrase()));
         autocapitalize="none"
         spellcheck="false"
         :aria-invalid="wrong ? true : undefined"
-        :aria-describedby="more"
+        :aria-describedby="line"
       />
       <CopyButton :value="password" />
     </div>

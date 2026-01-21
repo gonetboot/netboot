@@ -42,10 +42,10 @@ Then open <http://localhost:8080>.
 
 ## Settings
 
-Nothing has to be set. What can be, where it starts, is read from the environment,
-or from a file called `.env` in the folder it is started in.
-[`.env.example`](.env.example) has all of it, with what each is for. The few that
-matter:
+Nothing has to be set. Most of what can be is on its pages, under Settings, and is
+changed while it runs. What it needs before that is read from the environment, or from
+a file called `.env` in the folder it is started in. [`.env.example`](.env.example)
+has all of it, with what each is for. The few that matter:
 
 | Variable | When it is not set | |
 |---|---|---|

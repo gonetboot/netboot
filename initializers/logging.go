@@ -17,25 +17,23 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/services/actor"
+	"github.com/gonetboot/netboot/services/logbook"
 )
 
 // NewLogger makes the logger, and the one for whatever cannot be handed it: a library that
-// logs by itself comes out the same way.
+// logs by itself comes out the same way. The book keeps its last lines, and says how bad
+// something has to be to be logged.
 //
 // It writes to one stream, which is standard output. How bad a line is, its level says.
-func NewLogger(cfg config.Log, out io.Writer) *slog.Logger {
-	options := &slog.HandlerOptions{
-		Level: cfg.Level,
-		// Where in the code a line comes from is of use to whoever is looking for a fault,
-		// and that is when they ask for debug.
-		AddSource: cfg.Level <= slog.LevelDebug,
-	}
+func NewLogger(asJSON bool, out io.Writer) (*slog.Logger, *logbook.Book) {
+	book := &logbook.Book{}
+	options := &slog.HandlerOptions{Level: &book.Level}
 	var handler slog.Handler = slog.NewTextHandler(out, options)
-	if cfg.JSON {
+	if asJSON {
 		handler = slog.NewJSONHandler(out, options)
 	}
-	log := slog.New(handler)
+	log := slog.New(actor.Named(book.Keep(handler)))
 	slog.SetDefault(log)
-	return log
+	return log, book
 }

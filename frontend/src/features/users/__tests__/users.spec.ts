@@ -178,7 +178,7 @@ describe("one user", () => {
     await back.trigger("click");
     await settled();
     expect(page.app.get("dialog h2").text()).toBe("Leave without saving?");
-    expect(page.app.get("dialog p").text()).toBe("You changed ben, and it is not saved.");
+    expect(page.app.get("dialog p").text()).toBe("You changed ben, and that is not saved.");
     expect(page.app.get("dialog li").text()).toBe("What you changed is lost");
     await page.press("Cancel");
     expect([page.at(), page.field("Full name").value]).toEqual(["/settings/users/2", "Benjamin"]);

@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "@playwright/test";
-
-import { addSomebody, ALICE, NOBODY } from "./people";
+import { ALICE } from "./alice";
+import { expect, NOBODY, test } from "./test";
 
 test.use({ storageState: NOBODY });
 
-test("somebody new signs in, chooses their own password, and signs out", async ({
-  page,
-  playwright,
-  baseURL,
-  browserName,
-}) => {
-  const name = `frank-${browserName}`;
-  const given = await addSomebody(playwright, baseURL!, name);
+test("somebody new signs in, chooses their own password, and signs out", async ({ page, people }) => {
+  const name = "frank";
+  const given = await people.add(name);
   await page.goto("/no/such/page");
   await expect(page).toHaveURL("/login?next=/no/such/page");
   await page.getByLabel("Username").fill(name);

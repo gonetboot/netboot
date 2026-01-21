@@ -29,7 +29,11 @@ export const SETTINGS: Parts[] = [
   },
   {
     title: "Server",
-    parts: [{ to: "settings-users", name: "Users", icon: "people", colour: "violet" }],
+    parts: [
+      { to: "settings-general", name: "General", icon: "sliders", colour: "slate" },
+      { to: "settings-logs", name: "Logs", icon: "journal-text", colour: "brown" },
+      { to: "settings-users", name: "Users", icon: "people", colour: "violet" },
+    ],
   },
 ];
 export const TO_SETTINGS: Part = { to: "settings-account", name: "Settings", icon: "gear", colour: "slate" };

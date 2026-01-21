@@ -25,12 +25,10 @@ import (
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
 	v1 "github.com/gonetboot/netboot/api/v1"
-	"github.com/gonetboot/netboot/config"
 )
 
 // Deps is what the handlers need.
 type Deps struct {
-	Config  config.Config
 	Version string
 	DB      *gorm.DB
 	Metrics *metrics.Metrics
@@ -42,7 +40,7 @@ type Deps struct {
 // RegisterRoutes adds them all.
 func RegisterRoutes(r *gin.Engine, d Deps) {
 	r.GET("/health", getHealth(d.Version, d.DB, d.UI.Built()))
-	r.GET("/metrics", d.Metrics.Serve(d.Config.MetricsToken))
+	r.GET("/metrics", d.Metrics.Serve(d.V1.Settings.MayReadMetrics))
 
 	v1.RegisterRoutes(r.Group("/api/v1"), d.V1)
 

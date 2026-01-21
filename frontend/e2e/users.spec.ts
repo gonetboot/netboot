@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test, type APIRequestContext } from "@playwright/test";
-
-import { NOBODY, signInSomebody } from "./people";
+import { expect, test } from "./test";
 
 test("somebody is added, changed, stopped, let in again, given another password and deleted", async ({
   page,
-  playwright,
-  baseURL,
-  browserName,
+  people,
 }) => {
-  const username = `judy-${browserName}`;
-  const theirs: APIRequestContext = await playwright.request.newContext({ baseURL, storageState: NOBODY });
+  const username = "judy";
+  const theirs = await people.elsewhere();
   const signIn = async (password: string): Promise<number> =>
     (await theirs.post("/api/v1/auth/sign-in", { data: { username, password } })).status();
   const me = async (): Promise<unknown> => ((await (await theirs.get("/api/v1/auth")).json()) as { me: unknown }).me;
@@ -76,23 +72,13 @@ test("somebody is added, changed, stopped, let in again, given another password 
   await expect(page).toHaveURL("/settings/users");
   await expect(page.getByRole("link", { name: username })).toHaveCount(0);
   expect(await me()).toBeNull();
-  await theirs.dispose();
 });
 
-test("an admin who is one no longer sees less at once, also on a phone", async ({
-  page,
-  context,
-  playwright,
-  baseURL,
-  browserName,
-}) => {
-  const username = `kim-${browserName}`;
-  const { browser } = await signInSomebody(playwright, baseURL!, username, "admin");
-  await context.clearCookies();
-  await context.addCookies(browser.cookies);
+test("an admin who is one no longer sees less at once, also on a phone", async ({ page, people }) => {
+  await people.become("kim", "admin");
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/settings/users");
-  await page.getByRole("link", { name: username }).click();
+  await page.getByRole("link", { name: "kim" }).click();
   const dock = page.getByRole("button", { name: "More" });
   await expect(dock).toBeVisible();
   await page.getByRole("radio", { name: "Viewer" }).check();

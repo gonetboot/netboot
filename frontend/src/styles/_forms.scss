@@ -32,6 +32,10 @@
     --at-least: #{px(140)};
   }
 }
+// With a word or two on each.
+.nb-cards-short {
+  --at-least: #{px(118)};
+}
 .nb-choice {
   position: relative;
   display: flex;
@@ -67,6 +71,19 @@
   &:has(:focus-visible) {
     outline: 3px solid var(--nb-on);
     outline-offset: 2px;
+  }
+  &:has(:disabled) {
+    background: var(--nb-soft);
+    cursor: default;
+    b {
+      color: inherit;
+    }
+    input {
+      cursor: default;
+    }
+  }
+  &:has(:disabled:checked) {
+    box-shadow: inset 0 0 0 2px var(--nb-line-2);
   }
 }
 

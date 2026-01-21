@@ -81,13 +81,13 @@ func notNil[T any](items []T) []T {
 
 // Fail sends what went wrong, and ends the request. It alone decides what an error is to a
 // client: one that is not for clients goes to the log, with the number of the request that
-// the client is given.
+// the client is given. Why a request was refused is on the line that it has in the log anyway.
 func Fail(c *gin.Context, err error) {
 	e := forClient(err)
 	if e.Code == apierr.CodeInternal {
 		Logger(c).Error("request failed", "error", err)
 	} else {
-		Logger(c).Debug("request refused", "code", e.Code, "error", err)
+		c.Set(keyLogger, Logger(c).With("error", err))
 	}
 	if seconds, ok := e.Details[apierr.RetryAfter].(int); ok {
 		c.Header("Retry-After", strconv.Itoa(seconds))

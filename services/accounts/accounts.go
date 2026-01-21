@@ -27,6 +27,8 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/actor"
+	"github.com/gonetboot/netboot/services/credential"
 )
 
 // Service is all of it.
@@ -44,7 +46,7 @@ type Service struct {
 func New(gdb *gorm.DB, log *slog.Logger) *Service {
 	return &Service{
 		db:         gdb,
-		log:        log.With("part", "accounts"),
+		log:        log,
 		now:        db.Now,
 		tries:      newTries(),
 		setupUntil: db.Now().Add(setupFor),
@@ -66,6 +68,15 @@ type Caller struct {
 // InPerson reports whether they are signed in, rather than a script with a token of theirs.
 func (c *Caller) InPerson() bool { return c.Session != nil }
 
+// Actor is them, for what is written down about what they do.
+func (c *Caller) Actor() actor.Actor {
+	who := actor.Actor{User: c.User.Username}
+	if c.Token != nil {
+		who.Token = c.Token.Name
+	}
+	return who
+}
+
 // Client is where somebody signs in from: an address, and what their browser says it is.
 type Client struct {
 	Address string
@@ -75,12 +86,12 @@ type Client struct {
 // Who says whose a credential is, which is a session's or an API token. Everything a request
 // may do follows from this, so a session that ended or a token that was revoked is refused
 // from the next request on.
-func (s *Service) Who(ctx context.Context, credential string) (*Caller, error) {
+func (s *Service) Who(ctx context.Context, given string) (*Caller, error) {
 	switch {
-	case shaped(credential, SessionPrefix):
-		return s.whoseSession(ctx, credential)
-	case shaped(credential, TokenPrefix):
-		return s.whoseToken(ctx, credential)
+	case credential.Is(given, credential.Session):
+		return s.whoseSession(ctx, given)
+	case credential.Is(given, credential.Token):
+		return s.whoseToken(ctx, given)
 	}
 	// Nothing is looked up for what cannot be one.
 	return nil, apierr.Unauthorized("What was sent is neither a session nor an API token.")
