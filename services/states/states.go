@@ -1,0 +1,297 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package states says how machines are doing: which are installing and how far each has come,
+// which stopped, and which could not start at all.
+//
+// Nothing of it is kept. It follows from what a machine is set to boot, what it is told when
+// it next asks, and how its last install went, and is worked out from those each time. So no
+// page can say something else about a machine than another one does.
+package states
+
+import (
+	"context"
+	"math"
+	"slices"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/names"
+)
+
+// State is how a machine is doing, in a word.
+type State string
+
+// The states.
+const (
+	Nothing    State = "nothing"     // neither it nor its group says what it boots
+	Ready      State = "ready"       // it installs or starts something when it next boots
+	CannotBoot State = "cannot_boot" // it would, but what it is set to boot is not finished
+	Booting    State = "booting"     // it has its boot script, and not asked for its answer file
+	Installing State = "installing"
+	Silent     State = "silent" // it was installing, and nothing has been heard for long
+	Stopped    State = "stopped"
+	Installed  State = "installed"
+	OwnDisk    State = "own_disk" // it boots from its own disk, and nothing was installed on it from here
+)
+
+// silentAfter is how long an install may go on before something must have happened to it. The
+// slowest that was ever seen took a quarter of it.
+const silentAfter = 2 * time.Hour
+
+// Machine is what every page shows of a machine.
+type Machine struct {
+	ID      uint64  `json:"id"`
+	Name    string  `json:"name"`
+	GroupID *uint64 `json:"group_id"`
+
+	// BootEntryID is what it boots, by its own choice or its group's. Icon and System are that
+	// entry's picture and name.
+	BootEntryID *uint64 `json:"boot_entry_id"`
+	Icon        string  `json:"icon"`
+	System      string  `json:"system"`
+	// Installs is whether that installs by itself, and does not only start.
+	Installs bool `json:"installs"`
+
+	State State `json:"state"`
+	// At is when it began to install, or when that ended.
+	At *time.Time `json:"at"`
+	// Percent is how far an install has come, as far as that can be told from the time it has
+	// taken. MinutesLeft is nothing when no install of this has ended here yet, and when this
+	// one takes longer than they did.
+	Percent     int  `json:"percent"`
+	MinutesLeft *int `json:"minutes_left"`
+
+	// Lacks is what its boot entry has not, when it cannot boot, and Reason what the installer
+	// said when it stopped.
+	Lacks  []string `json:"lacks"`
+	Reason string   `json:"reason"`
+
+	// InstalledAt is when an install of it last ended well.
+	InstalledAt *time.Time `json:"installed_at"`
+}
+
+// Service says it.
+type Service struct {
+	db  *gorm.DB
+	now func() time.Time
+}
+
+// New makes one.
+func New(gdb *gorm.DB) *Service { return &Service{db: gdb, now: db.Now} }
+
+// Fleet is every machine as it is at one moment.
+type Fleet struct {
+	Machines []Machine
+
+	usual map[uint64]time.Duration
+}
+
+// Of is the machines that something is so of.
+func (f *Fleet) Of(is func(*Machine) bool) []Machine {
+	var some []Machine
+	for i := range f.Machines {
+		if is(&f.Machines[i]) {
+			some = append(some, f.Machines[i])
+		}
+	}
+	return some
+}
+
+// Usual is how long an install of a boot entry takes here, if any has ended.
+func (f *Fleet) Usual(entryID uint64) (time.Duration, bool) {
+	usual, known := f.usual[entryID]
+	return usual, known
+}
+
+// All is every machine, by name.
+func (s *Service) All(ctx context.Context) (*Fleet, error) {
+	tx := s.db.WithContext(ctx)
+	var machines []models.Machine
+	if err := tx.Select("id", "name", "group_id", "boot_entry_id", "next_boot").Find(&machines).Error; err != nil {
+		return nil, err
+	}
+	groups, err := byID(tx.Select("id", "boot_entry_id", "paused"), func(g *models.Group) uint64 { return g.ID })
+	if err != nil {
+		return nil, err
+	}
+	// Of a script it is enough to know that there is one: they can be long.
+	entries, err := byID(
+		tx.Select("id", "name", "icon", "method", "kernel", "files", "image", "template_id", "SUBSTR(script, 1, 1) AS script"),
+		func(e *models.BootEntry) uint64 { return e.ID })
+	if err != nil {
+		return nil, err
+	}
+	last, err := byID(tx.Where("id IN (?)", tx.Model(&models.Install{}).Select("MAX(id)").Where("machine_id IS NOT NULL").Group("machine_id")),
+		func(i *models.Install) uint64 { return *i.MachineID })
+	if err != nil {
+		return nil, err
+	}
+	well, err := s.lastWell(tx)
+	if err != nil {
+		return nil, err
+	}
+
+	fleet := &Fleet{Machines: make([]Machine, len(machines))}
+	if fleet.usual, err = s.usual(tx); err != nil {
+		return nil, err
+	}
+	for i := range machines {
+		row := &machines[i]
+		m := &fleet.Machines[i]
+		*m = Machine{ID: row.ID, Name: row.Name, GroupID: row.GroupID, BootEntryID: row.BootEntryID}
+		paused := false
+		if row.GroupID != nil {
+			group := groups[*row.GroupID]
+			paused = group.Paused
+			if m.BootEntryID == nil {
+				m.BootEntryID = group.BootEntryID
+			}
+		}
+		if at, ok := well[row.ID]; ok {
+			m.InstalledAt = &at
+		}
+		var entry *models.BootEntry
+		if m.BootEntryID != nil {
+			e := entries[*m.BootEntryID]
+			entry = &e
+			m.Icon, m.System, m.Installs = e.Icon, e.Name, e.Installs()
+		}
+		var install *models.Install
+		if in, ok := last[row.ID]; ok {
+			install = &in
+		}
+		s.judge(m, row.NextBoot == models.BootSystem && !paused, entry, install, fleet.usual)
+	}
+	slices.SortFunc(fleet.Machines, func(a, b Machine) int { return names.Compare(a.Name, b.Name) })
+	return fleet, nil
+}
+
+// judge says how a machine is doing. asked is whether it is to boot what it is set to.
+func (s *Service) judge(m *Machine, asked bool, entry *models.BootEntry, last *models.Install, usual map[uint64]time.Duration) {
+	switch {
+	case last != nil && last.Outcome == models.OutcomeNone:
+		s.follow(m, last, usual)
+	case entry == nil:
+		m.State = Nothing
+	case asked:
+		m.State = Ready
+		if m.Lacks = entry.Lacks(); m.Lacks != nil {
+			m.State = CannotBoot
+		}
+	case last != nil && last.Outcome == models.OutcomeStopped:
+		m.State, m.At, m.Reason = Stopped, last.EndedAt, last.Reason
+	case last != nil && last.Outcome == models.OutcomeFinished:
+		m.State, m.At = Installed, last.EndedAt
+	default:
+		m.State = OwnDisk
+	}
+}
+
+// follow says how far an install has come.
+func (s *Service) follow(m *Machine, install *models.Install, usual map[uint64]time.Duration) {
+	m.State, m.At = Installing, &install.StartedAt
+	taken := s.now().Sub(install.StartedAt)
+	if install.AnsweredAt == nil {
+		m.State = Booting
+	}
+	if taken > silentAfter {
+		m.State = Silent
+	}
+
+	var takes time.Duration
+	if install.BootEntryID != nil {
+		takes = usual[*install.BootEntryID]
+	}
+	m.Percent = percent(taken, takes)
+	if left := takes - taken; left > 0 && m.State != Silent {
+		minutes := int(math.Ceil(left.Minutes()))
+		m.MinutesLeft = &minutes
+	}
+}
+
+// percent is how much of an install is done. What says so is the clock and nothing else, so
+// it is never all of it, and slows down when an install takes longer than it should. Without
+// anything to go by it fills ever more slowly.
+func percent(taken, takes time.Duration) int {
+	const most, slowest = 96, 30 * time.Minute
+	share := 1 - math.Exp(-taken.Minutes()/slowest.Minutes())
+	if takes > 0 {
+		share = min(taken.Minutes()/takes.Minutes(), 1)
+	}
+	return max(1, int(share*most))
+}
+
+// lastWell is when each machine was last installed.
+func (s *Service) lastWell(tx *gorm.DB) (map[uint64]time.Time, error) {
+	ended, err := byID(tx.Select("machine_id", "ended_at").
+		Where("id IN (?)", tx.Model(&models.Install{}).Select("MAX(id)").
+			Where("machine_id IS NOT NULL AND outcome = ?", models.OutcomeFinished).Group("machine_id")),
+		func(i *models.Install) uint64 { return *i.MachineID })
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[uint64]time.Time, len(ended))
+	for id, install := range ended {
+		if install.EndedAt != nil {
+			at[id] = *install.EndedAt
+		}
+	}
+	return at, nil
+}
+
+// How many installs are looked at to say how long the next one takes: enough that one slow
+// machine does not count for much, and few enough that a change shows soon.
+const (
+	lookedAt    = 10
+	lookedAtAll = 1000
+)
+
+// usual is how long an install of each boot entry takes here, which is what the one in the
+// middle of its last ones took.
+func (s *Service) usual(tx *gorm.DB) (map[uint64]time.Duration, error) {
+	var ended []models.Install
+	err := tx.Select("boot_entry_id", "started_at", "ended_at").
+		Where("outcome = ? AND boot_entry_id IS NOT NULL AND ended_at IS NOT NULL", models.OutcomeFinished).
+		Order("id DESC").Limit(lookedAtAll).Find(&ended).Error
+	if err != nil {
+		return nil, err
+	}
+	took := map[uint64][]time.Duration{}
+	for _, install := range ended {
+		if id := *install.BootEntryID; len(took[id]) < lookedAt {
+			took[id] = append(took[id], install.Took())
+		}
+	}
+	usual := make(map[uint64]time.Duration, len(took))
+	for id, all := range took {
+		slices.Sort(all)
+		usual[id] = all[len(all)/2]
+	}
+	return usual, nil
+}
+
+func byID[T any](tx *gorm.DB, id func(*T) uint64) (map[uint64]T, error) {
+	var rows []T
+	if err := tx.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	all := make(map[uint64]T, len(rows))
+	for i := range rows {
+		all[id(&rows[i])] = rows[i]
+	}
+	return all, nil
+}

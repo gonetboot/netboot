@@ -125,7 +125,7 @@ func TestADatabaseThatCannotWorkIsRefused(t *testing.T) {
 func TestDSN(t *testing.T) {
 	t.Parallel()
 	for engine, want := range map[string]string{
-		"postgres": "postgres://net%40boot:p%40ss%2Fword@db:5432/boot?TimeZone=UTC&sslmode=prefer",
+		"postgres": "postgres://net%40boot:p%40ss%2Fword@db:5432/boot?sslmode=prefer",
 		"mysql":    "net@boot:p@ss/word@tcp(db:3306)/boot?charset=utf8mb4&parseTime=True&loc=UTC&timeout=5s&readTimeout=30s&writeTimeout=30s",
 		"sqlite":   "boot?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)",
 	} {

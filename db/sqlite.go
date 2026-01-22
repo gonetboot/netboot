@@ -44,7 +44,10 @@ func (sqliteDialector) Translate(err error) error {
 	switch e.Code() {
 	case codes.SQLITE_CONSTRAINT_UNIQUE, codes.SQLITE_CONSTRAINT_PRIMARYKEY:
 		return gorm.ErrDuplicatedKey
-	case codes.SQLITE_CONSTRAINT_FOREIGNKEY:
+	case codes.SQLITE_CONSTRAINT_FOREIGNKEY,
+		// How it refuses to delete what another row points at, which it does with a trigger of
+		// its own. The schema has none.
+		codes.SQLITE_CONSTRAINT_TRIGGER:
 		return gorm.ErrForeignKeyViolated
 	default:
 		return err

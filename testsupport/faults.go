@@ -32,7 +32,8 @@ func FaultsIn(t testing.TB, gdb *gorm.DB) *Faults {
 	t.Helper()
 	f := &Faults{}
 	fail := func(tx *gorm.DB) {
-		if f.until.Add(-1) == 0 {
+		// A query inside another one is only written out, and has no answer to fail with.
+		if !tx.DryRun && f.until.Add(-1) == 0 {
 			_ = tx.AddError(ErrDatabase)
 		}
 	}

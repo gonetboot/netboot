@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"gorm.io/driver/mysql"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -66,7 +65,7 @@ func dialectorFor(engine, dsn string) (gorm.Dialector, error) {
 	case MySQL:
 		return mysql.Open(dsn), nil
 	case Postgres:
-		return postgres.Open(dsn), nil
+		return openPostgres(dsn)
 	default:
 		return nil, fmt.Errorf("there is no database engine called %q", engine)
 	}

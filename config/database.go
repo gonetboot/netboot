@@ -109,7 +109,7 @@ func (d Database) dsn(password string) string {
 			User:     url.UserPassword(d.User, password),
 			Host:     net.JoinHostPort(d.Host, d.Port),
 			Path:     "/" + d.Name,
-			RawQuery: url.Values{"sslmode": {d.SSLMode}, "TimeZone": {"UTC"}}.Encode(),
+			RawQuery: url.Values{"sslmode": {d.SSLMode}}.Encode(),
 		}).String()
 
 	default:

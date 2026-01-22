@@ -39,7 +39,7 @@ type book struct {
 	ID      uint64
 	Title   string `gorm:"size:100"`
 	ShelfID uint64
-	Shelf   *shelf
+	Shelf   *shelf `gorm:"constraint:OnDelete:RESTRICT"`
 }
 
 func shelves(t *testing.T) *gorm.DB {
@@ -53,6 +53,8 @@ func TestOpenRefusesAnEngineItDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	_, err := db.Open("oracle", "", nil)
 	check.Fails(t, err, `"oracle"`)
+	_, err = db.Open(db.Postgres, "postgres://db:port/netboot", nil)
+	check.Fails(t, err, "port")
 }
 
 func TestEveryEngineSaysTheSameOfAnError(t *testing.T) {
@@ -85,7 +87,7 @@ func TestATimeIsReadBackAsItWasWritten(t *testing.T) {
 	check.OK(t, gdb.Create(&shelf{Name: "poems", When: &now}).Error)
 	var got shelf
 	check.OK(t, gdb.First(&got).Error)
-	check.True(t, fmt.Sprintf("%v is %v", got.When, now), got.When.Equal(now))
+	check.Equal(t, "the time, in the same words", got.When.String(), now.String())
 }
 
 func TestInTxKeepsAllOrNothing(t *testing.T) {
