@@ -31,6 +31,17 @@ func tables() []any {
 		&models.User{},
 		&models.Session{},
 		&models.APIToken{},
+		&models.Network{},
+		&models.Lease{},
+		&models.Template{},
+		&models.Snippet{},
+		&models.BootEntry{},
+		&models.Group{},
+		&models.Machine{},
+		&models.Interface{},
+		&models.Stranger{},
+		&models.Install{},
+		&models.Event{},
 	}
 }
 

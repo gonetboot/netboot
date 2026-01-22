@@ -15,6 +15,8 @@ package migrations_test
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -59,4 +61,35 @@ func TestUpStopsWhenTheServerIsToldTo(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	check.Fails(t, migrations.Up(ctx, testsupport.EmptyDB(t), testsupport.Logger()), "canceled")
+}
+
+// A name that an engine keeps for itself works only where somebody thought of quoting it.
+func TestNoNameIsOneThatAnEngineKeeps(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	query := map[string]string{
+		db.Postgres: "SELECT word FROM pg_get_keywords() WHERE catcode = 'R'",
+		db.MySQL:    "SELECT word FROM information_schema.keywords WHERE reserved = 1",
+	}[gdb.Name()]
+	if query == "" {
+		return // SQLite takes any of the others' names, and has no list of its own.
+	}
+	var kept []string
+	if err := gdb.Raw(query).Scan(&kept).Error; err != nil {
+		return // MariaDB does not say which of its words it keeps. They are MySQL's.
+	}
+	check.True(t, "the list is not empty", len(kept) > 50)
+
+	tables := check.Must[[]string](t)(gdb.Migrator().GetTables())
+	for _, table := range tables {
+		names := []string{table}
+		for _, column := range check.Must[[]gorm.ColumnType](t)(gdb.Migrator().ColumnTypes(table)) {
+			names = append(names, column.Name())
+		}
+		for _, name := range names {
+			if slices.ContainsFunc(kept, func(word string) bool { return strings.EqualFold(word, name) }) {
+				t.Errorf("%s in %s is a word that the engine keeps", name, table)
+			}
+		}
+	}
 }

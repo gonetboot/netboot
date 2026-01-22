@@ -1,0 +1,65 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package names_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/services/names"
+	"github.com/gonetboot/netboot/testsupport/check"
+)
+
+func TestANameIsWhatSomebodyChose(t *testing.T) {
+	t.Parallel()
+	for typed, want := range map[string]string{
+		"web01": "web01", "  VLAN 110 ": "VLAN 110", "10.20.0.0/24": "10.20.0.0/24", "Rack 4 (top) & B": "Rack 4 (top) & B",
+		"日本語": "日本語", strings.Repeat("ü", 255): strings.Repeat("ü", 255),
+	} {
+		wrong := apierr.Fields{}
+		check.Equal(t, typed, names.Clean(wrong, "name", typed), want)
+		check.OK(t, wrong.Err())
+	}
+	for typed, why := range map[string]string{
+		"": "needs a name", " \n": "needs a name", strings.Repeat("ü", 256): "255 characters",
+		"a\nb": "cannot be seen", "a\x00b": "cannot be seen", "a\xffb": "cannot be seen",
+	} {
+		wrong := apierr.Fields{}
+		names.Clean(wrong, "name", typed)
+		check.Field(t, wrong.Err(), "name", why)
+	}
+}
+
+// The interface works out the same as somebody types: its test has the same table.
+func TestASlugIsWhatANameComesTo(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"Debian 13": "debian-13", "debian-13-x86_64": "debian-13-x86_64", "VLAN 110": "vlan-110", "  Web  Server_01 ": "web-server_01",
+		"web01.example.net": "web01.example.net", "10.20.0.0/24": "10.20.0.0-24", "../../etc/passwd": "etc-passwd", "..hidden": "hidden",
+		"Café Bar": "caf-bar", "a--b": "a-b", "-x-": "x", "Windows Server 2025!": "windows-server-2025", "日本語": "", "!!!": "", "": "",
+	} {
+		check.Equal(t, name, names.Slug(name), want)
+	}
+}
+
+func TestNamesAreInTheOrderThatPeoplePutThem(t *testing.T) {
+	t.Parallel()
+	want := []string{"", "9", "10", "ceph04", "k8s-node2", "k8s-node10", "web", "Web 1", "web01", "web1", "Web2", "web2", "web10", "web10a"}
+	got := slices.Clone(want)
+	slices.Reverse(got)
+	slices.SortFunc(got, names.Compare)
+	check.Equal(t, "in order", got, want)
+}
