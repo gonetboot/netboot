@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import type { Machine } from "@/api/types";
+import BaseApp from "@/components/BaseApp.vue";
+import MachinePicture from "@/components/MachinePicture.vue";
+import { STATES } from "@/content/states";
+import { wordFor } from "@/utils/machines";
+
+// A machine as it is met everywhere: what it boots and how it is doing, its name, and a word where one is needed. It leads
+// to its page, or is a button. One that is only named (bare) has no word.
+defineProps<{ machine: Machine; size?: "lg" | "xl"; button?: boolean; bare?: boolean }>();
+</script>
+
+<template>
+  <BaseApp
+    :name="machine.name"
+    :word="bare ? '' : wordFor(machine)"
+    :tone="STATES[machine.state].tone"
+    :to="button ? undefined : { name: 'machine', params: { id: machine.id } }"
+    :button="button"
+  >
+    <MachinePicture :machine="machine" :size="size" />
+    <slot />
+  </BaseApp>
+</template>

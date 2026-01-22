@@ -12,9 +12,18 @@
   border-radius: calc(var(--s) * 0.259);
   background: var(--c);
   color: var(--nb-over);
-  > .bi {
+  > .bi,
+  .nb-ico-filled > .bi {
     font-size: calc(var(--s) * 0.56);
   }
+  > svg,
+  .nb-ico-filled > svg {
+    width: 56%;
+    height: 56%;
+  }
+}
+.nb-ico-xs {
+  --s: #{px(30)};
 }
 .nb-ico-sm {
   --s: #{px(42)};
@@ -43,6 +52,197 @@
   > .bi {
     font-size: calc(var(--s) * 0.4);
   }
+}
+
+// Of what is waited for: it gets its colour once it is there.
+.nb-ico-waiting {
+  background: var(--nb-soft);
+  box-shadow: inset 0 0 0 2px var(--nb-line-2);
+  color: var(--nb-mut);
+  :is(.nb-soft, .nb-look, .nb-folder) & {
+    background: var(--nb-tile);
+  }
+  .nb-hero & {
+    background: var(--nb-tile);
+  }
+}
+// Of what is being installed. It fills from the foot, and is pale as far as that has not come.
+.nb-ico-filling {
+  background: color-mix(in srgb, var(--c) 20%, var(--nb-under, var(--nb-tile)));
+  color: color-mix(in srgb, var(--c) 72%, var(--nb-under, var(--nb-tile)));
+}
+.nb-ico-filled {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--c);
+  color: var(--nb-over);
+  clip-path: inset(calc(100% - var(--nb-percent) * 1%) 0 0);
+}
+
+// A mark at the corner of a picture. The ring round it has the colour of what the picture is on.
+.nb-mark {
+  position: absolute;
+  top: calc(var(--s) * -0.12);
+  right: calc(var(--s) * -0.12);
+  display: grid;
+  place-items: center;
+  width: px(24);
+  height: px(24);
+  border-radius: 50%;
+  background: var(--nb-on);
+  box-shadow: 0 0 0 3px var(--nb-ring, var(--nb-tile));
+  color: var(--nb-over);
+  font-size: px(16);
+  :is(.nb-ico-lg, .nb-ico-xl) > & {
+    top: px(-9);
+    right: px(-9);
+    width: px(34);
+    height: px(34);
+    font-size: px(22);
+  }
+  .nb-ico-sm > & {
+    width: px(20);
+    height: px(20);
+    box-shadow: 0 0 0 2px var(--nb-ring, var(--nb-tile));
+    font-size: px(13);
+  }
+  // On the smallest it is only a colour, and in a folder it would be too much.
+  .nb-ico-xs > & {
+    top: px(-4);
+    right: px(-4);
+    width: px(12);
+    height: px(12);
+    box-shadow: 0 0 0 2px var(--nb-ring, var(--nb-tile));
+    > .bi {
+      display: none;
+    }
+  }
+  .nb-folder & {
+    display: none;
+  }
+}
+.nb-mark-danger {
+  background: var(--nb-red);
+}
+.nb-mark-warning {
+  background: var(--nb-amb);
+  color: var(--nb-over-amb);
+}
+.nb-head,
+.nb-hero {
+  --nb-ring: var(--nb-ground);
+}
+.nb-soft {
+  --nb-ring: var(--nb-soft);
+}
+
+// A folder with the pictures of what is in it.
+.nb-folder {
+  --s: #{px(148)};
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-content: start;
+  gap: calc(var(--s) * 0.055);
+  width: var(--s);
+  height: var(--s);
+  padding: calc(var(--s) * 0.11);
+  border-radius: calc(var(--s) * 0.235);
+  background: var(--nb-soft);
+  .nb-ico {
+    --s: 100%;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 26%;
+    container-type: inline-size;
+    .bi {
+      font-size: 56cqw;
+    }
+  }
+  .nb-ico-waiting {
+    box-shadow: inset 0 0 0 1px var(--nb-line-2);
+  }
+  .nb-ico-none {
+    border-width: 1px;
+  }
+  .nb-hero & {
+    background: var(--nb-tile);
+    box-shadow: var(--nb-shade);
+  }
+  @include media-breakpoint-down(sm) {
+    --s: #{px(108)};
+  }
+}
+.nb-folder-xl {
+  --s: #{px(104)};
+}
+.nb-folder-sm {
+  --s: #{px(58)};
+}
+.nb-folder-xs {
+  --s: #{px(42)};
+}
+.nb-folder-empty {
+  grid-template-columns: auto;
+  place-content: center;
+  border: 2px dashed var(--nb-mut);
+  background: none;
+  color: var(--nb-mut);
+  font-size: calc(var(--s) * 0.3);
+  line-height: 1;
+}
+
+// An answer file: a sheet of paper with a corner folded over, and the logo of whose installer reads it.
+.nb-sheet {
+  --w: #{px(46)};
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--w);
+  height: calc(var(--w) * 1.26);
+  > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: var(--nb-sheet);
+    stroke: var(--nb-line-2);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    path:last-child {
+      fill: var(--nb-soft-2);
+    }
+  }
+  > span {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 56%;
+    margin-top: 22%;
+    aspect-ratio: 1;
+    border-radius: 26%;
+    background: var(--c);
+    color: var(--nb-over);
+    svg {
+      width: 62%;
+      height: 62%;
+    }
+    .bi {
+      font-size: calc(var(--w) * 0.35);
+    }
+  }
+}
+.nb-sheet-sm {
+  --w: #{px(32)};
+}
+.nb-sheet-xl {
+  --w: #{px(82)};
 }
 
 // A round picture with one meaning, in a row or beside a step.
@@ -103,6 +303,19 @@
     max-width: 100%;
     overflow-wrap: anywhere;
   }
+  small {
+    display: block;
+    color: var(--nb-mut);
+    font-size: px(13);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .nb-word-danger {
+    color: var(--nb-red-t);
+  }
+  .nb-word-warning {
+    color: var(--nb-amb-t);
+  }
   &.active .nb-ico {
     outline: 3px solid var(--nb-on);
     outline-offset: 3px;
@@ -115,6 +328,12 @@
       transform: translateY(px(-3));
     }
   }
+}
+
+// A short name is never broken, though it may reach a little over its column.
+.nb-app-short > span:last-child {
+  max-width: none;
+  white-space: nowrap;
 }
 
 // The logo.
