@@ -43,6 +43,22 @@ func TestANameIsWhatSomebodyChose(t *testing.T) {
 	}
 }
 
+func TestACommentCanHaveLines(t *testing.T) {
+	t.Parallel()
+	for typed, want := range map[string]string{
+		"": "", "  Rack 4 \n": "Rack 4", "One\r\nTwo\n\n\tThree": "One\nTwo\n\n\tThree", strings.Repeat("ü", 4000): strings.Repeat("ü", 4000),
+	} {
+		wrong := apierr.Fields{}
+		check.Equal(t, typed, names.Comment(wrong, "comment", typed), want)
+		check.OK(t, wrong.Err())
+	}
+	for typed, why := range map[string]string{strings.Repeat("ü", 4001): "4000 characters", "a\x00b": "cannot be seen", "a\xffb": "cannot be seen"} {
+		wrong := apierr.Fields{}
+		names.Comment(wrong, "comment", typed)
+		check.Field(t, wrong.Err(), "comment", why)
+	}
+}
+
 // The interface works out the same as somebody types: its test has the same table.
 func TestASlugIsWhatANameComesTo(t *testing.T) {
 	t.Parallel()

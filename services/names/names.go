@@ -11,8 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package names is what people call things here: machines, groups, networks and what they
-// boot.
+// Package names is what people call things here, and what they say about them: machines,
+// groups, networks and what they boot.
 package names
 
 import (
@@ -24,8 +24,12 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 )
 
-// longest is how many characters a name may have, which is what its column holds.
-const longest = 255
+const (
+	// longest is how many characters a name may have, which is what its column holds.
+	longest = 255
+	// longestComment is a few pages, which is more than anybody wants to read here.
+	longestComment = 4000
+)
 
 // Clean is a name as it is kept, and says what is wrong with one that cannot be. It is theirs
 // to choose, spaces and all: only a line's end would end a line of a boot script as well.
@@ -41,6 +45,20 @@ func Clean(wrong apierr.Fields, field, name string) string {
 	}
 	return name
 }
+
+// Comment is what somebody wants to say about something, as it is kept.
+func Comment(wrong apierr.Fields, field, text string) string {
+	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
+	switch {
+	case utf8.RuneCountInString(text) > longestComment:
+		wrong.Add(field, "This may have %d characters at most.", longestComment)
+	case !utf8.ValidString(text) || strings.ContainsFunc(text, unseen):
+		wrong.Add(field, "This has a character in it that cannot be seen.")
+	}
+	return text
+}
+
+func unseen(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }
 
 // Slug is a name for where not every character will do: a path, a hostname, a file. Debian 13
 // is debian-13. It is empty for a name that has nothing in it to keep.
