@@ -6,10 +6,11 @@ import { signedInWith } from "./e2e/alice";
 
 // The interface in real browsers, served by the real server. Each browser has one of its own, so that both can be tested
 // at the same time and may change whatever they like. Their ports are used by nothing else, so it does not matter whether
-// a server is running for development.
+// a server is running for development. A second checkout is tried beside the first with others (E2E_PORT).
+const port = Number(process.env.E2E_PORT ?? 18083);
 const BROWSERS = [
-  { name: "chromium", device: devices["Desktop Chrome"], addr: "127.0.0.1:18083" },
-  { name: "firefox", device: devices["Desktop Firefox"], addr: "127.0.0.1:18084" },
+  { name: "chromium", device: devices["Desktop Chrome"], addr: `127.0.0.1:${port}` },
+  { name: "firefox", device: devices["Desktop Firefox"], addr: `127.0.0.1:${port + 1}` },
 ];
 
 export default defineConfig({

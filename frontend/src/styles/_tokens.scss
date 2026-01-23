@@ -70,6 +70,8 @@
   --nb-code-quoted: #0c6f3d;
   --nb-code-filled: #9a2f9e;
 
+  --nb-sheet: #fff; // paper
+
   --nb-shade: 0 1px 2px rgba(24, 38, 80, 0.07), 0 8px 22px -14px rgba(24, 38, 80, 0.28);
   --nb-float: 0 2px 6px rgba(16, 21, 42, 0.1), 0 24px 60px -18px rgba(16, 21, 42, 0.42);
   --nb-veil: rgba(30, 41, 74, 0.46); // over the page, behind a window
@@ -118,6 +120,8 @@
   --nb-code-command: #8db6ff;
   --nb-code-quoted: #6fd8a1;
   --nb-code-filled: #e59be8;
+
+  --nb-sheet: #2a324a;
 
   --nb-shade: none;
   --nb-float: 0 0 0 1px #2f3956, 0 24px 60px -18px #000;
@@ -183,4 +187,44 @@
 }
 .nb-grey {
   --c: #98a1b5; // somebody who cannot sign in
+}
+
+// What machines boot, each in the colour that its maker uses, and what has no maker's logo in one of ours.
+$systems: (
+  debian: #a81d33,
+  ubuntu: #e95420,
+  rhel: #c4161c,
+  centos: #7d2a86,
+  rocky: #0f9d6e,
+  almalinux: #12395f,
+  fedora: #3568b0,
+  opensuse: #4c8a16,
+  alpine: #0d597f,
+  arch: #147bb0,
+  proxmox: #2a2d34,
+  windows: #0a6fc2,
+  rescue: #7a4fd0,
+  firmware: #5b6476,
+  memory: #5b6476,
+  disk: #0c7a8d,
+  shell: #2a2d34,
+  other: #5b6476,
+);
+@each $system, $colour in $systems {
+  .nb-of-#{$system} {
+    --c: #{$colour};
+  }
+}
+// The darkest of them would be lost in the dark.
+[data-bs-theme="dark"] {
+  .nb-of-proxmox,
+  .nb-of-shell {
+    --c: #434957;
+    &.nb-sheet {
+      --c: #5a627a;
+    }
+  }
+  .nb-of-almalinux {
+    --c: #24578a;
+  }
 }
