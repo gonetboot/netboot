@@ -91,11 +91,15 @@ What pages are made of is in `components/`:
 | `BaseTile`, `BaseRow` in `.nb-rows` | A card, and one of a list, with what can be done with it |
 | `BaseLoaded` | What a `useLoad` reads: its shape until it is there, or why it cannot be read and a way to try again |
 | `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
-| `BaseField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
+| `BaseField`, `AreaField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
+| `PictureChoice`, `NamesAndValues`, `DiskField` | One of several by its picture, the variables of an answer file, and the two of them that say which disk |
 | `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
 | `BasePills`, `FindField` with `useAsked` | Which of a list are shown, and what is looked for in it. Both are in the address |
+| `BaseSegments` | Ways to look at the same thing |
 | `BaseMenu` with `MenuItem` | What is seldom wanted, behind a ⋯ |
-| `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Pictures, and words beside a name |
+| `MachineApp`, `BaseApp` in `.nb-apps` | A machine as it is met everywhere, with its name and a word under it, and the same for something else |
+| `MachinePicture`, `SystemPicture`, `FolderPicture`, `SheetPicture` | A machine as it is doing, what machines boot, a group of machines, and an answer file |
+| `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Other pictures, and words beside a name |
 | `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script to read |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
 

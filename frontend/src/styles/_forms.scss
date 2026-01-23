@@ -87,6 +87,152 @@
   }
 }
 
+// One of several, each with its picture and its name under it.
+.nb-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(px(104), 1fr));
+  gap: px(6);
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.nb-pick,
+.nb-option {
+  position: relative;
+  min-width: 0;
+  border-radius: px(20);
+  cursor: pointer;
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  &:has(:checked) {
+    background: var(--nb-on-g);
+    box-shadow: inset 0 0 0 2px var(--nb-on);
+    --nb-ring: var(--nb-on-g);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+}
+.nb-pick {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: px(8);
+  padding: px(13) px(5) px(11);
+  font-size: px(12.5);
+  line-height: 1.22;
+  text-align: center;
+  &:not(:has(:checked)):hover {
+    background: var(--nb-soft);
+  }
+  .nb-pick-words {
+    max-width: 100%;
+    color: var(--nb-mut);
+    b {
+      display: block;
+      color: var(--nb-ink);
+      font-size: px(13.5);
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+  }
+  .nb-check {
+    position: absolute;
+    top: px(8);
+    right: px(8);
+  }
+  &:not(:has(:checked)) .nb-check {
+    display: none;
+  }
+}
+// The same with more to say of each: one under the other, with the words beside the picture.
+.nb-options {
+  display: grid;
+  gap: px(10);
+}
+.nb-option {
+  display: flex;
+  align-items: center;
+  gap: px(15);
+  padding: px(14) px(16);
+  background: var(--nb-soft);
+  .nb-pick-words {
+    flex: 1;
+    min-width: 0;
+    color: var(--nb-mut);
+    font-size: px(14);
+    b {
+      display: block;
+      color: var(--nb-ink);
+      font-size: px(15.5);
+    }
+  }
+  &:not(:has(:checked)) .nb-check {
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--nb-line-2);
+    color: transparent;
+  }
+}
+.nb-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: px(22);
+  height: px(22);
+  border-radius: 50%;
+  background: var(--nb-on);
+  color: var(--nb-over);
+  font-size: px(14);
+}
+
+// Names and what each is, a pair on a line.
+.nb-pairs {
+  display: grid;
+  gap: px(8);
+  + .btn {
+    margin-top: px(10);
+  }
+}
+.nb-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) px(36);
+  align-items: start;
+  gap: px(8);
+  .form-control {
+    min-height: px(40);
+    padding: px(7) px(12);
+    border-radius: px(12);
+    font-family: $font-family-monospace;
+    font-size: px(13);
+  }
+  // A value may have several lines, and is as high as they are.
+  textarea {
+    max-height: px(200);
+    padding-block: px(9);
+    resize: none;
+    field-sizing: content;
+  }
+  .btn {
+    margin-top: px(2);
+  }
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) px(36);
+    .form-control {
+      min-height: px(44);
+      padding-inline: px(10);
+      font-size: px(16);
+    }
+    .btn {
+      margin-top: px(4);
+    }
+  }
+}
+
 // Something to take along, and the button that copies it.
 .nb-copy {
   display: flex;
@@ -98,6 +244,47 @@
   }
   .btn {
     flex: none;
+  }
+}
+
+// Ways to look at the same thing, side by side.
+.nb-segments {
+  display: inline-flex;
+  padding: px(4);
+  border-radius: px(22);
+  background: var(--nb-side);
+  :is(.card, .nb-window) & {
+    background: var(--nb-soft);
+    [data-bs-theme="dark"] & {
+      --nb-up: var(--nb-line-2);
+    }
+  }
+  > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: px(8);
+    height: px(36);
+    padding: 0 px(17);
+    border: 0;
+    border-radius: px(18);
+    background: none;
+    color: var(--nb-mut);
+    font-weight: 650;
+    white-space: nowrap;
+    &[aria-pressed="true"] {
+      background: var(--nb-up);
+      box-shadow: var(--nb-shade);
+      color: var(--nb-ink);
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    display: flex;
+    > button {
+      flex: 1;
+      height: px(40);
+      padding: 0 px(8);
+    }
   }
 }
 
