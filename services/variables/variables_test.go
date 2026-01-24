@@ -1,0 +1,161 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package variables_test
+
+import (
+	"crypto/ed25519"
+	"slices"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/services/variables"
+	"github.com/gonetboot/netboot/testsupport/check"
+)
+
+func clean(values map[string]string) (map[string]string, error) {
+	wrong := apierr.Fields{}
+	return variables.Clean(wrong, "variables", values), wrong.Err()
+}
+
+// publicKey is an SSH key as it is in a file that ends in .pub.
+func publicKey(t *testing.T, comment string) string {
+	t.Helper()
+	public, _, err := ed25519.GenerateKey(nil)
+	check.OK(t, err)
+	key := check.Must[ssh.PublicKey](t)(ssh.NewPublicKey(public))
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + " " + comment
+}
+
+func TestWhoeverIsNearerToTheMachineHasTheLastWord(t *testing.T) {
+	t.Parallel()
+	got := variables.Merge(
+		variables.Level{From: variables.FromServer, Values: map[string]string{"timezone": "UTC", "packages": "curl", "locale": "de_DE.UTF-8"}},
+		variables.Level{From: variables.FromBootEntry, Values: nil},
+		variables.Level{From: variables.FromGroup, Values: map[string]string{"packages": "nginx", "timezone": "Europe/Berlin"}},
+		variables.Level{From: variables.FromMachine, Values: map[string]string{"packages": ""}},
+	)
+	check.Equal(t, "all of them", got, map[string]variables.Value{
+		"locale":   {Value: "de_DE.UTF-8", From: variables.FromServer},
+		"timezone": {Value: "Europe/Berlin", From: variables.FromGroup},
+		"packages": {Value: "", From: variables.FromMachine}, // which wants none
+	})
+}
+
+func TestVariablesAreKeptAsTheyWereMeant(t *testing.T) {
+	t.Parallel()
+	one, two := publicKey(t, "alice@laptop"), publicKey(t, "ben@workstation")
+	for name, each := range map[string]struct{ typed, kept string }{
+		"packages":              {" htop curl ", "htop curl"},
+		"motd":                  {"One\r\nTwo\n\tThree\n", "One\nTwo\n\tThree"},
+		"proxy":                 {"", ""},
+		"disk":                  {"sdb", "/dev/sdb"},
+		"disk_type":             {"NVMe", "nvme"},
+		"firmware":              {"BIOS", "bios"},
+		"root_authorized_keys":  {"\n " + one + "\r\n\n" + two + " \n", one + "\n" + two},
+		"root_password_crypted": {"$6$rounds=5000$salt$ha/sh.", "$6$rounds=5000$salt$ha/sh."},
+		"timezone":              {"America/Argentina/Buenos_Aires", "America/Argentina/Buenos_Aires"},
+		"windows_disk":          {"0", "0"},
+		"windows_product_key":   {"vk7jg-npHTM-c97jm-9mpgt-3v66t", "VK7JG-NPHTM-C97JM-9MPGT-3V66T"},
+		"windows_timezone":      {"Eastern Standard Time (Mexico)", "Eastern Standard Time (Mexico)"},
+		strings.Repeat("a", 64): {"1", "1"},
+	} {
+		got, err := clean(map[string]string{name: each.typed})
+		check.OK(t, err)
+		check.Equal(t, name, got, map[string]string{name: each.kept})
+	}
+	for _, disk := range []string{"/dev/disk/by-id/nvme-SAMSUNG_MZQL2960HCJR-00A07_S64FNE0R", "/dev/disk/by-path/pci-0000:00:1f.2-ata-1", "/dev/mapper/a+b"} {
+		check.Equal(t, disk, check.Must[map[string]string](t)(clean(map[string]string{"disk": disk})), map[string]string{"disk": disk})
+	}
+}
+
+func TestWhatWouldCostAnInstallIsSaidWhenItIsSaved(t *testing.T) {
+	t.Parallel()
+	key := publicKey(t, "alice@laptop")
+	for _, each := range []struct{ name, value, why string }{
+		{"", "x", "Each of them needs a name."},
+		{"root password", "x", "“root password” can’t be the name of a variable."},
+		{"2nd_disk", "x", "a letter first"},
+		{"größe", "x", "can’t be the name"},
+		{strings.Repeat("a", 65), "x", "64 characters at most"},
+		{"hostname", "x", "hostname is what Netboot tells each machine by itself."},
+		{"range", "x", "range means something else in an answer file."},
+		{"packages", "a\x00b", "packages has a character in it that cannot be seen."},
+		{"packages", "a\xffb", "cannot be seen"},
+		{"disk", "/dev/sda /dev/sdb", "disk is the name of a disk"},
+		{"disk", "/sda", "/dev/sda"},
+		{"disk", "sda; reboot", "is the name of a disk"},
+		{"disk_type", "ssd", "disk_type is auto, nvme, scsi, virtio, xen or emmc."},
+		{"firmware", "legacy", "firmware is uefi or bios."},
+		{"root_password_crypted", "correct horse battery", "is the hash of a password, and not the password."},
+		{"root_password_crypted", "$6$salt$hash:0", "openssl passwd -6"},
+		{"root_authorized_keys", "alice@laptop", "is public SSH keys, one to a line"},
+		{"root_authorized_keys", key + "\n" + key[:60], "is public SSH keys, one to a line"},
+		{"root_authorized_keys", "-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blb…", "has a private key in it"},
+		{"timezone", "New York", "timezone is the name of a time zone, such as Europe/Berlin."},
+		{"windows_disk", "/dev/sda", "is a disk by its number"},
+		{"windows_product_key", "VK7JG-NPHTM", "is five times five letters and digits"},
+		{"windows_timezone", "Europe/Berlin", "is the name that Windows has for a time zone"},
+	} {
+		_, err := clean(map[string]string{each.name: each.value})
+		check.Field(t, err, "variables", each.why)
+	}
+
+	_, err := clean(map[string]string{"zone": "a\x00", "firmware": "legacy", "timezone": "New York"})
+	check.Field(t, err, "variables", "firmware is") // the first of them by its name
+}
+
+func TestAPrivateKeyIsNeitherKeptNorRepeated(t *testing.T) {
+	t.Parallel()
+	got, err := clean(map[string]string{"root_authorized_keys": "-----BEGIN RSA PRIVATE KEY-----\nMIIEow…"})
+	check.Equal(t, "what is kept", got["root_authorized_keys"], "")
+	check.Lacks(t, err.Error(), "MIIEow")
+}
+
+func TestThereIsRoomForSoMuch(t *testing.T) {
+	t.Parallel()
+	const around = len(`{"a":""}`)
+	check.Must[map[string]string](t)(clean(map[string]string{"a": strings.Repeat("x", 1<<16-1-around)}))
+	_, err := clean(map[string]string{"a": strings.Repeat("x", 1<<16-around)})
+	check.Field(t, err, "variables", "There is room for 64 KB.")
+}
+
+func TestOptionsForAKernelAreOneLine(t *testing.T) {
+	t.Parallel()
+	for typed, want := range map[string]string{
+		"": "", " quiet  splash ": "quiet splash", "console=tty0 \\\n  console=ttyS0,115200\u00a0quiet": "console=tty0 console=ttyS0,115200 quiet",
+		"url={{ autoinstall_url }}": "url={{ autoinstall_url }}", strings.Repeat("ü", 2048): strings.Repeat("ü", 2048),
+	} {
+		wrong := apierr.Fields{}
+		check.Equal(t, typed, variables.Cmdline(wrong, "cmdline", typed), want)
+		check.OK(t, wrong.Err())
+	}
+	for typed, why := range map[string]string{strings.Repeat("a", 2049): "2048 characters", "a\x00b": "cannot be seen", "a\xffb": "cannot be seen"} {
+		wrong := apierr.Fields{}
+		variables.Cmdline(wrong, "cmdline", typed)
+		check.Field(t, wrong.Err(), "cmdline", why)
+	}
+	check.Equal(t, "together", variables.JoinCmdline("quiet", "", "console=ttyS0,115200", ""), "quiet console=ttyS0,115200")
+	check.Equal(t, "of nothing", variables.JoinCmdline("", ""), "")
+}
+
+func TestTheTypesOfDisksCanBeListed(t *testing.T) {
+	t.Parallel()
+	for _, kind := range variables.DiskTypes {
+		check.Must[map[string]string](t)(clean(map[string]string{"disk_type": kind}))
+	}
+	check.True(t, "the names Netboot fills in are in order", slices.IsSorted(variables.Filled))
+}
