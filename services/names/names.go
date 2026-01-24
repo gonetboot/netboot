@@ -17,6 +17,7 @@ package names
 
 import (
 	"cmp"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -56,6 +57,20 @@ func Comment(wrong apierr.Fields, field, text string) string {
 		wrong.Add(field, "This has a character in it that cannot be seen.")
 	}
 	return text
+}
+
+// Some is names as a sentence has them: all of a few, and of more how many more there are.
+func Some(all []string) string {
+	const few = 4
+	last := len(all) - 1
+	switch {
+	case last < 1:
+		return strings.Join(all, "")
+	case last < few:
+		return strings.Join(all[:last], ", ") + " and " + all[last]
+	default:
+		return fmt.Sprintf("%s and %d more", strings.Join(all[:few-1], ", "), len(all)-few+1)
+	}
 }
 
 func unseen(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }

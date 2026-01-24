@@ -59,6 +59,17 @@ func TestACommentCanHaveLines(t *testing.T) {
 	}
 }
 
+func TestASentenceNamesAFew(t *testing.T) {
+	t.Parallel()
+	all := []string{"web01", "web02", "web03", "web04", "web05", "web06"}
+	for n, want := range []string{
+		"", "web01", "web01 and web02", "web01, web02 and web03", "web01, web02, web03 and web04", "web01, web02, web03 and 2 more",
+		"web01, web02, web03 and 3 more",
+	} {
+		check.Equal(t, "some of them", names.Some(all[:n]), want)
+	}
+}
+
 // The interface works out the same as somebody types: its test has the same table.
 func TestASlugIsWhatANameComesTo(t *testing.T) {
 	t.Parallel()
