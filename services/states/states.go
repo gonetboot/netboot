@@ -20,6 +20,7 @@
 package states
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -195,7 +196,7 @@ func (s *Service) judge(m *Machine, asked bool, entry *models.BootEntry, last *m
 	case last != nil && last.Outcome == models.OutcomeStopped:
 		m.State, m.At, m.Reason = Stopped, last.EndedAt, last.Reason
 	case last != nil && last.Outcome == models.OutcomeFinished:
-		m.State, m.At = Installed, last.EndedAt
+		m.State, m.At = Installed, ended(last)
 	default:
 		m.State = OwnDisk
 	}
@@ -237,21 +238,23 @@ func percent(taken, takes time.Duration) int {
 
 // lastWell is when each machine was last installed.
 func (s *Service) lastWell(tx *gorm.DB) (map[uint64]time.Time, error) {
-	ended, err := byID(tx.Select("machine_id", "ended_at").
+	well, err := byID(tx.Select("machine_id", "started_at", "ended_at").
 		Where("id IN (?)", tx.Model(&models.Install{}).Select("MAX(id)").
 			Where("machine_id IS NOT NULL AND outcome = ?", models.OutcomeFinished).Group("machine_id")),
 		func(i *models.Install) uint64 { return *i.MachineID })
 	if err != nil {
 		return nil, err
 	}
-	at := make(map[uint64]time.Time, len(ended))
-	for id, install := range ended {
-		if install.EndedAt != nil {
-			at[id] = *install.EndedAt
-		}
+	at := make(map[uint64]time.Time, len(well))
+	for id, install := range well {
+		at[id] = *ended(&install)
 	}
 	return at, nil
 }
+
+// ended is when an install ended. Of one that never said so, but somebody else did, the best
+// that is known is when it began.
+func ended(install *models.Install) *time.Time { return cmp.Or(install.EndedAt, &install.StartedAt) }
 
 // How many installs are looked at to say how long the next one takes: enough that one slow
 // machine does not count for much, and few enough that a change shows soon.

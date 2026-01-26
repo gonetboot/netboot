@@ -24,7 +24,7 @@ const (
 	OutcomeNone     Outcome = ""
 	OutcomeFinished Outcome = "finished"
 	OutcomeStopped  Outcome = "stopped"
-	// OutcomeReplaced is of one that somebody asked to begin again.
+	// OutcomeReplaced is of one that somebody decided against: to begin again, or not to.
 	OutcomeReplaced Outcome = "replaced"
 )
 
@@ -47,8 +47,10 @@ type Install struct {
 	BootloaderAt *time.Time `gorm:"column:bootloader_at"`
 	StartedAt    time.Time  `gorm:"column:started_at;not null;index:idx_installs_started_at"` // its boot script
 	AnsweredAt   *time.Time `gorm:"column:answered_at"`                                       // its answer file
-	EndedAt      *time.Time `gorm:"column:ended_at"`                                          // it said how it went
-	RestartedAt  *time.Time `gorm:"column:restarted_at"`                                      // it asked to boot again
+	// EndedAt is when it said how that went. It is nothing for one that somebody said had
+	// finished, because nobody knows when.
+	EndedAt     *time.Time `gorm:"column:ended_at"`
+	RestartedAt *time.Time `gorm:"column:restarted_at"` // it asked to boot again
 
 	Outcome Outcome `gorm:"column:outcome;size:16;not null"`
 	// Reason is why it stopped, in the words of the installer.

@@ -71,14 +71,30 @@ type Machine struct {
 
 	Interfaces []Interface `gorm:"foreignKey:MachineID;constraint:OnDelete:CASCADE"`
 
-	// LastBootAt is when it last asked to boot.
-	LastBootAt *time.Time `gorm:"column:last_boot_at"`
-	CreatedAt  time.Time  `gorm:"column:created_at;not null"`
-	UpdatedAt  time.Time  `gorm:"column:updated_at;not null"`
+	// BootloaderAt is when it last asked for a bootloader, and LastBootAt for its boot script.
+	// It does the first over DHCP, which another server may answer.
+	BootloaderAt *time.Time `gorm:"column:bootloader_at"`
+	LastBootAt   *time.Time `gorm:"column:last_boot_at"`
+	CreatedAt    time.Time  `gorm:"column:created_at;not null"`
+	UpdatedAt    time.Time  `gorm:"column:updated_at;not null"`
 }
 
 // TableName is the name of the table.
 func (Machine) TableName() string { return "machines" }
+
+// Boots is what it is set to boot: what it names itself, and otherwise what its group does.
+// Both have to have been read with it.
+func (m Machine) Boots() *BootEntry {
+	if m.BootEntry == nil && m.Group != nil {
+		return m.Group.BootEntry
+	}
+	return m.BootEntry
+}
+
+// Asked reports whether it is told to boot that when it next asks, and not its own disk.
+func (m Machine) Asked() bool {
+	return m.NextBoot == BootSystem && (m.Group == nil || !m.Group.Paused)
+}
 
 // Interface is a network card of a machine.
 type Interface struct {
