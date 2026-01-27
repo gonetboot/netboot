@@ -87,7 +87,7 @@ func ofEverything(t *testing.T, gdb *gorm.DB) *fleet {
 	f.Machine = models.Machine{
 		Name: "web01", Comment: "Rack 1, unit 12", Stage: models.StageProduction, Hostname: "www.example.net",
 		GroupID: &f.Group.ID, BootEntryID: &f.Entry.ID, Cmdline: "quiet", Variables: told, NextBoot: models.BootSystem,
-		Token: "a token", LastBootAt: &at,
+		Token: "a token", BootloaderAt: &at, LastBootAt: &at,
 		Interfaces: []models.Interface{
 			{
 				Name: "eno1", MAC: "52:54:00:4a:10:0b", Address: ip("10.20.0.21"), Fixed: true, Gateway: ip("10.20.0.2"), MTU: 1400,
@@ -105,7 +105,7 @@ func ofEverything(t *testing.T, gdb *gorm.DB) *fleet {
 	save(&f.Install)
 	f.Event = models.Event{
 		At: at, Kind: models.EventStopped, MachineID: &f.Machine.ID, MAC: "52:54:00:4a:10:0b", Address: ip("10.20.0.21"),
-		Person: "alice", System: "Debian 13", Reason: "It found no disk.", Seconds: 420,
+		Person: "alice", System: "Debian 13", Detail: "It found no disk.", Seconds: 420,
 	}
 	save(&f.Event)
 	return f

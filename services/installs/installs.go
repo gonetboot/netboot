@@ -1,0 +1,139 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package installs follows machines from being asked to install something until they start
+// from their own disks.
+//
+// A machine says nothing of itself but by what it asks for: its boot script, its answer file,
+// and the address that its answer file has it fetch when it is done or could not go on. So
+// each of these is an answer to give and a step to write down, and what a machine is told
+// next follows from the steps before. One rule is behind all of it. Whatever ends an install,
+// well or not, sends the machine to its own disk until somebody asks for another. So nothing
+// is ever wiped twice because of something that went wrong at night.
+package installs
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode"
+
+	"gorm.io/gorm"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/history"
+)
+
+// Service follows them.
+type Service struct {
+	db  *gorm.DB
+	log *slog.Logger
+}
+
+// New makes one.
+func New(gdb *gorm.DB, log *slog.Logger) *Service { return &Service{db: gdb, log: log} }
+
+// subject is a machine with all that decides what becomes of it.
+type subject struct {
+	models.Machine
+	entry *models.BootEntry // what it is set to boot, if anything
+	last  *models.Install   // its newest one, if any
+}
+
+func find(tx *gorm.DB, id uint64) (*subject, error) {
+	one := &subject{}
+	if err := tx.Preload("Group.BootEntry").Preload("BootEntry").Take(&one.Machine, id).Error; err != nil {
+		if db.IsNotFound(err) {
+			return nil, apierr.NotFound("This machine is not here.")
+		}
+		return nil, err
+	}
+	one.entry = one.Boots()
+	var last []models.Install
+	if err := tx.Where("machine_id = ?", id).Order("id DESC").Limit(1).Find(&last).Error; err != nil {
+		return nil, err
+	}
+	if len(last) > 0 {
+		one.last = &last[0]
+	}
+	return one, nil
+}
+
+// hold reads a machine to change what is written down about it. Its row is written to first,
+// so that whatever else is said by it or about it at the same moment has to wait.
+func hold(tx *gorm.DB, id uint64, column string, value any) (*subject, error) {
+	if err := tx.Model(&models.Machine{}).Where("id = ?", id).UpdateColumn(column, value).Error; err != nil {
+		return nil, err
+	}
+	return find(tx, id)
+}
+
+// running is its install that goes on, if one does.
+func (one *subject) running() *models.Install {
+	if one.last == nil || one.last.Outcome != models.OutcomeNone {
+		return nil
+	}
+	return one.last
+}
+
+// ByToken is the machine that a token was given to.
+func (s *Service) ByToken(ctx context.Context, token string) (*models.Machine, error) {
+	var machine models.Machine
+	if err := s.db.WithContext(ctx).Where("token = ?", token).Take(&machine).Error; err != nil {
+		if db.IsNotFound(err) {
+			return nil, apierr.NotFound("No machine has this address, or not any more.")
+		}
+		return nil, err
+	}
+	return &machine, nil
+}
+
+// write saves what became of a machine and of its install, and has it in the history.
+func (one *subject) write(tx *gorm.DB, install *models.Install, event models.Event) error {
+	if install != nil {
+		if err := tx.Omit("Machine", "BootEntry").Save(install).Error; err != nil {
+			return err
+		}
+	}
+	event.MachineID = &one.ID
+	return history.Write(tx, event)
+}
+
+// toOwnDisk is what a machine is told from now on.
+func (one *subject) toOwnDisk(tx *gorm.DB, columns map[string]any) error {
+	columns["next_boot"] = models.BootOwnDisk
+	return tx.Model(&models.Machine{}).Where("id = ?", one.ID).UpdateColumns(columns).Error
+}
+
+// longestReason is how much is kept of what an installer says.
+const longestReason = 500
+
+// sentence is what a machine says, for people to read. It can be any bytes at all.
+func sentence(said string) string {
+	said = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(said, "\uFFFD"))
+	said = strings.Join(strings.Fields(said), " ")
+	if len(said) > longestReason {
+		said = strings.ToValidUTF8(said[:longestReason], "") + "…"
+	}
+	return said
+}
+
+func seconds(d time.Duration) int { return int(d.Round(time.Second).Seconds()) }

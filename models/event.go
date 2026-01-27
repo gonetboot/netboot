@@ -20,14 +20,15 @@ type EventKind string
 
 // What can happen.
 const (
-	EventAdded    EventKind = "added"    // somebody added the machine
-	EventAsked    EventKind = "asked"    // somebody asked for it to be installed, or started
-	EventBooted   EventKind = "booted"   // it fetched its boot script
-	EventOwnDisk  EventKind = "own_disk" // it was sent to its own disk
-	EventStarted  EventKind = "started"  // it began installing
-	EventFinished EventKind = "finished" // it finished installing
-	EventStopped  EventKind = "stopped"  // it stopped installing, or could not be told what to boot
-	EventStranger EventKind = "stranger" // a machine that nobody has added asked to boot
+	EventAdded     EventKind = "added"      // somebody added the machine
+	EventToInstall EventKind = "to_install" // somebody asked for it to be installed
+	EventToStart   EventKind = "to_start"   // or to be started from what does not install
+	EventBooted    EventKind = "booted"     // it fetched its boot script
+	EventStarted   EventKind = "started"    // it began installing
+	EventFinished  EventKind = "finished"   // it finished installing, or somebody said that it had
+	EventStopped   EventKind = "stopped"    // it stopped, or could not be told what to boot
+	EventOwnDisk   EventKind = "own_disk"   // it was sent to its own disk, or somebody asked for that
+	EventStranger  EventKind = "stranger"   // a machine that nobody has added asked to boot
 )
 
 // Event is something that happened to a machine.
@@ -47,8 +48,9 @@ type Event struct {
 	// both may be gone by the time somebody reads this.
 	Person string `gorm:"column:person;size:255;not null"`
 	System string `gorm:"column:system_name;size:255;not null"`
-	Reason string `gorm:"column:reason;type:text;not null"`
-	// Seconds is how long an install took that has ended.
+	// Detail is why, in a sentence, or the disk that something was installed onto.
+	Detail string `gorm:"column:detail;type:text;not null"`
+	// Seconds is how long an install took that has finished.
 	Seconds int `gorm:"column:seconds;not null"`
 }
 
