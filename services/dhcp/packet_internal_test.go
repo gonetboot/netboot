@@ -14,8 +14,10 @@
 package dhcp
 
 import (
+	"bytes"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -80,7 +82,8 @@ func TestAMachineBeginsToBootOnce(t *testing.T) {
 	}
 }
 
-// Anybody on the network can send anything. What is read of it is no more than was sent.
+// Anybody on the network can send anything. What is read of it is no more than was sent, and
+// what a machine sent for itself comes back to it in every answer.
 func FuzzReadPacket(f *testing.F) {
 	for _, options := range []string{
 		"",
@@ -106,8 +109,18 @@ func FuzzReadPacket(f *testing.F) {
 		if kept > len(b) || len(p.mac) > longestHardwareAddress || len(p.hostname()) > longestHostname {
 			t.Errorf("%x was read as %+v", b, p)
 		}
-		if file, _ := bootFile(p, "http://10.20.0.5:8080/boot.ipxe"); file == "" {
-			t.Errorf("%x is sent nothing", b)
+		file, _ := bootFile(p, "http://10.20.0.5:8080/boot.ipxe")
+		grant := Grant{Address: netip.MustParseAddr("10.20.0.21"), Subnet: netip.MustParsePrefix("10.20.0.0/22"), Lease: time.Hour}
+		for _, answer := range []kind{offer, ack, nak} {
+			if !destination(p, netip.MustParseAddrPort("0.0.0.0:68"), answer).IsValid() {
+				t.Errorf("%x leads nowhere", b)
+			}
+			r := reply{to: p, kind: answer, server: netip.MustParseAddr("10.20.0.5"), address: grant.Address, file: file, options: grant.options()}
+			said, err := readOptions(r.bytes()[headerLength:])
+			if err != nil || said[optKind][0] != byte(answer) || string(said[optBootFile]) != file ||
+				!bytes.Equal(said[optGUID], p.options[optGUID]) || !bytes.Equal(said[optRelay], p.options[optRelay]) {
+				t.Errorf("%x was answered with %+v: %v", b, said, err)
+			}
 		}
 	})
 }
