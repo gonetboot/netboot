@@ -15,7 +15,14 @@ package images_test
 
 import (
 	"encoding/binary"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/gonetboot/netboot/services/images"
+	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/disc"
 )
 
 // fuzzImage puts anything into any place of an image that is good otherwise. Out of nothing it
@@ -45,4 +52,30 @@ func FuzzISO(f *testing.F) {
 func FuzzUDF(f *testing.F) {
 	const layout, anchor, files = 32, 256, 257
 	fuzzImage(f, everyKind()["UDF"], 16, 19, layout, layout+1, layout+2, anchor, files, files+1, files+2, files+3, files+4, files+5, files+12, files+13)
+}
+
+func FuzzWIM(f *testing.F) {
+	good := disc.WIM(disc.WindowsServer)
+	for _, wim := range []string{
+		good, good[:208], good[:300], disc.WIM("<WIM></WIM>"), disc.WIM(`<WIM><IMAGE INDEX="1"><FLAGS>A</FLAGS></IMAGE></WIM>`), "",
+		good[:72] + strings.Repeat("\xFF", 16) + good[88:],
+	} {
+		f.Add([]byte(wim))
+	}
+	top := unpacked(f, map[string]string{"sources/install.wim": ""})
+	tree := openPath(f, top)
+	f.Fuzz(func(t *testing.T, wim []byte) {
+		check.OK(t, os.WriteFile(filepath.Join(top, "sources", "install.wim"), wim, 0o600))
+		editions, err := images.Editions(tree)
+		if err != nil {
+			return
+		}
+		for _, e := range editions {
+			check.True(t, "it has a key and a title", e.Key != "" && e.Title != "")
+			if e.Key == strings.TrimSpace(e.Key) {
+				found, ok := images.FindEdition(editions, e.Key)
+				check.True(t, "it is found by its key", ok && strings.EqualFold(found.Key, e.Key))
+			}
+		}
+	})
 }

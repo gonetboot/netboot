@@ -38,6 +38,7 @@ func survive(t testing.TB, file string) {
 		return
 	}
 	defer func() { check.OK(t, tree.Close()) }()
+	images.Detect(tree)
 
 	left := 300 // files and folders. There may be no end to them
 	part := make([]byte, 5000)

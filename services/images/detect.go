@@ -1,0 +1,229 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package images
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/names"
+)
+
+// Family is a group of systems that are laid out and installed in the same way.
+type Family string
+
+// The families.
+const (
+	FamilyAlpine  Family = "alpine"
+	FamilyArch    Family = "arch"
+	FamilyDebian  Family = "debian"
+	FamilyRHEL    Family = "rhel" // Fedora too, and everything that is made from the two
+	FamilySUSE    Family = "suse"
+	FamilyUbuntu  Family = "ubuntu"
+	FamilyWindows Family = "windows"
+)
+
+// System is what an image turned out to be. The files that it names are in the tree, and what
+// nothing in the image says is empty.
+type System struct {
+	Family  Family
+	Version string      // as the image writes it
+	Arch    models.Arch // empty also where Netboot starts no machine of that kind
+
+	Method  models.Method
+	Kernel  string
+	Initrd  string
+	Files   map[string]string // where the files are that wimboot has names for
+	Cmdline string            // what the kernel does not start without
+
+	// Note is what somebody has to know who wants to use it, in whole sentences. Where
+	// nothing was found, it says so.
+	Note string
+}
+
+// layout is where a family has what a machine starts from.
+type layout struct {
+	family  Family
+	called  string // in a sentence
+	marker  string // a file that only this family has, even where there is no kernel
+	says    string // what has to be in the marker, if another family has that file too
+	starts  []start
+	cmdline string
+	clues   []clue
+}
+
+// start is a kernel, and what it unpacks into memory.
+type start struct {
+	kernel, initrd string
+	arch           models.Arch // empty where the names are the same for all of them
+}
+
+// layouts are tried in this order. An image of Ubuntu can have the installer of Debian in it
+// too, and one of openSUSE describes itself in a file that is otherwise Red Hat’s.
+var layouts = []layout{
+	{
+		family: FamilyUbuntu, called: "Ubuntu", marker: ".disk/info", says: "ubuntu",
+		starts: []start{
+			{"casper/vmlinuz", "casper/initrd", ""},
+			{"casper/vmlinuz", "casper/initrd.gz", ""},
+		},
+		// It looks for the rest of itself on the network, and does not get there without this.
+		cmdline: "ip=dhcp",
+		clues:   []clue{diskInfo},
+	},
+	{
+		family: FamilyDebian, called: "Debian", marker: ".disk/info", says: "debian",
+		starts: []start{
+			{"install.amd/vmlinuz", "install.amd/initrd.gz", models.ArchX8664},
+			{"install.a64/vmlinuz", "install.a64/initrd.gz", models.ArchAArch64},
+			{"install.386/vmlinuz", "install.386/initrd.gz", models.ArchI386},
+			{"linux", "initrd.gz", ""},
+		},
+		clues: []clue{diskInfo},
+	},
+	{
+		family: FamilySUSE, called: "openSUSE", marker: "content",
+		starts: []start{
+			{"boot/x86_64/loader/linux", "boot/x86_64/loader/initrd", models.ArchX8664},
+			{"boot/aarch64/loader/linux", "boot/aarch64/loader/initrd", models.ArchAArch64},
+		},
+		clues: []clue{suseContent, treeInfo, suseProducts, suseLive},
+	},
+	{
+		family: FamilyRHEL, called: "a system of the Red Hat family", marker: ".treeinfo",
+		starts: []start{{"images/pxeboot/vmlinuz", "images/pxeboot/initrd.img", ""}},
+		clues:  []clue{discInfo, treeInfo}, // the first has 10.3 where the other may have 10
+	},
+	{
+		family: FamilyAlpine, called: "Alpine Linux", marker: ".alpine-release",
+		starts: []start{
+			{"boot/vmlinuz-lts", "boot/initramfs-lts", ""},
+			{"boot/vmlinuz-virt", "boot/initramfs-virt", ""},
+		},
+		clues: []clue{alpineRelease},
+	},
+	{
+		family: FamilyArch, called: "Arch Linux", marker: "arch/version",
+		starts: []start{
+			{"arch/boot/x86_64/vmlinuz-linux", "arch/boot/x86_64/initramfs-linux.img", models.ArchX8664},
+		},
+		clues: []clue{archVersion},
+	},
+}
+
+// Detect says what an image is and how it starts. It never fails: one that nothing is known
+// of can still be started whole, which is how tools and appliances are meant to be.
+func Detect(tree Tree) System {
+	s := detect(tree)
+	if s.Arch != "" && !slices.Contains(models.Arches, s.Arch) {
+		s.Note = fmt.Sprintf("This image is for %s, and Netboot has nothing that starts a machine of that kind.", s.Arch)
+		s.Arch = ""
+	}
+	return s
+}
+
+func detect(tree Tree) System {
+	if has(tree, windowsFiles["boot.wim"]) {
+		return detectWindows(tree)
+	}
+	for _, l := range layouts {
+		if l.fits(tree) {
+			return l.detect(tree)
+		}
+	}
+	return System{
+		Arch: loaderArch(tree), Method: models.MethodImage,
+		Note: "Nothing in this image says which system it is, so it is started whole.",
+	}
+}
+
+func (l layout) fits(tree Tree) bool {
+	if has(tree, l.marker) {
+		return strings.Contains(strings.ToLower(text(tree, l.marker)), l.says)
+	}
+	_, found := l.start(tree)
+	return found
+}
+
+func (l layout) start(tree Tree) (start, bool) {
+	for _, s := range l.starts {
+		if has(tree, s.kernel) && has(tree, s.initrd) {
+			return s, true
+		}
+	}
+	return start{}, false
+}
+
+func (l layout) detect(tree Tree) System {
+	version, arch := ask(tree, l.clues)
+	from, found := l.start(tree)
+	s := System{
+		Family: l.family, Version: version, Method: models.MethodLinux,
+		Kernel: from.kernel, Initrd: from.initrd, Cmdline: l.cmdline,
+		// The folder that a kernel is in is named by whoever built it, which is surer than a
+		// line written for people.
+		Arch: cmp.Or(from.arch, arch, loaderArch(tree), models.ArchX8664),
+	}
+	if !found {
+		s.Method, s.Cmdline = models.MethodImage, ""
+		s.Note = fmt.Sprintf("This is %s, but there is no kernel and no initrd where they should be, "+
+			"so the image is started whole.", l.called)
+	}
+	return s
+}
+
+// windowsFiles is where an image of Windows has the four files that wimboot starts it from.
+var windowsFiles = map[string]string{
+	"bootmgr": "bootmgr", "bcd": "boot/bcd", "boot.sdi": "boot/boot.sdi", "boot.wim": "sources/boot.wim",
+}
+
+func detectWindows(tree Tree) System {
+	s := System{
+		Family: FamilyWindows, Method: models.MethodWindows, Files: map[string]string{},
+		Arch: cmp.Or(loaderArch(tree), models.ArchX8664),
+	}
+	var lacks []string
+	for _, name := range models.WindowsFiles {
+		if has(tree, windowsFiles[name]) {
+			s.Files[name] = windowsFiles[name]
+		} else {
+			lacks = append(lacks, name)
+		}
+	}
+
+	editions, err := Editions(tree)
+	switch {
+	case len(lacks) > 0:
+		// Without one of them it stops at a black screen with a number, which says nothing.
+		s.Note = fmt.Sprintf("This is Windows, which starts from four files, and the image lacks %s.", names.Some(lacks))
+	case err != nil:
+		s.Note = "This is Windows, but what it can install cannot be read, so the image may be broken."
+	case len(editions) > 1:
+		s.Note = fmt.Sprintf("There are %d editions in it. Which one it installs is chosen on its boot entry.", len(editions))
+	}
+	return s
+}
+
+// has reports whether a tree has a file.
+func has(tree Tree, name string) bool {
+	file, err := tree.Open(name)
+	if err != nil {
+		return false
+	}
+	_ = file.Close()
+	return true
+}
