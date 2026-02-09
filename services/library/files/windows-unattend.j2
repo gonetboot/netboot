@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What Windows reads the first time it starts, meant to be read and changed.
+
+  There is no Windows Setup: what Windows PE runs lays out the disk and applies the image
+  itself, BIOS or UEFI, and this is the rest. It names the machine, gives it its addresses
+  from the inventory, and answers everything Windows would otherwise ask. Each of these is
+  a variable you can set under Settings for every machine, on the boot entry for every
+  machine that uses it, on a group for a set of them, or on one machine where it differs:
+
+    windows_admin_password   the Administrator password. Without it Windows stops and asks.
+    windows_image            which edition, which the pages of the boot entry, a group and a
+                             machine each have a list of. It is read before this file is,
+                             and what comes first in the image is the default, which on
+                             Windows Server is Standard with no desktop.
+    windows_disk             which disk, as Windows numbers them, on a machine with more
+                             than one. disk_type says which by what it is instead, nvme or
+                             scsi. It stops and says so if it could mean more than one.
+    windows_timezone         a Windows name, e.g. Eastern Standard Time (default: UTC)
+    windows_product_key      a product key, which each of those pages has a box for. A key
+                             fits only its own edition. Without one Windows installs all
+                             the same, and is activated later.
+    ntp_server               a time server            (default: what Windows comes with)
+    locale                   e.g. en-US (default: en-US)
+    root_authorized_keys     SSH public keys for Administrator, one per line
+
+  A password here goes into this file as it is, so it can be read by anyone who can read
+  the variables, and by the machine while it installs.
+
+  Windows PE has its own drivers for NVMe, SATA, VMware's paravirtual SCSI and Intel's
+  network cards, which covers VMware's e1000e. It has none for vmxnet3 or virtio.
+
+  A later version of Netboot updates this file for as long as nobody has changed it.
+  Change it, and it is yours: nothing overwrites it from then on.
+-->
+{% set language = locale | default("en-US", true) | replace("_", "-") %}
+{% set language = language.split(".")[0] %}
+{% set processor = "arm64" if arch == "aarch64" else "amd64" %}
+{% set computer = hostname.split(".")[0] %}
+<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+  <settings pass="specialize">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <ComputerName>{{ computer[:15] | e }}</ComputerName>
+{% if windows_product_key %}
+      <ProductKey>{{ windows_product_key | e }}</ProductKey>
+{% endif %}
+      <TimeZone>{{ windows_timezone | default("UTC", true) | e }}</TimeZone>
+    </component>
+{% if primary.static and primary.ip_address %}
+    <component name="Microsoft-Windows-TCPIP" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <Interfaces>
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% if iface.static and iface.ip_address and iface.mac_address %}
+        <Interface wcm:action="add">
+          <Identifier>{{ iface.mac_address | replace(":", "-") }}</Identifier>
+          <Ipv4Settings>
+            <DhcpEnabled>false</DhcpEnabled>
+          </Ipv4Settings>
+          <UnicastIpAddresses>
+            <IpAddress wcm:action="add" wcm:keyValue="1">{{ iface.cidr }}</IpAddress>
+          </UnicastIpAddresses>
+{% if iface.primary %}
+          <Routes>
+            <Route wcm:action="add">
+              <Identifier>1</Identifier>
+              <Prefix>0.0.0.0/0</Prefix>
+              <NextHopAddress>{{ iface.if_gateway | default(gateway, true) }}</NextHopAddress>
+            </Route>
+          </Routes>
+{% endif %}
+        </Interface>
+{% endif %}
+{% endfor %}
+      </Interfaces>
+    </component>
+    <component name="Microsoft-Windows-DNS-Client" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+{% if domain %}
+      <DNSDomain>{{ domain | e }}</DNSDomain>
+{% endif %}
+      <Interfaces>
+        <Interface wcm:action="add">
+          <Identifier>{{ primary.mac_address | replace(":", "-") }}</Identifier>
+          <DNSServerSearchOrder>
+{% for server in name_servers %}
+            <IpAddress wcm:action="add" wcm:keyValue="{{ loop.index }}">{{ server }}</IpAddress>
+{% endfor %}
+          </DNSServerSearchOrder>
+        </Interface>
+      </Interfaces>
+    </component>
+{% endif %}
+  </settings>
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+{% if windows_admin_password %}
+      <UserAccounts>
+        <AdministratorPassword>
+          <Value>{{ windows_admin_password | e }}</Value>
+          <PlainText>true</PlainText>
+        </AdministratorPassword>
+      </UserAccounts>
+{% endif %}
+      <OOBE>
+        <HideEULAPage>true</HideEULAPage>
+        <HideLocalAccountScreen>true</HideLocalAccountScreen>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+        <ProtectYourPC>3</ProtectYourPC>
+      </OOBE>
+    </component>
+    <component name="Microsoft-Windows-International-Core" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <UILanguage>{{ language }}</UILanguage>
+      <InputLocale>{{ language }}</InputLocale>
+      <SystemLocale>{{ language }}</SystemLocale>
+      <UserLocale>{{ language }}</UserLocale>
+    </component>
+  </settings>
+</unattend>

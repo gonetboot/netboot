@@ -1,0 +1,111 @@
+# The files that Netboot comes with, in the order that they are offered in.
+#
+# Each entry names a file under files/, which is compiled in with this list. Its format is
+# that of the installer that reads it, and "any" for a snippet that every file can include.
+
+templates:
+  - name: debian-preseed
+    format: preseed
+    file: debian-preseed.j2
+    comment: >-
+      Finds its disk on any bus, uses all of it, BIOS or UEFI, and sets up every interface. For
+      Debian: Ubuntu does not read these any more.
+
+  - name: ubuntu-autoinstall
+    format: cloud-init
+    file: ubuntu-autoinstall.j2
+    comment: >-
+      Finds its disk on any bus, uses all of it, BIOS or UEFI, with the machine’s own address.
+
+  - name: rhel-kickstart
+    format: kickstart
+    file: rhel-kickstart.j2
+    comment: >-
+      Finds its disk on any bus, uses all of it, XFS, BIOS or UEFI, and sets up every interface.
+      For RHEL, Rocky, AlmaLinux, CentOS Stream and Fedora.
+
+  - name: opensuse-agama
+    format: other
+    file: opensuse-agama.j2
+    comment: >-
+      A script that finds the disk and then writes Agama’s profile, once it knows what to put in
+      it. For Leap 16.
+
+  - name: alpine-install
+    format: other
+    file: alpine-install.j2
+    comment: >-
+      Alpine has no installer to answer. This is a script that the system in memory starts by
+      itself.
+
+  - name: arch-install
+    format: other
+    file: arch-install.j2
+    comment: >-
+      Arch has no installer to answer. This is a script that the live system starts by itself.
+
+  - name: windows-unattend
+    format: unattend
+    file: windows-unattend.j2
+    comment: >-
+      Names the machine, gives it its own addresses, and answers all that Windows asks when it
+      first starts.
+
+snippets:
+  - name: install-report
+    format: any
+    file: snippets/install-report.j2
+    comment: >-
+      Tells Netboot that the install has finished, so the machine boots from its own disk from
+      then on. Without it, the install counts as stopped.
+
+  - name: find-disk
+    format: any
+    file: snippets/find-disk.j2
+    comment: >-
+      Works out which disk to install onto, on any bus, and stops if there is more than one. The
+      rest of the file has it in $DISK.
+
+  - name: wipe-disk
+    format: any
+    file: snippets/wipe-disk.j2
+    comment: >-
+      Clears what is on the disk in $DISK, so that installing again does not stop at a question.
+
+  - name: disk-tuning
+    format: any
+    file: snippets/disk-tuning.j2
+    comment: >-
+      Sets the scheduler for each disk by what it is, and the weekly TRIM.
+
+  - name: time-server
+    format: any
+    file: snippets/time-server.j2
+    comment: >-
+      Points the system at the time server in ntp_server, by chrony or systemd-timesyncd,
+      whichever it has.
+
+  - name: ssh-authorized-keys
+    format: any
+    file: snippets/ssh-authorized-keys.j2
+    comment: >-
+      Puts in the keys from root_authorized_keys, with the permissions that sshd insists on.
+
+  - name: network-interfaces
+    format: preseed
+    file: snippets/network-interfaces.j2
+    comment: >-
+      Sets up every interface that the installer did not, each with a routing table of its own.
+
+  - name: network-keyfiles
+    format: kickstart
+    file: snippets/network-keyfiles.j2
+    comment: >-
+      The same, for the systems that use NetworkManager.
+
+  - name: windows-install
+    format: unattend
+    file: snippets/windows-install.j2
+    comment: >-
+      What Windows PE runs: it lays out the disk, puts the image on it and makes it start. A batch
+      file, and not to be included.

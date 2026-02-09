@@ -1,0 +1,132 @@
+#!/bin/bash
+# Arch Linux, installed onto its disk, meant to be read and changed.
+#
+# It finds the machine's disk, uses the whole of it, and formats it {{ filesystem }}, on a
+# machine booted by UEFI or BIOS. It stops and says so if the machine has more than one
+# disk it could mean. Everything about the machine comes from the inventory. What is
+# left are the choices nobody can make for you, and each is a variable you can set
+# under Settings for every machine, on the boot entry for every machine that uses it,
+# on a group for a set of them, or on one machine where it differs:
+#
+#   disk_type    look only on nvme, scsi, virtio, xen or emmc  (default: everywhere)
+#   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
+#   filesystem   the root filesystem       (default: xfs)
+#   timezone     e.g. US/Eastern           (default: UTC)
+#   locale       e.g. en_US.UTF-8          (default: en_US.UTF-8)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what Arch comes with)
+#   packages     extra packages, space separated
+#   post_kernel_options   kernel arguments for the installed system
+#   root_password_crypted   a crypt(3) hash: openssl passwd -6
+#   root_authorized_keys    SSH public keys, one per line
+#
+# The live system runs this by itself once it has started, because of script= on the
+# boot entry. Arch has no installer to answer questions for, so this is the installer.
+#
+# A later version of Netboot updates this file for as long as nobody has changed it.
+# Change it, and it is yours: nothing overwrites it from then on.
+exec > /dev/console 2>&1
+set -e
+trap 'curl -fsS -X POST "{{ report_failed_url }}?reason=The+install+script+stopped+at+line+$LINENO" > /dev/null 2>&1' ERR
+
+{% include "find-disk" %}
+{% include "wipe-disk" %}
+
+# sda1 and nvme0n1p1: a name that ends in a digit takes a p.
+PART=""
+case "$DISK" in
+  *[0-9]) PART=p ;;
+esac
+ROOT_PART="$DISK${PART}2"
+
+if [ -d /sys/firmware/efi ]; then
+  sgdisk --new=1:0:+1G --typecode=1:ef00 --new=2:0:0 --typecode=2:8300 "$DISK"
+  BOOT_PACKAGES="grub efibootmgr"
+else
+  sgdisk --new=1:0:+1M --typecode=1:ef02 --new=2:0:0 --typecode=2:8300 "$DISK"
+  BOOT_PACKAGES="grub"
+fi
+udevadm settle
+
+{% set force = "-F" if filesystem == "ext4" else "-f" %}
+mkfs.{{ filesystem }} {{ force }} "$ROOT_PART"
+udevadm settle
+mount -t {{ filesystem }} "$ROOT_PART" /mnt
+if [ -d /sys/firmware/efi ]; then
+  mkfs.fat -F 32 "$DISK${PART}1"
+  udevadm settle
+  mount --mkdir -t vfat "$DISK${PART}1" /mnt/boot/efi
+fi
+
+pacstrap -K /mnt base linux linux-firmware openssh curl xfsprogs $BOOT_PACKAGES{% if packages %} {{ packages }}{% endif %}
+
+genfstab -U /mnt >> /mnt/etc/fstab
+
+# The network the machine comes up on, by MAC where the inventory has one.
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+cat > "/mnt/etc/systemd/network/20-{{ name }}.network" <<NETWORK
+[Match]
+{% if iface.mac_address %}
+MACAddress={{ iface.mac_address }}
+{% else %}
+Name={{ name }}
+{% endif %}
+
+{% if iface.mtu %}
+[Link]
+MTUBytes={{ iface.mtu }}
+
+{% endif %}
+[Network]
+{% if iface.static and iface.ip_address %}
+Address={{ iface.cidr }}
+{% if iface.primary %}
+Gateway={{ iface.if_gateway | default(gateway, true) }}
+{% for server in name_servers %}
+DNS={{ server }}
+{% endfor %}
+{% if domain %}
+Domains={{ domain }}
+{% endif %}
+{% endif %}
+{% else %}
+DHCP=yes
+{% endif %}
+NETWORK
+{% endfor %}
+
+arch-chroot /mnt /bin/bash -e <<CHROOT
+ln -sf "/usr/share/zoneinfo/{{ timezone | default("UTC") }}" /etc/localtime
+hwclock --systohc || true
+echo "{{ locale | default("en_US.UTF-8") }} UTF-8" >> /etc/locale.gen
+locale-gen
+echo "LANG={{ locale | default("en_US.UTF-8") }}" > /etc/locale.conf
+echo "KEYMAP={{ keymap | default("us") }}" > /etc/vconsole.conf
+echo "{{ hostname }}" > /etc/hostname
+{% if root_password_crypted %}
+usermod -p '{{ root_password_crypted }}' root
+{% endif %}
+systemctl enable sshd.service systemd-networkd.service systemd-resolved.service
+CHROOT
+
+{% if post_kernel_options %}
+sed -i 's|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT="{{ post_kernel_options }}"|' /mnt/etc/default/grub
+{% endif %}
+if [ -d /sys/firmware/efi ]; then
+  arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=arch --removable
+else
+  arch-chroot /mnt grub-install --target=i386-pc "$DISK"
+fi
+arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg
+
+# Last, and it never fails the install.
+arch-chroot /mnt /bin/sh <<'CHROOT'
+{% include "disk-tuning" %}
+{% include "time-server" %}
+{% include "ssh-authorized-keys" %}
+{% include "install-report" %}
+CHROOT
+
+umount -R /mnt
+reboot
