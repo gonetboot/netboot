@@ -31,3 +31,5 @@ attributes that **elements** are made with, what has an **order** whatever is in
 that a file may have **several** of, the names that are **known** in a place where the installer
 knows no others, and the **skeleton** of a new file. That is a template in `skeletons/`, with the
 fields to ask, or a list of directives. A format without one begins as its file in the library.
+
+The tests put each directive into an empty file and into all that we have to begin with, twice.

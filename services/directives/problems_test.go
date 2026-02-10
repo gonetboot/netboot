@@ -271,4 +271,6 @@ func TestATextThatIsTooLongIsNotRead(t *testing.T) {
 	long := strings.Repeat("d-i a/b string c\n", models.BodySize/16)
 	_, err := f.Read(long)
 	check.Code(t, err, apierr.CodeTooLarge)
+	_, err = f.Place(long, "locale", nil)
+	check.Code(t, err, apierr.CodeTooLarge)
 }

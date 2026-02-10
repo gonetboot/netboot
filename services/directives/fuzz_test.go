@@ -63,3 +63,45 @@ func FuzzReading(f *testing.F) {
 		}
 	})
 }
+
+// What is put into a text is all that changes in it: everything else that the text says, it
+// still says as often.
+func FuzzPlacing(f *testing.F) {
+	all, _ := load(f)
+	addSeeds(f, func(text string) {
+		for i := range all.Formats {
+			f.Add(text, uint8(i), uint8(len(text)), "")
+		}
+	})
+	f.Fuzz(func(t *testing.T, text string, kind, which uint8, value string) {
+		format := all.Formats[int(kind)%len(all.Formats)]
+		list := directivesOf(format)
+		d := list[int(which)%len(list)]
+		values := map[string]string{}
+		if len(d.Fields) > 0 && value != "" {
+			values[d.Fields[0].Name] = value
+		}
+		edit, err := format.Place(text, d.ID, values)
+		if err != nil {
+			t.Skip(err)
+		}
+		after := edit.Apply(text)
+		found, err := format.Read(after)
+		if err != nil {
+			t.Skip(err)
+		}
+		if !slices.Contains(found.Lines[d.ID], edit.Found) {
+			t.Errorf("%s of a %s is on lines %v, and not on %d:\n%q\n%q", d.ID, format.ID, found.Lines[d.ID], edit.Found, text, after)
+		}
+		before, _ := format.Read(text)
+		if len(before.Problems) > 0 && before.Problems[0].Stops {
+			return // Where anything is in such a text is anybody's guess.
+		}
+		for _, other := range list {
+			same := other.ID == d.ID || other.InsteadOf == d.ID || d.InsteadOf == other.ID
+			if was, is := len(before.Lines[other.ID]), len(found.Lines[other.ID]); was != is && !same {
+				t.Errorf("%s in a %s has %s there %d times, and not %d:\n%q\n%q", d.ID, format.ID, other.ID, is, was, text, after)
+			}
+		}
+	})
+}

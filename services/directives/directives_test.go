@@ -60,6 +60,26 @@ func directivesOf(f *directives.Format) []*directives.Directive {
 	return all
 }
 
+// answers are all that can be chosen for some fields, one of each in turn.
+func answers(fields []directives.Field) []map[string]string {
+	all := []map[string]string{nil}
+	for _, field := range fields {
+		options := field.Options
+		if field.Type == "boolean" {
+			options = []string{"true", "false"}
+		}
+		for _, option := range options {
+			all = append(all, map[string]string{field.Name: option})
+		}
+	}
+	return all
+}
+
+func with(t *testing.T, f *directives.Format, text, id string, values map[string]string) string {
+	t.Helper()
+	return check.Must[directives.Edit](t)(f.Place(text, id, values)).Apply(text)
+}
+
 func read(t *testing.T, f *directives.Format, text string) directives.Reading {
 	t.Helper()
 	return check.Must[directives.Reading](t)(f.Read(text))
@@ -122,6 +142,81 @@ func fields(t *testing.T, of string, all []directives.Field) {
 	}
 }
 
+// texts are what somebody may have when putting a directive in.
+func texts(t *testing.T, f *directives.Format) map[string]string {
+	t.Helper()
+	return map[string]string{"nothing": "", "the starter": starter(t, f.ID)}
+}
+
+func TestEveryDirectiveGoesIntoEveryFile(t *testing.T) {
+	t.Parallel()
+	all, _ := load(t)
+	for _, f := range all.Formats {
+		t.Run(string(f.ID), func(t *testing.T) {
+			t.Parallel()
+			for in, text := range texts(t, f) {
+				for _, d := range directivesOf(f) {
+					for _, values := range answers(d.Fields) {
+						name := fmt.Sprintf("%s with %v in %s", d.ID, values, in)
+						goesIn(t, f, d, name, text, values)
+					}
+				}
+			}
+		})
+	}
+}
+
+func goesIn(t *testing.T, f *directives.Format, d *directives.Directive, name, text string, values map[string]string) {
+	t.Helper()
+	edit, err := f.Place(text, d.ID, values)
+	if err != nil {
+		t.Errorf("%s: %v", name, err)
+		return
+	}
+	once := edit.Apply(text)
+	found := read(t, f, once)
+	before := read(t, f, text).Lines[d.ID]
+	check.True(t, name+" is on the line that it says", slices.Contains(found.Lines[d.ID], edit.Found))
+	check.Equal(t, name+" is all that is new", wrong(t, f, once), []string(nil))
+	for _, left := range []string{"<<", ">>", "<%", "%>"} {
+		check.True(t, name+" has none of our own tags left in it", !strings.Contains(strings.Join(edit.Lines, "\n"), left))
+	}
+
+	again := check.Must[directives.Edit](t)(f.Place(once, d.ID, values))
+	if d.Repeatable {
+		check.Equal(t, name+" is one more each time", []int{len(found.Lines[d.ID]), len(read(t, f, again.Apply(once)).Lines[d.ID])},
+			[]int{len(before) + 1, len(before) + 2})
+		return
+	}
+	check.Equal(t, name+" is there once", again, directives.Edit{Line: edit.Found, Found: edit.Found, Lines: []string{}})
+}
+
+func TestEveryDirectiveGoesInBesideAllTheOthers(t *testing.T) {
+	t.Parallel()
+	all, _ := load(t)
+	for _, f := range all.Formats {
+		for in, text := range texts(t, f) {
+			var there []string
+			for _, d := range directivesOf(f) {
+				text = with(t, f, text, d.ID, nil)
+				if d.InsteadOf != "" {
+					there = slices.DeleteFunc(there, func(id string) bool { return id == d.InsteadOf })
+				}
+				there = append(there, d.ID)
+			}
+			name := string(f.ID) + " with everything in " + in
+			check.Equal(t, name, wrong(t, f, text), []string(nil))
+			lines := read(t, f, text).Lines
+			for _, id := range there {
+				check.True(t, name+" has "+id, len(lines[id]) > 0)
+			}
+			if f.ID != models.FormatUnattend { // Which is in the order of the passes first.
+				inOrder(t, f, name, text)
+			}
+		}
+	}
+}
+
 // inOrder checks that a file has everything in the order of its format's list. The page
 // shows the line of each beside the list, and what is added goes where the list says.
 func inOrder(t *testing.T, f *directives.Format, name, text string) {
@@ -145,4 +240,23 @@ func TestEveryFileOfOursIsInOrderAndHasNothingWrong(t *testing.T) {
 			inOrder(t, f, string(f.ID), text)
 		}
 	}
+}
+
+func TestAnswersAreCheckedBeforeTheyGoIn(t *testing.T) {
+	f := format(t, "kickstart")
+	for _, bad := range []struct{ id, field, value, word string }{
+		{"selinux", "mode", "enforcng", "one of enforcing"},
+		{"user", "wheel", "yes", "true or false"},
+		{"user", "username", "a\nrootpw x", "one line"},
+		{"user", "shell", "/bin/sh", "Nothing"},
+	} {
+		_, err := f.Place("", bad.id, map[string]string{bad.field: bad.value})
+		check.Field(t, err, bad.field, bad.word)
+	}
+	_, err := f.Place("", "colour", nil)
+	check.Code(t, err, apierr.CodeNotFound)
+
+	// What was left empty has its default, and an expression is as good as any value.
+	check.Contains(t, with(t, f, "", "lang", map[string]string{"lang": " "}), "lang en_US.UTF-8")
+	check.Contains(t, with(t, f, "", "lang", map[string]string{"lang": "{{ locale }}"}), "lang {{ locale }}")
 }
