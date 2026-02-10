@@ -1,0 +1,296 @@
+# ==========================================================================
+# AutoYaST: SUSE Linux Enterprise and openSUSE before Agama
+# ==========================================================================
+#
+# Every element and type here is from YaST's own schema, yast2-schema-default's
+# profile.rng, and a file made of all of them reads as valid against it. The
+# installer reads its profile against the same schema.
+#
+# No release this catalogue installs reads AutoYaST yet: openSUSE Leap 16 and SLES
+# 16 install with Agama, which reads a part of it. So these have been checked
+# against the schema, and not by an install.
+id: autoyast
+# The profile YaST's installer reads, on SUSE Linux Enterprise 15 and openSUSE Leap 15.
+# XML, in sections named for the parts of YaST that read them.
+
+syntax: xml
+prologue: |
+  <?xml version="1.0"?>
+  <!DOCTYPE profile>
+
+# There is no starter file of this format, so a new one is made of these: a profile
+# that installs onto the whole disk without asking, and says when it has finished.
+skeleton:
+  directives:
+    [confirm, language, keyboard, timezone, partitioning, software, root, keep-network, hostname, services, firewall, finish]
+
+elements:
+  profile: 'xmlns="http://www.suse.com/1.0/yast2ns" xmlns:config="http://www.suse.com/1.0/configns"'
+  # Lists say they are, or YaST reads one item and stops.
+  users: 'config:type="list"'
+  post-scripts: 'config:type="list"'
+  init-scripts: 'config:type="list"'
+
+sections:
+  - { id: install,  label: The installer }
+  - { id: system,   label: 'Language, keyboard and time' }
+  - { id: storage,  label: Disk }
+  - { id: software, label: Software }
+  - { id: accounts, label: Accounts }
+  - { id: network,  label: Network and services }
+  - { id: scripts,  label: Scripts }
+
+directives:
+  # -- The installer ------------------------------------------------------
+  - id: confirm
+    label: Install without asking
+    section: install
+    required: true
+    description: >-
+      Starts installing without showing what it is about to do and waiting to be told to
+      go on, and restarts into the installed system when it has finished.
+    path: profile/general
+    insert: |
+      <mode>
+        <confirm config:type="boolean">false</confirm>
+        <final_reboot config:type="boolean">true</final_reboot>
+      </mode>
+
+  # -- Language, keyboard and time ----------------------------------------
+  - id: language
+    label: Language
+    section: system
+    description: The installed system's language.
+    path: profile
+    fields:
+      - { name: language, label: Language, type: text, default: en_US }
+    insert: |
+      <language>
+        <language><< language >></language>
+      </language>
+
+  - id: keyboard
+    label: Keyboard layout
+    section: system
+    description: The keyboard, by YaST's name for it, such as english-us or german.
+    path: profile
+    fields:
+      - { name: keymap, label: Layout, type: text, default: english-us }
+    insert: |
+      <keyboard>
+        <keymap><< keymap >></keymap>
+      </keyboard>
+
+  - id: timezone
+    label: Time zone
+    section: system
+    description: The zone, such as Europe/Berlin, with the hardware clock kept in UTC.
+    path: profile
+    fields:
+      - { name: zone, label: Zone, type: text, default: UTC }
+    insert: |
+      <timezone>
+        <hwclock>UTC</hwclock>
+        <timezone><< zone >></timezone>
+      </timezone>
+
+  # -- Disk ---------------------------------------------------------------
+  - id: partitioning
+    label: The whole of one disk
+    section: storage
+    description: >-
+      Clears the disk and lays it out the way YaST would suggest for it. The disk
+      variable names it; without one it is the first disk of the type disk_type says.
+    path: profile
+    fields:
+      - { name: device, label: Disk, type: text, default: '{{ disk }}' }
+    insert: |
+      <partitioning config:type="list">
+        <drive>
+          <device><< device >></device>
+          <initialize config:type="boolean">true</initialize>
+          <use>all</use>
+        </drive>
+      </partitioning>
+
+  # -- Software -----------------------------------------------------------
+  - id: software
+    label: Patterns and packages
+    section: software
+    description: >-
+      What to install: patterns, which are YaST's sets of packages, and packages on top of
+      them. Without recommended packages, which keeps a server to what was asked for.
+    path: profile
+    fields:
+      - { name: patterns, label: Patterns, type: text, default: base enhanced_base, help: Separated by spaces }
+      - { name: packages, label: Packages, type: text, default: openssh curl, help: Separated by spaces }
+    insert: |
+      <software>
+        <install_recommended config:type="boolean">false</install_recommended>
+        <patterns config:type="list">
+      <% for pattern in patterns.split(" ") %>
+      <% if pattern %>
+          <pattern><< pattern >></pattern>
+      <% endif %>
+      <% endfor %>
+        </patterns>
+        <packages config:type="list">
+      <% for package in packages.split(" ") %>
+      <% if package %>
+          <package><< package >></package>
+      <% endif %>
+      <% endfor %>
+        </packages>
+      </software>
+
+  # -- Accounts -----------------------------------------------------------
+  - id: root
+    label: Root's password and keys
+    section: accounts
+    description: >-
+      Root, with the crypt(3) hash in root_password_crypted, from openssl passwd -6, and
+      the SSH keys in root_authorized_keys, one per line.
+    match: '<username>root</username>'
+    path: profile/users
+    insert: |
+      <user>
+        <username>root</username>
+      {% if root_password_crypted %}
+        <user_password>{{ root_password_crypted }}</user_password>
+        <encrypted config:type="boolean">true</encrypted>
+      {% endif %}
+      {% if root_authorized_keys %}
+        <authorized_keys config:type="list">
+      {% for key in root_authorized_keys.split("\n") %}
+      {% if key %}
+          <authorized_key>{{ key | e }}</authorized_key>
+      {% endif %}
+      {% endfor %}
+        </authorized_keys>
+      {% endif %}
+      </user>
+
+  - id: user
+    label: An account
+    section: accounts
+    repeatable: true
+    description: >-
+      An account of its own, with the crypt(3) hash in user_password_crypted, from
+      openssl passwd -6.
+    path: profile/users
+    fields:
+      - { name: name, label: Username, type: text, default: ops }
+      - { name: fullname, label: Full name, type: text, default: Operations }
+    insert: |
+      <user>
+        <username><< name | e >></username>
+        <fullname><< fullname | e >></fullname>
+        <user_password>{{ user_password_crypted }}</user_password>
+        <encrypted config:type="boolean">true</encrypted>
+      </user>
+
+  # -- Network and services -----------------------------------------------
+  - id: keep-network
+    label: Keep the install's network
+    section: network
+    description: >-
+      Gives the installed system the network the installer had, which for a machine
+      booted from here is the one it was given by DHCP or on its command line.
+    path: profile/networking
+    insert: '<keep_install_network config:type="boolean">true</keep_install_network>'
+
+  - id: hostname
+    label: Hostname and domain
+    section: network
+    description: The machine's name, and the domain of its network if it has one.
+    path: profile/networking
+    insert: |
+      <dns>
+        <hostname>{{ hostname.split(".")[0] }}</hostname>
+      {% if domain %}
+        <domain>{{ domain }}</domain>
+      {% endif %}
+      </dns>
+
+  - id: services
+    label: Services to start
+    section: network
+    description: What starts when the machine does, over and above what the packages start themselves.
+    path: profile
+    fields:
+      - { name: services, label: Services, type: text, default: sshd chronyd, help: Separated by spaces }
+    insert: |
+      <services-manager>
+        <services>
+          <enable config:type="list">
+      <% for service in services.split(" ") %>
+      <% if service %>
+            <service><< service >></service>
+      <% endif %>
+      <% endfor %>
+          </enable>
+        </services>
+      </services-manager>
+
+  - id: firewall
+    label: Firewall
+    section: network
+    description: firewalld, on, with SSH let in on the public zone and nothing else.
+    path: profile
+    insert: |
+      <firewall>
+        <enable_firewall config:type="boolean">true</enable_firewall>
+        <start_firewall config:type="boolean">true</start_firewall>
+        <default_zone>public</default_zone>
+        <zones config:type="list">
+          <zone>
+            <name>public</name>
+            <services config:type="list">
+              <service>ssh</service>
+            </services>
+          </zone>
+        </zones>
+      </firewall>
+
+  # -- Scripts ------------------------------------------------------------
+  - id: post-script
+    label: A script once it is installed
+    section: scripts
+    repeatable: true
+    description: >-
+      Runs in the installed system once its packages are in, before its first start. Each
+      needs a file name of its own.
+    path: profile/scripts/post-scripts
+    fields:
+      - { name: name, label: File name, type: text, default: netboot-post }
+      - { name: command, label: Command, type: text, default: 'systemctl enable fstrim.timer' }
+    insert: |
+      <script>
+        <filename><< name >>.sh</filename>
+        <interpreter>shell</interpreter>
+        <source><![CDATA[
+      << command >>
+      ]]></source>
+      </script>
+
+  - id: finish
+    label: Finish, and tell Netboot
+    section: scripts
+    description: >-
+      The first time the installed system starts: sets the I/O scheduler of each disk and
+      the time server, and tells Netboot the install has finished, so the machine boots
+      from its disk from now on. Without that the install is marked as failed when the
+      machine comes back.
+    match: 'include "install-report"'
+    path: profile/scripts/init-scripts
+    # No interpreter: an init script is always a shell script, and the schema refuses
+    # one that says so.
+    insert: |
+      <script>
+        <filename>netboot-finish.sh</filename>
+        <source><![CDATA[
+      {% include "disk-tuning" %}
+      {% include "time-server" %}
+      {% include "install-report" %}
+      ]]></source>
+      </script>

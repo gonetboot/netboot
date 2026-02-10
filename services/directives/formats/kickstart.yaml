@@ -1,0 +1,345 @@
+# ==========================================================================
+# Kickstart — the Red Hat family's installer
+# ==========================================================================
+id: kickstart
+# Anaconda, which installs Red Hat Enterprise Linux, Rocky, AlmaLinux,
+# CentOS Stream and Fedora. Commands, then %packages, then %pre and %post.
+
+syntax: kickstart
+
+# What a file may well say more than once: for each network card, each partition, or each
+# script. Of anything else the installer goes by one.
+several: [network, repo, user, group, sshkey, part, partition, raid, volgroup, logvol, btrfs, '%include', '%pre', '%post']
+
+skeleton:
+  file: kickstart.j2
+  fields:
+    - name: filesystem
+      label: Root filesystem
+      type: choice
+      options: [xfs, ext4, btrfs, per-machine]
+      default: xfs
+      help: Written into the file, or left to the machine's own filesystem variable.
+    - name: swap
+      label: Swap
+      type: choice
+      options: ['none', '1024', '2048', '4096', '8192']
+      default: 'none'
+      help: Megabytes. None gives the root filesystem the whole disk.
+    - name: separate_boot
+      label: Separate /boot
+      type: boolean
+      default: 'true'
+    - name: boot_size
+      label: /boot size (MB)
+      type: text
+      default: '1024'
+
+sections:
+  - { id: mode,         label: Install mode and source }
+  - { id: localisation, label: Language and keyboard }
+  - { id: network,      label: Network }
+  - { id: accounts,     label: Accounts }
+  - { id: security,     label: Security and services }
+  - { id: partitioning, label: Partitioning }
+  - { id: packages,     label: Packages }
+  - { id: scripts,      label: Scripts }
+
+directives:
+  # -- Mode and source ---------------------------------------------------
+  - id: text
+    label: Install without a graphical installer
+    section: mode
+    required: true
+    description: >-
+      A machine being installed over the network has nobody watching it, and
+      the graphical installer needs a video mode it may not get.
+    match: '^(text|graphical|cmdline)$'
+    insert: text
+
+  - id: reboot
+    label: Reboot when it finishes
+    section: mode
+    required: true
+    description: >-
+      Without it the installer waits at a completion screen, which on an
+      unattended install is a machine that never comes back.
+    match: '^(reboot|halt|poweroff|shutdown)\b'
+    fields:
+      - name: action
+        label: When it finishes
+        type: choice
+        options: [reboot, poweroff, halt]
+        default: reboot
+      - { name: eject, label: Eject the media, type: boolean, default: 'true' }
+    insert: '<< action >><% if eject and action == "reboot" %> --eject<% endif %>'
+
+  - id: url
+    label: Installation source
+    section: mode
+    description: >-
+      The tree packages are pulled from. Point it at the media imported
+      here, or at a mirror.
+    match: '^(url|cdrom|nfs|harddrive)\b'
+    fields:
+      - { name: url, label: Repository URL, type: text, default: '{{ repo_url }}' }
+    insert: 'url --url="<< url >>"'
+
+  - id: extra-repo
+    label: An additional repository
+    section: mode
+    repeatable: true
+    description: EPEL, a vendor's repository, or a local mirror of one.
+    fields:
+      - { name: name, label: Name, type: text, default: epel }
+      - { name: url, label: URL, type: text, default: '' }
+    insert: 'repo --name="<< name >>" --baseurl="<< url >>"'
+
+  # -- Language and keyboard ---------------------------------------------
+  - id: lang
+    label: Language and locale
+    section: localisation
+    required: true
+    description: The system locale, and the installer's own language.
+    fields:
+      - { name: lang, label: Locale, type: text, default: en_US.UTF-8 }
+    insert: lang << lang >>
+
+  - id: keyboard
+    label: Keyboard layout
+    section: localisation
+    required: true
+    description: The console keyboard layout.
+    fields:
+      - { name: layout, label: Layout, type: text, default: us }
+    insert: keyboard --xlayouts=<< layout >>
+
+  - id: timezone
+    label: Time zone
+    section: localisation
+    required: true
+    description: The zone, and whether the hardware clock is UTC.
+    fields:
+      - { name: zone, label: Zone, type: text, default: UTC }
+      - { name: utc, label: Hardware clock is UTC, type: boolean, default: 'true' }
+    insert: 'timezone << zone >><% if utc %> --utc<% endif %>'
+
+  # -- Network -----------------------------------------------------------
+  - id: network-static
+    label: Static addressing from the inventory
+    section: network
+    required: true
+    description: >-
+      Addresses the interface the machine installs over from what is
+      recorded about it here. Deliberately one long line — a kickstart
+      continues a line with a trailing backslash, and a backslash followed
+      by a line a condition left empty ends the command early and takes
+      every option after it with it, silently.
+    insert: 'network --bootproto=static --device={{ primary.mac_address | default(primary_interface, true) }} --ip={{ primary.ip_address }} --netmask={{ primary.netmask }} --gateway={{ primary.if_gateway | default(gateway, true) }} --nameserver={{ name_servers | join(",") }} --hostname={{ hostname }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes --noipv6'
+
+  - id: network-dhcp
+    label: Address by DHCP instead
+    section: network
+    instead_of: network-static
+    description: For a machine whose address is handed out rather than recorded here.
+    match: '^network\s.*--bootproto=dhcp\b'
+    insert: 'network --bootproto=dhcp --device=link --hostname={{ hostname }} --activate --onboot=yes'
+
+  # -- Accounts ----------------------------------------------------------
+  - id: rootpw
+    label: Root password
+    section: accounts
+    description: >-
+      A hash, never a plain password — a kickstart is served over the
+      network to a machine that has not authenticated. Produce one with
+      openssl passwd -6.
+    insert: rootpw --iscrypted {{ root_password_crypted }}
+
+  - id: rootpw-locked
+    label: Lock the root password
+    section: accounts
+    instead_of: rootpw
+    description: >-
+      For a machine reached by key only. Install a key as well, or nobody
+      will be able to log in to the machine this builds.
+    match: '^rootpw\s.*--lock\b'
+    insert: rootpw --lock
+
+  - id: user
+    label: An unprivileged account
+    section: accounts
+    description: One local account, optionally in the wheel group.
+    fields:
+      - { name: username, label: Username, type: text, default: admin }
+      - { name: wheel, label: Allow sudo, type: boolean, default: 'true' }
+    insert: 'user --name=<< username >><% if wheel %> --groups=wheel<% endif %> --iscrypted --password={{ user_password_crypted }}'
+
+  - id: sshkey
+    label: An SSH key for root
+    section: accounts
+    description: >-
+      Anaconda's own way of installing a key, which runs before %post and
+      works even if a later script fails.
+    insert: 'sshkey --username=root "{{ root_authorized_keys }}"'
+
+  # -- Security and services ---------------------------------------------
+  - id: selinux
+    label: SELinux
+    section: security
+    description: >-
+      Enforcing unless something concrete needs otherwise. Turning it off
+      because something broke once is how it stays off for years.
+    fields:
+      - name: mode
+        label: Mode
+        type: choice
+        options: [enforcing, permissive, disabled]
+        default: enforcing
+    insert: selinux --<< mode >>
+
+  - id: firewall
+    label: Firewall
+    section: security
+    description: Enabled, with the services this machine should answer on.
+    fields:
+      - { name: services, label: Allowed services, type: text, default: ssh }
+    insert: 'firewall --enabled --service=<< services >>'
+
+  - id: services
+    label: Services to enable
+    section: security
+    description: What starts at boot, over and above what the packages enable themselves.
+    fields:
+      - { name: enabled, label: Enabled, type: text, default: 'sshd,chronyd' }
+    insert: services --enabled=<< enabled >>
+
+  - id: firstboot
+    label: Skip the first-boot wizard
+    section: security
+    required: true
+    description: >-
+      Otherwise the machine's first boot waits for somebody to answer a
+      setup screen it has no need to ask.
+    insert: firstboot --disable
+
+  - id: authselect
+    label: Password hashing
+    section: security
+    description: Shadow passwords hashed with SHA-512.
+    match: '^(authselect|authconfig|auth)\b'
+    insert: authselect --useshadow --passalgo=sha512
+
+  # -- Partitioning ------------------------------------------------------
+  - id: disk-layout
+    label: Disk and partitions
+    section: partitioning
+    required: true
+    description: >-
+      Reads the layout the script before the install writes, which has to be
+      written then because that is the first moment the disk's name is known.
+    # Not ignoredisk, which says which disks are left alone, and does so for autopart too.
+    match: '^(%include\s+/tmp/netboot-disk\.ks|(part|partition|reqpart|raid|volgroup|logvol|btrfs)\b)'
+    insert: '%include /tmp/netboot-disk.ks'
+
+  - id: autopart
+    label: Let anaconda decide instead
+    section: partitioning
+    instead_of: disk-layout
+    description: >-
+      Anaconda's own layout, which is LVM with a separate /home on anything
+      large enough. Simpler to write and harder to predict.
+    fields:
+      - name: type
+        label: Type
+        type: choice
+        options: [plain, lvm, btrfs, thinp]
+        default: lvm
+    insert: 'autopart --type=<< type >> --fstype={{ filesystem }} --nohome'
+
+  - id: bootloader
+    label: Boot loader
+    section: partitioning
+    required: true
+    description: >-
+      The kernel arguments here are the installed machine's, not the ones
+      the installer was booted with — those have finished by then.
+    fields:
+      - { name: options, label: Kernel arguments, type: text, default: 'console=tty0 console=ttyS0,115200n8' }
+    insert: 'bootloader --location=mbr --append="<< options >>"'
+
+  # -- Packages ----------------------------------------------------------
+  - id: packages
+    label: Packages to install
+    section: packages
+    required: true
+    description: >-
+      The group to start from and the packages on top of it. --ignoremissing
+      keeps a package that has gone away between releases from failing the
+      whole install, but an environment its tree does not have stops at a menu:
+      @core is on every tree.
+    fields:
+      - name: environment
+        label: Start from
+        type: choice
+        options: ['@core', '@^minimal-environment', '@^server-product-environment', '@^custom-environment']
+        default: '@core'
+      - { name: packages, label: Packages, type: text, default: "openssh-server\nsudo\npython3\ncurl\nchrony" }
+    insert: |
+      %packages --ignoremissing
+      << environment >>
+      << packages >>
+      {% if filesystem == "xfs" %}
+      xfsprogs
+      {% endif %}
+      %end
+
+  # -- Scripts -----------------------------------------------------------
+  - id: pre
+    label: Find the disk and lay it out
+    section: scripts
+    description: >-
+      Runs in the installer, before anaconda looks at the disk. Finds the machine's
+      disk on any bus, clears it, and writes the layout. With more than one disk it
+      could mean it stops and says which it found. The disk and disk_type variables
+      narrow it down. reqpart is whatever the firmware needs.
+    fields:
+      - { name: separate_boot, label: Separate /boot, type: boolean, default: 'true' }
+      - { name: boot_size, label: /boot size (MB), type: text, default: '1024' }
+      - name: swap
+        label: Swap
+        type: choice
+        options: ['none', '1024', '2048', '4096', '8192']
+        default: 'none'
+    insert: |
+      %pre --erroronfail
+      {% include "find-disk" %}
+      {% include "wipe-disk" %}
+      {
+        echo "ignoredisk --only-use=$DISK_NAME"
+        echo "clearpart --drives=$DISK_NAME --all --initlabel --disklabel=gpt"
+        echo "zerombr"
+        echo "reqpart"
+      <% if separate_boot %>
+        echo "part /boot --fstype={{ filesystem }} --size=<< boot_size >> --ondisk=$DISK_NAME"
+      <% endif %>
+      <% if swap != "none" %>
+        echo "part swap --fstype=swap --size=<< swap >> --ondisk=$DISK_NAME"
+      <% endif %>
+        echo "part / --fstype={{ filesystem }} --size=1 --grow --ondisk=$DISK_NAME"
+      } > /tmp/netboot-disk.ks
+      %end
+
+  - id: post
+    label: After the install
+    section: scripts
+    description: >-
+      Runs inside the installed system. The snippets are plain shell and
+      need no folding here — a %post is a script, and a script may have
+      newlines in it.
+    insert: |
+      %post --erroronfail --log=/root/netboot-post.log
+      {% include "disk-tuning" %}
+      {% include "network-keyfiles" %}
+      {% include "ssh-authorized-keys" %}
+      {% include "install-report" %}
+      %end
