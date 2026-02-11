@@ -15,6 +15,7 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -173,6 +174,50 @@ func TestManyWritersAtOnceAllGetTheirTurn(t *testing.T) {
 	var s shelf
 	check.OK(t, gdb.First(&s, 1).Error)
 	check.Equal(t, "the count", s.Name, fmt.Sprint(writers))
+}
+
+func TestOneThatIsAloneKeepsARuleThatNoIndexHolds(t *testing.T) {
+	t.Parallel()
+	gdb := shelves(t)
+	const writers = 8
+	connect(t, gdb, writers)
+	var wg sync.WaitGroup
+	for i := range writers {
+		wg.Go(func() {
+			// The rule is that there is one shelf at most.
+			if err := db.InTx(t.Context(), gdb, func(tx *gorm.DB) error {
+				if err := db.Alone(tx, "shelves"); err != nil {
+					return err
+				}
+				var n int64
+				if err := tx.Model(&shelf{}).Count(&n).Error; err != nil || n > 0 {
+					return err
+				}
+				return tx.Create(&shelf{Name: fmt.Sprint(i)}).Error
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	var n int64
+	check.OK(t, gdb.Model(&shelf{}).Count(&n).Error)
+	check.Equal(t, "shelves", n, int64(1))
+}
+
+// connect opens connections beforehand. It takes longer than what some tests do with one, and
+// those would never do it at the same time.
+func connect(t *testing.T, gdb *gorm.DB, n int) {
+	t.Helper()
+	pool := check.Must[*sql.DB](t)(gdb.DB())
+	pool.SetMaxIdleConns(n)
+	open := make([]*sql.Conn, n)
+	for i := range open {
+		open[i] = check.Must[*sql.Conn](t)(pool.Conn(t.Context()))
+	}
+	for _, conn := range open {
+		check.OK(t, conn.Close())
+	}
 }
 
 func TestContaining(t *testing.T) {

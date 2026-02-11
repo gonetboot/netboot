@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // attempts is how often a transaction is tried when it keeps losing to others.
@@ -57,6 +58,24 @@ func InTx(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
 		}
 	}
 	return fmt.Errorf("the database was busy %d times over: %w", attempts, err)
+}
+
+// Alone has a transaction be the only one that writes to a table until it is done. It is for a
+// rule that no index can hold: two that look at the same moment would both find it kept.
+//
+// It comes first in the transaction. MySQL goes on seeing what was there when it first looked.
+func Alone(tx *gorm.DB, table string) error {
+	switch tx.Name() {
+	case Postgres:
+		return tx.Exec("LOCK TABLE ? IN SHARE ROW EXCLUSIVE MODE", clause.Table{Name: table}).Error
+	case MySQL:
+		// This holds every row, and the room for another. Of two that find no row at all, one
+		// is made to begin again, which InTx does.
+		var ids []uint64
+		return tx.Table(table).Clauses(clause.Locking{Strength: "UPDATE"}).Pluck("id", &ids).Error
+	default:
+		return nil // InTx lets one at a time write to SQLite.
+	}
 }
 
 // pause waits longer before each attempt, and never quite as long as another transaction
