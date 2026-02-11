@@ -41,7 +41,9 @@ import (
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/logbook"
+	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/settings"
+	"github.com/gonetboot/netboot/services/states"
 )
 
 // App is a server, put together and not yet listening.
@@ -87,6 +89,7 @@ func New(ctx context.Context, cfg config.Config, version string, gdb *gorm.DB, l
 		V1: v1.Deps{
 			Accounts: a.accounts,
 			Settings: set,
+			Networks: networks.New(gdb, log, states.New(gdb), ownAddresses(set, log)),
 			Log:      book,
 			Server: general.Server{
 				Version: version, StartedAt: time.Now(), Address: cfg.Addr, Engine: cfg.Database.Brand, Database: cfg.Database.Name,

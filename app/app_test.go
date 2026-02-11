@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,9 +29,12 @@ import (
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 func TestHealth(t *testing.T) {
@@ -84,6 +88,15 @@ func TestEveryAnswerSaysWhatABrowserMayDoWithIt(t *testing.T) {
 		check.Equal(t, "being put into another page", header.Get("X-Frame-Options"), "DENY")
 		check.True(t, "it has its number", header.Get("X-Request-ID") != "")
 	}
+}
+
+// Every computer is at 127.0.0.1, so on a network around that there is the one of this test.
+func TestNoMachineIsOfferedAnAddressOfTheServer(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	network := seed.Network(t, server.DB, "Loopback", "127.0.0.0/24")
+	free := server.As(models.RoleViewer).Get(fmt.Sprintf("/api/v1/networks/%d/free?count=256", network.ID)).Is(http.StatusOK)
+	check.True(t, "its own is not free", !slices.Contains(apptest.Read[response.List[string]](free).Items, "127.0.0.1"))
 }
 
 func TestAWrongMethodIsRefused(t *testing.T) {

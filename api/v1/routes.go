@@ -20,6 +20,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/auth"
 	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/api/v1/logs"
+	"github.com/gonetboot/netboot/api/v1/networks"
 	"github.com/gonetboot/netboot/api/v1/sessions"
 	"github.com/gonetboot/netboot/api/v1/tokens"
 	"github.com/gonetboot/netboot/api/v1/users"
@@ -27,6 +28,7 @@ import (
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/logbook"
+	networkservice "github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/settings"
 )
 
@@ -34,6 +36,7 @@ import (
 type Deps struct {
 	Accounts *accounts.Service
 	Settings *settings.Service
+	Networks *networkservice.Service
 	Log      *logbook.Book
 	Server   general.Server
 }
@@ -53,6 +56,7 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 
 	// Everybody else has a password of their own.
 	viewer := known.Group("", middlewares.OwnPassword())
+	operator := viewer.Group("", middlewares.AtLeast(models.RoleOperator))
 	admin := viewer.Group("", middlewares.AtLeast(models.RoleAdmin))
 
 	auth.RegisterRoutes(public, known, auth.NewHandler(d.Accounts))
@@ -61,4 +65,5 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	users.RegisterRoutes(admin.Group("", middlewares.InPerson()), users.NewHandler(d.Accounts))
 	general.RegisterRoutes(admin, general.NewHandler(d.Settings, d.Server))
 	logs.RegisterRoutes(admin, logs.NewHandler(d.Log))
+	networks.RegisterRoutes(viewer, operator, networks.NewHandler(d.Networks))
 }

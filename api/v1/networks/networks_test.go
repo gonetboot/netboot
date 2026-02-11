@@ -1,0 +1,136 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package networks_test
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/app/apptest"
+	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
+)
+
+type body = map[string]any
+
+// All of them are among the addresses that are kept for examples, so that no address of the
+// computer these tests run on is one of them.
+const (
+	path   = "/api/v1/networks"
+	subnet = "198.51.100.0/24"
+)
+
+func TestAnOperatorKeepsTheNetworks(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t, func(cfg *config.Config) {
+		cfg.Settings = map[string]string{"PUBLIC_URL": "http://198.51.100.5:8080"}
+	})
+	operator, viewer := server.As(models.RoleOperator), server.As(models.RoleViewer)
+
+	made := apptest.Read[body](operator.Survive("POST", path, body{
+		"name": "Servers", "comment": "Racks 1 to 4", "subnet": subnet, "gateway": "198.51.100.1",
+		"name_servers": []string{"198.51.100.53"}, "domain": "example.net", "mtu": 9000,
+		"range_from": "198.51.100.150", "range_to": "198.51.100.199",
+	}).Is(201))
+	check.Equal(t, "what was made", made, body{
+		"id": 1.0, "name": "Servers", "comment": "Racks 1 to 4", "subnet": subnet, "gateway": "198.51.100.1",
+		"name_servers": []any{"198.51.100.53"}, "domain": "example.net", "mtu": 9000.0,
+		"range_from": "198.51.100.150", "range_to": "198.51.100.199",
+	})
+	refused := apptest.Read[response.ErrorBody](operator.Post(path, body{"name": "servers", "subnet": "198.51.100.128/25"}).Is(422))
+	check.Contains(t, refused.Fields["name"], "called Servers already")
+	check.Contains(t, refused.Fields["subnet"], "overlaps Servers")
+
+	at := path + "/1"
+	row := &models.Network{ID: 1}
+	web := seed.Machine(t, server.DB, "web01", seed.On("eno1", "02:00:00:00:00:01", "198.51.100.21"))
+	given := seed.Lease(t, server.DB, row, "198.51.100.150", "9c:6b:00:1e:42:a7", func(l *models.Lease) { l.Hostname = "printer" })
+	aside := seed.Lease(t, server.DB, row, "198.51.100.158", "", func(l *models.Lease) { l.State = models.LeaseAside })
+
+	list := apptest.Read[response.List[body]](viewer.Survive("GET", path, nil).Is(200))
+	of := func(address, kind string, machine any) body {
+		return body{"address": address, "kind": kind, "machine_id": machine}
+	}
+	check.Equal(t, "the addresses that are in use", list.Items[0]["addresses"], []any{
+		of("198.51.100.1", "gateway", nil), of("198.51.100.5", "server", nil), of("198.51.100.21", "machine", float64(web.ID)),
+		of("198.51.100.150", "lease", nil), of("198.51.100.158", "aside", nil),
+	})
+
+	one := apptest.Read[struct {
+		Name      string
+		Addresses []body
+	}](viewer.Survive("GET", at, nil).Is(200))
+	check.Equal(t, "the machine that has one", one.Addresses[2]["machine"].(body)["name"], "web01")
+	check.Equal(t, "and its MAC", one.Addresses[2]["mac"], "02:00:00:00:00:01")
+	check.Equal(t, "somebody else", []any{one.Addresses[3]["mac"], one.Addresses[3]["hostname"], one.Addresses[3]["lease_id"], one.Addresses[3]["machine"]},
+		[]any{"9c:6b:00:1e:42:a7", "printer", float64(given.ID), nil})
+	check.Equal(t, "until when", one.Addresses[3]["until"], given.ExpiresAt.Format("2006-01-02T15:04:05.999Z"))
+
+	free := func(query string) response.List[string] {
+		return apptest.Read[response.List[string]](viewer.Survive("GET", at+"/free"+query, nil).Is(200))
+	}
+	check.Equal(t, "the next free one", free("").Items, []string{"198.51.100.2"})
+	check.Equal(t, "three of them", free("?count=3").Items, []string{"198.51.100.2", "198.51.100.3", "198.51.100.4"})
+	check.Equal(t, "all of them", len(free("?count=1000").Items), 254-5)
+
+	operator.Survive("DELETE", fmt.Sprint(at, "/leases/", aside.ID), nil).Is(204)
+	operator.Delete(fmt.Sprint(at, "/leases/", given.ID)).Is(404)
+
+	changed := apptest.Read[body](operator.Survive("PATCH", at, body{"range_from": "", "range_to": "", "name_servers": []string{}}).Is(200))
+	check.Equal(t, "it gives out none now", []any{changed["range_from"], changed["range_to"], changed["name_servers"]}, []any{"", "", []any{}})
+	check.Equal(t, "and is otherwise as it was", []any{changed["name"], changed["gateway"]}, []any{"Servers", "198.51.100.1"})
+
+	kept := apptest.Read[response.ErrorBody](operator.Delete(at).Is(409))
+	check.Equal(t, "what kind of refusal it is", kept.Code, apierr.CodeInUse)
+	check.Contains(t, kept.Error, "Servers still has web01 on it.")
+	check.OK(t, server.DB.Delete(web).Error)
+	operator.Survive("DELETE", at, nil).Is(204)
+	for _, method := range []string{http.MethodGet, http.MethodPatch, http.MethodDelete} {
+		operator.Do(method, at, body{}).Is(404)
+	}
+	viewer.Get(at + "/free").Is(404)
+}
+
+func TestHowManyFreeAddressesAreTold(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	network := seed.Network(t, server.DB, "Campus", "198.18.0.0/22")
+	viewer := server.As(models.RoleViewer)
+	for query, count := range map[string]int{
+		"": 1, "?count=1": 1, "?count=7": 7, "?count=256": 256, "?count=257": 256,
+		"?count=0": 1, "?count=-7": 1, "?count=all": 1,
+	} {
+		free := apptest.Read[response.List[string]](viewer.Get(fmt.Sprintf("%s/%d/free%s", path, network.ID, query)).Is(200))
+		check.Equal(t, "how many with "+query, len(free.Items), count)
+	}
+}
+
+func TestWhatIsNotANetworkIsRefused(t *testing.T) {
+	t.Parallel()
+	operator := apptest.Start(t).As(models.RoleOperator)
+	for _, answer := range []*apptest.Answer{
+		operator.Get(path + "/x"), operator.Delete(path + "/0"), operator.Patch(path+"/x", body{}), operator.Get(path + "/x/free"),
+		operator.Delete(path + "/x/leases/1"), operator.Delete(path + "/1/leases/x"),
+		operator.Post(path, "nonsense"), operator.Patch(path+"/1", "nonsense"), operator.Patch(path+"/1", body{"range_start": ""}),
+	} {
+		answer.Is(400)
+	}
+	wrong := apptest.Read[response.ErrorBody](operator.Post(path, `{"name": "Lab", "mtu": "large"}`).Is(422))
+	check.Equal(t, "what is wrong", wrong.Fields, map[string]string{"mtu": "This has to be a number."})
+}

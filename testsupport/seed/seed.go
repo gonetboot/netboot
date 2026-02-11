@@ -19,6 +19,7 @@ package seed
 import (
 	"net/netip"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -45,6 +46,16 @@ func IP(text string) models.IP { return models.IP{Addr: netip.MustParseAddr(text
 func Network(t testing.TB, gdb *gorm.DB, name, subnet string, changes ...func(*models.Network)) *models.Network {
 	t.Helper()
 	return save(t, gdb, &models.Network{Name: name, Subnet: models.Subnet{Prefix: netip.MustParsePrefix(subnet)}}, changes)
+}
+
+// Lease adds an address that a network has given out, which is somebody's for an hour.
+func Lease(
+	t testing.TB, gdb *gorm.DB, network *models.Network, address string, mac models.MAC, changes ...func(*models.Lease),
+) *models.Lease {
+	t.Helper()
+	return save(t, gdb, &models.Lease{
+		NetworkID: network.ID, Address: IP(address), MAC: mac, State: models.LeaseTaken, ExpiresAt: db.Now().Add(time.Hour),
+	}, changes)
 }
 
 // Template adds an answer file.
