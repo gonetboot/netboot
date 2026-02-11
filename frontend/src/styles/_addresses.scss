@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The addresses of a network, a square each, and the key to them.
+.nb-map {
+  display: grid;
+  grid-template-columns: repeat(32, minmax(0, 1fr));
+  gap: 3px;
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+  }
+}
+.nb-map-lg {
+  gap: 5px;
+  @include media-breakpoint-down(sm) {
+    gap: 4px;
+  }
+}
+.nb-map-sm {
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+}
+.nb-look > .nb-addresses {
+  width: 100%;
+  @include media-breakpoint-down(sm) {
+    width: px(96);
+  }
+}
+
+.nb-spot {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 28%;
+  background: var(--nb-soft-2);
+}
+.nb-spot-machine {
+  background: var(--nb-on);
+}
+.nb-spot-lease {
+  background: var(--nb-amb);
+}
+.nb-spot-aside {
+  background: var(--nb-red);
+}
+.nb-spot-own {
+  background: var(--nb-mut);
+}
+.nb-spot-free {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nb-on) 55%, transparent);
+}
+// A block of which some are in use.
+.nb-spot-some {
+  background: color-mix(in srgb, var(--nb-on) calc(var(--nb-part) * 1%), var(--nb-soft-2));
+}
+.nb-spot-me {
+  z-index: 1;
+  outline: 3px solid var(--nb-ink);
+  outline-offset: 2px;
+}
+.nb-spot-opens {
+  cursor: pointer;
+}
+
+// The large one has the number of each row before it, which a phone has no room for.
+.nb-map-rows {
+  display: grid;
+  grid-template-columns: minmax(px(34), auto) minmax(0, 1fr);
+  gap: px(10);
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.nb-map-numbers {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 5px;
+  color: var(--nb-mut);
+  font-size: px(12.5);
+  > span {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  @include media-breakpoint-down(sm) {
+    display: none;
+  }
+}
+.nb-map-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(12);
+  margin-bottom: px(12);
+  color: var(--nb-mut);
+  font-size: px(14);
+}
+
+// Who has the address that is pointed at. Near an edge it does not stand in the middle, or it would reach over it.
+.nb-tell {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + #{px(11)});
+  left: 50%;
+  width: max-content;
+  max-width: px(240);
+  padding: px(8) px(13);
+  border-radius: px(13);
+  background: var(--nb-now);
+  color: var(--nb-now-t);
+  font-size: px(13);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transform: translateX(-50%);
+  small {
+    display: block;
+    color: var(--nb-now-m);
+    font-size: inherit;
+    font-weight: 500;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    border: px(7) solid transparent;
+    border-bottom-color: var(--nb-now);
+    transform: translateX(-50%);
+  }
+  @include media-breakpoint-down(sm) {
+    display: none;
+  }
+}
+.nb-tell-begin {
+  left: 0;
+  transform: none;
+  &::after {
+    left: px(14);
+  }
+}
+.nb-tell-end {
+  right: 0;
+  left: auto;
+  transform: none;
+  &::after {
+    right: 0;
+    left: auto;
+    transform: none;
+  }
+}
+
+.nb-map-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(8) px(20);
+  margin-top: px(16);
+  color: var(--nb-mut);
+  font-size: px(14);
+  li {
+    display: flex;
+    align-items: center;
+    gap: px(8);
+  }
+  b {
+    color: var(--nb-ink);
+  }
+  .nb-spot {
+    flex: none;
+    width: px(14);
+    height: px(14);
+    border-radius: px(4);
+  }
+  .nb-spot + .nb-spot {
+    margin-left: px(-5);
+  }
+  .nb-spot-me {
+    outline-width: 2px;
+    outline-offset: 1px;
+  }
+}

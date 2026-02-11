@@ -22,3 +22,36 @@ export interface Machine {
   reason: string; // why its installer stopped
   installed_at: string | null;
 }
+
+// What an address is in use for.
+export type AddressKind =
+  | "gateway"
+  | "server" // this one
+  | "machine" // it is set to have it
+  | "lease" // given out by DHCP, to a machine or to somebody who is none of ours
+  | "aside"; // given to nobody for a while, because something else answered to it
+
+export interface Address {
+  address: string;
+  kind: AddressKind;
+  machine_id: number | null;
+}
+
+// What machines on a network are told.
+export interface NetworkSettings {
+  name: string;
+  comment: string;
+  subnet: string; // as in 10.20.0.0/24
+  gateway: string;
+  name_servers: string[];
+  domain: string;
+  mtu: number; // 0 where they are told none
+  range_from: string; // what is given out here, both of them included, and nothing where none is
+  range_to: string;
+}
+
+// A network, with those of its addresses that are in use.
+export interface Network<A extends Address = Address> extends NetworkSettings {
+  id: number;
+  addresses: A[];
+}
