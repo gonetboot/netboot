@@ -31,12 +31,19 @@ var seeds = []string{
 
 func addSeeds(f *testing.F, add func(text string)) {
 	f.Helper()
-	_, files := load(f)
+	all, files := load(f)
 	for _, seed := range seeds {
 		add(seed)
 	}
 	for _, s := range files.Starters {
 		add(s.Text)
+	}
+	for _, format := range all.Formats {
+		text, err := format.Start(nil)
+		if err != nil {
+			f.Fatal(err)
+		}
+		add(text)
 	}
 }
 

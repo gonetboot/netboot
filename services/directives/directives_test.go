@@ -15,6 +15,7 @@ package directives_test
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -145,7 +146,11 @@ func fields(t *testing.T, of string, all []directives.Field) {
 // texts are what somebody may have when putting a directive in.
 func texts(t *testing.T, f *directives.Format) map[string]string {
 	t.Helper()
-	return map[string]string{"nothing": "", "the starter": starter(t, f.ID)}
+	all := map[string]string{"nothing": "", "a new file": check.Must[string](t)(f.Start(nil))}
+	if f.Starter == "" { // Otherwise a new file is the starter.
+		all["the starter"] = starter(t, f.ID)
+	}
+	return all
 }
 
 func TestEveryDirectiveGoesIntoEveryFile(t *testing.T) {
@@ -235,9 +240,53 @@ func TestEveryFileOfOursIsInOrderAndHasNothingWrong(t *testing.T) {
 	t.Parallel()
 	all, _ := load(t)
 	for _, f := range all.Formats {
-		if text := starter(t, f.ID); text != "" {
-			check.Equal(t, string(f.ID), read(t, f, text).Problems, []directives.Problem(nil))
-			inOrder(t, f, string(f.ID), text)
+		ours := []string{starter(t, f.ID)}
+		for _, choices := range answers(f.Choices) {
+			ours = append(ours, check.Must[string](t)(f.Start(choices)))
+		}
+		for i, text := range ours {
+			if text != "" {
+				name := fmt.Sprintf("%s %d", f.ID, i)
+				check.Equal(t, name, read(t, f, text).Problems, []directives.Problem(nil))
+				inOrder(t, f, name, text)
+			}
+		}
+	}
+}
+
+// A tag at the end of a line takes the line break with it. A list of packages once ran into the
+// line after it that way, and the installer looked for one called xfsprogsd-i. Nothing depends
+// on line breaks in JSON, and a filter makes one line of what is in it anyway.
+func TestNoLineOfOursTakesTheNext(t *testing.T) {
+	t.Parallel()
+	all, files := load(t)
+	const tag = `(\{%[^}]*%\}|\{#[^}]*#\})`
+	ends := regexp.MustCompile(tag + `\s*$`)
+	nothingElse := regexp.MustCompile(`^\s*(` + tag + `\s*)+$`)
+	filter := regexp.MustCompile(`\{%-?\s*filter\b[^}]*%\}\s*$`)
+	whole := func(name, text string) {
+		lines := strings.Split(text, "\n")
+		for i, line := range lines[:len(lines)-1] {
+			if ends.MatchString(line) && !nothingElse.MatchString(line) && !filter.MatchString(line) {
+				check.Equal(t, fmt.Sprintf("%s after line %d", name, i+1), strings.TrimSpace(lines[i+1]), "")
+			}
+		}
+	}
+
+	for _, file := range slices.Concat(files.Starters, files.Snippets) {
+		whole(file.Name, file.Text)
+	}
+	for _, f := range all.Formats {
+		if f.ID == models.FormatIgnition {
+			continue
+		}
+		for _, choices := range answers(f.Choices) {
+			whole(string(f.ID), check.Must[string](t)(f.Start(choices)))
+		}
+		for _, d := range directivesOf(f) {
+			for _, values := range answers(d.Fields) {
+				whole(string(f.ID)+" "+d.ID, with(t, f, "", d.ID, values))
+			}
 		}
 	}
 }
@@ -255,6 +304,8 @@ func TestAnswersAreCheckedBeforeTheyGoIn(t *testing.T) {
 	}
 	_, err := f.Place("", "colour", nil)
 	check.Code(t, err, apierr.CodeNotFound)
+	_, err = f.Start(map[string]string{"swap": "a lot"})
+	check.Field(t, err, "swap", "one of")
 
 	// What was left empty has its default, and an expression is as good as any value.
 	check.Contains(t, with(t, f, "", "lang", map[string]string{"lang": " "}), "lang en_US.UTF-8")
