@@ -1,0 +1,26 @@
+# Clear whatever is already on the disk in $DISK, before the installer looks at it.
+#
+# Reinstalling is the normal case rather than the exception, and an installer
+# that finds a volume group, an mdadm superblock or a partition table it did not
+# make will stop and ask what to do about it — with nobody there to answer. The
+# machine then sits at a prompt until somebody opens a console, which is the
+# failure that makes an unattended install not unattended.
+#
+# Every command is guarded, so the ones a particular installer environment does
+# not ship are skipped rather than fatal. Between them they cover the four ways
+# a disk says it is in use: LVM, MD, a filesystem signature and a GPT label.
+#
+# This destroys what is on that disk and touches no other, and with no disk in $DISK
+# it goes no further. The find-disk snippet is what puts one there.
+[ -b "$DISK" ] || exit 1
+vgchange -an > /dev/null 2>&1 || true
+mdadm --stop --scan > /dev/null 2>&1 || true
+wipefs --all --force "$DISK" > /dev/null 2>&1 || true
+sgdisk --zap-all "$DISK" > /dev/null 2>&1 || true
+
+# The last resort, for an installer environment that has none of the above.
+# Both ends: a GPT keeps a copy of itself in the final sectors, and a disk with
+# a cleared front and an intact backup label is the one state that confuses
+# every tool that looks at it afterwards.
+dd if=/dev/zero of="$DISK" bs=512 count=34 > /dev/null 2>&1 || true
+dd if=/dev/zero of="$DISK" bs=512 count=34 seek=$(( $(blockdev --getsz "$DISK") - 34 )) > /dev/null 2>&1 || true

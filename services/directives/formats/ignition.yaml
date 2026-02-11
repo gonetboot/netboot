@@ -1,0 +1,155 @@
+# ==========================================================================
+# Ignition: Fedora CoreOS, Flatcar and RHEL CoreOS
+# ==========================================================================
+#
+# Every key here is from Ignition's configuration specification, version 3.4.0,
+# and a file made of all of them passes ignition-validate.
+#
+# No release this catalogue installs boots with Ignition yet, so these have been
+# checked against Ignition's own validator, and not by an install.
+#
+# JSON has no room for a condition around something in a list, which would leave
+# the comma before it with nothing after it. So what depends on the machine depends
+# inside a value, never around one.
+id: ignition
+# What Fedora CoreOS and Flatcar read the first time they start, before anything else
+# does. JSON, applied once and never again.
+
+syntax: json
+
+# There is no starter file of this format, so a new one is made of these.
+skeleton:
+  directives: [version, core, hostname, network, timezone, report]
+
+sections:
+  - { id: ignition, label: The configuration }
+  - { id: accounts, label: Accounts }
+  - { id: files,    label: Files }
+  - { id: system,   label: The system }
+
+directives:
+  # -- The configuration --------------------------------------------------
+  - id: version
+    label: Specification version
+    section: ignition
+    required: true
+    description: >-
+      Which version of Ignition's configuration this is. Ignition refuses a file without
+      it. 3.4.0 is read by every current Fedora CoreOS and Flatcar.
+    path: ''
+    fields:
+      - { name: version, label: Version, type: choice, options: [3.4.0, 3.3.0], default: 3.4.0 }
+    insert: |
+      "ignition": {
+        "version": "<< version >>"
+      }
+
+  # -- Accounts -----------------------------------------------------------
+  - id: core
+    label: The core account's keys and password
+    section: accounts
+    description: >-
+      The SSH keys in root_authorized_keys, one per line, and the crypt(3) hash in
+      root_password_crypted, for core, the account these systems have instead of root.
+    match: '"name"\s*:\s*"core"'
+    path: passwd/users[]
+    insert: |
+      {
+        "name": "core"{% if root_password_crypted %},
+        "passwordHash": {{ root_password_crypted | tojson }}{% endif %}{% if root_authorized_keys %},
+        "sshAuthorizedKeys": {{ root_authorized_keys.split("\n") | select | list | tojson }}{% endif %}
+      }
+
+  # -- Files --------------------------------------------------------------
+  - id: hostname
+    label: Hostname
+    section: files
+    description: The machine's name, without its domain, in /etc/hostname.
+    match: '"path"\s*:\s*"/etc/hostname"'
+    path: storage/files[]
+    insert: |
+      {
+        "path": "/etc/hostname",
+        "mode": 420,
+        "overwrite": true,
+        "contents": {
+          "source": "data:,{{ hostname.split(".")[0] | urlencode }}"
+        }
+      }
+
+  - id: network
+    label: The primary interface's address
+    section: files
+    description: >-
+      A NetworkManager connection for the primary interface, found by its MAC address:
+      the address, gateway and name servers the inventory has, or DHCP for a machine with
+      none recorded.
+    match: 'system-connections/netboot\.nmconnection'
+    path: storage/files[]
+    insert: |
+      {
+        "path": "/etc/NetworkManager/system-connections/netboot.nmconnection",
+        "mode": 384,
+        "overwrite": true,
+        "contents": {
+          "source": "data:,{% filter urlencode %}[connection]
+      id=netboot
+      type=ethernet
+      [ethernet]
+      mac-address={{ primary.mac_address }}
+      {% if primary.static and primary.ip_address %}
+      [ipv4]
+      method=manual
+      address1={{ primary.cidr }},{{ primary.if_gateway | default(gateway, true) }}
+      dns={{ name_servers | join(";") }};
+      {% else %}
+      [ipv4]
+      method=auto
+      {% endif %}
+      {% endfilter %}"
+        }
+      }
+
+  - id: timezone
+    label: Time zone
+    section: files
+    description: The zone in the timezone variable, such as Europe/London. UTC without one.
+    match: '"path"\s*:\s*"/etc/localtime"'
+    path: storage/links[]
+    insert: |
+      {
+        "path": "/etc/localtime",
+        "target": "../usr/share/zoneinfo/{{ timezone | default("UTC", true) }}",
+        "overwrite": true
+      }
+
+  # -- The system ---------------------------------------------------------
+  - id: kernel-arguments
+    label: Kernel arguments
+    section: system
+    description: >-
+      Arguments the installed system boots with, added to its own. The first boot starts
+      once more to take them up.
+    path: ''
+    fields:
+      - { name: arguments, label: Arguments, type: text, default: 'console=tty0 console=ttyS0,115200n8', help: Separated by spaces }
+    insert: |
+      "kernelArguments": {
+        "shouldExist": [<% for argument in arguments.split(" ") %><% if argument %><% if not loop.first %>, <% endif %>"<< argument >>"<% endif %><% endfor %>]
+      }
+
+  - id: report
+    label: Tell Netboot it is done
+    section: system
+    description: >-
+      Tells Netboot the install has finished the first time the system starts, so the
+      machine boots from its disk from now on. Without it the install is marked as failed
+      when the machine comes back.
+    match: '"name"\s*:\s*"netboot-report\.service"'
+    path: systemd/units[]
+    insert: |
+      {
+        "name": "netboot-report.service",
+        "enabled": true,
+        "contents": "[Unit]\nDescription=Tell Netboot the install has finished\nWants=network-online.target\nAfter=network-online.target\nConditionPathExists=!/var/lib/netboot-reported\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/curl -fsS -X POST {{ report_url }}\nExecStartPost=/usr/bin/touch /var/lib/netboot-reported\n\n[Install]\nWantedBy=multi-user.target\n"
+      }

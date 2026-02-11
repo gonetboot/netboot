@@ -1,0 +1,22 @@
+# I/O settings for whatever disks this machine has, by what each one is.
+#
+# Written as udev rules rather than set once at install time, so each is applied
+# every time the device appears and is somewhere a person can read it later. A
+# value set once by hand is a value nobody can find the reason for.
+#
+# None for NVMe: the hardware has its own deep queue, and reordering in the kernel on
+# top of it costs latency for nothing. mq-deadline for anything behind a SATA or SAS
+# queue. And a spinning disk earns its readahead: the kernel default of 128 KiB is set
+# for the worst case, a random workload on a slow device, and sequential reads from a
+# platter are most of what a machine does when it is restoring, backing up, or
+# reading a large file once.
+mkdir -p /etc/udev/rules.d
+printf "%s\n" "ACTION==\"add|change\", SUBSYSTEM==\"block\", ENV{DEVTYPE}==\"disk\", KERNEL==\"nvme*\", ATTR{queue/scheduler}=\"none\"" > /etc/udev/rules.d/60-netboot-disk.rules
+printf "%s\n" "ACTION==\"add|change\", SUBSYSTEM==\"block\", ENV{DEVTYPE}==\"disk\", KERNEL==\"sd*\", ATTR{queue/scheduler}=\"mq-deadline\"" >> /etc/udev/rules.d/60-netboot-disk.rules
+printf "%s\n" "ACTION==\"add|change\", SUBSYSTEM==\"block\", ENV{DEVTYPE}==\"disk\", KERNEL==\"sd*\", ATTR{queue/rotational}==\"1\", ATTR{bdi/read_ahead_kb}=\"2048\"" >> /etc/udev/rules.d/60-netboot-disk.rules
+
+# Discard on a timer, not on every unlink. The discard mount option issues the
+# command inline with the delete, which on a good many drives costs more than
+# the wear it saves; the weekly timer is what the distributions themselves ship
+# enabled for this reason, and a disk that cannot discard ignores it.
+systemctl enable fstrim.timer > /dev/null 2>&1 || true

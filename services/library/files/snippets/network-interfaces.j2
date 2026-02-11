@@ -1,0 +1,41 @@
+# Configure every interface except the one the installer already brought up.
+#
+# The Debian installer writes /etc/network/interfaces for the interface it
+# installed over, and for nothing else — so a machine with four NICs comes up
+# with one. These are written from the inventory, which is where their addresses
+# are recorded in the first place.
+#
+# Each one gets a routing table of its own. Without that, a machine with
+# addresses on two networks sends every reply out of the default gateway, and
+# only one of its addresses answers from anywhere that is not directly attached.
+# The rules say: a packet from this address leaves by this interface, and a
+# packet to it comes back the same way.
+#
+# The installer takes the interface it installed over from the inventory, except
+# for its MTU, which it has no question for. So that one is added to what it wrote,
+# by whatever name the kernel gave the interface, before the others are written.
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% if iface.primary and iface.mtu %}
+sed -i -E "/^iface lo /!s/^(iface ([^ ]+) inet .*)/\1\n    post-up ip link set dev \2 mtu {{ iface.mtu }}/" /etc/network/interfaces
+{% endif %}
+{% endfor %}
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% if not iface.primary and iface.ip_address %}
+printf "%s\n" "" >> /etc/network/interfaces
+printf "%s\n" "auto {{ name }}" >> /etc/network/interfaces
+printf "%s\n" "iface {{ name }} inet static" >> /etc/network/interfaces
+printf "%s\n" "    address {{ iface.ip_address }}/{{ iface.prefix }}" >> /etc/network/interfaces
+{% if iface.mtu %}
+printf "%s\n" "    mtu {{ iface.mtu }}" >> /etc/network/interfaces
+{% endif %}
+{% if iface.if_gateway and iface.network_cidr %}
+printf "%s\n" "{{ 100 + loop.index }} {{ name }}" >> /etc/iproute2/rt_tables
+printf "%s\n" "    post-up ip route add {{ iface.network_cidr }} dev {{ name }} src {{ iface.ip_address }} table {{ name }}" >> /etc/network/interfaces
+printf "%s\n" "    post-up ip route add default via {{ iface.if_gateway }} dev {{ name }} table {{ name }}" >> /etc/network/interfaces
+printf "%s\n" "    post-up ip rule add from {{ iface.ip_address }}/32 table {{ name }}" >> /etc/network/interfaces
+printf "%s\n" "    post-up ip rule add to {{ iface.ip_address }}/32 table {{ name }}" >> /etc/network/interfaces
+{% endif %}
+{% endif %}
+{% endfor %}

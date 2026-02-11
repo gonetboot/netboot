@@ -1,0 +1,18 @@
+# Install the keys in the root_authorized_keys variable, one per line.
+#
+# Set it on the boot entry for a key every machine gets, on a group for a team
+# key, or on one machine where it differs. Nothing is written when it is not
+# set, which is the case where a password is the way in.
+#
+# This appends rather than replaces, so a key put there by an earlier step —
+# the installer's own, or one from another snippet — is kept.
+{% if root_authorized_keys %}
+mkdir -p /root/.ssh
+chmod 700 /root/.ssh
+{% for key in root_authorized_keys.splitlines() %}
+{% if key.strip() %}
+printf "%s\n" "{{ key.strip() }}" >> /root/.ssh/authorized_keys
+{% endif %}
+{% endfor %}
+chmod 600 /root/.ssh/authorized_keys
+{% endif %}

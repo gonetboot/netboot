@@ -1,0 +1,479 @@
+# ==========================================================================
+# Preseed: Debian's installer
+# ==========================================================================
+id: preseed
+# Debian's installer, and Ubuntu's alternate and legacy server installers.
+# A list of debconf answers, one per line.
+
+syntax: debconf
+
+skeleton:
+  file: preseed.j2
+  fields:
+    - name: filesystem
+      label: Root filesystem
+      type: choice
+      options: [xfs, ext4, btrfs, per-machine]
+      default: xfs
+      help: Written into the file, or left to the machine's own filesystem variable.
+    - name: swap
+      label: Swap
+      type: choice
+      options: ['none', '1024', '2048', '4096', '8192']
+      default: 'none'
+      help: Megabytes. None gives the root filesystem the whole disk.
+    - name: separate_boot
+      label: Separate /boot
+      type: boolean
+      default: 'false'
+    - name: boot_size
+      label: /boot size (MB)
+      type: text
+      default: '1024'
+
+sections:
+  - { id: localisation, label: Language and keyboard }
+  - { id: network,      label: Network }
+  - { id: mirror,       label: Mirror and packages source }
+  - { id: accounts,     label: Accounts }
+  - { id: clock,        label: Clock }
+  - { id: partitioning, label: Partitioning }
+  - { id: packages,     label: Packages }
+  - { id: bootloader,   label: Boot loader }
+  - { id: post,         label: After the install }
+
+directives:
+  # -- Language and keyboard ---------------------------------------------
+  - id: locale
+    label: Language and locale
+    section: localisation
+    required: true
+    description: The system locale. It also decides the installer's own language.
+    fields:
+      - { name: locale, label: Locale, type: text, default: en_US.UTF-8 }
+    insert: d-i debian-installer/locale string << locale >>
+
+  - id: keymap
+    label: Keyboard layout
+    section: localisation
+    required: true
+    description: The console and X keyboard layout.
+    fields:
+      - { name: keymap, label: Layout, type: text, default: us }
+    insert: d-i keyboard-configuration/xkb-keymap select << keymap >>
+
+  # -- Network -----------------------------------------------------------
+  - id: network-static
+    label: Static addressing from the inventory
+    section: network
+    description: >-
+      Only for a preseed the installer has before its network is up, inside an
+      initrd. One fetched over the network has already configured it by the time
+      these are read, so they are ignored without a word, and a machine fetching
+      its preseed takes these from debian_network_args on the kernel command line.
+    match: '^d-i\s+netcfg/get_ipaddress\s'
+    insert: |
+      d-i netcfg/choose_interface select {{ primary_interface }}
+      d-i netcfg/disable_autoconfig boolean true
+      d-i netcfg/dhcp_options select Configure network manually
+      d-i netcfg/get_ipaddress string {{ primary.ip_address }}
+      d-i netcfg/get_netmask string {{ primary.netmask }}
+      d-i netcfg/get_gateway string {{ primary.if_gateway | default(gateway, true) }}
+      d-i netcfg/get_nameservers string {{ name_servers | join(" ") }}
+      d-i netcfg/confirm_static boolean true
+
+  - id: network-dhcp
+    label: Address by DHCP instead
+    section: network
+    instead_of: network-static
+    description: >-
+      For a machine whose address is handed out rather than recorded here.
+      It replaces the static block; a file with both answers neither.
+    match: '^d-i\s+netcfg/use_autoconfig\s'
+    insert: |
+      d-i netcfg/choose_interface select auto
+      d-i netcfg/use_autoconfig boolean true
+
+  - id: hostname
+    label: Hostname
+    section: network
+    description: >-
+      The machine's name. Like the addressing above, a preseed fetched over the
+      network reads this too late: debian_network_args on the kernel command line
+      is what names it.
+    insert: d-i netcfg/get_hostname string {{ hostname }}
+
+  - id: domain
+    label: Domain
+    section: network
+    description: >-
+      The DNS domain, which the installer writes into /etc/hosts. Empty is a
+      valid answer and stops it asking.
+    fields:
+      - { name: domain, label: Domain, type: text, default: '', help: 'Leave empty for none' }
+    insert: d-i netcfg/get_domain string << domain >>
+
+  - id: no-wireless
+    label: Skip the WEP question
+    section: network
+    description: >-
+      The installer asks for a WEP key on any machine with a wireless
+      interface, including ones nobody intends to use.
+    insert: d-i netcfg/wireless_wep string
+
+  - id: load-firmware
+    label: Load non-free firmware
+    section: network
+    description: >-
+      Lets the installer pull firmware for network cards that need it, which
+      on a good deal of server hardware is the difference between an
+      installer that can see the network and one that cannot.
+    insert: d-i hw-detect/load_firmware boolean true
+
+  # -- Mirror ------------------------------------------------------------
+  - id: mirror
+    label: Package mirror
+    section: mirror
+    required: true
+    description: Where packages are fetched from during and after the install.
+    match: '^d-i\s+mirror/http/hostname\s'
+    fields:
+      - { name: host, label: Host, type: text, default: deb.debian.org }
+      - { name: path, label: Directory, type: text, default: /debian }
+    insert: |
+      d-i mirror/country string manual
+      d-i mirror/http/hostname string << host >>
+      d-i mirror/http/directory string << path >>
+
+  - id: proxy
+    label: HTTP proxy
+    section: mirror
+    description: >-
+      A proxy for the install and for apt afterwards. Empty is a valid
+      answer and stops it asking.
+    fields:
+      - { name: proxy, label: Proxy URL, type: text, default: '', help: 'http://proxy:3128, or empty for none' }
+    insert: d-i mirror/http/proxy string << proxy >>
+
+  - id: apt-security
+    label: Security and updates repositories
+    section: mirror
+    description: A machine installed without these is out of date the day it is built.
+    match: '^d-i\s+apt-setup/services-select\s'
+    insert: |
+      d-i apt-setup/services-select multiselect security, updates
+      d-i apt-setup/security_host string security.debian.org
+
+  - id: apt-nonfree
+    label: contrib, non-free and non-free-firmware
+    section: mirror
+    description: >-
+      The components most server hardware needs something out of — a RAID
+      controller's tools, a network card's firmware.
+    match: '^d-i\s+apt-setup/non-free\s'
+    insert: |
+      d-i apt-setup/contrib boolean true
+      d-i apt-setup/non-free boolean true
+      d-i apt-setup/non-free-firmware boolean true
+
+  # -- Accounts ----------------------------------------------------------
+  - id: root-password
+    label: Root password
+    section: accounts
+    description: >-
+      A crypt(3) hash, never a plain password — a preseed is served over the
+      network to a machine that has not authenticated. Produce one with
+      mkpasswd -m sha-512.
+    match: '^d-i\s+passwd/root-password-crypted\s'
+    insert: |
+      d-i passwd/root-login boolean true
+      d-i passwd/root-password-crypted password {{ root_password_crypted }}
+
+  - id: root-locked
+    label: Lock the root password
+    section: accounts
+    instead_of: root-password
+    description: >-
+      For a machine reached by key only. Install a key as well, or nobody
+      will be able to log in to the machine this builds.
+    match: '^d-i\s+passwd/root-password-crypted\s+password\s+[!*]'
+    insert: |
+      d-i passwd/root-login boolean true
+      d-i passwd/root-password-crypted password !
+
+  - id: no-user
+    label: No unprivileged account
+    section: accounts
+    description: >-
+      For a machine a configuration manager takes over immediately, where
+      people log in as themselves through whatever it sets up rather than as
+      an account this file invented.
+    match: '^d-i\s+passwd/make-user\s+boolean\s+false'
+    insert: d-i passwd/make-user boolean false
+
+  - id: user
+    label: An unprivileged account
+    section: accounts
+    instead_of: no-user
+    description: One local account, optionally able to use sudo.
+    match: '^d-i\s+passwd/username\s'
+    fields:
+      - { name: username, label: Username, type: text, default: admin }
+      - { name: fullname, label: Full name, type: text, default: Administrator }
+      - { name: sudo, label: Allow sudo, type: boolean, default: 'true' }
+    insert: |
+      d-i passwd/make-user boolean true
+      d-i passwd/user-fullname string << fullname >>
+      d-i passwd/username string << username >>
+      d-i passwd/user-password-crypted password {{ user_password_crypted }}
+      <% if sudo %>
+      d-i passwd/user-default-groups string sudo
+      <% endif %>
+
+  # -- Clock -------------------------------------------------------------
+  - id: timezone
+    label: Time zone
+    section: clock
+    required: true
+    description: The zone, and whether the hardware clock is UTC.
+    match: '^d-i\s+time/zone\s'
+    fields:
+      - { name: zone, label: Zone, type: text, default: UTC }
+      - { name: utc, label: Hardware clock is UTC, type: boolean, default: 'true' }
+    insert: |
+      d-i clock-setup/utc boolean << "true" if utc else "false" >>
+      d-i time/zone string << zone >>
+
+  - id: ntp
+    label: Set the clock at install time
+    section: clock
+    description: >-
+      A machine whose clock is wrong fails to verify package signatures, and
+      the error it gives says nothing about the clock.
+    insert: d-i clock-setup/ntp boolean true
+
+  # -- Partitioning ------------------------------------------------------
+  - id: disk
+    label: Disk to install onto
+    section: partitioning
+    required: true
+    description: >-
+      Finds the machine's disk on any bus, tells partman and GRUB which it is, and
+      clears it, so the same file installs onto /dev/sda on one machine and
+      /dev/nvme0n1 on another. With more than one disk it could mean it stops and
+      says which it found. The disk and disk_type variables narrow it down.
+    match: '^d-i\s+partman/early_command\s|^d-i\s+partman-auto/disk\s'
+    insert: |
+      d-i partman/early_command string {% filter oneline %}
+      {% include "find-disk" %}
+      debconf-set partman-auto/disk "$DISK"
+      debconf-set grub-installer/bootdev "$DISK"
+      {% include "wipe-disk" %}
+      {% endfilter %}
+
+  - id: partition-method
+    label: Partitioning method
+    section: partitioning
+    required: true
+    description: >-
+      Plain partitions, LVM, or LVM inside LUKS. Plain is the one to start
+      from; the others are worth the extra moving parts only when something
+      needs them.
+    match: '^d-i\s+partman-auto/method\s'
+    fields:
+      - name: method
+        label: Method
+        type: choice
+        options: [regular, lvm, crypto]
+        default: regular
+    insert: |
+      d-i partman-auto/method string << method >>
+      <% if method != "regular" %>
+      d-i partman-auto-lvm/guided_size string max
+      d-i partman-lvm/confirm boolean true
+      d-i partman-lvm/confirm_nooverwrite boolean true
+      <% endif %>
+
+  - id: filesystem
+    label: Root filesystem
+    section: partitioning
+    description: Taken from the machine's filesystem variable, which defaults to XFS.
+    insert: d-i partman/default_filesystem string {{ filesystem }}
+
+  - id: recipe
+    label: Partition recipe
+    section: partitioning
+    required: true
+    description: >-
+      One partition filling the disk, with an EFI system partition in front
+      of it on a machine booted by UEFI, and optionally a separate /boot and
+      some swap.
+    # One of Debian's own is an answer too.
+    match: '^d-i\s+partman-auto/(expert|choose)_recipe\s'
+    fields:
+      - { name: root_min, label: Minimum root size (MB), type: text, default: '4096' }
+      - { name: separate_boot, label: Separate /boot, type: boolean, default: 'false' }
+      - { name: boot_size, label: /boot size (MB), type: text, default: '1024' }
+      - name: swap
+        label: Swap
+        type: choice
+        options: ['none', '1024', '2048', '4096', '8192']
+        default: 'none'
+    insert: |
+      d-i partman-efi/non_efi_system boolean true
+      d-i partman-auto/expert_recipe string \
+            netboot :: \
+                    538 538 1075 free \
+                            $iflabel{ gpt } $reusemethod{ } \
+                            method{ efi } format{ } \
+                    . \
+      <% if separate_boot %>
+                    << boot_size >> << boot_size >> << boot_size >> {{ filesystem }} \
+                            $primary{ } $bootable{ } \
+                            method{ format } format{ } \
+                            use_filesystem{ } filesystem{ {{ filesystem }} } \
+                            mountpoint{ /boot } \
+                    . \
+      <% endif %>
+      <% if swap != "none" %>
+                    << swap >> << swap >> << swap >> linux-swap \
+                            method{ swap } format{ } \
+                    . \
+      <% endif %>
+                    << root_min >> 10000 -1 {{ filesystem }} \
+                            $primary{ }<% if not separate_boot %> $bootable{ }<% endif %> \
+                            method{ format } format{ } \
+                            use_filesystem{ } filesystem{ {{ filesystem }} } \
+                            mountpoint{ / } \
+                    .
+
+  - id: remove-existing
+    label: Remove existing LVM and RAID
+    section: partitioning
+    description: >-
+      Lets partman take apart a volume group or an array it finds, rather
+      than stopping to ask about it.
+    match: '^d-i\s+partman-lvm/device_remove_lvm\s'
+    insert: |
+      d-i partman-lvm/device_remove_lvm boolean true
+      d-i partman-md/device_remove_md boolean true
+
+  - id: partition-confirm
+    label: Write the partitions without asking
+    section: partitioning
+    required: true
+    description: >-
+      The four questions between a recipe and a partitioned disk. Without
+      them the installer stops at each one, which is every unattended
+      install stopping four times.
+    match: '^d-i\s+partman/confirm\s'
+    insert: |
+      d-i partman-partitioning/confirm_write_new_label boolean true
+      d-i partman/choose_partition select finish
+      d-i partman/confirm boolean true
+      d-i partman/confirm_nooverwrite boolean true
+
+  - id: mount-uuid
+    label: Mount by UUID
+    section: partitioning
+    description: >-
+      So /etc/fstab survives a disk being moved to a different controller
+      and coming back as a different name.
+    insert: d-i partman/mount_style select uuid
+
+  # -- Packages ----------------------------------------------------------
+  - id: tasksel
+    label: Package tasks
+    section: packages
+    description: >-
+      What tasksel installs. None is the right answer for a server that a
+      configuration manager will finish.
+    fields:
+      - name: tasks
+        label: Tasks
+        type: choice
+        options: ['none', 'standard', 'ssh-server, standard', 'web-server, standard']
+        default: 'none'
+    insert: tasksel tasksel/first multiselect << tasks >>
+
+  - id: packages
+    label: Packages to install
+    section: packages
+    description: >-
+      The list the machine is built with. The variables at the end come from
+      the boot entry, so a group can add to it without this line changing.
+    fields:
+      - { name: packages, label: Packages, type: text, default: 'openssh-server sudo python3 curl ca-certificates' }
+    insert: 'd-i pkgsel/include string << packages >>{% if packages %} {{ packages }}{% endif %}'
+
+  - id: no-recommends
+    label: Do not install recommended packages
+    section: packages
+    description: >-
+      Keeps a minimal install minimal. A recommended package is one
+      somebody thought was usually wanted, which on a server is usually not.
+    insert: d-i base-installer/install-recommends boolean false
+
+  - id: upgrade
+    label: Upgrade during the install
+    section: packages
+    description: Applies the updates released since the media was built.
+    fields:
+      - name: upgrade
+        label: Upgrade
+        type: choice
+        options: ['none', 'safe-upgrade', 'full-upgrade']
+        default: 'safe-upgrade'
+    insert: d-i pkgsel/upgrade select << upgrade >>
+
+  - id: no-popcon
+    label: Do not report package popularity
+    section: packages
+    description: Stops the installer asking, and stops the machine reporting.
+    insert: popularity-contest popularity-contest/participate boolean false
+
+  # -- Boot loader -------------------------------------------------------
+  - id: grub
+    label: Install GRUB
+    section: bootloader
+    required: true
+    description: >-
+      Onto the disk the machine was installed to, which finding the disk has
+      already told it.
+    match: '^d-i\s+grub-installer/only_debian\s'
+    insert: |
+      d-i grub-installer/only_debian boolean true
+      d-i grub-installer/with_other_os boolean true
+
+  - id: kernel-options
+    label: Kernel command line for the installed system
+    section: bootloader
+    description: >-
+      What the machine boots with afterwards — not what the installer was
+      booted with, which is a different thing and has finished by then.
+    fields:
+      - { name: options, label: Options, type: text, default: 'console=tty0 console=ttyS0,115200n8' }
+    insert: d-i debian-installer/add-kernel-opts string << options >>
+
+  # -- After the install -------------------------------------------------
+  - id: late-command
+    label: Run the snippets after the install
+    section: post
+    description: >-
+      Everything a preseed runs afterwards goes into one debconf value,
+      which cannot contain a newline. The filter folds the snippets onto a
+      single line, which is what lets them be written as readable shell and
+      used from a kickstart as well.
+    insert: |
+      d-i preseed/late_command string in-target sh -c '{% filter oneline %}
+      {% include "disk-tuning" %}
+      {% include "network-interfaces" %}
+      {% include "ssh-authorized-keys" %}
+      {% include "install-report" %}
+      {% endfilter %}'
+
+  - id: reboot
+    label: Reboot without asking
+    section: post
+    description: The last question, and the one that leaves a machine sitting at a prompt.
+    insert: d-i finish-install/reboot_in_progress note

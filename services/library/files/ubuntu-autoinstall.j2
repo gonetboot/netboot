@@ -1,0 +1,103 @@
+#cloud-config
+# Ubuntu Server's autoinstall, meant to be read and changed.
+#
+# It finds the machine's disk and uses the whole of it, and stops and says so if the
+# machine has more than one it could mean. Everything about the machine comes from the
+# inventory. What is left are the choices nobody can make for you, and each is a
+# variable you can set under Settings for every machine, on the boot entry for every
+# machine that uses it, on a group for a set of them, or on one machine where it differs:
+#
+#   disk_type    look only on nvme, scsi, virtio, xen or emmc  (default: everywhere)
+#   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
+#   timezone     e.g. US/Eastern           (default: UTC)
+#   locale       e.g. en_US.UTF-8          (default: en_US.UTF-8)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what Ubuntu comes with)
+#   packages     extra packages, space separated
+#   root_password_crypted   a crypt(3) hash: openssl passwd -6
+#   root_authorized_keys    SSH public keys, one per line
+#
+# A later version of Netboot updates this file for as long as nobody has changed it.
+# Change it, and it is yours: nothing overwrites it from then on.
+autoinstall:
+  version: 1
+  shutdown: reboot
+  # The installer reads its file again after these, so finding the disk can write its
+  # name into the storage section below.
+  early-commands:
+    - |
+      sh -c '{% filter oneline %}
+{% include "find-disk" %}
+sed -i "s|@@DISK@@|$DISK|" /autoinstall.yaml
+{% endfilter %}'
+  locale: {{ locale | default("en_US.UTF-8") }}
+  keyboard:
+    layout: {{ keymap | default("us") }}
+  timezone: {{ timezone | default("UTC") }}
+{% if primary.static and primary.ip_address %}
+  network:
+    version: 2
+    ethernets:
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% if iface.ip_address %}
+      {{ name }}:
+        match:
+          macaddress: "{{ iface.mac_address }}"
+        addresses: [{{ iface.cidr }}]
+{% if iface.mtu %}
+        mtu: {{ iface.mtu }}
+{% endif %}
+{% if iface.primary %}
+        routes:
+          - to: default
+            via: {{ iface.if_gateway | default(gateway, true) }}
+        nameservers:
+          addresses: [{{ name_servers | join(", ") }}]
+{% if domain %}
+          search: [{{ domain }}]
+{% endif %}
+{% endif %}
+{% endif %}
+{% endfor %}
+{% endif %}
+  storage:
+    layout:
+      name: direct
+      match:
+        path: "@@DISK@@"
+  # Root only, no unprivileged account, as the other starter files do. A machine
+  # installed from here is one a configuration manager takes over immediately.
+  user-data:
+    hostname: {{ hostname }}
+    disable_root: false
+{% if root_password_crypted %}
+    chpasswd:
+      expire: false
+      users:
+        - name: root
+          password: "{{ root_password_crypted }}"
+          type: hash
+{% endif %}
+  ssh:
+    install-server: true
+    allow-pw: false
+  packages:
+    - curl
+{% if packages %}
+{% for package in packages.split(" ") %}
+{% if package %}
+    - {{ package }}
+{% endif %}
+{% endfor %}
+{% endif %}
+  late-commands:
+    - |
+      curtin in-target -- sh -c '{% filter oneline %}
+{% include "disk-tuning" %}
+{% include "time-server" %}
+{% include "ssh-authorized-keys" %}
+{% include "install-report" %}
+{% endfilter %}'
+  error-commands:
+    - curl -fsS -X POST "{{ report_failed_url }}" || true

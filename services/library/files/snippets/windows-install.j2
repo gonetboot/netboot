@@ -1,0 +1,168 @@
+@echo off
+rem What Windows PE runs once it has started, and the whole of the install.
+rem
+rem Windows Setup wants its files on a share. These tools are what it uses itself, and
+rem with netboot-fetch beside them there is nothing else to set up: a disk is laid out,
+rem the image is fetched onto it and applied, and the machine starts from it. The answer
+rem file is what Windows reads when it does.
+wpeinit
+wpeutil WaitForNetwork
+wpeutil UpdateBootInfo
+set FETCH=netboot-fetch.exe
+
+{% if windows_disk %}
+set DISK={{ windows_disk }}
+{% else %}
+for /f "tokens=3" %%N in ('reg query HKLM\SYSTEM\CurrentControlSet\Services\disk\Enum /v Count') do set /a DISKS=%%N
+{% if disk_type == "auto" %}
+rem The one disk there is. With more than one this stops rather than choose, as it does on
+rem every other operating system here: what comes next wipes it.
+if not "%DISKS%"=="1" (
+  echo netboot: this machine has %DISKS% disks. Say which on its page, and install it again.
+  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks.+Say+which+on+its+page,+and+install+it+again."
+  cmd
+  exit /b 1
+)
+set DISK=0
+{% else %}
+rem The one disk there is of the kind it was told, going by what diskpart calls each. With
+rem none or more than one this stops rather than choose: what comes next wipes it. Windows
+rem PE has no findstr, and a pipe to something that is not there ends this without a word,
+rem so what diskpart says is read with what cmd can do by itself.
+{% if disk_type == "nvme" %}
+{% set kinds = "NVMe" %}
+{% elif disk_type == "scsi" %}
+{% set kinds = "SATA SAS SCSI ATA RAID" %}
+{% else %}
+{% set kinds = disk_type %}
+{% endif %}
+set FOUND=0
+set /a LAST=DISKS-1
+for /L %%N in (0,1,%LAST%) do (
+  > X:\netboot-look.txt echo select disk %%N
+  >> X:\netboot-look.txt echo detail disk
+  for /f "tokens=1,2 delims=: " %%A in ('diskpart /s X:\netboot-look.txt') do (
+    if /i "%%A"=="Type" (
+{% for kind in kinds.split(" ") %}
+      if /i "%%B"=="{{ kind }}" (
+        set /a FOUND+=1
+        set DISK=%%N
+      )
+{% endfor %}
+    )
+  )
+)
+if not "%FOUND%"=="1" (
+  echo netboot: this machine has %DISKS% disks, and %FOUND% of them {{ disk_type }}. Say which on its page, and install it again.
+  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+{{ disk_type }}.+Say+which+on+its+page,+and+install+it+again."
+  cmd
+  exit /b 1
+)
+{% endif %}
+{% endif %}
+
+rem UEFI is 0x2 and BIOS is 0x1. The layout is the one thing that differs.
+for /f "tokens=3" %%F in ('reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType') do set FIRMWARE=%%F
+
+set STEP=lay out the disk
+set LAYOUT=X:\netboot-disk.txt
+> %LAYOUT% echo select disk %DISK%
+>> %LAYOUT% echo clean
+if "%FIRMWARE%"=="0x2" (
+  >> %LAYOUT% echo convert gpt
+  >> %LAYOUT% echo create partition efi size=300
+  >> %LAYOUT% echo format quick fs=fat32 label=System
+  >> %LAYOUT% echo assign letter=S
+  >> %LAYOUT% echo create partition msr size=16
+) else (
+  >> %LAYOUT% echo create partition primary size=500
+  >> %LAYOUT% echo format quick fs=ntfs label=System
+  >> %LAYOUT% echo active
+  >> %LAYOUT% echo assign letter=S
+)
+>> %LAYOUT% echo create partition primary
+>> %LAYOUT% echo format quick fs=ntfs label=Windows
+>> %LAYOUT% echo assign letter=W
+diskpart /s %LAYOUT%
+if errorlevel 1 goto failed
+
+rem .wim or .esd, whichever this image has.
+set STEP=fetch the image
+mkdir W:\netboot
+set IMAGE=W:\netboot\install.wim
+%FETCH% get "{{ windows_sources }}/install.wim" %IMAGE%
+if not errorlevel 2 goto fetched
+set IMAGE=W:\netboot\install.esd
+%FETCH% get "{{ windows_sources }}/install.esd" %IMAGE%
+:fetched
+if errorlevel 1 goto failed
+
+set STEP=apply the image
+dism /Apply-Image /ImageFile:%IMAGE% /Index:{{ windows_image | default("1", true) }} /ApplyDir:W:\
+if errorlevel 1 goto failed
+rmdir /s /q W:\netboot
+
+set STEP=set up the boot loader
+if "%FIRMWARE%"=="0x2" (bcdboot W:\Windows /s S: /f UEFI) else (bcdboot W:\Windows /s S: /f BIOS)
+if errorlevel 1 goto failed
+
+set STEP=fetch the answer file
+mkdir W:\Windows\Panther
+%FETCH% get "{{ autoinstall_url }}" W:\Windows\Panther\unattend.xml
+if errorlevel 1 goto failed
+
+rem An edition with a desktop stops at a page asking for a product key the first time it
+rem starts, unless it has one, and nobody is there to answer. Windows goes by this to know
+rem whether it has asked. What the key is for can be done later, or by windows_product_key.
+set STEP=write what Windows has already asked
+reg load HKLM\NETBOOT W:\Windows\System32\config\SOFTWARE
+if errorlevel 1 goto failed
+reg add HKLM\NETBOOT\Microsoft\Windows\CurrentVersion\Setup\OOBE /v SetupDisplayedProductKey /t REG_DWORD /d 1 /f
+if errorlevel 1 goto failed
+reg unload HKLM\NETBOOT
+if errorlevel 1 goto failed
+
+rem What runs the first time Windows starts, as SYSTEM, once it has finished setting up.
+set STEP=write what runs first
+set FIRST=W:\Windows\Setup\Scripts\SetupComplete.cmd
+mkdir W:\Windows\Setup\Scripts
+> %FIRST% echo @echo off
+>> %FIRST% echo net user Administrator /active:yes
+{% if ntp_server %}
+rem The time server in ntp_server.
+>> %FIRST% echo sc config w32time start= auto
+>> %FIRST% echo net start w32time
+>> %FIRST% echo w32tm /config /manualpeerlist:"{{ ntp_server }}" /syncfromflags:manual /update
+{% endif %}
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% if iface.static and iface.mtu and iface.mac_address %}
+rem The MTU of its network, which an answer file has nowhere to say. It cannot go above what
+rem the card is set for: more than 1500 needs Jumbo Packet turned on in the card's own settings.
+>> %FIRST% echo powershell -NoProfile -Command "Get-NetAdapter | Where-Object MacAddress -eq '{{ iface.mac_address | replace(":", "-") }}' | ForEach-Object { Set-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -NlMtuBytes {{ iface.mtu }} }"
+{% endif %}
+{% endfor %}
+{% if root_authorized_keys %}
+rem SSH, for the keys in root_authorized_keys. Windows Server has it, and leaves it off.
+mkdir W:\ProgramData\ssh
+{% for key in root_authorized_keys.splitlines() %}
+{% if key.strip() %}
+>> W:\ProgramData\ssh\administrators_authorized_keys echo {{ key.strip() }}
+{% endif %}
+{% endfor %}
+>> %FIRST% echo icacls "%%ProgramData%%\ssh\administrators_authorized_keys" /inheritance:r /grant *S-1-5-32-544:F /grant *S-1-5-18:F
+>> %FIRST% echo netsh advfirewall firewall add rule name=OpenSSH-Server dir=in action=allow protocol=TCP localport=22
+>> %FIRST% echo sc config sshd start= auto
+>> %FIRST% echo net start sshd
+{% endif %}
+
+rem Before it restarts, because the next thing it does is ask to boot: it goes to its disk.
+%FETCH% post "{{ report_url }}?root=disk+%DISK%"
+wpeutil reboot
+exit /b 0
+
+:failed
+echo netboot: could not %STEP%. What is above says why.
+%FETCH% post "{{ report_failed_url }}?reason=Windows+PE+could+not+%STEP: =+%.+Its+console+says+why."
+cmd
+exit /b 1

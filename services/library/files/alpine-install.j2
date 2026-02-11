@@ -1,0 +1,102 @@
+#!/bin/sh
+# Alpine Linux, installed onto its disk, meant to be read and changed.
+#
+# It finds the machine's disk and uses the whole of it, and stops and says so if the
+# machine has more than one it could mean. Everything about the machine comes from the
+# inventory. What is left are the choices nobody can make for you, and each is a
+# variable you can set under Settings for every machine, on the boot entry for every
+# machine that uses it, on a group for a set of them, or on one machine where it differs:
+#
+#   disk_type    look only on nvme, scsi, virtio, xen or emmc  (default: everywhere)
+#   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
+#   filesystem   the root filesystem       (default: xfs)
+#   timezone     e.g. US/Eastern           (default: UTC)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what Alpine comes with)
+#   repo_url     the repository to install from
+#   packages     extra packages, space separated
+#   post_kernel_options   kernel arguments for the installed system
+#   root_password_crypted   a crypt(3) hash: openssl passwd -6
+#   root_authorized_keys    SSH public keys, one per line
+#
+# Alpine's netboot image runs from memory and leaves installing to whoever is at the
+# keyboard. So this runs by itself once that system has started, as a script in an
+# overlay it is told to fetch: apkovl, on the boot entry. Take that off, and the
+# template, and a machine runs Alpine from memory instead.
+#
+# Only the first interface is configured, as eth0, since Alpine names them in the
+# order it finds them and the inventory cannot know that order.
+#
+# A later version of Netboot updates this file for as long as nobody has changed it.
+# Change it, and it is yours: nothing overwrites it from then on.
+exec > /dev/console 2>&1
+
+# Before anything else: setup-disk copies /etc onto the disk, and the system it installs
+# would otherwise run this again each time it started, and try to install over itself.
+rm -f /etc/local.d/netboot-install.start
+
+stop() {
+  echo "netboot: $1"
+  wget -q -O /dev/null "{{ report_failed_url }}?reason=$(echo "$1" | sed "s/ /+/g")"
+  exit 1
+}
+
+{% include "find-disk" %}
+
+cat > /tmp/netboot-answers <<ANSWERS
+KEYMAPOPTS="{{ keymap | default("us") }} {{ keymap | default("us") }}"
+HOSTNAMEOPTS="{{ hostname }}"
+DEVDOPTS=mdev
+INTERFACESOPTS="auto lo
+iface lo inet loopback
+
+auto eth0
+{% if primary.static and primary.ip_address %}
+iface eth0 inet static
+	address {{ primary.ip_address }}
+	netmask {{ primary.netmask }}
+	gateway {{ primary.if_gateway | default(gateway, true) }}
+{% if primary.mtu %}
+	mtu {{ primary.mtu }}
+{% endif %}
+{% else %}
+iface eth0 inet dhcp
+{% endif %}
+"
+{% if primary.static and name_servers and domain %}
+DNSOPTS="-d {{ domain }} {{ name_servers | join(" ") }}"
+{% elif primary.static and name_servers %}
+DNSOPTS="{{ name_servers | join(" ") }}"
+{% endif %}
+TIMEZONEOPTS="{{ timezone | default("UTC") }}"
+PROXYOPTS=none
+APKREPOSOPTS="{{ repo_url }}"
+NTPOPTS=chrony
+ANSWERS
+
+# Quick, and not the whole of it: that would make an unprivileged user nobody asked
+# for and go on to the disk before the rest of this has had its say.
+setup-alpine -q -f /tmp/netboot-answers || stop "setup-alpine stopped, and the console says why."
+setup-sshd openssh || stop "setup-sshd stopped, and the console says why."
+{% if packages %}
+apk add {{ packages }} || stop "A package could not be installed, and the console says why."
+{% endif %}
+
+# What is in /etc and /root here goes with it onto the disk.
+{% if root_password_crypted %}
+echo 'root:{{ root_password_crypted }}' | chpasswd -e
+{% endif %}
+{% if ntp_server %}
+# Setting up quickly leaves out keeping the time, so there is nothing yet to tell.
+apk add chrony || stop "A package could not be installed, and the console says why."
+rc-update add chronyd default
+{% endif %}
+{% include "time-server" %}
+{% include "ssh-authorized-keys" %}
+lbu add /root
+
+ERASE_DISKS="$DISK" ROOTFS={{ filesystem }} SWAP_SIZE=0 KERNELOPTS="quiet{% if post_kernel_options %} {{ post_kernel_options }}{% endif %}" \
+  setup-disk -m sys "$DISK" || stop "setup-disk stopped, and the console says why."
+
+wget -q -O /dev/null "{{ report_url }}?root=$DISK"
+reboot

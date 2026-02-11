@@ -1,0 +1,423 @@
+# ==========================================================================
+# Autoinstall: Ubuntu Server's installer
+# ==========================================================================
+#
+# Checked against the installer's own schema, autoinstall-schema.json in
+# Subiquity: every key here is one of its keys, with the values it allows.
+id: cloud-init
+# Ubuntu Server's installer, from 20.04 on. A cloud-init file whose autoinstall:
+# answers the installer, and whose user-data: goes to the installed system's own
+# cloud-init the first time it starts.
+
+syntax: yaml
+prologue: '#cloud-config'
+
+known:
+  - where: autoinstall
+    # The properties of autoinstall-schema.json. ubuntu-advantage is the old name of
+    # ubuntu-pro, and still read.
+    names:
+      - active-directory
+      - apt
+      - codecs
+      - debconf-selections
+      - drivers
+      - early-commands
+      - error-commands
+      - identity
+      - interactive-sections
+      - kernel
+      - kernel-crash-dumps
+      - keyboard
+      - late-commands
+      - locale
+      - network
+      - oem
+      - packages
+      - proxy
+      - refresh-installer
+      - reporting
+      - shutdown
+      - snaps
+      - source
+      - ssh
+      - storage
+      - timezone
+      - ubuntu-advantage
+      - ubuntu-pro
+      - updates
+      - user-data
+      - version
+      - zdevs
+    message: Ubuntu's installer has no setting called “%s”
+    detail: >-
+      With version: 1 it drops a setting it does not know and carries on without it,
+      which is a machine that is quietly not what the file says.
+
+sections:
+  - { id: installer,    label: The installer }
+  - { id: localisation, label: 'Language, keyboard and time' }
+  - { id: network,      label: Network }
+  - { id: storage,      label: Disk }
+  - { id: accounts,     label: Accounts and SSH }
+  - { id: packages,     label: Packages and updates }
+  - { id: commands,     label: Commands }
+
+directives:
+  # -- The installer ------------------------------------------------------
+  - id: version
+    label: Format version
+    section: installer
+    required: true
+    description: >-
+      Which version of the format this is. The installer refuses a file without it,
+      and 1 is the only one it reads.
+    path: autoinstall
+    insert: 'version: 1'
+
+  - id: shutdown
+    label: When it finishes
+    section: installer
+    description: Restart into the installed system, or switch off.
+    path: autoinstall
+    fields:
+      - { name: action, label: Then, type: choice, options: [reboot, poweroff], default: reboot }
+    insert: 'shutdown: << action >>'
+
+  - id: refresh-installer
+    label: Update the installer first
+    section: installer
+    description: >-
+      Fetches the newest installer before it starts, so a fix released since the image
+      was made is the one that runs. Needs the internet, and a minute.
+    path: autoinstall
+    insert: |
+      refresh-installer:
+        update: true
+
+  - id: source
+    label: What it installs
+    section: installer
+    description: >-
+      Ubuntu Server, or its minimal version, which has fewer packages and nothing meant
+      for a person sitting at the console.
+    path: autoinstall
+    fields:
+      - name: id
+        label: Install
+        type: choice
+        options: [ubuntu-server, ubuntu-server-minimal]
+        default: ubuntu-server
+    insert: |
+      source:
+        id: << id >>
+
+  - id: kernel
+    label: Kernel
+    section: installer
+    description: >-
+      The kernel the installed system runs. hwe is the newer one, for hardware that came
+      out after the release did.
+    path: autoinstall
+    fields:
+      - { name: flavor, label: Kernel, type: choice, options: [generic, hwe], default: generic }
+    insert: |
+      kernel:
+        flavor: << flavor >>
+
+  - id: drivers
+    label: Drivers from outside the archive
+    section: installer
+    description: >-
+      Installs the drivers Ubuntu recommends for the hardware it finds, such as a
+      graphics card's, which are not in the main archive.
+    path: autoinstall
+    insert: |
+      drivers:
+        install: true
+
+  # -- Language, keyboard and time --------------------------------------------
+  - id: locale
+    label: Language and locale
+    section: localisation
+    description: The installed system's locale.
+    path: autoinstall
+    fields:
+      - { name: locale, label: Locale, type: text, default: '{{ locale | default("en_US.UTF-8") }}' }
+    insert: 'locale: << locale >>'
+
+  - id: keyboard
+    label: Keyboard layout
+    section: localisation
+    description: The console keyboard layout.
+    path: autoinstall
+    fields:
+      - { name: layout, label: Layout, type: text, default: '{{ keymap | default("us") }}' }
+    insert: |
+      keyboard:
+        layout: << layout >>
+
+  - id: timezone
+    label: Time zone
+    section: localisation
+    description: >-
+      A zone such as Europe/London, or geoip to look it up from where the machine is.
+    path: autoinstall
+    fields:
+      - { name: zone, label: Zone, type: text, default: '{{ timezone | default("UTC") }}' }
+    insert: 'timezone: << zone >>'
+
+  # -- Network ------------------------------------------------------------
+  - id: network-static
+    label: Static addresses from the inventory
+    section: network
+    description: >-
+      Every interface the inventory gives an address, found by its MAC address, with the
+      primary one's gateway and name servers. A machine with no address recorded is left
+      to DHCP, as it would be without this.
+    path: autoinstall
+    insert: |
+      {% if primary.static and primary.ip_address %}
+      network:
+        version: 2
+        ethernets:
+      {% for name in interface_names %}
+      {% set iface = interfaces[name] %}
+      {% if iface.ip_address %}
+          {{ name }}:
+            match:
+              macaddress: "{{ iface.mac_address }}"
+            addresses: [{{ iface.cidr }}]
+      {% if iface.mtu %}
+            mtu: {{ iface.mtu }}
+      {% endif %}
+      {% if iface.primary %}
+            routes:
+              - to: default
+                via: {{ iface.if_gateway | default(gateway, true) }}
+            nameservers:
+              addresses: [{{ name_servers | join(", ") }}]
+      {% if domain %}
+              search: [{{ domain }}]
+      {% endif %}
+      {% endif %}
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+
+  - id: network-dhcp
+    label: Every wired interface by DHCP instead
+    section: network
+    instead_of: network-static
+    description: >-
+      For machines whose addresses are handed out rather than recorded here. It replaces
+      the static addresses: a file with both has two network: settings, and the installer
+      reads one.
+    match: 'dhcp4:\s*true'
+    path: autoinstall
+    insert: |
+      network:
+        version: 2
+        ethernets:
+          wired:
+            match:
+              name: "e*"
+            dhcp4: true
+
+  - id: proxy
+    label: HTTP proxy
+    section: network
+    description: A proxy for the install, and for apt in the installed system.
+    path: autoinstall
+    fields:
+      - { name: proxy, label: Proxy URL, type: text, default: 'http://proxy.example:3128' }
+    insert: 'proxy: << proxy >>'
+
+  # -- Disk ---------------------------------------------------------------
+  - id: storage
+    label: Disk layout
+    section: storage
+    description: >-
+      The whole of one disk, chosen by its size, laid out directly or with LVM. The
+      starter file does it differently: it finds the machine's disk when it starts, on
+      any bus, and stops rather than guess if there is more than one it could mean.
+    path: autoinstall
+    fields:
+      - { name: layout, label: Layout, type: choice, options: [direct, lvm], default: direct }
+      - { name: size, label: The disk, type: choice, options: [largest, smallest], default: largest }
+    insert: |
+      storage:
+        layout:
+          name: << layout >>
+      <% if layout == "lvm" %>
+          sizing-policy: all
+      <% endif %>
+          match:
+            size: << size >>
+
+  # -- Accounts and SSH ----------------------------------------------------
+  - id: identity
+    label: An account to log in with
+    section: accounts
+    description: >-
+      The account the installer makes, which can use sudo, with a crypt(3) hash in the
+      user_password_crypted variable: openssl passwd -6. The installer needs this, or a
+      user-data: that makes an account.
+    path: autoinstall
+    fields:
+      - { name: username, label: Username, type: text, default: ubuntu }
+      - { name: realname, label: Full name, type: text, default: Ubuntu }
+    insert: |
+      identity:
+        hostname: {{ hostname.split(".")[0] }}
+        username: << username >>
+        realname: << realname >>
+        password: "{{ user_password_crypted }}"
+
+  - id: user-data-root
+    label: Root only, through cloud-init
+    section: accounts
+    description: >-
+      No account but root, with the hash in root_password_crypted if there is one, as
+      the starter file does. user-data: is handed to the installed system's own
+      cloud-init the first time it starts.
+    path: autoinstall
+    insert: |
+      user-data:
+        hostname: {{ hostname }}
+        disable_root: false
+      {% if root_password_crypted %}
+        chpasswd:
+          expire: false
+          users:
+            - name: root
+              password: "{{ root_password_crypted }}"
+              type: hash
+      {% endif %}
+
+  - id: ssh
+    label: SSH server
+    section: accounts
+    description: >-
+      Installs the SSH server. The starter file's last command installs the keys in
+      root_authorized_keys, for root.
+    path: autoinstall
+    fields:
+      - { name: passwords, label: Allow passwords, type: boolean, default: 'false' }
+    insert: |
+      ssh:
+        install-server: true
+        allow-pw: << "true" if passwords else "false" >>
+
+  # -- Packages and updates -----------------------------------------------
+  - id: packages
+    label: Packages to install
+    section: packages
+    description: >-
+      Installed once the system is. The packages variable adds more, separated by
+      spaces, for a group or a machine that needs them.
+    path: autoinstall
+    fields:
+      - { name: packages, label: Packages, type: text, default: curl, help: Separated by spaces }
+    insert: |
+      packages:
+      <% for package in packages.split(" ") %>
+      <% if package %>
+        - << package >>
+      <% endif %>
+      <% endfor %>
+      {% if packages %}
+      {% for package in packages.split(" ") %}
+      {% if package %}
+        - {{ package }}
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+
+  - id: updates
+    label: Updates during the install
+    section: packages
+    description: >-
+      security installs only the security updates; all installs every update there is,
+      so the machine is current the moment it starts.
+    path: autoinstall
+    fields:
+      - { name: which, label: Install, type: choice, options: [security, all], default: all }
+    insert: 'updates: << which >>'
+
+  - id: mirror
+    label: Package mirror
+    section: packages
+    description: >-
+      Where packages come from, during the install and afterwards, instead of the archive
+      the installer would choose. For amd64: an Arm machine keeps ports.ubuntu.com.
+    path: autoinstall
+    fields:
+      - { name: uri, label: Mirror, type: text, default: 'http://archive.ubuntu.com/ubuntu' }
+    insert: |
+      apt:
+        geoip: false
+        primary:
+          - arches: [amd64, i386]
+            uri: << uri >>
+          - arches: [default]
+            uri: http://ports.ubuntu.com/ubuntu-ports
+
+  - id: ubuntu-pro
+    label: Ubuntu Pro
+    section: packages
+    description: >-
+      Attaches the machine to Ubuntu Pro with the token in the ubuntu_pro_token
+      variable, for the updates and services that come with it. A machine with no token
+      set installs without.
+    path: autoinstall
+    insert: |
+      {% if ubuntu_pro_token %}
+      ubuntu-pro:
+        token: "{{ ubuntu_pro_token }}"
+      {% endif %}
+
+  # -- Commands -----------------------------------------------------------
+  - id: late-command
+    label: A command at the end
+    section: commands
+    repeatable: true
+    description: >-
+      Runs once the system is installed, before the starter file's own last command says
+      it has finished. It runs in the installer: put curtin in-target -- in front of it
+      to run it inside the installed system.
+    path: autoinstall/late-commands
+    fields:
+      - { name: command, label: Command, type: text, default: 'curtin in-target -- systemctl enable fstrim.timer' }
+    insert: |
+      - |
+        << command >>
+
+  - id: finish
+    label: Finish, and tell Netboot
+    section: commands
+    description: >-
+      Sets the I/O scheduler of each disk and the time server, installs the SSH keys in
+      root_authorized_keys, and tells Netboot the install has finished, so the machine
+      boots from its disk from now on. Without that the install is marked as failed when
+      the machine comes back.
+    match: 'include "install-report"'
+    path: autoinstall/late-commands
+    insert: |
+      - |
+        curtin in-target -- sh -c '{% filter oneline %}
+      {% include "disk-tuning" %}
+      {% include "time-server" %}
+      {% include "ssh-authorized-keys" %}
+      {% include "install-report" %}
+      {% endfilter %}'
+
+  - id: report-failure
+    label: Tell Netboot when it fails
+    section: commands
+    description: >-
+      Tells Netboot the install failed, so the machine's page says so as it happens.
+    path: autoinstall
+    insert: |
+      error-commands:
+        - curl -fsS -X POST "{{ report_failed_url }}" || true
