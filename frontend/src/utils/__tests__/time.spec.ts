@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { ago, clock, date, day, exactly, greeting, shortDate, when } from "@/utils/time";
+import { ago, clock, date, day, ends, exactly, greeting, shortDate, when } from "@/utils/time";
 
 const at = (hour: number, minute = 0): Date => new Date(2000, 11, 23, hour, minute);
 
@@ -48,10 +48,24 @@ describe("times", () => {
   it("have their day with them where it is not plain", () => {
     const now = at(9, 30);
     const time = clock(at(9));
-    expect([at(9), new Date(2000, 11, 22, 9), new Date(2000, 11, 17, 9)].map((then) => when(then, now))).toEqual([
-      `Today, ${time}`,
-      `Yesterday, ${time}`,
+    const days = [17, 22, 23, 24, 25].map((date) => new Date(2000, 11, date, 9));
+    expect(days.map((then) => when(then, now))).toEqual([
       `Dec\u00a017, ${time}`,
+      `Yesterday, ${time}`,
+      `Today, ${time}`,
+      `Tomorrow, ${time}`,
+      `Dec\u00a025, ${time}`,
+    ]);
+    expect(days.slice(1).map((then) => when(then, now, true))).toEqual([
+      `yesterday, ${time}`,
+      `today, ${time}`,
+      `tomorrow, ${time}`,
+      `Dec\u00a025, ${time}`,
+    ]);
+    expect(days.slice(2).map((then) => ends(then, now))).toEqual([
+      `at ${time}`,
+      `tomorrow, ${time}`,
+      `Dec\u00a025, ${time}`,
     ]);
     const seconds = exactly(new Date(2000, 11, 23, 9, 0, 7), now);
     expect(seconds).toMatch(/^0?9:00:07(\u00a0AM)?$/);

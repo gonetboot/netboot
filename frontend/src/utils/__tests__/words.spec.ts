@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { capital, count, listed } from "@/utils/words";
+import { capital, count, listed, sentence } from "@/utils/words";
 
 describe("words", () => {
   it("say how many there are of something", () => {
@@ -26,5 +26,13 @@ describe("words", () => {
 
   it("begin with a capital letter where they stand by themselves", () => {
     expect([capital("yesterday"), capital("4 min ago"), capital("")]).toEqual(["Yesterday", "4 min ago", ""]);
+  });
+
+  it("end with a full stop, which is not said twice", () => {
+    expect(["Racks 1 to 4", "Not used yet.", "Whose is this?"].map(sentence)).toEqual([
+      "Racks 1 to 4.",
+      "Not used yet.",
+      "Whose is this?",
+    ]);
   });
 });

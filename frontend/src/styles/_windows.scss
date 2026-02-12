@@ -173,6 +173,10 @@
     width: 100%;
   }
 }
+// With fields beside each other that have a line to say beneath.
+.nb-make-md[open] {
+  --wide: #{px(860)};
+}
 .nb-look {
   display: grid;
   align-content: center;

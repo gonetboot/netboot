@@ -15,7 +15,10 @@ export interface Parts {
   parts: Part[];
 }
 
-export const MENU: Parts[] = [{ parts: [{ to: "overview", name: "Overview", icon: "grid-1x2", colour: "blue" }] }];
+export const MENU: Parts[] = [
+  { parts: [{ to: "overview", name: "Overview", icon: "grid-1x2", colour: "blue" }] },
+  { title: "Fleet", parts: [{ to: "networks", name: "Networks", icon: "diagram-3", colour: "teal" }] },
+];
 
 // The settings have a menu of their own, which is there in place of the other one.
 export const SETTINGS: Parts[] = [

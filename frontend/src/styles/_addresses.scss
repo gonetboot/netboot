@@ -179,3 +179,46 @@
     outline-offset: 1px;
   }
 }
+
+// ---- a network in the list of them: what it is at the left, and its map
+
+.nb-net {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  align-items: center;
+  gap: px(22) px(34);
+  .nb-facts {
+    margin-top: px(16);
+  }
+  @include media-breakpoint-down(lg) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @include media-breakpoint-down(sm) {
+    .nb-map {
+      grid-template-columns: repeat(32, minmax(0, 1fr));
+      gap: 2px;
+    }
+  }
+}
+.nb-net-name {
+  display: flex;
+  gap: px(16);
+  > div {
+    min-width: 0;
+  }
+  h2 {
+    font-size: px(23);
+    letter-spacing: -0.02em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  // What somebody wrote about it can be long. All of it is on its own page.
+  p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--nb-mut);
+    overflow-wrap: anywhere;
+  }
+}

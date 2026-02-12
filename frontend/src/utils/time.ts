@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { count } from "@/utils/words";
+import { capital, count } from "@/utils/words";
 
 // Times as people say them. The words are English, as all of the interface is, and the clock is the one that the browser
 // is set to: 2:31 PM, or 14:31.
@@ -49,11 +49,17 @@ export function ago(at: Date, now: Date, inASentence = false): string {
   return inASentence ? `on ${date(at, now)}` : shortDate(at, now);
 }
 
-// when is the day and the time of something: Today, 9:00 AM.
-export function when(at: Date, now: Date): string {
+// when is the day and the time of something: Today, 9:00 AM, and in a sentence as in "until tomorrow, 9:00 AM".
+export function when(at: Date, now: Date, inASentence = false): string {
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
-  const day = days === 0 ? "Today" : days === 1 ? "Yesterday" : shortDate(at, now);
+  const near = ["tomorrow", "today", "yesterday"][days + 1];
+  const day = near ? (inASentence ? near : capital(near)) : shortDate(at, now);
   return `${day}, ${clock(at)}`;
+}
+
+// ends is when something that goes on will be over, after that word: ends at 3:30 PM, and ends tomorrow, 9:00 AM.
+export function ends(at: Date, now: Date): string {
+  return midnight(at) === midnight(now) ? `at ${clock(at)}` : when(at, now, true);
 }
 
 // exactly is when something was to the second, with its day once that is over: 2:31:47 PM, or Dec 22, 2:31:47 PM.

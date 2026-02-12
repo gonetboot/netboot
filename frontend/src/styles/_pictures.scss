@@ -44,6 +44,12 @@
 .nb-ico-round {
   border-radius: 50%;
 }
+// Of so many more that are not shown.
+.nb-ico-more {
+  background: var(--nb-tile);
+  color: var(--nb-ink);
+  font-weight: 700;
+}
 // Of something that is not there.
 .nb-ico-none {
   border: 2px dashed currentcolor;
@@ -283,6 +289,10 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(px(76), 1fr));
   gap: px(18) px(6);
+}
+// In a window there is room for more than four, but not for much of them.
+.nb-apps-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .nb-app {
   position: relative;

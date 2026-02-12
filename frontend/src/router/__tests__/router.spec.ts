@@ -15,6 +15,8 @@ describe("the routes", () => {
       "setup",
       "first-password",
       "overview",
+      "networks",
+      "network",
       "settings-account",
       "settings-sessions",
       "settings-tokens",
