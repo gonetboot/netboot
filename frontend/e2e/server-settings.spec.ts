@@ -35,22 +35,26 @@ test("the server is told how it is reached, what to log, and who can read its me
   await expect(page.getByText("The metrics can be read without a token.")).toBeVisible();
   expect(await metrics()).toBe(200);
 
-  // The log has all of that in it, and what was asked for only for whoever wants to see it.
+  // The log has all of that in it, and what was asked for only for whoever wants to see it. Each is looked for, because
+  // the page shows the newest lines, and those are about what other tests do meanwhile.
   await page.getByRole("main").getByRole("link", { name: "Logs" }).click();
   const lines = page.getByRole("main").getByRole("listitem");
+  const search = page.getByRole("searchbox", { name: "Look for" });
+  const nothing = page.getByRole("heading", { name: "Nothing it has said lately matches" });
+  await search.fill("Settings were changed");
   await expect(lines.filter({ hasText: "Settings were changed" })).toContainText("log_level");
-  const refused = lines.filter({ hasText: "The metrics need their token." });
-  await expect(refused).toHaveCount(0);
+  await search.fill("The metrics need their token.");
+  await expect(nothing).toBeVisible();
   await page.getByRole("switch", { name: "Web requests" }).check();
-  await expect(refused).toContainText("path=/metrics");
+  await expect(lines.filter({ hasText: "The metrics need their token." })).toContainText("path=/metrics");
 
   // It goes on by itself while somebody looks.
-  await page.getByRole("searchbox", { name: "Look for" }).fill("mallory");
-  await expect(page.getByRole("heading", { name: "Nothing it has said lately matches" })).toBeVisible();
+  await search.fill("mallory");
+  await expect(nothing).toBeVisible();
   await people.add("mallory");
   await expect(lines.first()).toContainText("user=mallory role=operator by=alice");
   await page.reload();
-  await expect(page.getByRole("searchbox", { name: "Look for" })).toHaveValue("mallory");
+  await expect(search).toHaveValue("mallory");
   await page.getByRole("link", { name: "Warnings and errors" }).click();
   await expect(page).toHaveURL(/level=warn/);
   await expect(page.getByRole("link", { name: "Warnings and errors" })).toHaveAttribute("aria-current", "true");

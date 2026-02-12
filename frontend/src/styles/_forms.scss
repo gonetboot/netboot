@@ -11,6 +11,21 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+// Fields of several widths beside each other, in the twelve columns of the grid.
+.nb-form.grid {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: px(16) px(14);
+  + .form-text {
+    margin-top: px(12);
+  }
+}
+// One that begins with a line grows with what is written in it, where the browser can do that.
+@supports (field-sizing: content) {
+  textarea.form-control[rows="1"] {
+    field-sizing: content;
+    resize: none;
+  }
+}
 .nb-mono {
   font-family: $font-family-monospace;
   font-size: px(13.5);

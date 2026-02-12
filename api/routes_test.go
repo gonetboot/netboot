@@ -33,11 +33,12 @@ type access struct {
 }
 
 var (
-	anybody = access{}
-	known   = access{role: models.RoleViewer}
-	own     = access{role: models.RoleViewer, inPerson: true}
-	admin   = access{role: models.RoleAdmin}
-	keeper  = access{role: models.RoleAdmin, inPerson: true}
+	anybody  = access{}
+	known    = access{role: models.RoleViewer}
+	own      = access{role: models.RoleViewer, inPerson: true}
+	operator = access{role: models.RoleOperator}
+	admin    = access{role: models.RoleAdmin}
+	keeper   = access{role: models.RoleAdmin, inPerson: true}
 )
 
 // addresses is every address there is, and who may use it. A new one is refused by this test
@@ -73,6 +74,14 @@ var addresses = map[string]access{
 	"POST /api/v1/settings/metrics-token":   admin,
 	"DELETE /api/v1/settings/metrics-token": admin,
 	"GET /api/v1/logs":                      admin,
+
+	"GET /api/v1/networks":                         known,
+	"POST /api/v1/networks":                        operator,
+	"GET /api/v1/networks/:id":                     known,
+	"PATCH /api/v1/networks/:id":                   operator,
+	"DELETE /api/v1/networks/:id":                  operator,
+	"GET /api/v1/networks/:id/free":                known,
+	"DELETE /api/v1/networks/:id/leases/:lease_id": operator,
 }
 
 // beforeAPassword is what somebody can use whose password was chosen by somebody else.

@@ -12,3 +12,6 @@ export function listed(words: string[]): string {
 
 // capital begins words with a capital letter, for where they stand by themselves: Yesterday.
 export const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+// sentence is words that somebody wrote, with the full stop that they may have left out.
+export const sentence = (words: string): string => (/[.!?…]$/.test(words) ? words : `${words}.`);

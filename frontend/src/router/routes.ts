@@ -40,6 +40,19 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Overview" },
   },
   {
+    path: "/networks",
+    name: "networks",
+    component: () => import("@/features/networks/NetworksView.vue"),
+    meta: { title: "Networks" },
+  },
+  {
+    path: "/networks/:id(\\d+)",
+    name: "network",
+    component: () => import("@/features/networks/NetworkView.vue"),
+    props: true,
+    meta: { title: "Network", part: "networks" },
+  },
+  {
     path: "/settings/account",
     name: "settings-account",
     component: () => import("@/features/your-account/ProfileView.vue"),

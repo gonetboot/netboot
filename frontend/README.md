@@ -78,6 +78,7 @@ for in one place.
 | `_theme.scss` | Bootstrap's parts, drawn our way |
 | `_frame.scss`, `_door.scss` | What is around a page, with a menu and without |
 | `_tiles.scss`, `_forms.scss`, `_pictures.scss`, `_windows.scss` | What is on one |
+| `_addresses.scss` | The map of a network's addresses |
 
 What a phone has otherwise stands beside what it changes. A window is the browser's
 own `<dialog>`: it keeps the keyboard in it, closes with Escape, and gives the focus
@@ -88,7 +89,7 @@ What pages are made of is in `components/`:
 | | |
 |---|---|
 | `PageHeader`, `PageHero`, `PageBack` | The head of a page, that of a page about one thing, and the way back |
-| `BaseTile`, `BaseRow` in `.nb-rows` | A card, and one of a list, with what can be done with it |
+| `BaseTile`, `BaseRow` in `.nb-rows` | A card, and one of a list, with what can be done with it. A card that has a `.stretched-link` in it is pressed as a whole |
 | `BaseLoaded` | What a `useLoad` reads: its shape until it is there, or why it cannot be read and a way to try again |
 | `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
 | `BaseField`, `AreaField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
@@ -100,6 +101,7 @@ What pages are made of is in `components/`:
 | `MachineApp`, `BaseApp` in `.nb-apps` | A machine as it is met everywhere, with its name and a word under it, and the same for something else |
 | `MachinePicture`, `SystemPicture`, `FolderPicture`, `SheetPicture` | A machine as it is doing, what machines boot, a group of machines, and an answer file |
 | `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Other pictures, and words beside a name |
+| `AddressMap` | The addresses of a network, a square each, with a key. For a page about one machine it rings that machine's (`me`) |
 | `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script to read |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
 

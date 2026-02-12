@@ -62,7 +62,9 @@ RestrictNamespaces=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
 RemoveIPC=true
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Netlink is how a program is told which addresses its computer has. Without it
+# this server could not keep its own from being given to a machine.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @obsolete

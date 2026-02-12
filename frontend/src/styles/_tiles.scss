@@ -9,6 +9,21 @@
     --bs-card-spacer-x: #{px(18)};
   }
 }
+// One that leads somewhere is pressed as a whole, though only its title is the link.
+.card:has(.stretched-link) {
+  &:hover {
+    box-shadow:
+      var(--nb-shade),
+      0 0 0 3px color-mix(in srgb, var(--nb-on) 45%, transparent);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+  .stretched-link:focus-visible {
+    outline: none;
+  }
+}
 .nb-need {
   --bs-card-bg: var(--nb-bad);
   --bs-card-color: var(--nb-bad-t);
