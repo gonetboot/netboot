@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -80,6 +81,25 @@ func TestASlugIsWhatANameComesTo(t *testing.T) {
 	} {
 		check.Equal(t, name, names.Slug(name), want)
 	}
+}
+
+func TestAHostnameIsMadeOfAName(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", 70)
+	for name, want := range map[string]string{
+		"web01":               "web01",
+		"Web Server 01":       "web-server-01",
+		"db_primary":          "db-primary",
+		"web01.example.net":   "web01.example.net",
+		"Rack 3 / unit 12 ..": "rack-3-unit-12",
+		"v1._2-.x":            "v1.2.x",
+		long + ".example.net": long[:63] + ".example.net",
+		long[:62] + " b c":    long[:62],
+		"服务器":                 "machine-7",
+	} {
+		check.Equal(t, name, names.Hostname(&models.Machine{ID: 7, Name: name}), want)
+	}
+	check.Equal(t, "one that it was given", names.Hostname(&models.Machine{Name: "Web Server 01", Hostname: "web01.example.net"}), "web01.example.net")
 }
 
 func TestNamesAreInTheOrderThatPeoplePutThem(t *testing.T) {

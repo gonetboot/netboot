@@ -78,9 +78,9 @@ var nameShape = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 // Filled is what Netboot tells every answer file by itself, about the machine that reads it.
 var Filled = []string{
 	"arch", "autoinstall_url", "base_url", "boot_entry", "comment", "debian_network_args", "disk_name", "disk_patterns",
-	"disk_search", "display_name", "fqdn", "gateway", "group", "hostname", "interface_names", "interfaces", "kernel_options",
-	"name", "name_servers", "partition_suffix", "primary", "primary_interface", "report_failed_url", "report_url", "stage",
-	"uefi", "variables", "windows_sources",
+	"disk_search", "display_name", "fqdn", "gateway", "group", "hostname", "interface_names", "interfaces", "name",
+	"name_servers", "partition_suffix", "primary", "primary_interface", "report_failed_url", "report_url", "stage", "uefi",
+	"variables", "windows_sources",
 }
 
 // words mean something else in a template, whatever is made of them.
