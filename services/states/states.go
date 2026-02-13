@@ -153,7 +153,7 @@ func (s *Service) All(ctx context.Context) (*Fleet, error) {
 	for i := range machines {
 		row := &machines[i]
 		m := &fleet.Machines[i]
-		*m = Machine{ID: row.ID, Name: row.Name, GroupID: row.GroupID, BootEntryID: row.BootEntryID}
+		*m = Machine{ID: row.ID, Name: row.Name, GroupID: row.GroupID, BootEntryID: row.BootEntryID, Lacks: []string{}}
 		paused := false
 		if row.GroupID != nil {
 			group := groups[*row.GroupID]
@@ -190,8 +190,8 @@ func (s *Service) judge(m *Machine, asked bool, entry *models.BootEntry, last *m
 		m.State = Nothing
 	case asked:
 		m.State = Ready
-		if m.Lacks = entry.Lacks(); m.Lacks != nil {
-			m.State = CannotBoot
+		if lacks := entry.Lacks(); lacks != nil {
+			m.State, m.Lacks = CannotBoot, lacks
 		}
 	case last != nil && last.Outcome == models.OutcomeStopped:
 		m.State, m.At, m.Reason = Stopped, last.EndedAt, last.Reason
