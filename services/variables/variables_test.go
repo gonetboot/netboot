@@ -125,6 +125,39 @@ func TestAPrivateKeyIsNeitherKeptNorRepeated(t *testing.T) {
 	check.Lacks(t, err.Error(), "MIIEow")
 }
 
+func TestWhatIsSecretIsToldByItsName(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]bool{
+		"root_password": true, "root_password_crypted": true, "WindowsAdminPassword": true, "vnc_passwd": true, "luks_passphrase": true,
+		"client_secret": true, "ubuntu_pro_token": true, "domain_credentials": true, "wifi_psk": true,
+		"windows_product_key": true, "LICENSE_KEY": true, "key": true,
+		"root_authorized_keys": false, "keymap": false, "monkey": false, "timezone": false, "disk": false, "packages": false,
+	} {
+		check.Equal(t, name, variables.Secret(name), want)
+	}
+}
+
+func TestWhoeverMayNotReadASecretIsToldThatItIsThere(t *testing.T) {
+	t.Parallel()
+	all := map[string]string{
+		"timezone": "UTC", "windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T", "root_password_crypted": "$6$salt$hash",
+		"root_authorized_keys": "ssh-ed25519 AAAA alice@laptop", "ubuntu_pro_token": "",
+	}
+	shown, hidden := variables.Shown(all, false)
+	check.Equal(t, "what they read", shown, map[string]string{"timezone": "UTC", "root_authorized_keys": "ssh-ed25519 AAAA alice@laptop"})
+	check.Equal(t, "what else there is", hidden, []string{"root_password_crypted", "ubuntu_pro_token", "windows_product_key"})
+
+	shown, hidden = variables.Shown(all, true)
+	check.Equal(t, "what others read", shown, all)
+	check.Equal(t, "what is kept from them", hidden, []string{})
+
+	for _, secrets := range []bool{false, true} {
+		shown, hidden = variables.Shown(nil, secrets)
+		check.Equal(t, "of none", shown, map[string]string{})
+		check.Equal(t, "hidden of none", hidden, []string{})
+	}
+}
+
 func TestThereIsRoomForSoMuch(t *testing.T) {
 	t.Parallel()
 	const around = len(`{"a":""}`)
