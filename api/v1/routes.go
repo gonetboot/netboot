@@ -18,28 +18,17 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/api/v1/auth"
+	"github.com/gonetboot/netboot/api/v1/entries"
 	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/api/v1/logs"
 	"github.com/gonetboot/netboot/api/v1/networks"
 	"github.com/gonetboot/netboot/api/v1/sessions"
+	"github.com/gonetboot/netboot/api/v1/templates"
 	"github.com/gonetboot/netboot/api/v1/tokens"
 	"github.com/gonetboot/netboot/api/v1/users"
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/models"
-	"github.com/gonetboot/netboot/services/accounts"
-	"github.com/gonetboot/netboot/services/logbook"
-	networkservice "github.com/gonetboot/netboot/services/networks"
-	"github.com/gonetboot/netboot/services/settings"
 )
-
-// Deps is what the handlers need.
-type Deps struct {
-	Accounts *accounts.Service
-	Settings *settings.Service
-	Networks *networkservice.Service
-	Log      *logbook.Book
-	Server   general.Server
-}
 
 // RegisterRoutes adds them all.
 //
@@ -66,4 +55,6 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	general.RegisterRoutes(admin, general.NewHandler(d.Settings, d.Server))
 	logs.RegisterRoutes(admin, logs.NewHandler(d.Log))
 	networks.RegisterRoutes(viewer, operator, networks.NewHandler(d.Networks))
+	entries.RegisterRoutes(viewer, operator, entries.NewHandler(d.Entries))
+	templates.RegisterRoutes(viewer, templates.NewHandler(d.Templates))
 }

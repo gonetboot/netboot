@@ -107,6 +107,10 @@ func Caller(c *gin.Context) *accounts.Caller {
 	return c.MustGet(keyCaller).(*accounts.Caller) //nolint:forcetypeassert // only Who sets it
 }
 
+// SeesSecrets reports whether the caller may read passwords and keys that machines are told.
+// That is whoever could also change them, so a token that may only look does not.
+func SeesSecrets(c *gin.Context) bool { return Caller(c).Role.AtLeast(models.RoleOperator) }
+
 // OwnPassword refuses somebody whose password was chosen by somebody else, until they have
 // chosen their own.
 func OwnPassword() gin.HandlerFunc {

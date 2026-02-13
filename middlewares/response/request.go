@@ -16,6 +16,8 @@ package response
 import (
 	"encoding"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -88,6 +90,16 @@ func kindOf(e *json.UnmarshalTypeError) string {
 	default:
 		return "a set of names and values"
 	}
+}
+
+// Nullable is a field that null empties. A pointer alone cannot tell that from one that was
+// left out, which stays as it is: then To is nothing.
+type Nullable[T any] struct{ To **T }
+
+// UnmarshalJSONFrom reads on in the request itself, so that an error says which field it is.
+func (n *Nullable[T]) UnmarshalJSONFrom(body *jsontext.Decoder) error {
+	n.To = new(*T)
+	return jsonv2.UnmarshalDecode(body, n.To)
 }
 
 // ID reads the number in the address of a thing. When it is none, it says so and answers
