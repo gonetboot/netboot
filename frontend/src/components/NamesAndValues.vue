@@ -3,10 +3,12 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import FieldLine from "@/components/FieldLine.vue";
-import type { Values } from "@/utils/values";
+import { same } from "@/utils/same";
+import { wrongWith, type Values } from "@/utils/values";
 
 // Names and what each is, such as the variables that an answer file is given. Those that have a field of their own
-// elsewhere are left out (without) and left alone. One without a name yet is there to be written, and is not told.
+// elsewhere are left out (without) and left alone, and what is wrong with one of them is said there. One without a name yet
+// is there to be written, and is not told.
 const props = defineProps<{ label: string; help?: string; wrong?: string; without?: string[]; adds?: string }>();
 const values = defineModel<Values>({ required: true });
 
@@ -25,24 +27,28 @@ const listed = (all: Values): Row[] =>
 
 const rows = ref(listed(values.value));
 const twice = computed(() => {
-  const names = rows.value.map(({ name }) => name.trim()).filter(Boolean);
+  const names = rows.value.map(({ name }) => name).filter(Boolean);
   return names.find((name, at) => names.indexOf(name) !== at);
 });
 const line = `${useId()}-line`;
-const says = computed(() => props.wrong || (twice.value && `${twice.value} is there twice, and the last one counts.`));
+const wrong = computed(() => (props.without?.some((name) => wrongWith(name, props.wrong)) ? "" : props.wrong));
+const says = computed(() => wrong.value || (twice.value && `${twice.value} is there twice, and the last one counts.`));
 
-// Whoever writes here must not lose the row they are in, so the rows are made anew only for values that are not theirs.
-let told = "";
+// The server says what is wrong of one of them: it begins with its name, or has it or its value in quotes.
+const isWrong = ({ name, value }: Row): boolean =>
+  [name, `“${name}”`, `“${value.trim()}”`].some((one) => one && wrong.value?.startsWith(`${one} `));
+
+// Whoever writes here must not lose the row they are in, so the rows are made anew only for values that are not in them.
+let inRows = values.value;
 function tell(): void {
   const others = Object.entries(values.value).filter(([name]) => elsewhere(name));
-  const mine = rows.value.filter(({ name }) => name.trim()).map(({ name, value }) => [name.trim(), value]);
-  const all = Object.fromEntries([...others, ...mine]);
-  told = JSON.stringify(all);
-  values.value = all;
+  const mine = rows.value.filter(({ name }) => name).map(({ name, value }) => [name, value]);
+  inRows = Object.fromEntries([...others, ...mine]);
+  values.value = inRows;
 }
 watch(values, (now) => {
-  if (JSON.stringify(now) !== told) rows.value = listed(now);
-  told = "";
+  if (!same(now, inRows)) rows.value = listed(now);
+  inRows = now;
 });
 
 const list = useTemplateRef<HTMLElement>("list");
@@ -63,9 +69,11 @@ function drop(key: number): void {
     <div v-if="rows.length" ref="list" class="nb-pairs">
       <div v-for="one in rows" :key="one.key" class="nb-pair">
         <input
-          v-model="one.name"
+          v-model.trim="one.name"
           type="text"
           class="form-control"
+          :class="{ 'is-invalid': isWrong(one) }"
+          :aria-invalid="isWrong(one) || undefined"
           aria-label="Name"
           autocomplete="off"
           autocapitalize="none"
@@ -76,6 +84,8 @@ function drop(key: number): void {
           v-model="one.value"
           rows="1"
           class="form-control"
+          :class="{ 'is-invalid': isWrong(one) }"
+          :aria-invalid="isWrong(one) || undefined"
           :aria-label="one.name ? `Value of ${one.name}` : 'Its value'"
           autocapitalize="none"
           spellcheck="false"

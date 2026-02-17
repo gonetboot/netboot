@@ -226,11 +226,9 @@
     font-size: px(13);
   }
   // A value may have several lines, and is as high as they are.
-  textarea {
+  textarea.form-control {
     max-height: px(200);
-    padding-block: px(9);
-    resize: none;
-    field-sizing: content;
+    padding-block: px(10);
   }
   .btn {
     margin-top: px(2);
