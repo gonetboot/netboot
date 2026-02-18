@@ -365,11 +365,36 @@ describe("one boot entry", () => {
   });
 
   it("has nothing to tell an answer file while there is none", async () => {
-    const page = await open("/boot-entries/8");
-    expect(plain(page.app.get(".nb-hero p").text())).toBe("A script of its own, for x86_64. Nobody boots it yet.");
+    const page = await open("/boot-entries/5");
     expect(labels(page, "main").slice(-1)).toEqual(["Answer file"]);
     await choose(page, "Answer file", "debian-preseed");
     expect(labels(page, "main").slice(-3)).toEqual(["Answer file", "Disk to install onto", "Variables"]);
+  });
+
+  it("can be a script, which is filled in with variables but asks for no disk", async () => {
+    const page = await open("/boot-entries/8", {
+      "PATCH /boot-entries/8": (body: unknown) => ({ ...FIRMWARE, ...(body as object) }),
+    });
+    expect(plain(page.app.get(".nb-hero p").text())).toBe("A script of its own, for x86_64. Nobody boots it yet.");
+    expect(page.app.text()).toContain("What is in {{ }} is filled in for each machine.");
+    await page.press("Add one");
+    await page.app.get("main fieldset input").setValue("channel");
+    await page.app.get("main fieldset textarea").setValue("stable");
+    const variables = { channel: "stable" };
+    page.server.answers[`${ALL}/8`] = { ...FIRMWARE, variables };
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /boot-entries/8", { variables });
+    expect(labels(page, "main").slice(-2)).toEqual(["Answer file", "Variables"]);
+  });
+
+  it("shows what is saved, whatever the way it boots makes of it", async () => {
+    const page = await open("/boot-entries/5", {
+      [`${ALL}/5`]: { ...MEMTEST, variables: { disk_type: "nvme", timezone: "UTC" } },
+    });
+    expect(labels(page, "main").slice(-3)).toEqual(["Answer file", "Disk to install onto", "Variables"]);
+    expect(page.app.findAll<HTMLInputElement>("main fieldset input").map(({ element }) => element.value)).toEqual([
+      "timezone",
+    ]);
   });
 
   it("keeps its answer file while the others can’t be read", async () => {

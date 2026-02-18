@@ -14,8 +14,8 @@ import { getAnswerFiles, type EntryInFull } from "@/features/entries/api";
 import type { EntryDraft } from "@/features/entries/draft";
 import { withValue, wrongWith } from "@/utils/values";
 
-// The answer file, and what it is told. An image or a script is rarely an installer, so of these there is only something to
-// tell once there is an answer file.
+// The answer file, and what it is told. An image or a script is rarely an installer, so these are only asked for a disk once
+// there is an answer file. But a script is filled in with variables itself.
 const props = defineProps<{ entry: EntryInFull; wrong: Readonly<Record<string, string>> }>();
 const draft = defineModel<EntryDraft>({ required: true });
 
@@ -27,13 +27,15 @@ const options = computed(() => {
 });
 
 const windows = computed(() => draft.value.method === "wimboot");
-const tells = computed(
+const saved = computed(() => Object.keys(props.entry.variables)); // which are never out of sight
+const installs = computed(
   () =>
     windows.value ||
     draft.value.method === "linux" ||
     draft.value.template_id > 0 ||
-    Object.keys(props.entry.variables).length > 0,
+    saved.value.some((name) => ["disk", "disk_type"].includes(name)),
 );
+const tells = computed(() => installs.value || draft.value.method === "ipxe" || saved.value.length > 0);
 
 // ---- the variables that have a field of their own
 
@@ -93,16 +95,15 @@ const elsewhere = computed(() =>
           :wrong="wrongWith('windows_admin_password', wrong.variables)"
         />
       </template>
-      <template v-if="tells">
-        <DiskField v-model="draft.variables" :windows="windows" :wrong="wrong.variables" />
-        <NamesAndValues
-          v-model="draft.variables"
-          label="Variables"
-          :without="elsewhere"
-          help="Groups and machines can change these one at a time."
-          :wrong="wrong.variables"
-        />
-      </template>
+      <DiskField v-if="installs" v-model="draft.variables" :windows="windows" :wrong="wrong.variables" />
+      <NamesAndValues
+        v-if="tells"
+        v-model="draft.variables"
+        label="Variables"
+        :without="installs ? elsewhere : []"
+        help="Groups and machines can change these one at a time."
+        :wrong="wrong.variables"
+      />
     </div>
   </BaseTile>
 </template>
