@@ -4,6 +4,12 @@ import type { State } from "@/content/states";
 
 // What several features read.
 
+// Something that is only named, to choose it by or to lead to it.
+export interface Named {
+  id: number;
+  name: string;
+}
+
 // A machine as every page shows it: what it boots, and how it is doing.
 export interface Machine {
   id: number;
