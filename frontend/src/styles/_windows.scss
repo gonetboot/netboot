@@ -212,6 +212,10 @@
     }
   }
 }
+// For something that takes more than a few fields.
+.nb-make-wide[open] {
+  --wide: #{px(900)};
+}
 
 // What a phone has behind More.
 .nb-more {

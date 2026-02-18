@@ -18,6 +18,7 @@ const props = defineProps<{
   bare?: boolean; // the label is only heard
   cards: Card<T>[];
   short?: boolean; // there is only a word or two on each
+  long?: boolean; // there is a sentence on each
   help?: string;
   wrong?: string;
   fixed?: string;
@@ -32,7 +33,7 @@ const line = computed(() => (props.wrong || props.fixed || props.help || slots.h
 <template>
   <fieldset :aria-describedby="line" :disabled="!!fixed">
     <legend class="form-label" :class="{ 'visually-hidden': bare }">{{ label }}</legend>
-    <div class="nb-cards" :class="{ 'nb-cards-short': short }">
+    <div class="nb-cards" :class="{ 'nb-cards-short': short, 'nb-cards-long': long }">
       <label v-for="card in cards" :key="card.value" class="nb-choice">
         <input v-model="value" type="radio" :name="id" :value="card.value" />
         <span>

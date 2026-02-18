@@ -94,7 +94,7 @@ What pages are made of is in `components/`:
 | `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
 | `CannotDelete` | The window that says why something can’t be deleted yet: the machines, and the groups, that still need it |
 | `BaseField`, `AreaField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
-| `PictureChoice`, `NamesAndValues`, `DiskField` | One of several by its picture, the variables of an answer file, and the two of them that say which disk |
+| `PictureChoice`, `NamesAndValues`, `DiskField` | One of several by its picture, names with a value each (such as the variables of an answer file), and the two variables that say which disk |
 | `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
 | `BasePills`, `FindField` with `useAsked` | Which of a list are shown, and what is looked for in it. Both are in the address |
 | `BaseSegments` | Ways to look at the same thing |

@@ -28,3 +28,26 @@ export function lookOf(system: string): Look & { name: string } {
 }
 
 export const DRAWN = Object.keys(LOOKS);
+
+// What each is called where somebody picks one. Those that are nobody's logo come first: whatever is made by hand is
+// mostly one of them.
+export const CALLED: Record<string, string> = {
+  rescue: "Rescue",
+  firmware: "Firmware",
+  memory: "Memory",
+  disk: "Disk",
+  shell: "Shell",
+  other: "Other",
+  debian: "Debian",
+  ubuntu: "Ubuntu",
+  rhel: "RHEL",
+  centos: "CentOS",
+  rocky: "Rocky",
+  almalinux: "AlmaLinux",
+  fedora: "Fedora",
+  opensuse: "openSUSE",
+  alpine: "Alpine",
+  arch: "Arch",
+  proxmox: "Proxmox",
+  windows: "Windows",
+};

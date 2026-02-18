@@ -76,7 +76,7 @@
   .nb-need & {
     padding-top: px(16);
   }
-  .nb-rows + & {
+  :is(.nb-rows, .nb-apps) + & {
     padding-top: px(12);
   }
 }

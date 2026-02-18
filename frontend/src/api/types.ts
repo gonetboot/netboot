@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { Arch, Method } from "@/content/methods";
 import type { State } from "@/content/states";
 
 // What several features read.
@@ -8,6 +9,21 @@ import type { State } from "@/content/states";
 export interface Named {
   id: number;
   name: string;
+}
+
+// Something that machines can be told to boot, as the list of them has it.
+export interface BootEntry {
+  id: number;
+  name: string;
+  slug: string; // what it is stored as
+  description: string;
+  icon: string; // one of content/systems.ts
+  arch: Arch;
+  method: Method;
+  lacks: string[]; // what is still to be said before a machine can boot it
+  installs: boolean; // by itself, and does not only start
+  template: Named | null; // the answer file that has it do so
+  machines: Machine[]; // that boot it, by their own choice or their group's
 }
 
 // A machine as every page shows it: what it boots, and how it is doing.

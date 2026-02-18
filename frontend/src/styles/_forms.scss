@@ -30,6 +30,13 @@
   font-family: $font-family-monospace;
   font-size: px(13.5);
 }
+// A picture of what is chosen, beside its field.
+.nb-with {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: px(14);
+}
 // A part of a tile or a window, a shade apart from it.
 .nb-soft {
   padding: px(16);
@@ -50,6 +57,12 @@
 // With a word or two on each.
 .nb-cards-short {
   --at-least: #{px(118)};
+}
+// With a sentence on each.
+.nb-cards.nb-cards-long {
+  @include media-breakpoint-up(sm) {
+    --at-least: #{px(210)};
+  }
 }
 .nb-choice {
   position: relative;
@@ -111,6 +124,12 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+// With only a word under each.
+.nb-picks-short {
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(auto-fill, minmax(px(84), 1fr));
+  }
+}
 .nb-pick,
 .nb-option {
   position: relative;
@@ -119,6 +138,7 @@
   cursor: pointer;
   input {
     position: absolute;
+    z-index: 1; // the picture would lie over it
     inset: 0;
     opacity: 0;
     cursor: pointer;
@@ -242,6 +262,18 @@
     }
     .btn {
       margin-top: px(4);
+    }
+  }
+}
+// Long values have no room beside their names on a phone, and go under them.
+.nb-pairs-long {
+  @include media-breakpoint-down(sm) {
+    gap: px(16);
+    .nb-pair {
+      grid-template-columns: minmax(0, 1fr) px(36);
+      textarea {
+        grid-area: 2 / 1 / auto / -1;
+      }
     }
   }
 }

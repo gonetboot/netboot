@@ -18,6 +18,7 @@ const props = defineProps<{
   label: string;
   bare?: boolean; // the label is only heard
   choices: C[];
+  short?: boolean; // there is only a word under each
   rows?: boolean;
   help?: string;
   wrong?: string;
@@ -32,7 +33,7 @@ const line = computed(() => (props.wrong || props.help || slots.help ? `${id}-li
 <template>
   <fieldset :aria-describedby="line">
     <legend class="form-label" :class="{ 'visually-hidden': bare }">{{ label }}</legend>
-    <div :class="rows ? 'nb-options' : 'nb-picks'">
+    <div :class="[rows ? 'nb-options' : 'nb-picks', { 'nb-picks-short': short }]">
       <label v-for="choice in choices" :key="choice.value" :class="rows ? 'nb-option' : 'nb-pick'">
         <input v-model="value" type="radio" :name="id" :value="choice.value" />
         <slot :choice="choice" />

@@ -9,7 +9,14 @@ import { wrongWith, type Values } from "@/utils/values";
 // Names and what each is, such as the variables that an answer file is given. Those that have a field of their own
 // elsewhere are left out (without) and left alone, and what is wrong with one of them is said there. One without a name yet
 // is there to be written, and is not told.
-const props = defineProps<{ label: string; help?: string; wrong?: string; without?: string[]; adds?: string }>();
+const props = defineProps<{
+  label: string;
+  help?: string;
+  wrong?: string;
+  without?: string[];
+  adds?: string;
+  long?: boolean; // the values are, as a path is, so a phone has each under its name
+}>();
 const values = defineModel<Values>({ required: true });
 
 interface Row {
@@ -66,7 +73,7 @@ function drop(key: number): void {
 <template>
   <fieldset :aria-describedby="says || help ? line : undefined">
     <legend class="form-label">{{ label }}</legend>
-    <div v-if="rows.length" ref="list" class="nb-pairs">
+    <div v-if="rows.length" ref="list" class="nb-pairs" :class="{ 'nb-pairs-long': long }">
       <div v-for="one in rows" :key="one.key" class="nb-pair">
         <input
           v-model.trim="one.name"

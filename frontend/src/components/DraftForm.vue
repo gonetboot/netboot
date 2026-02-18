@@ -27,9 +27,11 @@ async function save(): Promise<void> {
     return;
   }
   await nextTick();
-  const wrong = form.value?.querySelector<HTMLElement>("[aria-invalid=true]");
+  // A page also marks what is still missing, which is not why it was refused.
+  const refused = Object.keys(props.of.fields.value).length > 0;
+  const wrong = refused && form.value?.querySelector<HTMLElement>("[aria-invalid=true]");
   if (wrong) wrong.focus();
-  else if (props.of.error.value) toasts.failed("It is not saved.", props.of.error.value);
+  else toasts.failed("It is not saved.", props.of.error.value);
 }
 
 // The bar goes with the last change, and would take the keyboard along. This runs just before it is drawn without it.
