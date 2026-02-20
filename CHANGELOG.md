@@ -18,3 +18,4 @@ release notes from pull request labels, not here.
 * [FEATURE] Accounts for viewers, operators and admins, with API tokens for scripts.
 * [FEATURE] Settings that an admin changes on a page while the server runs, and what it has logged lately on another.
 * [FEATURE] Networks with a map of their addresses, which shows who has which and which are free.
+* [FEATURE] Boot entries that say what machines can boot: a Linux installer, Windows, an ISO image or an iPXE script, with the answer file and the variables that install it by itself.

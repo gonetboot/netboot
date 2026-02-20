@@ -3,6 +3,7 @@
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 
 import { useAction } from "@/composables/useAction";
+import { same } from "@/utils/same";
 
 export interface Draft<T extends object> {
   draft: Ref<T>; // what the fields show
@@ -52,4 +53,3 @@ export function useDraft<T extends object>(saved: () => T, send: (changes: Parti
 
 // What is saved is what the server sends, so JSON holds all of it.
 const copy = <V>(value: V): V => JSON.parse(JSON.stringify(value)) as V;
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

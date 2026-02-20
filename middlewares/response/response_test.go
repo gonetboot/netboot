@@ -111,7 +111,8 @@ func TestBind(t *testing.T) {
 		Tags []struct {
 			Color string `json:"color"`
 		} `json:"tags"`
-		More map[string]string `json:"more"`
+		More map[string]string         `json:"more"`
+		In   response.Nullable[uint64] `json:"in"`
 	}
 	bind := func(body string) (thing, response.ErrorBody) {
 		var into thing
@@ -130,6 +131,10 @@ func TestBind(t *testing.T) {
 	got, failed := bind(`{"name":"a","size":3} `)
 	check.Equal(t, "what went wrong", failed, response.ErrorBody{})
 	check.Equal(t, "what was read", got, thing{Name: "a", Size: 3})
+	got, _ = bind(`{"in":7}`)
+	check.True(t, "what can be nothing is something", got.In.To != nil && *got.In.To != nil && **got.In.To == 7)
+	got, _ = bind(`{"in":null}`)
+	check.True(t, "it was emptied, and not left out", got.In.To != nil && *got.In.To == nil)
 
 	for body, want := range map[string]response.ErrorBody{
 		``:                         {Code: apierr.CodeBadRequest, Error: "This request needs a body."},
@@ -140,6 +145,7 @@ func TestBind(t *testing.T) {
 		`{"on":"yes"}`:             {Code: apierr.CodeInvalid, Error: "on: This has to be true or false.", Fields: map[string]string{"on": "This has to be true or false."}},
 		`{"tags":{}}`:              {Code: apierr.CodeInvalid, Error: "tags: This has to be a list.", Fields: map[string]string{"tags": "This has to be a list."}},
 		`{"tags":[{"color":1}]}`:   {Code: apierr.CodeInvalid, Error: "tags.0.color: This has to be text.", Fields: map[string]string{"tags.0.color": "This has to be text."}},
+		`{"in":"7"}`:               {Code: apierr.CodeInvalid, Error: "in: This has to be a number.", Fields: map[string]string{"in": "This has to be a number."}},
 		`{"more":[]}`:              {Code: apierr.CodeInvalid, Error: "more: This has to be a set of names and values.", Fields: map[string]string{"more": "This has to be a set of names and values."}},
 		strings.Repeat(" ", 5<<20): {Code: apierr.CodeTooLarge, Error: "A request may be 4 MB at most."},
 	} {

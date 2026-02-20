@@ -81,7 +81,7 @@ describe("names and what each is", () => {
 
     await form.get("button[aria-label='Take packages away']").trigger("click");
     expect(now()).toEqual({ root_filesystem: "xfs", timezone: "UTC" });
-    expect(names(form)).toEqual(["root_filesystem", " timezone "]);
+    expect(names(form), "a name has no spaces around it").toEqual(["root_filesystem", "timezone"]);
   });
 
   it("are left alone where they have a field of their own", async () => {
@@ -107,6 +107,37 @@ describe("names and what each is", () => {
     await form.setProps({ modelValue: { c: "3" } });
     expect(names(form)).toEqual(["c"]);
     expect(form.find(".invalid-feedback").exists()).toBe(false);
+  });
+
+  it("stay as they are being written when the same is read again", async () => {
+    const { form } = keep(NamesAndValues, { b: "2", c: "3" }, { label: "Variables" });
+    await form.findAll("button").at(-1)!.trigger("click");
+    const added = form.findAll("input").at(-1)!.element;
+    await form.setProps({ modelValue: { b: "2", c: "3" } });
+    expect([names(form), document.activeElement === added]).toEqual([["b", "c", ""], true]);
+    await form.findAll("input").at(-1)!.setValue("a");
+    await form.setProps({ modelValue: { a: "", b: "2", c: "3" } });
+    expect([names(form), document.activeElement === added], "in another order").toEqual([["b", "c", "a"], true]);
+  });
+
+  it("are marked where the server found something wrong with one, and not where that is said elsewhere", async () => {
+    const wrong = (form: VueWrapper): string[] =>
+      form.findAll(".nb-pair").flatMap((pair) => {
+        const marked = pair.findAll("[aria-invalid=true]").length;
+        return marked ? [`${pair.get("input").element.value} ${marked}`] : [];
+      });
+    const values = { bcd: "/a b", "boot.wim": "/boot.wim", disk: "sda" };
+    const { form } = keep(NamesAndValues, values, { label: "Files", without: ["disk"] });
+    expect(wrong(form)).toEqual([]);
+    await form.setProps({ wrong: "“/a b” has a space in it. Write %20 for one." });
+    expect([wrong(form), form.get(".invalid-feedback").text()]).toEqual([
+      ["bcd 2"],
+      "“/a b” has a space in it. Write %20 for one.",
+    ]);
+    await form.setProps({ wrong: "boot.wim is there twice." });
+    expect(wrong(form)).toEqual(["boot.wim 2"]);
+    await form.setProps({ wrong: "disk is the name of a disk, such as /dev/sda." });
+    expect([wrong(form), form.find(".invalid-feedback").exists()]).toEqual([[], false]);
   });
 });
 
@@ -144,6 +175,20 @@ describe("the disk to install onto", () => {
     await form.get("select").setValue("named");
     await form.get("input").setValue("1");
     expect(now()).toEqual({ windows_disk: "1" });
+  });
+
+  it("is looked for where a kind is set that is not to be chosen here", () => {
+    expect(chosen(keep(DiskField, { disk_type: "nvme" }, { windows: true }).form)).toBe("Automatic");
+    expect(chosen(keep(DiskField, { disk_type: "floppy" }, { above: "As its group says" }).form)).toBe(
+      "As its group says",
+    );
+  });
+
+  it("says what is wrong with its name, and nothing of the other variables", async () => {
+    const { form } = keep(DiskField, { disk: "sda" }, { wrong: "disk is the name of a disk, such as /dev/sda." });
+    expect(form.get(".invalid-feedback").text()).toBe("This is the name of a disk, such as /dev/sda.");
+    await form.setProps({ wrong: "filesystem has a line break in it." });
+    expect(form.find(".invalid-feedback").exists()).toBe(false);
   });
 });
 

@@ -9,7 +9,7 @@ import MachineApp from "@/components/MachineApp.vue";
 import MachinePicture from "@/components/MachinePicture.vue";
 import SheetPicture from "@/components/SheetPicture.vue";
 import type { State } from "@/content/states";
-import { DRAWN, lookOf } from "@/content/systems";
+import { CALLED, DRAWN, lookOf } from "@/content/systems";
 
 describe("the picture of a machine", () => {
   it.each<[State, string, string]>([
@@ -49,6 +49,7 @@ describe("the picture of a machine", () => {
   it("is that of something else for a system that nobody has heard of", () => {
     expect(lookOf("temple")).toEqual({ name: "other", icon: "disc" });
     expect(DRAWN.every((system) => lookOf(system).name === system)).toBe(true);
+    expect(Object.keys(CALLED).sort(), "each has a name to choose it by").toEqual([...DRAWN].sort());
     expect(mount(SheetPicture, { props: { system: "temple" } }).classes()).toContain("nb-of-other");
   });
 });

@@ -69,6 +69,14 @@ var addresses = map[string]access{
 	"DELETE /api/v1/users/:id":        keeper,
 	"POST /api/v1/users/:id/password": keeper,
 
+	"GET /api/v1/boot-entries":        known,
+	"POST /api/v1/boot-entries":       operator,
+	"GET /api/v1/boot-entries/:id":    known,
+	"PATCH /api/v1/boot-entries/:id":  operator,
+	"DELETE /api/v1/boot-entries/:id": operator,
+
+	"GET /api/v1/templates": known,
+
 	"GET /api/v1/settings/general":          admin,
 	"PATCH /api/v1/settings/general":        admin,
 	"POST /api/v1/settings/metrics-token":   admin,

@@ -27,6 +27,12 @@ describe("what is changed until it is saved", () => {
     expect(WEB.tags, "what is saved is not written in").toEqual(["web"]);
   });
 
+  it("is none when names are only written in another order", () => {
+    const { draft, changed } = useDraft(() => ({ variables: { disk: "/dev/sda", filesystem: "xfs" } }), vi.fn());
+    draft.value.variables = { filesystem: "xfs", disk: "/dev/sda" };
+    expect(changed.value).toBe(0);
+  });
+
   it("is all that is sent, and what the server makes of it is what is there then", async () => {
     const send = vi.fn<(changes: Partial<Machine>) => Promise<Machine>>();
     send.mockImplementation((changes) => Promise.resolve({ ...WEB, ...changes, name: "web-02" }));

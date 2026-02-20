@@ -7,12 +7,12 @@ import AddressMap from "@/components/AddressMap.vue";
 import BaseMenu from "@/components/BaseMenu.vue";
 import BasePicture from "@/components/BasePicture.vue";
 import BaseTile from "@/components/BaseTile.vue";
+import CannotDelete from "@/components/CannotDelete.vue";
 import MenuItem from "@/components/MenuItem.vue";
 import PageHero from "@/components/PageHero.vue";
 import { useAction } from "@/composables/useAction";
 import { useCopy } from "@/composables/useCopy";
 import { nextFree, onIt, type NetworkInFull } from "@/features/networks/api";
-import CannotDelete from "@/features/networks/components/CannotDelete.vue";
 import DeleteNetwork from "@/features/networks/components/DeleteNetwork.vue";
 import NetworkFacts from "@/features/networks/components/NetworkFacts.vue";
 import NetworkForm from "@/features/networks/components/NetworkForm.vue";
@@ -65,6 +65,12 @@ const inTheWay = computed(() => {
   const machines = props.network.addresses.filter((one) => one.kind === "machine").map((one) => one.machine);
   return [...new Map(machines.map((machine) => [machine?.id, machine])).values()].filter((machine) => machine !== null);
 });
+const why = computed(() => {
+  const machines = count(inTheWay.value.length, "machine");
+  return inTheWay.value.length === 1
+    ? `${machines} has an address on it. Move it to another network first, or have it take its address from DHCP.`
+    : `${machines} have an address on it. Move them to another network first, or have them take their address from DHCP.`;
+});
 const form = useTemplateRef("form");
 function deleted(): void {
   form.value?.undo(); // there is nothing left to save it to
@@ -97,6 +103,12 @@ function deleted(): void {
       <p class="form-text">A machine that sets one of these for itself keeps its own.</p>
     </BaseTile>
   </div>
-  <CannotDelete v-if="deleting && inTheWay.length" :network="network" :machines="inTheWay" @close="deleting = false" />
+  <CannotDelete
+    v-if="deleting && inTheWay.length"
+    :title="`${network.name} can’t be deleted yet`"
+    :lead="why"
+    :machines="inTheWay"
+    @close="deleting = false"
+  />
   <DeleteNetwork v-else-if="deleting" :network="network" @close="deleting = false" @deleted="deleted" />
 </template>

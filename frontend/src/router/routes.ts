@@ -53,6 +53,19 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Network", part: "networks" },
   },
   {
+    path: "/boot-entries",
+    name: "boot-entries",
+    component: () => import("@/features/entries/EntriesView.vue"),
+    meta: { title: "Boot entries" },
+  },
+  {
+    path: "/boot-entries/:id(\\d+)",
+    name: "boot-entry",
+    component: () => import("@/features/entries/EntryView.vue"),
+    props: true,
+    meta: { title: "Boot entry", part: "boot-entries" },
+  },
+  {
     path: "/settings/account",
     name: "settings-account",
     component: () => import("@/features/your-account/ProfileView.vue"),

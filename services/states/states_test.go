@@ -93,6 +93,7 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	check.Equal(t, "minutes left of 7", []int{left("booting"), left("installing"), left("taking long"), left("silent")}, []int{7, 4, 0, 0})
 	check.Equal(t, "how full", []int{is["booting"].Percent, is["installing"].Percent, is["taking long"].Percent}, []int{1, 54, 96})
 	check.Equal(t, "why it cannot", is["cannot"].Lacks, []string{"kernel"})
+	check.Equal(t, "what the others lack, which is a list too", is["ready"].Lacks, []string{})
 	check.Equal(t, "why it stopped", is["stopped"].Reason, "It found no disk.")
 	check.True(t, "since when it has stopped", time.Since(*is["stopped"].At) < 2*time.Minute)
 	check.True(t, "when it was last installed", time.Since(*is["stopped"].InstalledAt) > 47*time.Hour && is["ready"].InstalledAt == nil)

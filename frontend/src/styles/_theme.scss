@@ -157,6 +157,10 @@ main:focus-visible {
     font-size: px(16); // a phone zooms in on a field with smaller letters, and does not zoom out again
   }
 }
+// Lines beneath each other are read as a text is.
+textarea.form-control:not([rows="1"]) {
+  line-height: 1.6;
+}
 .form-select {
   min-height: px(46);
   @include media-breakpoint-down(sm) {
