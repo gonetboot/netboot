@@ -43,7 +43,6 @@ type Plan struct {
 	Answers *models.Template // its answer file, if it installs by itself
 
 	Variables map[string]variables.Value
-	Cmdline   string // of its kernel, which is a template too
 }
 
 // Card is one of its network cards. What this says nothing about is as its network has it.
@@ -111,7 +110,6 @@ func (s *Service) Make(ctx context.Context, what For) (*Plan, error) {
 		variables.Level{From: variables.FromGroup, Values: group.Variables},
 		variables.Level{From: variables.FromMachine, Values: machine.Variables},
 	)
-	p.Cmdline = variables.JoinCmdline(entry.Cmdline, group.Cmdline, machine.Cmdline)
 	return p, nil
 }
 
