@@ -145,6 +145,7 @@ func FuzzWhateverMetadataSays(f *testing.F) {
 		if err != nil {
 			return
 		}
+		sends.Try(t.Context())
 		address, _, err := sends.Begin(t.Context())
 		if err != nil {
 			return
