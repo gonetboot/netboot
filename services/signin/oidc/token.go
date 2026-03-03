@@ -27,8 +27,9 @@ import (
 	"github.com/gonetboot/netboot/services/signin"
 )
 
-// exchange has the issuer give a token for the code that a browser came back with.
-func (i *Issuer) exchange(ctx context.Context, oauth oauth2.Config, code, verifier string) (token string, err error) {
+// exchange has the issuer give two tokens for the code that a browser came back with: one that
+// says who it is, and one to ask more about them with.
+func (i *Issuer) exchange(ctx context.Context, oauth oauth2.Config, code, verifier string) (token, access string, err error) {
 	// A client secret goes where the standard has it. Some issuers want it with the rest, and
 	// some only that, which they say by not taking it.
 	places := []oauth2.AuthStyle{oauth2.AuthStyleInHeader, oauth2.AuthStyleInParams}
@@ -44,15 +45,15 @@ func (i *Issuer) exchange(ctx context.Context, oauth oauth2.Config, code, verifi
 			continue
 		}
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		token, _ := tokens.Extra("id_token").(string)
 		if token == "" {
-			return "", errors.New("it sent no ID token")
+			return "", "", errors.New("it sent no ID token")
 		}
-		return token, nil
+		return token, tokens.AccessToken, nil
 	}
-	return "", refused
+	return "", "", refused
 }
 
 func secretRefused(err error) bool {
@@ -107,6 +108,13 @@ func (d *discovery) verify(ctx context.Context, raw, nonce string) (claims, erro
 		return nil, errors.New("the token does not say whom it is about")
 	}
 	return said, nil
+}
+
+// has reports whether a claim says anything. That there are no groups is something. The standard
+// has an issuer leave out what it does not say, and some write a blank or null instead.
+func (c claims) has(name string) bool {
+	_, isText := c[name].(string)
+	return c[name] != nil && (!isText || c.text(name) != "")
 }
 
 // text is a claim that is one, just as it is, or nothing if there is nothing to be seen of it.

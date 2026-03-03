@@ -14,7 +14,7 @@
 // Package oidc signs people in at an OpenID Connect issuer, such as Entra ID, Okta or Keycloak.
 // Their browser is sent there and comes back with a code, which is good for one token about
 // them. A token counts when the issuer signed it, for this server, to finish the sign-in that
-// this very browser began.
+// this very browser began. What it leaves out, such as their groups, the issuer is asked for.
 package oidc
 
 import (
@@ -53,6 +53,9 @@ type Settings struct {
 	Scopes []string // openid, profile and email if there are none
 	// The claims to read instead of preferred_username and groups.
 	Username, Groups string
+	// RolesByGroup is whether a role here follows from the groups. The issuer is asked for
+	// them only then, and nobody signs in while it cannot say them.
+	RolesByGroup bool
 
 	Authority string // whoever vouches for its certificate, in PEM
 	Unchecked bool   // whether to take any certificate
@@ -64,9 +67,11 @@ type Issuer struct {
 	oauth    oauth2.Config
 	username string
 	groups   string
+	needs    []string // the claims that nobody signs in without
 
 	client *http.Client
 	says   *ask.Kept[*discovery]
+	log    *slog.Logger
 }
 
 // New checks settings, without asking the issuer.
@@ -85,6 +90,10 @@ func New(s Settings, log *slog.Logger) (*Issuer, error) {
 		groups:   cmp.Or(strings.TrimSpace(s.Groups), "groups"),
 		client:   ask.Client(ask.Trust(wrong, s.Authority, s.Unchecked)),
 	}
+	i.needs = []string{i.username}
+	if s.RolesByGroup {
+		i.needs = append(i.needs, i.groups)
+	}
 	if i.oauth.ClientID == "" {
 		wrong.Add("client_id", "The issuer has a client ID for this server, and it is needed here.")
 	}
@@ -93,7 +102,8 @@ func New(s Settings, log *slog.Logger) (*Issuer, error) {
 	} else if !slices.Contains(i.oauth.Scopes, oidc.ScopeOpenID) { // without which there is no token
 		i.oauth.Scopes = append([]string{oidc.ScopeOpenID}, i.oauth.Scopes...)
 	}
-	i.says = ask.Keep(log.With("issuer", i.address.Redacted()), i.discover)
+	i.log = log.With("issuer", i.address.Redacted())
+	i.says = ask.Keep(i.log, i.discover)
 	return i, wrong.Err()
 }
 
@@ -130,7 +140,7 @@ func (i *Issuer) Finish(ctx context.Context, pending Pending, answer url.Values)
 	if err != nil {
 		return signin.Person{}, i.unavailable("ask how people sign in", err)
 	}
-	raw, err := i.exchange(ctx, says.oauth, answer.Get("code"), pending.Verifier)
+	token, access, err := i.exchange(ctx, says.oauth, answer.Get("code"), pending.Verifier)
 	if refused, _ := errors.AsType[*oauth2.RetrieveError](err); refused != nil && refused.ErrorCode == "invalid_grant" {
 		// The code is made up, or used, or was for another browser.
 		return signin.Person{}, signin.Unproven(i.address.Host, err)
@@ -138,12 +148,15 @@ func (i *Issuer) Finish(ctx context.Context, pending Pending, answer url.Values)
 	if err != nil {
 		return signin.Person{}, i.unavailable("exchange the code", err)
 	}
-	said, err := says.verify(ctx, raw, pending.Nonce)
+	said, err := says.verify(ctx, token, pending.Nonce)
 	if errors.Is(err, errNoKeys) {
 		return signin.Person{}, i.unavailable("read the keys that it signs with", err)
 	}
 	if err != nil {
 		return signin.Person{}, signin.Unproven(i.address.Host, err)
+	}
+	if err := i.complete(ctx, said, says.userinfo, access); err != nil {
+		return signin.Person{}, err
 	}
 	return i.person(said), nil
 }

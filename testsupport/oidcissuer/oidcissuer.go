@@ -47,6 +47,9 @@ type Config struct {
 
 	// Claims are what it says of whoever signs in, on top of what every token has.
 	Claims map[string]any
+	// UserInfo is what it says of them to whoever shows the access token that came with that.
+	// Without any it names no address to ask at.
+	UserInfo map[string]any
 
 	// Says changes what the issuer says of itself.
 	Says func(document map[string]any)
@@ -68,6 +71,7 @@ type Issuer struct {
 	mu    sync.Mutex
 	key   key
 	codes map[string]url.Values // what each was asked for with
+	given []string              // access tokens
 	asked []string
 }
 
@@ -80,6 +84,7 @@ func Start(t testing.TB, config Config) *Issuer {
 	mux.HandleFunc("GET /authorize", i.authorize)
 	mux.HandleFunc("POST /token", i.token)
 	mux.HandleFunc("GET /keys", i.keys)
+	mux.HandleFunc("GET /userinfo", i.userinfo)
 	i.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		i.mu.Lock()
 		i.asked = append(i.asked, r.Method+" "+r.URL.Path)
@@ -154,6 +159,9 @@ func (i *Issuer) discover(w http.ResponseWriter, _ *http.Request) {
 		"subject_types_supported":               []string{"public"},
 		"id_token_signing_alg_values_supported": []string{i.key.algorithm, "HS256"},
 	}
+	if i.config.UserInfo != nil {
+		says["userinfo_endpoint"] = i.URL + "/userinfo"
+	}
 	if i.config.Says != nil {
 		i.config.Says(says)
 	}
@@ -204,11 +212,29 @@ func (i *Issuer) token(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusBadRequest, "invalid_grant")
 		return
 	}
-	tokens := map[string]any{"access_token": rand.Text(), "token_type": "Bearer", "expires_in": 300}
+	access := rand.Text()
+	i.mu.Lock()
+	i.given = append(i.given, access)
+	i.mu.Unlock()
+	tokens := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 300}
 	if token := i.write(asked.Get("nonce")); token != "" {
 		tokens["id_token"] = token
 	}
 	answer(w, http.StatusOK, tokens)
+}
+
+// userinfo is only for whoever shows an access token that was given here.
+func (i *Issuer) userinfo(w http.ResponseWriter, r *http.Request) {
+	access, shown := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	i.mu.Lock()
+	given := slices.Contains(i.given, access)
+	i.mu.Unlock()
+	if !shown || !given {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		http.Error(w, "this is not for you", http.StatusUnauthorized)
+		return
+	}
+	answer(w, http.StatusOK, i.config.UserInfo)
 }
 
 // knows reports whether a request shows the client secret where the issuer wants it.

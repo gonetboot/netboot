@@ -94,10 +94,11 @@ func Client(trust *tls.Config) *http.Client {
 }
 
 // follow goes on to another address only to read something there. What is sent along to sign
-// somebody in, such as a client secret, is for the address it was sent to and no other.
+// somebody in, a client secret or an access token, is for the address it was sent to and no
+// other.
 func follow(next *http.Request, before []*http.Request) error {
 	switch last := before[len(before)-1]; {
-	case last.Method != http.MethodGet:
+	case last.Method != http.MethodGet, last.Header.Get("Authorization") != "":
 		return http.ErrUseLastResponse
 	case last.URL.Scheme == "https" && next.URL.Scheme != "https":
 		return Odd("it sends us on to an address that is not encrypted")
@@ -150,16 +151,29 @@ func (s *short) Read(p []byte) (int, error) {
 
 // Get reads a document.
 func Get(ctx context.Context, client *http.Client, address string) ([]byte, error) {
+	said, _, err := GetWith(ctx, client, address, "")
+	return said, err
+}
+
+// GetWith reads one that is only for whoever shows a token, and says of what kind it is.
+func GetWith(ctx context.Context, client *http.Client, address, token string) (said []byte, kind string, err error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	answer, err := client.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = answer.Body.Close() }()
-	return io.ReadAll(answer.Body)
+	if answer.StatusCode != http.StatusOK { // It sends us on, and that was not followed.
+		return nil, "", Odd("%s at %s", answer.Status, request.URL.Redacted())
+	}
+	said, err = io.ReadAll(answer.Body)
+	return said, answer.Header.Get("Content-Type"), err
 }
 
 // Odd says of an answer why it is of no use.

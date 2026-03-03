@@ -44,6 +44,7 @@ func TestATrialSaysWhereItEndedAndWhy(t *testing.T) {
 		"it answers with a page": {func(c *oidcissuer.Config) { c.Instead = answers(document, 200, "<html>") }, signin.Failed, "what it says of itself is not to be read: invalid character '<' looking for beginning of value"},
 		"it is another issuer":   {says("issuer", "https://id.example.com"), signin.Failed, `it says that it is "https://id.example.com", and not "HERE"`},
 		"it names no keys":       {says("jwks_uri", ""), signin.Failed, `it names "", which is not an address`},
+		"its UserInfo is no URL": {says("userinfo_endpoint", "/userinfo"), signin.Failed, `it names "/userinfo", which is not an address`},
 		"it signs with a secret": {says("id_token_signing_alg_values_supported", []string{"HS256", "none"}), signin.Failed, "it signs with nothing but HS256, none, which takes a key that is not only its own"},
 	} {
 		config := company()
@@ -89,7 +90,7 @@ func TestAnIssuerHasToShowWhoItIsAndSendNobodyWhereNothingIsEncrypted(t *testing
 	s.Authority, s.Unchecked = "", true
 	check.Must[signin.Person](t)(signIn(t, issuer, open(t, s)))
 
-	for _, name := range []string{"authorization_endpoint", "token_endpoint", "jwks_uri"} {
+	for _, name := range []string{"authorization_endpoint", "token_endpoint", "jwks_uri", "userinfo_endpoint"} {
 		config.Says = func(all map[string]any) { all[name] = "http://id.example.net/plain" }
 		issuer := oidcissuer.Start(t, config)
 		s := settings(issuer)

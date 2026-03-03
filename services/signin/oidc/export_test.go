@@ -26,3 +26,9 @@ func (i *Issuer) Read(document []byte) (authorize string, err error) {
 
 // PersonOf is who somebody is, after what is said of them.
 func (i *Issuer) PersonOf(said map[string]any) signin.Person { return i.person(said) }
+
+// PersonWith is the same with what the issuer answered when it was asked for more.
+func (i *Issuer) PersonWith(said map[string]any, answer []byte) (signin.Person, error) {
+	err := i.add(said, answer)
+	return i.person(said), err
+}

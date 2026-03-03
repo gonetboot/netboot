@@ -51,8 +51,16 @@ func company() oidcissuer.Config {
 	}
 }
 
+// farah is who that is.
+func farah() signin.Person {
+	return signin.Person{
+		Subject: "248289761001", Username: "farah", FullName: "Farah Nasser", Email: "farah@example.net",
+		Groups: []string{"netboot-operators", "staff"},
+	}
+}
+
 func settings(issuer *oidcissuer.Issuer) oidc.Settings {
-	return oidc.Settings{Issuer: issuer.URL, ClientID: "netboot", ClientSecret: secret, Redirect: redirect}
+	return oidc.Settings{Issuer: issuer.URL, ClientID: "netboot", ClientSecret: secret, Redirect: redirect, RolesByGroup: true}
 }
 
 func open(t testing.TB, s oidc.Settings) *oidc.Issuer {
@@ -86,11 +94,7 @@ func TestSomebodySignsInAtTheirIssuer(t *testing.T) {
 	issuer, asks := serve(t, company())
 	check.Equal(t, "asked before anybody signs in", issuer.Asked(), []string(nil))
 
-	person := check.Must[signin.Person](t)(signIn(t, issuer, asks))
-	check.Equal(t, "who they are", person, signin.Person{
-		Subject: "248289761001", Username: "farah", FullName: "Farah Nasser", Email: "farah@example.net",
-		Groups: []string{"netboot-operators", "staff"},
-	})
+	check.Equal(t, "who they are", check.Must[signin.Person](t)(signIn(t, issuer, asks)), farah())
 	once := []string{"GET /.well-known/openid-configuration", "GET /authorize", "POST /token", "GET /keys"}
 	check.Equal(t, "what was asked", issuer.Asked(), once)
 
@@ -199,13 +203,14 @@ func TestATokenHasToBeTheIssuersForThisServerFromNow(t *testing.T) {
 		"signed over nothing":            {sign: func([]byte) []byte { return make([]byte, 64) }, says: "failed to verify"},
 		"with what it says not in order": {token: func(_, c map[string]any) { c["sub"] = 7 }, says: "unmarshal claims"},
 	} {
-		config := company()
+		config := brief()
 		config.Token, config.Sign = one.token, one.sign
 		issuer, asks := serve(t, config)
 		_, err := signIn(t, issuer, asks)
 		if apierr.CodeOf(err) != apierr.CodeUnauthorized || !strings.Contains(err.Error(), one.says) {
 			t.Errorf("a token %s: %v", what, err)
 		}
+		check.True(t, "nothing more is asked about whoever it is for", !askedForMore(issuer))
 	}
 }
 
@@ -301,10 +306,10 @@ func TestAnIssuerThatCannotBeAskedIsNobodysFault(t *testing.T) {
 
 func TestSomebodyWhoLeavesSaysNothingAboutTheIssuer(t *testing.T) {
 	t.Parallel()
-	for _, at := range []string{"/.well-known/openid-configuration", "/token", "/keys"} {
+	for _, at := range []string{"/.well-known/openid-configuration", "/token", "/keys", "/userinfo"} {
 		ctx, leave := context.WithCancel(t.Context())
 		over := make(chan struct{})
-		config := company()
+		config := brief()
 		config.Instead = func(_ http.ResponseWriter, r *http.Request) bool {
 			if r.URL.Path == at {
 				leave()

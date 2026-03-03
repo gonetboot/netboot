@@ -37,6 +37,7 @@ type discovery struct {
 	algorithms []string
 	oauth      oauth2.Config
 	keys       oidc.KeySet
+	userinfo   string // where to ask for what a token leaves out, if there is such an address
 }
 
 // discover asks the issuer for that.
@@ -54,6 +55,7 @@ func (i *Issuer) read(raw []byte) (*discovery, error) {
 		Authorize  string   `json:"authorization_endpoint"`
 		Token      string   `json:"token_endpoint"`
 		Keys       string   `json:"jwks_uri"`
+		UserInfo   string   `json:"userinfo_endpoint"`
 		Algorithms []string `json:"id_token_signing_alg_values_supported"`
 	}
 	if err := json.Unmarshal(raw, &says); err != nil {
@@ -63,7 +65,11 @@ func (i *Issuer) read(raw []byte) (*discovery, error) {
 	if strings.TrimSuffix(says.Issuer, "/") != strings.TrimSuffix(i.address.String(), "/") {
 		return nil, ask.Odd("it says that it is %q, and not %q", says.Issuer, i.address)
 	}
-	for _, address := range []string{says.Authorize, says.Token, says.Keys} {
+	named := []string{says.Authorize, says.Token, says.Keys}
+	if says.UserInfo != "" { // It can do without.
+		named = append(named, says.UserInfo)
+	}
+	for _, address := range named {
 		switch at, ok := ask.OnTheWeb(address); {
 		case !ok:
 			return nil, ask.Odd("it names %q, which is not an address", address)
@@ -76,7 +82,7 @@ func (i *Issuer) read(raw []byte) (*discovery, error) {
 		return nil, ask.Odd("it signs with nothing but %s, which takes a key that is not only its own", strings.Join(says.Algorithms, ", "))
 	}
 
-	d := &discovery{issuer: says.Issuer, algorithms: algorithms, oauth: i.oauth}
+	d := &discovery{issuer: says.Issuer, algorithms: algorithms, oauth: i.oauth, userinfo: says.UserInfo}
 	d.oauth.Endpoint = oauth2.Endpoint{AuthURL: says.Authorize, TokenURL: says.Token}
 	// The keys are asked for when there is something to check, and again when one is missing.
 	d.keys = oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), i.client), says.Keys)

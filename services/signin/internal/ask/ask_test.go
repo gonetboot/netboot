@@ -157,7 +157,7 @@ func TestAnAnswerThatIsNoneIsSaid(t *testing.T) {
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, "this is not for anybody to read")
 	})
-	for _, status := range []int{204, 304, 400, 401, 404, 500, 503} {
+	for _, status := range []int{204, 302, 304, 307, 400, 401, 404, 500, 503} {
 		address := fmt.Sprintf("%s/%d", server.URL, status)
 		_, err := ask.Get(t.Context(), client(t), address)
 		check.True(t, "it answered", ask.Reached(err))
@@ -207,6 +207,26 @@ func TestWhatIsSentAlongGoesToNobodyElse(t *testing.T) {
 	check.OK(t, err)
 	check.OK(t, answer.Body.Close())
 	check.Equal(t, "what comes back", answer.StatusCode, http.StatusTemporaryRedirect)
+
+	_, _, err = ask.GetWith(t.Context(), client(t), server.URL, "token")
+	check.Equal(t, "what is said of it", ask.Why(err), "307 Temporary Redirect at "+server.URL)
+}
+
+func TestATokenIsShownOnlyWhereItIsAskedFor(t *testing.T) {
+	t.Parallel()
+	server := serve(t, false, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/odd")
+		_, _ = fmt.Fprintf(w, "%q", r.Header["Authorization"])
+	})
+	said, kind, err := ask.GetWith(t.Context(), client(t), server.URL, "token")
+	check.OK(t, err)
+	check.Equal(t, "what was shown", string(said), `["Bearer token"]`)
+	check.Equal(t, "what kind it is", kind, "text/odd")
+	check.Equal(t, "what else is shown", string(check.Must[[]byte](t)(ask.Get(t.Context(), client(t), server.URL))), "[]")
+
+	_, _, err = ask.GetWith(t.Context(), client(t), server.URL, "token\r\nX-Admin: true")
+	check.Fails(t, err, "invalid header")
+	check.Lacks(t, err.Error(), "token")
 }
 
 func TestWhyIsWhatSomebodyCanRead(t *testing.T) {
