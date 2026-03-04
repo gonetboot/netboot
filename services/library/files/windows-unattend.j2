@@ -3,23 +3,24 @@
   What Windows reads the first time it starts, meant to be read and changed.
 
   There is no Windows Setup: what Windows PE runs lays out the disk and applies the image
-  itself, BIOS or UEFI, and this is the rest. It names the machine, gives it its addresses
-  from the inventory, and answers everything Windows would otherwise ask. Each of these is
-  a variable you can set under Settings for every machine, on the boot entry for every
-  machine that uses it, on a group for a set of them, or on one machine where it differs:
+  itself, BIOS or UEFI, and this is the rest. It names the machine, gives it the addresses
+  on its page, and answers everything Windows would otherwise ask. Each of these is a
+  variable you can set in the install defaults for every machine, on the boot entry for
+  every machine that uses it, on a group for a set of them, or on one machine where it
+  differs:
 
     windows_admin_password   the Administrator password. Without it Windows stops and asks.
-    windows_image            which edition, which the pages of the boot entry, a group and a
-                             machine each have a list of. It is read before this file is,
-                             and what comes first in the image is the default, which on
-                             Windows Server is Standard with no desktop.
+    windows_image            which edition, which the pages of a boot entry and a machine
+                             have a list of. It is read before this file is, and what
+                             comes first in the image is the default, which on Windows
+                             Server is Standard with no desktop.
     windows_disk             which disk, as Windows numbers them, on a machine with more
                              than one. disk_type says which by what it is instead, nvme or
                              scsi. It stops and says so if it could mean more than one.
     windows_timezone         a Windows name, e.g. Eastern Standard Time (default: UTC)
-    windows_product_key      a product key, which each of those pages has a box for. A key
-                             fits only its own edition. Without one Windows installs all
-                             the same, and is activated later.
+    windows_product_key      a product key, which those pages have a field for. A key fits
+                             only its own edition. Without one Windows installs all the
+                             same, and is activated later.
     ntp_server               a time server            (default: what Windows comes with)
     locale                   e.g. en-US (default: en-US)
     root_authorized_keys     SSH public keys for Administrator, one per line

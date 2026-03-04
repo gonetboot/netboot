@@ -2,8 +2,8 @@
 #
 # The Debian installer writes /etc/network/interfaces for the interface it
 # installed over, and for nothing else — so a machine with four NICs comes up
-# with one. These are written from the inventory, which is where their addresses
-# are recorded in the first place.
+# with one. These are written from the machine's page, which is where their
+# addresses are kept in the first place.
 #
 # Each one gets a routing table of its own. Without that, a machine with
 # addresses on two networks sends every reply out of the default gateway, and
@@ -11,8 +11,8 @@
 # The rules say: a packet from this address leaves by this interface, and a
 # packet to it comes back the same way.
 #
-# The installer takes the interface it installed over from the inventory, except
-# for its MTU, which it has no question for. So that one is added to what it wrote,
+# The interface it installed over is set up by the installer itself, except for
+# its MTU, which it has no question for. So that one is added to what it wrote,
 # by whatever name the kernel gave the interface, before the others are written.
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}

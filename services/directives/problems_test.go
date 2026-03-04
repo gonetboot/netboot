@@ -14,6 +14,7 @@
 package directives_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -25,11 +26,13 @@ import (
 )
 
 func TestReadingSaysWhatIsThereAndOnWhichLine(t *testing.T) {
-	f := format(t, "kickstart")
-	found := read(t, f, starter(t, "kickstart"))
+	f, text := format(t, "kickstart"), starter(t, "kickstart")
+	found := read(t, f, text)
 	check.Equal(t, "nothing is wrong", found.Problems, []directives.Problem(nil))
-	for id, line := range map[string]int{"lang": 38, "keyboard": 39, "timezone": 40, "rootpw": 66, "rootpw-locked": 71} {
-		check.Equal(t, id, found.Lines[id], []int{line})
+	for id, start := range map[string]string{
+		"lang": "lang ", "keyboard": "keyboard ", "timezone": "timezone ", "rootpw": "rootpw --iscrypted", "rootpw-locked": "rootpw --lock",
+	} {
+		check.Equal(t, id, found.Lines[id], []int{lineOf(t, text, start)})
 	}
 	var parts [][2]int
 	for _, s := range f.Sections {
@@ -42,17 +45,18 @@ func TestReadingSaysWhatIsThereAndOnWhichLine(t *testing.T) {
 		parts = append(parts, [2]int{there, len(s.Directives)})
 	}
 	check.Equal(t, "how much of each part is there", parts, [][2]int{{3, 4}, {3, 3}, {2, 2}, {2, 4}, {5, 5}, {2, 3}, {1, 1}, {2, 2}})
-	check.Equal(t, "with the line ends of Windows", read(t, f, strings.ReplaceAll(starter(t, "kickstart"), "\n", "\r\n")), found)
+	check.Equal(t, "with the line ends of Windows", read(t, f, strings.ReplaceAll(text, "\n", "\r\n")), found)
 }
 
 func TestWhatIsNeededAndWhatIsThereTwice(t *testing.T) {
 	f := format(t, "kickstart")
 	lines := strings.Split(starter(t, "kickstart"), "\n")
 	lines = slices.DeleteFunc(lines, func(line string) bool { return strings.HasPrefix(line, "timezone ") })
-	lines = slices.Insert(lines, 73, "selinux --permissive")
+	first := lineOf(t, strings.Join(lines, "\n"), "selinux ")
+	lines = slices.Insert(lines, first, "", "selinux --permissive")
 	check.Equal(t, "the problems", read(t, f, strings.Join(lines, "\n")).Problems, []directives.Problem{
 		{Title: "Time zone is not set", More: "The zone, and whether the hardware clock is UTC.", Mend: "timezone"},
-		{Title: "SELinux is set more than once", More: "Also on line 72.", Line: 74},
+		{Title: "SELinux is set more than once", More: fmt.Sprintf("Also on line %d.", first), Line: first + 2},
 	})
 }
 
