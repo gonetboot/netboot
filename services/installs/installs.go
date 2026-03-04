@@ -89,12 +89,23 @@ func (one *subject) running() *models.Install {
 	return one.last
 }
 
+// ByMAC is the machine that has a card with this address, which is all that one can say of
+// itself before it has booted.
+func (s *Service) ByMAC(ctx context.Context, mac models.MAC) (*models.Machine, error) {
+	cards := s.db.Model(&models.Interface{}).Select("machine_id").Where("mac = ?", mac)
+	return s.by(ctx, "id = (?)", cards, "No machine here has the address "+string(mac)+".")
+}
+
 // ByToken is the machine that a token was given to.
 func (s *Service) ByToken(ctx context.Context, token string) (*models.Machine, error) {
+	return s.by(ctx, "token = ?", token, "No machine has this address, or not any more.")
+}
+
+func (s *Service) by(ctx context.Context, what string, value any, otherwise string) (*models.Machine, error) {
 	var machine models.Machine
-	if err := s.db.WithContext(ctx).Where("token = ?", token).Take(&machine).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where(what, value).Take(&machine).Error; err != nil {
 		if db.IsNotFound(err) {
-			return nil, apierr.NotFound("No machine has this address, or not any more.")
+			return nil, apierr.NotFound("%s", otherwise)
 		}
 		return nil, err
 	}
