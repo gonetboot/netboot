@@ -1,0 +1,464 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package library_test
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"io"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/boot"
+	"github.com/gonetboot/netboot/services/images"
+	"github.com/gonetboot/netboot/services/library"
+	"github.com/gonetboot/netboot/services/plan"
+	"github.com/gonetboot/netboot/services/render"
+	"github.com/gonetboot/netboot/services/variables"
+	"github.com/gonetboot/netboot/testsupport"
+	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
+)
+
+// lab fills in the files that Netboot comes with, for a machine that was asked a lot of: two
+// cards with addresses of their own, large frames, and a VLAN.
+type lab struct {
+	*testing.T
+	db    *gorm.DB
+	files *library.Library
+	web01 *models.Machine
+}
+
+func open(t *testing.T) *lab {
+	t.Helper()
+	l := &lab{T: t, db: testsupport.OpenDB(t), files: check.Must[*library.Library](t)(library.Load())}
+	seed.Network(t, l.db, "Servers", "10.20.0.0/24", func(n *models.Network) {
+		n.Gateway, n.NameServers, n.Domain, n.MTU = seed.IP("10.20.0.1"), []string{"10.20.0.53", "10.20.0.54"}, "lab.example", 9000
+	})
+	seed.Network(t, l.db, "Storage", "10.30.0.0/24", func(n *models.Network) { n.MTU = 9000 })
+	entry := seed.Entry(t, l.db, "Windows Server 2025", func(e *models.BootEntry) {
+		e.Method, e.Files = models.MethodWindows, map[string]string{"boot.wim": "/media/windows/sources/boot.wim"}
+	})
+	l.web01 = seed.Machine(t, l.db, "web01",
+		func(m *models.Machine) { m.Hostname, m.Token, m.BootEntryID = "web01.lab.example", "T0KEN", &entry.ID },
+		seed.On("eno1", "52:54:00:4a:10:0b", "10.20.0.21"), seed.On("eno2", "", "10.30.0.21"),
+		func(m *models.Machine) {
+			m.Interfaces[0].Fixed, m.Interfaces[1].Fixed, m.Interfaces[1].VLAN = true, true, 101
+		})
+	return l
+}
+
+// told is variables of the machine.
+type told map[string]string
+
+func (l *lab) sent(file *models.Template, said told) *boot.Sent {
+	l.Helper()
+	text := check.Must[[]byte](l)(json.Marshal(said))
+	check.OK(l, l.db.Model(l.web01).UpdateColumn("variables", string(text)).Error)
+	snippets := func(_ context.Context, name string) (string, error) {
+		at := slices.IndexFunc(l.files.Snippets, func(f library.File) bool { return f.Name == name })
+		if at < 0 {
+			return "", apierr.NotFound("There is no snippet “%s”.", name)
+		}
+		return l.files.Snippets[at].Text, nil
+	}
+	none := func(string) ([]images.Edition, error) { return nil, nil }
+	writer := boot.New(plan.New(l.db), render.New(snippets), none)
+	return check.Must[*boot.Sent](l)(writer.For(l.Context(), plan.For{Machine: l.web01.ID, Answers: file}, "http://10.20.0.5:8080"))
+}
+
+// starter is one of the files as this machine gets it.
+func (l *lab) starter(name string, said told) string {
+	l.Helper()
+	at := slices.IndexFunc(l.files.Starters, func(f library.File) bool { return f.Name == name })
+	file := &models.Template{Name: name, Format: models.FormatOther, Body: l.files.Starters[at].Text}
+	return check.Must[string](l)(l.sent(file, said).AnswerFile(l.Context()))
+}
+
+// filled is any text as this machine gets it.
+func (l *lab) filled(body string, said told) string {
+	l.Helper()
+	file := &models.Template{Name: "test", Format: models.FormatOther, Body: body}
+	return check.Must[string](l)(l.sent(file, said).AnswerFile(l.Context()))
+}
+
+// windowsPE is what Windows PE runs.
+func (l *lab) windowsPE(said told) string {
+	l.Helper()
+	file := &models.Template{Name: "windows-unattend", Format: models.FormatUnattend}
+	return check.Must[string](l)(l.sent(file, said).InstallCmd(l.Context()))
+}
+
+func (l *lab) has(what, text string, parts ...string) {
+	l.Helper()
+	for _, part := range parts {
+		if !strings.Contains(text, part) {
+			l.Errorf("%s has no %q in it:\n%s", what, part, text)
+		}
+	}
+}
+
+func (l *lab) hasNot(what, text string, parts ...string) {
+	l.Helper()
+	for _, part := range parts {
+		if strings.Contains(text, part) {
+			l.Errorf("%s has %q in it, and should not:\n%s", what, part, text)
+		}
+	}
+}
+
+// lineWith is the first line of a text that has something in it.
+func lineWith(text, part string) string {
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.Contains(line, part) {
+			return line
+		}
+	}
+	return ""
+}
+
+func between(t testing.TB, text, from, to string) string {
+	t.Helper()
+	_, rest, began := strings.Cut(text, from)
+	inside, _, ended := strings.Cut(rest, to)
+	if !began || !ended {
+		t.Fatalf("there is nothing between %q and %q in\n%s", from, to, text)
+	}
+	return inside
+}
+
+var linux = []string{"debian-preseed", "ubuntu-autoinstall", "rhel-kickstart", "opensuse-agama", "alpine-install", "arch-install"}
+
+func TestEveryStarterKnowsTheMachine(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for name, parts := range map[string][]string{
+		// A preseed is fetched over a network that is set up already, so the first card and the
+		// hostname are on the kernel's command line for that one.
+		"debian-preseed":     {"10.30.0.21"},
+		"ubuntu-autoinstall": {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
+		"rhel-kickstart":     {"--hostname=web01.lab.example", "10.20.0.21", "10.30.0.21"},
+		"opensuse-agama":     {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
+		// Alpine calls its cards what it finds first, so only that one can be set up.
+		"alpine-install": {"web01.lab.example", "10.20.0.21"},
+		"arch-install":   {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
+		// Windows knows a card only by its MAC, and the second one has none yet.
+		"windows-unattend": {"<ComputerName>web01</ComputerName>", "10.20.0.21/24"},
+	} {
+		text := l.starter(name, nil)
+		l.has(name, text, parts...)
+		l.hasNot(name, text, "{{", "{%")
+	}
+}
+
+// Nobody has said which disk, so each file has to look for it on every bus. One that wrote
+// down a guess would wipe the wrong one, or find none on NVMe.
+func TestEveryStarterLooksForItsDisk(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for _, name := range linux {
+		text := l.starter(name, nil)
+		l.has(name, text, "for NAME in nvme*n* sd* vd* xvd* mmcblk*; do")
+		for line := range strings.SplitSeq(text, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+				l.hasNot(name, line, "/dev/sda", "/dev/nvme0n1")
+			}
+		}
+		l.has(name, l.starter(name, told{"disk_type": "nvme"}), "for NAME in nvme*n*; do")
+
+		text = l.starter(name, told{"disk": "/dev/sdb"})
+		l.has(name, text, `readlink -f "/dev/sdb"`)
+		l.hasNot(name, text, "/sys/block")
+	}
+}
+
+// Which disk it is is known only once the installer runs, so what has found it has to hand it
+// on to what partitions it.
+func TestTheDiskThatWasFoundIsTheOneInstalledOnto(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for name, parts := range map[string][]string{
+		"debian-preseed":     {`debconf-set partman-auto/disk "$DISK"`, `debconf-set grub-installer/bootdev "$DISK"`, `wipefs --all --force "$DISK"`},
+		"rhel-kickstart":     {"--only-use=$DISK_NAME", "--drives=$DISK_NAME", "--ondisk=$DISK_NAME", "%include /tmp/netboot-disk.ks", `wipefs --all --force "$DISK"`},
+		"ubuntu-autoinstall": {`s|@@DISK@@|$DISK|`, `path: "@@DISK@@"`},
+	} {
+		l.has(name, l.starter(name, nil), parts...)
+	}
+	for _, name := range linux {
+		text := l.starter(name, nil)
+		check.True(t, name+" says what it installed onto", strings.Contains(text, "?root=$ROOT") || strings.Contains(text, "?root=$DISK"))
+	}
+
+	// One file is for machines with UEFI and for those with BIOS.
+	l.has("the preseed", l.starter("debian-preseed", nil), "$iflabel{ gpt }", "method{ efi }")
+	l.has("the kickstart", l.starter("rhel-kickstart", nil), "reqpart")
+}
+
+func TestWhatIsSaidOnceIsHeardInEveryFile(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	said := told{
+		"domain": "other.example", "ntp_server": "time.example.com", "keymap": "de", "packages": "vim  htop", "filesystem": "ext4",
+	}
+	for name, parts := range map[string][]string{
+		"debian-preseed":     {"d-i clock-setup/ntp-server string time.example.com", "systemd-timesyncd", "NTP=time.example.com", "server time.example.com iburst"},
+		"ubuntu-autoinstall": {"search: [other.example]", "NTP=time.example.com"},
+		"rhel-kickstart":     {"server time.example.com iburst", "ext4"},
+		"opensuse-agama":     {`"dnsSearchlist": ["other.example"]`, `"chrony"`, "server time.example.com iburst", "ext4"},
+		"alpine-install":     {`DNSOPTS="-d other.example 10.20.0.53`, "apk add chrony", "rc-update add chronyd default", "server time.example.com iburst", "ext4"},
+		"arch-install":       {"Domains=other.example", "KEYMAP=de", "NTP=time.example.com", "ext4"},
+		"windows-unattend":   {"<DNSDomain>other.example</DNSDomain>"},
+	} {
+		text := l.starter(name, said)
+		l.has(name, text, parts...)
+		if name != "windows-unattend" { // which installs what is in its image
+			l.has(name, text, "vim", "htop")
+		}
+	}
+}
+
+// An installer asks for all of the card it came over but how large its frames are. So a
+// machine on a network with large ones dropped them once it was installed.
+func TestTheFirstCardKeepsItsMTU(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for name, part := range map[string]string{
+		"debian-preseed": `\2 mtu 9000/" /etc/network/interfaces`, "rhel-kickstart": "--mtu=9000", "ubuntu-autoinstall": "mtu: 9000",
+	} {
+		l.has(name, l.starter(name, nil), part)
+	}
+	// Windows has no place for it in its answer file, and is told when it first starts. The
+	// line is in quotes, or the batch file would take what is in it for its own.
+	line := lineWith(l.windowsPE(nil), "NlMtuBytes")
+	l.has("what Windows runs first", line, ">> %FIRST% echo powershell", "-NlMtuBytes 9000", "MacAddress -eq '52-54-00-4a-10-0b'")
+	check.True(t, "its quotes are closed", strings.Count(line, `"`)%2 == 0 && !strings.Contains(line, "%%"))
+}
+
+// The preseed has its commands as one value, and a value there is one line. What came after a
+// second one would be read as another setting, and passed over without a word.
+func TestTheCommandsOfAPreseedAreOnOneLine(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	text := l.starter("debian-preseed", nil)
+	l.has("the early command", lineWith(text, "d-i partman/early_command string"), "/sys/block", "wipefs", "blockdev")
+	late := lineWith(text, "d-i preseed/late_command string")
+	l.has("the late command", late, "udev", "10.30.0.21", "/install/T0KEN/done")
+	check.True(t, "it ends as it began", strings.HasSuffix(strings.TrimSpace(late), "'"))
+}
+
+func TestNoTimeServerIsWrittenWhereNoneIsSet(t *testing.T) {
+	t.Parallel()
+	for line := range strings.SplitSeq(open(t).filled(`{% include "time-server" %}`, nil), "\n") {
+		check.True(t, "a line that does nothing: "+line, line == "" || strings.HasPrefix(line, "#"))
+	}
+}
+
+// ---- openSUSE ------------------------------------------------------------------------------
+
+// profile is what Agama is given, which an installer reads and nobody else: one comma too many
+// stops it with a question that nobody is there to answer.
+func (l *lab) profile(said told) map[string]any {
+	l.Helper()
+	body := between(l, l.starter("opensuse-agama", said), "<<'PROFILE'\n", "\nPROFILE\n")
+	var profile map[string]any
+	if err := json.Unmarshal([]byte(body), &profile); err != nil {
+		l.Fatalf("the profile is no JSON: %v\n%s", err, body)
+	}
+	return profile
+}
+
+func TestAgamaIsGivenAProfile(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	l.profile(nil)
+	profile := l.profile(told{"packages": "vim  htop", "root_password_crypted": "$6$salt$hash", "domain": "lab.example", "keymap": "de"})
+	at := func(path ...string) any {
+		value := any(profile)
+		for _, name := range path {
+			value = value.(map[string]any)[name]
+		}
+		return value
+	}
+	check.Equal(t, "its hostname", at("hostname", "static"), any("web01.lab.example"))
+	check.Equal(t, "its disk", at("storage", "drives").([]any)[0].(map[string]any)["search"], any("@@DISK@@"))
+	packages := at("software", "packages").([]any)
+	check.Equal(t, "what it installs besides", packages[len(packages)-2:], []any{"vim", "htop"})
+	script := at("scripts", "post").([]any)[0].(map[string]any)["content"].(string)
+	l.has("what it runs when it is done", script, "?root=$ROOT")
+
+	first := at("network", "connections").([]any)[0].(map[string]any)
+	check.Equal(t, "the gateway of its first card", first["gateway4"], any("10.20.0.1"))
+	check.Equal(t, "its MTU", first["mtu"], any(9000.0))
+}
+
+// An installer stops at a word that it does not know. These are from profile.schema.json of
+// Agama 17: a test that only looked for what the file says would be wrong in the same way.
+func TestAgamaIsToldOnlyWhatItKnows(t *testing.T) {
+	t.Parallel()
+	profile := open(t).profile(told{"domain": "lab.example", "ntp_server": "time.example.com", "keymap": "de"})
+	knows := func(where string, value any, words string) {
+		t.Helper()
+		for word := range value.(map[string]any) {
+			check.True(t, "Agama knows "+word+" in "+where, slices.Contains(strings.Fields(words), word))
+		}
+	}
+	knows("its profile", profile, "files scripts bootloader dasd zfcp hostname security software questions product network user root "+
+		"localization storage legacyAutoyastStorage iscsi")
+	knows("root", profile["root"], "password hashedPassword sshPublicKey")
+	knows("hostname", profile["hostname"], "static transient")
+	knows("bootloader", profile["bootloader"], "stopOnBootMenu timeout extraKernelParams")
+	knows("localization", profile["localization"], "language keyboard timezone")
+	connections := profile["network"].(map[string]any)["connections"].([]any)
+	check.Equal(t, "its connections", len(connections), 2)
+	for _, connection := range connections {
+		knows("a connection", connection, "addresses autoconnect bond bridge customMacAddress dnsSearchlist gateway4 gateway6 id ieee-8021x "+
+			"ignoreAutoDns interface macAddress match method4 method6 mtu nameservers persistent status vlan wireless")
+	}
+}
+
+// ---- Windows -------------------------------------------------------------------------------
+
+func TestWindowsIsAnsweredWhatItWouldAsk(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	unattend := func(said told) string {
+		t.Helper()
+		text := l.starter("windows-unattend", said)
+		in := xml.NewDecoder(strings.NewReader(text))
+		for {
+			_, err := in.Token()
+			if errors.Is(err, io.EOF) {
+				return text
+			}
+			if err != nil {
+				t.Fatalf("this is no XML: %v\n%s", err, text)
+			}
+		}
+	}
+	text := unattend(nil)
+	l.has("one with nothing set", text, "<TimeZone>UTC</TimeZone>", "<UILanguage>en-US</UILanguage>", `processorArchitecture="amd64"`,
+		"<Identifier>52-54-00-4a-10-0b</Identifier>", "<NextHopAddress>10.20.0.1</NextHopAddress>", ">10.20.0.53<", ">10.20.0.54<")
+	l.hasNot("one with nothing set", text, "<AdministratorPassword>", "<ProductKey>")
+	// Microsoft's reference has these there and no others.
+	for _, settings := range regexp.MustCompile(`(?s)<Ipv4Settings>(.*?)</Ipv4Settings>`).FindAllStringSubmatch(text, -1) {
+		for _, tag := range regexp.MustCompile(`<([A-Za-z0-9]+)>`).FindAllStringSubmatch(settings[1], -1) {
+			check.True(t, "Windows knows "+tag[1], slices.Contains([]string{"DhcpEnabled", "Metric", "RouterDiscoveryEnabled"}, tag[1]))
+		}
+	}
+
+	l.has("one with all set", unattend(told{
+		"windows_admin_password": "a<b&c", "windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T", "windows_timezone": "Eastern Standard Time",
+		"locale": "de_DE.UTF-8",
+	}), "<Value>a&lt;b&amp;c</Value>", "<ProductKey>VK7JG-NPHTM-C97JM-9MPGT-3V66T</ProductKey>",
+		"<TimeZone>Eastern Standard Time</TimeZone>", "<UILanguage>de-DE</UILanguage>")
+
+	// It has room for 15 characters there, and stops at more.
+	check.OK(t, l.db.Model(l.web01).UpdateColumn("hostname", "a-name-much-longer-than-windows-allows.example.com").Error)
+	l.has("a long name", unattend(nil), "<ComputerName>a-name-much-lon</ComputerName>")
+}
+
+func TestWindowsPEDecidesWhichDiskBeforeItWipesOne(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for name, one := range map[string]struct {
+		said     told
+		has, not []string
+	}{
+		"nothing": {nil, []string{`Services\disk\Enum /v Count`, "set DISK=0", "This+machine+has+%DISKS%+disks"}, nil},
+		"a disk":  {told{"windows_disk": "2"}, []string{"set DISK=2"}, []string{`Services\disk\Enum`}},
+		"the one of a kind": {
+			told{"disk_type": "nvme"},
+			[]string{`in ('diskpart /s X:\netboot-look.txt') do (`, `if /i "%%B"=="NVMe" (`, "This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+nvme"},
+			[]string{"set DISK=0"},
+		},
+		"another kind": {
+			told{"disk_type": "scsi"}, []string{`if /i "%%B"=="SATA" (`, `if /i "%%B"=="SAS" (`, `if /i "%%B"=="SCSI" (`},
+			[]string{"set DISK=0", `"NVMe"`},
+		},
+	} {
+		text := l.windowsPE(one.said)
+		l.has("when told "+name, text, one.has...)
+		l.hasNot("when told "+name, text, one.not...)
+		decided, wiped := strings.Index(text, "set DISK="), strings.Index(text, "diskpart /s %LAYOUT%")
+		check.True(t, "it knows which before it wipes one, when told "+name, decided >= 0 && decided < wiped)
+	}
+}
+
+func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	text := l.windowsPE(nil)
+	l.has("what it runs", text,
+		`get "http://10.20.0.5:8080/media/windows/sources/install.wim"`, `get "http://10.20.0.5:8080/media/windows/sources/install.esd"`,
+		"/Index:1 ", `bcdboot W:\Windows /s S: /f UEFI`, `bcdboot W:\Windows /s S: /f BIOS`,
+		`get "http://10.20.0.5:8080/autoinstall/T0KEN"`, `post "http://10.20.0.5:8080/install/T0KEN/done?root=disk+%DISK%"`, "wpeutil reboot",
+		`/install/T0KEN/failed?reason=Windows+PE+could+not+%STEP: =+%.`,
+		// Or an edition with a desktop asks for a key when it first starts.
+		`reg load HKLM\NETBOOT W:\Windows\System32\config\SOFTWARE`, "/v SetupDisplayedProductKey /t REG_DWORD /d 1 /f", `reg unload HKLM\NETBOOT`)
+	l.hasNot("what it runs", text, "sshd", "w32tm")
+
+	l.has("with more to do", l.windowsPE(told{
+		"windows_image": "4", "ntp_server": "time.example.com", "root_authorized_keys": "ssh-ed25519 AAAA one\nssh-ed25519 BBBB two",
+	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`, "net start sshd", "%%ProgramData%%",
+		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two")
+}
+
+// Windows PE has little in it. What comes after a pipe to something that it does not have is
+// never run, and nothing says so: the machine starts again, and nobody knows why.
+func TestWindowsPERunsOnlyWhatItHas(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for _, said := range []told{nil, {"disk_type": "nvme"}, {"disk_type": "scsi"}, {"windows_disk": "1"}, {"ntp_server": "time.example.com"}} {
+		for line := range strings.SplitSeq(l.windowsPE(said), "\r\n") {
+			line = strings.TrimSpace(line)
+			// What is only written down here is run by Windows itself.
+			if !strings.HasPrefix(line, "rem ") && !strings.HasPrefix(line, ">> %FIRST%") {
+				l.hasNot("a line of its", line, "findstr", "find ", "powershell", "more ", "sort ", " | ")
+			}
+		}
+	}
+}
+
+// ---- all of them ---------------------------------------------------------------------------
+
+// What nobody has set is empty, so a slip in a name would only be seen in a file with something
+// missing. Whatever a file goes by is told by Netboot, or explained at the top of one.
+func TestAFileUsesNoNameThatNobodyKnows(t *testing.T) {
+	files := load(t)
+	all := slices.Concat(files.Starters, files.Snippets)
+	known := slices.Concat(variables.Filled, []string{"domain", "firmware", "filesystem"})
+	for _, file := range all {
+		for _, line := range regexp.MustCompile(`(?m)^#? +([a-z_]+) {2,}\S`).FindAllStringSubmatch(file.Text, -1) {
+			known = append(known, line[1])
+		}
+	}
+	for _, file := range all {
+		here := slices.Clone(known)
+		for _, set := range regexp.MustCompile(`{% (?:set|for) ([a-z_]+)`).FindAllStringSubmatch(file.Text, -1) {
+			here = append(here, set[1], "loop")
+		}
+		for _, used := range regexp.MustCompile(`{{ *([a-z_]+)|{% (?:el)?if (?:not )?([a-z_]+)`).FindAllStringSubmatch(file.Text, -1) {
+			name := used[1] + used[2]
+			check.True(t, file.Name+" knows what "+name+" is", slices.Contains(here, name))
+		}
+	}
+}
