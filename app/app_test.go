@@ -170,6 +170,26 @@ func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 	check.Fails(t, server.Run(t.Context()), "BOOTSTRAP_ADMIN_PASSWORD", "It has 5 characters")
 }
 
+func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
+	t.Parallel()
+	gdb, addr := testsupport.OpenDB(t), freeAddress(t)
+	server, err := app.New(t.Context(), config.Config{Addr: addr}, "", gdb, testsupport.Logger(), &logbook.Book{})
+	check.OK(t, err)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx) }()
+	check.OK(t, answers(t, addr))
+	stop()
+	check.OK(t, <-done)
+	var starters []string
+	check.OK(t, gdb.Model(&models.Template{}).Order("name").Pluck("name", &starters).Error)
+	check.Equal(t, "the answer files it comes with", starters,
+		[]string{"alpine-install", "arch-install", "debian-preseed", "opensuse-agama", "rhel-kickstart", "ubuntu-autoinstall", "windows-unattend"})
+
+	check.OK(t, gdb.Model(&models.Setting{}).Where("name = ?", "library.given").Update("value", "?").Error)
+	check.Fails(t, server.Run(t.Context()), "put in the starter files")
+}
+
 func answers(t *testing.T, addr string) error {
 	t.Helper()
 	var last error

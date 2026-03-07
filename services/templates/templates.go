@@ -16,19 +16,27 @@ package templates
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/names"
 )
 
 // Service looks after them.
-type Service struct{ db *gorm.DB }
+type Service struct {
+	db    *gorm.DB
+	log   *slog.Logger
+	files *library.Library
+}
 
-// New makes one.
-func New(gdb *gorm.DB) *Service { return &Service{db: gdb} }
+// New makes one. The files are those that Netboot comes with.
+func New(gdb *gorm.DB, log *slog.Logger, files *library.Library) *Service {
+	return &Service{db: gdb, log: log, files: files}
+}
 
 // List is all of them by name, without what is in them.
 func (s *Service) List(ctx context.Context) ([]models.Template, error) {

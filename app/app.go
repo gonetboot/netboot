@@ -41,6 +41,7 @@ import (
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/entries"
+	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/settings"
@@ -54,8 +55,9 @@ type App struct {
 	log    *slog.Logger
 	engine *gin.Engine
 
-	accounts *accounts.Service
-	settings *settings.Service
+	accounts  *accounts.Service
+	settings  *settings.Service
+	templates *templates.Service
 }
 
 // New puts a server together, on a database that is up to date. The book is what keeps the
@@ -75,14 +77,20 @@ func New(ctx context.Context, cfg config.Config, version string, gdb *gorm.DB, l
 		log.Warn("this server was built without its web interface: make build builds both")
 	}
 
+	files, err := library.Load()
+	if err != nil {
+		return nil, fmt.Errorf("read the starter files: %w", err)
+	}
+
 	counted := metrics.New(version)
 	machines := states.New(gdb)
 	a := &App{
-		cfg:      cfg,
-		log:      log,
-		engine:   newEngine(set, log, counted, web),
-		accounts: accounts.New(gdb, log),
-		settings: set,
+		cfg:       cfg,
+		log:       log,
+		engine:    newEngine(set, log, counted, web),
+		accounts:  accounts.New(gdb, log),
+		settings:  set,
+		templates: templates.New(gdb, log, files),
 	}
 	api.RegisterRoutes(a.engine, api.Deps{
 		Version: version,
@@ -93,7 +101,7 @@ func New(ctx context.Context, cfg config.Config, version string, gdb *gorm.DB, l
 			Accounts:  a.accounts,
 			Entries:   entries.New(gdb, log, machines),
 			Networks:  networks.New(gdb, log, machines, ownAddresses(set, log)),
-			Templates: templates.New(gdb),
+			Templates: a.templates,
 			Settings:  set,
 			Log:       book,
 			Server: general.Server{
@@ -158,6 +166,9 @@ const (
 func (a *App) Run(ctx context.Context) error {
 	first := a.cfg.FirstAdmin
 	if err := a.accounts.FirstFromEnvironment(ctx, first.Username, first.Password, first.Email); err != nil {
+		return err
+	}
+	if err := a.templates.Bring(ctx); err != nil {
 		return err
 	}
 	server := &http.Server{
