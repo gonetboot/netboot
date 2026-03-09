@@ -200,6 +200,36 @@ func TestAWindowsThatCannotBeInstalledIsNotStarted(t *testing.T) {
 	check.Fails(t, err, "web02 boots Debian 13, which is no Windows.")
 }
 
+func TestWindowsIsNotInstalledWithoutWhatFetchesIt(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	entry := b.windows(b.unattended("1"))
+	web01 := b.web01(entry)
+	sent := b.sent(web01)
+	_, name, err := sent.Fetcher()
+	check.OK(t, err)
+	check.Equal(t, "what fetches it", name, "netboot-fetch-x86_64.exe")
+
+	delete(b.tools, name)
+	const why = "This server has no netboot-fetch for x86_64, which Windows PE needs to fetch the rest with."
+	check.Equal(t, "why", b.refused(web01), why)
+	_, _, err = b.sent(web01).Fetcher()
+	check.Fails(t, err, why)
+
+	// One that somebody brings themselves will do, and so will its own setup.
+	entry.Files["netboot-fetch.exe"] = "/media/mine/fetch.exe"
+	check.OK(t, b.db.Save(entry).Error)
+	check.Contains(t, b.script(web01), "initrd --name netboot-fetch.exe http://10.20.0.5:8080/media/mine/fetch.exe netboot-fetch.exe\n")
+	delete(entry.Files, "netboot-fetch.exe")
+	entry.TemplateID = nil
+	check.OK(t, b.db.Save(entry).Error)
+	check.Contains(t, b.script(web01), "wimboot")
+
+	debian := seed.Machine(t, b.db, "web02", func(m *models.Machine) { m.BootEntryID = &seed.Entry(t, b.db, "Debian 13").ID })
+	_, _, err = b.sent(debian).Fetcher()
+	check.Code(t, err, apierr.CodeNotFound)
+}
+
 func TestAlpineRunsAnOverlayWhenItHasStarted(t *testing.T) {
 	t.Parallel()
 	packed := check.Must[[]byte](t)(boot.Overlay("#!/bin/sh\necho hello\n"))

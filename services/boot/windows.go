@@ -16,6 +16,7 @@ package boot
 import (
 	"cmp"
 	"context"
+	"io/fs"
 	"maps"
 	"slices"
 	"strconv"
@@ -62,11 +63,31 @@ func (s *Sent) windowsPE() []string {
 	return append(lines, "boot")
 }
 
+// Fetcher is the program that Windows PE fetches the image of Windows with, by its name among
+// the tools of this server. There is one for each processor.
+func (s *Sent) Fetcher() (tools fs.FS, name string, err error) {
+	if err := s.isWindows(); err != nil {
+		return nil, "", err
+	}
+	name = "netboot-fetch-" + string(s.Entry.Arch) + ".exe"
+	if _, err := fs.Stat(s.tools, name); err != nil {
+		return nil, "", apierr.Invalid("This server has no netboot-fetch for %s, which Windows PE needs to fetch the rest with.", s.Entry.Arch)
+	}
+	return s.tools, name, nil
+}
+
+func (s *Sent) isWindows() error {
+	if s.Entry.Method == models.MethodWindows {
+		return nil
+	}
+	return apierr.NotFound("%s boots %s, which is no Windows.", s.Machine.Name, s.Entry.Name)
+}
+
 // InstallCmd is what Windows PE runs once it has started, which is the whole install. It is a
 // snippet, so that it can be read and changed like all the rest that a machine is sent.
 func (s *Sent) InstallCmd(ctx context.Context) (string, error) {
-	if s.Entry.Method != models.MethodWindows {
-		return "", apierr.NotFound("%s boots %s, which is no Windows.", s.Machine.Name, s.Entry.Name)
+	if err := s.isWindows(); err != nil {
+		return "", err
 	}
 	if s.wrong != nil {
 		return "", s.wrong

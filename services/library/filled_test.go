@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"gorm.io/gorm"
 
@@ -82,7 +83,7 @@ func (l *lab) sent(file *models.Template, said told) *boot.Sent {
 		return l.files.Snippets[at].Text, nil
 	}
 	none := func(string) ([]images.Edition, error) { return nil, nil }
-	writer := boot.New(plan.New(l.db), render.New(snippets), none)
+	writer := boot.New(plan.New(l.db), render.New(snippets), none, fstest.MapFS{"netboot-fetch-x86_64.exe": {}})
 	return check.Must[*boot.Sent](l)(writer.For(l.Context(), plan.For{Machine: l.web01.ID, Answers: file}, "http://10.20.0.5:8080"))
 }
 

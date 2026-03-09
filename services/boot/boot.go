@@ -21,6 +21,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"strings"
 
 	"github.com/gonetboot/netboot/apierr"
@@ -39,11 +40,13 @@ type Writer struct {
 	plans    *plan.Service
 	renderer *render.Renderer
 	editions Editions
+	tools    fs.FS
 }
 
-// New makes one.
-func New(plans *plan.Service, renderer *render.Renderer, editions Editions) *Writer {
-	return &Writer{plans: plans, renderer: renderer, editions: editions}
+// New makes one. The tools are the programs that Windows PE is given along: see
+// build.WindowsPE.
+func New(plans *plan.Service, renderer *render.Renderer, editions Editions, tools fs.FS) *Writer {
+	return &Writer{plans: plans, renderer: renderer, editions: editions, tools: tools}
 }
 
 // Sent is what one machine is sent.
@@ -51,6 +54,7 @@ type Sent struct {
 	*plan.Plan
 
 	renderer *render.Renderer
+	tools    fs.FS
 	base     string
 	values   map[string]any
 	wrong    error // why what it installs cannot be installed
@@ -63,7 +67,7 @@ func (w *Writer) For(ctx context.Context, what plan.For, base string) (*Sent, er
 	if err != nil {
 		return nil, err
 	}
-	s := &Sent{Plan: p, renderer: w.renderer, base: strings.TrimSuffix(base, "/"), values: p.Values()}
+	s := &Sent{Plan: p, renderer: w.renderer, tools: w.tools, base: strings.TrimSuffix(base, "/"), values: p.Values()}
 	s.values["base_url"] = s.base
 	s.values["autoinstall_url"] = s.answersAt()
 	s.values["report_url"] = s.base + "/install/" + p.Machine.Token + "/done"

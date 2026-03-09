@@ -61,7 +61,10 @@ func (s *Sent) installs(ctx context.Context) error {
 	if _, err := s.AnswerFile(ctx); err != nil || s.Entry.Method != models.MethodWindows {
 		return err
 	}
-	_, err := s.InstallCmd(ctx)
+	if _, err := s.InstallCmd(ctx); err != nil || s.Entry.Files["netboot-fetch.exe"] != "" {
+		return err
+	}
+	_, _, err := s.Fetcher()
 	return err
 }
 
