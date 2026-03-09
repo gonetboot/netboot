@@ -35,9 +35,9 @@ help: ## Show this
 
 # ---- build --------------------------------------------------------------------------------
 
-# The interface goes into the server when that is compiled, so it has to be there first.
+# What goes into the server when that is compiled has to be there first.
 .PHONY: build
-build: ui build-bin ## Build the server with its interface
+build: ui winpe build-bin ## Build the server with all that goes into it
 
 .PHONY: ui
 ui: frontend/node_modules/.package-lock.json ## Build only the interface
@@ -46,12 +46,17 @@ ui: frontend/node_modules/.package-lock.json ## Build only the interface
 frontend/node_modules/.package-lock.json: frontend/package-lock.json
 	cd frontend && npm ci
 
+.PHONY: winpe
+winpe: ## Build only what Windows PE fetches files with
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o build/winpe/netboot-fetch-x86_64.exe ./cmd/netboot-fetch
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o build/winpe/netboot-fetch-aarch64.exe ./cmd/netboot-fetch
+
 .PHONY: build-bin
-build-bin: ## Build only the server, with the interface as it was last built
+build-bin: ## Build only the server, with what goes into it as it was last built
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o build/bin/netboot .
 
 .PHONY: run
-run: ui ## Build the interface and run the server
+run: ui winpe ## Build what goes into the server and run it
 	go run -ldflags "$(LDFLAGS)" .
 
 .PHONY: docker-build
@@ -61,7 +66,7 @@ docker-build: ## Build the container image
 .PHONY: clean
 clean: ## Remove what was built
 	rm -rf build/bin dist coverage.out
-	find build/spa -mindepth 1 ! -name .gitkeep -delete
+	find build/spa build/winpe -mindepth 1 ! -name .gitkeep -delete
 
 # ---- test ---------------------------------------------------------------------------------
 
