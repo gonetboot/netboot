@@ -168,7 +168,7 @@ describe("another boot entry", () => {
     expect(asked).toEqual({
       "A kernel and an initrd, fetched and started.": ["Kernel", "Initrd"],
       "Windows PE, fetched and started.": ["Files"],
-      "Fetched whole into memory, and started.": ["Where the image is"],
+      "Read over the network, like a disc in a drive.": ["Where the image is"],
       "A script of its own.": ["Script"],
     });
     expect(wrong(page, "dialog"), "nothing is wrong before it is sent").toEqual([]);

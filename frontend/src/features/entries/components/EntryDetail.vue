@@ -40,7 +40,7 @@ const about = computed(() => {
   const what: Record<Method, string> = {
     linux: `Kernel and initrd, for ${arch}.`,
     wimboot: `Windows PE, for ${arch}.`,
-    iso: "One image, fetched whole into memory.",
+    iso: "One image, read over the network like a disc.",
     ipxe: `A script of its own, for ${arch}.`,
   };
   return `${what[method]} ${boots(props.entry)}.`;
