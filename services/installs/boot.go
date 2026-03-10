@@ -94,7 +94,7 @@ func (s *Service) Boot(ctx context.Context, r Request, script func() (string, er
 		}
 	})
 	if err == nil && what == stop {
-		s.log.WarnContext(ctx, "a machine stopped installing", "machine", one.Name, "reason", why)
+		s.log.WarnContext(ctx, "a machine was sent to its own disk", "machine", one.Name, "reason", why)
 	}
 	return told, err
 }

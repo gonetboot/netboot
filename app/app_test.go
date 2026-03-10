@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/gonetboot/netboot/app"
@@ -37,6 +38,9 @@ import (
 	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
+// bare is a server that was built with nothing in it.
+var bare = app.Built{Interface: fstest.MapFS{}, WindowsPE: fstest.MapFS{}}
+
 func TestHealth(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t)
@@ -46,8 +50,7 @@ func TestHealth(t *testing.T) {
 	}
 	answer := server.Client().Get("/health").Is(http.StatusOK)
 	got := apptest.Read[health](answer)
-	got.Interface = false // As this was built, or not.
-	check.Equal(t, "how it is", got, health{Status: "ok", Version: apptest.Version, Database: "ok"})
+	check.Equal(t, "how it is", got, health{Status: "ok", Version: apptest.Version, Database: "ok", Interface: true})
 	check.Equal(t, "whether it is kept", answer.Header.Get("Cache-Control"), "no-store")
 
 	pool, err := server.DB.DB()
@@ -102,14 +105,45 @@ func TestNoMachineIsOfferedAnAddressOfTheServer(t *testing.T) {
 func TestAWrongMethodIsRefused(t *testing.T) {
 	t.Parallel()
 	answer := apptest.Start(t).Client().Do(http.MethodPost, "/health", nil).Is(http.StatusMethodNotAllowed)
-	check.Contains(t, string(answer.Body), "POST is not something /health does")
+	check.Contains(t, string(answer.Body), "POST is not something that this address does.")
+}
+
+// Whoever has the token of a machine is given its answer file, and the log is read by many.
+func TestTheTokenOfAMachineIsNotInTheLog(t *testing.T) {
+	t.Parallel()
+	const token = "T0KEN"
+	var log bytes.Buffer
+	gdb := testsupport.OpenDB(t)
+	server := check.Must[*app.App](t)(app.New(t.Context(), config.Config{}, bare, gdb, slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{}))
+	seed.Machine(t, gdb, "web01", seed.On("eno1", "52:54:00:4a:10:0b", ""), func(m *models.Machine) { m.Token = token })
+	ask := func(method, path string) {
+		t.Helper()
+		log.Reset()
+		server.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), method, strings.ReplaceAll(path, ":token", token), http.NoBody))
+		check.Lacks(t, log.String(), token)
+		path, _, _ = strings.Cut(path, "?")
+		check.Contains(t, log.String(), "path="+strings.ReplaceAll(path, ":token", "…")+" ")
+	}
+	asked := 0
+	for _, route := range server.Routes() {
+		if strings.Contains(route.Path, ":token") {
+			ask(route.Method, route.Path)
+			check.Contains(t, log.String(), "machine=web01")
+			asked++
+		}
+	}
+	check.True(t, "there are such addresses", asked > 10)
+	ask(http.MethodGet, "/autoinstall/:token/what-nobody-serves")
+	ask(http.MethodDelete, "/install/:token/done")
+	ask(http.MethodGet, "/boot.ipxe?mac=52:54:00:4a:10:0b")
+	check.Contains(t, log.String(), "machine=web01")
 }
 
 func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
 	t.Parallel()
 	var log bytes.Buffer
 	cfg := config.Config{Settings: map[string]string{"TRUSTED_PROXIES": "10.0.0.0/8"}}
-	server, err := app.New(t.Context(), cfg, "", testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{})
+	server, err := app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{})
 	check.OK(t, err)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/nothing.txt", http.NoBody)
 	request.RemoteAddr = "10.0.0.1:5000"
@@ -129,7 +163,7 @@ func freeAddress(t *testing.T) string {
 func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	t.Parallel()
 	addr := freeAddress(t)
-	server, err := app.New(t.Context(), config.Config{Addr: addr}, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	server, err := app.New(t.Context(), config.Config{Addr: addr}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -149,7 +183,7 @@ func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 	t.Parallel()
 	addr := freeAddress(t)
 	cfg := config.Config{Addr: addr, FirstAdmin: config.FirstAdmin{Username: "alice", Password: "correct horse battery"}}
-	server, err := app.New(t.Context(), cfg, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	server, err := app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -165,7 +199,7 @@ func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 	check.OK(t, <-done)
 
 	cfg.FirstAdmin.Password = "short"
-	server, err = app.New(t.Context(), cfg, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	server, err = app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	check.Fails(t, server.Run(t.Context()), "BOOTSTRAP_ADMIN_PASSWORD", "It has 5 characters")
 }
@@ -173,7 +207,7 @@ func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 	t.Parallel()
 	gdb, addr := testsupport.OpenDB(t), freeAddress(t)
-	server, err := app.New(t.Context(), config.Config{Addr: addr}, "", gdb, testsupport.Logger(), &logbook.Book{})
+	server, err := app.New(t.Context(), config.Config{Addr: addr}, bare, gdb, testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -217,7 +251,7 @@ func TestRunSaysWhenItsAddressIsTaken(t *testing.T) {
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	check.OK(t, err)
 	defer func() { _ = listener.Close() }()
-	server, err := app.New(t.Context(), config.Config{Addr: listener.Addr().String()}, "", testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	server, err := app.New(t.Context(), config.Config{Addr: listener.Addr().String()}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	check.Fails(t, server.Run(t.Context()), "in use")
 }

@@ -47,6 +47,21 @@ var addresses = map[string]access{
 	"GET /health":  anybody,
 	"GET /metrics": anybody,
 
+	"GET /boot.ipxe":                                anybody,
+	"GET /autoinstall/:token":                       anybody,
+	"GET /autoinstall/:token/user-data":             anybody,
+	"GET /autoinstall/:token/meta-data":             anybody,
+	"GET /autoinstall/:token/network-config":        anybody,
+	"GET /autoinstall/:token/vendor-data":           anybody,
+	"GET /autoinstall/:token/netboot.apkovl.tar.gz": anybody,
+	"GET /autoinstall/:token/winpeshl.ini":          anybody,
+	"GET /autoinstall/:token/install.cmd":           anybody,
+	"GET /autoinstall/:token/netboot-fetch.exe":     anybody,
+	"GET /install/:token/done":                      anybody,
+	"POST /install/:token/done":                     anybody,
+	"GET /install/:token/failed":                    anybody,
+	"POST /install/:token/failed":                   anybody,
+
 	"GET /api/v1/auth":           anybody,
 	"POST /api/v1/auth/setup":    anybody,
 	"POST /api/v1/auth/sign-in":  anybody,
@@ -101,6 +116,9 @@ func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
 
 	served := map[string]bool{}
 	for _, route := range server.App.Routes() {
+		if route.Method == http.MethodHead {
+			continue // It is for whom GET is.
+		}
 		name := route.Method + " " + route.Path
 		served[name] = true
 		if _, written := addresses[name]; !written {

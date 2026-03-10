@@ -76,13 +76,17 @@ func (u *UI) Policy() string {
 	}, "; ")
 }
 
+// noPage is what the addresses begin with that are for programs. None of them would know what
+// to do with a page, and an installer could take it to be its answer file.
+var noPage = regexp.MustCompile(`^(api|autoinstall|install)/`)
+
 // Handle answers whatever address nothing else here answers: a file of the interface, or the
 // page, which knows what to show at its own addresses.
 func (u *UI) Handle(c *gin.Context) {
 	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
 	switch {
-	case !u.Built(), !reads(c.Request.Method), strings.HasPrefix(name+"/", "api/"):
-		response.Fail(c, apierr.NotFound("There is nothing at %s.", c.Request.URL.Path))
+	case !u.Built(), !reads(c.Request.Method), noPage.MatchString(name + "/"):
+		response.Fail(c, apierr.NotFound("There is nothing at this address."))
 
 	case name != page && u.has(name):
 		// What is in a file under assets is in its name, so it never changes under it.
