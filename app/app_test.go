@@ -51,7 +51,6 @@ func TestHealth(t *testing.T) {
 	answer := server.Client().Get("/health").Is(http.StatusOK)
 	got := apptest.Read[health](answer)
 	check.Equal(t, "how it is", got, health{Status: "ok", Version: apptest.Version, Database: "ok", Interface: true})
-	check.Equal(t, "whether it is kept", answer.Header.Get("Cache-Control"), "no-store")
 
 	pool, err := server.DB.DB()
 	check.OK(t, err)
@@ -89,6 +88,7 @@ func TestEveryAnswerSaysWhatABrowserMayDoWithIt(t *testing.T) {
 		check.Contains(t, header.Get("Content-Security-Policy"), "default-src 'self'")
 		check.Equal(t, "guessing what a file is", header.Get("X-Content-Type-Options"), "nosniff")
 		check.Equal(t, "being put into another page", header.Get("X-Frame-Options"), "DENY")
+		check.Equal(t, "being kept", header.Get("Cache-Control"), "no-store")
 		check.True(t, "it has its number", header.Get("X-Request-ID") != "")
 	}
 }

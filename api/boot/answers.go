@@ -42,7 +42,6 @@ func (h *Handler) Overlay(c *gin.Context) {
 		refuse(c, err)
 		return
 	}
-	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "application/gzip", packed)
 }
 
@@ -114,7 +113,6 @@ func (h *Handler) Fetcher(c *gin.Context) {
 		refuse(c, err)
 		return
 	}
-	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Type", "application/octet-stream")
 	http.ServeFileFS(c.Writer, c.Request, tools, name)
 }

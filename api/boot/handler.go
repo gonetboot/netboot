@@ -73,10 +73,8 @@ func address(c *gin.Context) models.IP {
 	return ip
 }
 
-// say answers with text. What a machine is told can be something else a minute later, so
-// nothing on the way may keep it.
+// say answers with text.
 func say(c *gin.Context, status int, text string) {
-	c.Header("Cache-Control", "no-store")
 	c.Data(status, "text/plain; charset=utf-8", []byte(text))
 }
 
