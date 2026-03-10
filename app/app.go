@@ -36,6 +36,7 @@ import (
 	"github.com/gonetboot/netboot/api/ui"
 	v1 "github.com/gonetboot/netboot/api/v1"
 	"github.com/gonetboot/netboot/api/v1/general"
+	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/middlewares"
@@ -119,6 +120,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Accounts:  a.accounts,
 			Entries:   entries.New(gdb, log, machines),
 			Networks:  networks.New(gdb, log, machines, ownAddresses(set, log)),
+			Preview:   preview.New(writer, set),
 			Templates: answers,
 			Settings:  set,
 			Log:       book,

@@ -18,6 +18,7 @@ package entries
 import (
 	"time"
 
+	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/entries"
@@ -26,10 +27,15 @@ import (
 )
 
 // Handler answers for them.
-type Handler struct{ entries *entries.Service }
+type Handler struct {
+	entries *entries.Service
+	preview *preview.Preview
+}
 
 // NewHandler makes one.
-func NewHandler(service *entries.Service) *Handler { return &Handler{entries: service} }
+func NewHandler(service *entries.Service, p *preview.Preview) *Handler {
+	return &Handler{entries: service, preview: p}
+}
 
 // named is something else that an entry goes with.
 type named struct {

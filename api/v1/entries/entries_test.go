@@ -127,12 +127,45 @@ func TestWhatIsWrongWithAnEntryIsSaidAtItsField(t *testing.T) {
 	check.Equal(t, "what is no number", wrong, map[string]string{"template_id": "This has to be a number."})
 }
 
+func TestAnEntryIsReadAsAMachineWouldBeSentIt(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	operator := server.As(models.RoleOperator)
+	preseed := seed.Template(t, server.DB, "debian-preseed", func(f *models.Template) { f.Body = "d-i netcfg/get_hostname string {{ hostname }}\n" })
+	entry := seed.Entry(t, server.DB, "Debian 13", func(e *models.BootEntry) { e.TemplateID, e.Cmdline = &preseed.ID, "auto=true" })
+	web01 := seed.Machine(t, server.DB, "web01", func(m *models.Machine) { m.Cmdline = "console=ttyS0" })
+	at := fmt.Sprintf("/api/v1/boot-entries/%d/preview", entry.ID)
+
+	const of = "#!ipxe\n# %s via %s\nkernel http://example.com/media/debian-13/vmlinuz %s\nboot\n"
+	check.Equal(t, "for one that is made up", apptest.Read[body](operator.Survive("POST", at, body{}).Is(200)), body{
+		"script":  body{"text": fmt.Sprintf(of, "example", "Debian 13", "auto=true"), "error": ""},
+		"answers": body{"text": "d-i netcfg/get_hostname string example\n", "error": ""},
+	})
+	check.Equal(t, "for one that is here, before it is saved", apptest.Read[body](operator.Survive("POST", at, body{
+		"machine_id": web01.ID, "changes": body{"name": "Trixie", "cmdline": "quiet", "template_id": nil},
+	}).Is(200)), body{"script": body{"text": fmt.Sprintf(of, "web01", "Trixie", "quiet console=ttyS0"), "error": ""}, "answers": nil})
+	check.Equal(t, "what is saved", apptest.Read[body](operator.Get(fmt.Sprint("/api/v1/boot-entries/", entry.ID)).Is(200))["name"], any("Debian 13"))
+
+	wrong := apptest.Read[response.ErrorBody](operator.Post(at, body{"changes": body{"kernel": "vmlinuz"}}).Is(422))
+	check.Contains(t, wrong.Fields["kernel"], "This is neither a path on this server")
+	operator.Post(at, body{"machine_id": 4040404}).Is(404)
+	operator.Post("/api/v1/boot-entries/4040404/preview", body{}).Is(404)
+
+	// What a machine would be told instead is no error of whoever asks.
+	check.OK(t, server.DB.Model(preseed).UpdateColumn("body", "{{ hostname | upcase }}").Error)
+	const why = "The answer file debian-preseed can’t be filled in. There is no filter called “upcase”."
+	check.Equal(t, "with a mistake in it", apptest.Read[body](operator.Post(at, body{}).Is(200)), body{
+		"script": body{"text": "", "error": why}, "answers": body{"text": "", "error": why},
+	})
+}
+
 func TestWhatIsNotAnEntryIsRefused(t *testing.T) {
 	t.Parallel()
 	operator := apptest.Start(t).As(models.RoleOperator)
 	for _, answer := range []*apptest.Answer{
 		operator.Get("/api/v1/boot-entries/x"), operator.Delete("/api/v1/boot-entries/0"), operator.Patch("/api/v1/boot-entries/x", body{}),
 		operator.Post("/api/v1/boot-entries", "nonsense"), operator.Patch("/api/v1/boot-entries/1", "nonsense"),
+		operator.Post("/api/v1/boot-entries/x/preview", body{}), operator.Post("/api/v1/boot-entries/1/preview", "nonsense"),
 	} {
 		answer.Is(400)
 	}

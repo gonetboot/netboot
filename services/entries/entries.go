@@ -179,6 +179,17 @@ func (s *Service) Add(ctx context.Context, want Change) (*Entry, error) {
 	return &Entry{BootEntry: entry}, nil
 }
 
+// Draft is what one would be with a change, checked as it is when that is saved.
+func (s *Service) Draft(ctx context.Context, id uint64, change Change) (*models.BootEntry, error) {
+	tx := s.db.WithContext(ctx)
+	entry, err := find(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	change.put(entry)
+	return entry, check(tx, entry)
+}
+
 // Change changes one.
 func (s *Service) Change(ctx context.Context, id uint64, change Change) (*Entry, error) {
 	var name string
