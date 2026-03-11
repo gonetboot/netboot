@@ -16,6 +16,7 @@ package boot_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -28,6 +29,7 @@ import (
 	"github.com/gonetboot/netboot/services/images"
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/render"
+	"github.com/gonetboot/netboot/services/variables"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/seed"
@@ -233,6 +235,22 @@ http://10.20.0.5:8080/install/T0KEN/failed
 	again := check.Must[*boot.Sent](t)(b.writer().For(t.Context(), plan.For{Machine: sent.Machine.ID}, base+"/"))
 	check.Contains(t, check.Must[string](t)(again.AnswerFile(t.Context())), "\nhttp://10.20.0.5:8080/autoinstall/T0KEN\n")
 }
+
+// A variable by one of these names would never be seen, so nobody can set one.
+func TestAllThatNetbootTellsByItselfIsKnownToBe(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	// Netboot says these as well, once somebody has said something about them, or nobody has.
+	either := []string{"disk", "disk_type", "domain", "filesystem", "firmware"}
+	told := func(entry *models.BootEntry) []string {
+		return b.sent(seed.Machine(t, b.db, entry.Name, func(m *models.Machine) { m.BootEntryID = &entry.ID })).Names()
+	}
+	check.Equal(t, "to Linux", told(seed.Entry(t, b.db, "Debian 13")), sorted(variables.Filled, either))
+	windows := b.windows(func(e *models.BootEntry) { e.Variables = map[string]string{"windows_image": "2"} })
+	check.Equal(t, "to Windows", told(windows), sorted(variables.Filled, either, []string{"windows_image"}))
+}
+
+func sorted(names ...[]string) []string { return slices.Sorted(slices.Values(slices.Concat(names...))) }
 
 func TestWhatInstallsNothingHasNoAnswerFile(t *testing.T) {
 	t.Parallel()
