@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
 
+import { ApiError } from "@/api/http";
+import type { Sent } from "@/api/types";
 import BaseChip from "@/components/BaseChip.vue";
 import BaseField from "@/components/BaseField.vue";
 import BaseMenu from "@/components/BaseMenu.vue";
@@ -12,10 +14,11 @@ import DraftForm from "@/components/DraftForm.vue";
 import MenuItem from "@/components/MenuItem.vue";
 import PageHero from "@/components/PageHero.vue";
 import SelectField from "@/components/SelectField.vue";
+import SentWindow from "@/components/SentWindow.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
 import { useDraft } from "@/composables/useDraft";
 import { ARCHES, METHODS, type Method } from "@/content/methods";
-import { changeEntry, type EntryInFull } from "@/features/entries/api";
+import { changeEntry, previewEntry, type EntryInFull } from "@/features/entries/api";
 import AddEntry from "@/features/entries/components/AddEntry.vue";
 import ChooseIcon from "@/features/entries/components/ChooseIcon.vue";
 import DeleteEntry from "@/features/entries/components/DeleteEntry.vue";
@@ -40,7 +43,7 @@ const about = computed(() => {
   const what: Record<Method, string> = {
     linux: `Kernel and initrd, for ${arch}.`,
     wimboot: `Windows PE, for ${arch}.`,
-    iso: "One image, fetched whole into memory.",
+    iso: "One image, read over the network like a disc.",
     ipxe: `A script of its own, for ${arch}.`,
   };
   return `${what[method]} ${boots(props.entry)}.`;
@@ -58,8 +61,23 @@ const { draft, fields } = form;
 const methods = Object.entries(METHODS).map(([value, { name }]) => ({ value: value as Method, name }));
 const arches = ARCHES.map((value) => ({ value, name: value }));
 
-const asked = ref<"copy" | "icon" | "delete" | null>(null);
+const asked = ref<"sent" | "copy" | "icon" | "delete" | null>(null);
 const inUse = computed(() => props.entry.machines.length + props.entry.groups.length > 0);
+
+// What a machine would be sent with what the fields have in them. What is wrong with one is said there, as when it is
+// saved, and there is nothing to read.
+const fieldset = useTemplateRef("fieldset");
+async function preview(machine: number): Promise<Sent> {
+  fields.value = {};
+  try {
+    return await previewEntry(props.entry.id, requestOf(draft.value), machine || undefined);
+  } catch (e) {
+    if (e instanceof ApiError) fields.value = e.fields;
+    await nextTick();
+    if (fieldset.value?.toWrong()) asked.value = null;
+    throw e;
+  }
+}
 
 function deleted(): void {
   form.undo(); // there is nothing left to save it to
@@ -76,6 +94,9 @@ function deleted(): void {
     </template>
     {{ about }}
     <template v-if="may" #acts>
+      <button v-if="!entry.lacks.length" type="button" class="btn btn-tile" @click="asked = 'sent'">
+        <i class="bi bi-eye" aria-hidden="true"></i>See what it sends
+      </button>
       <BaseMenu>
         <MenuItem icon="copy" @click="asked = 'copy'">Make a copy…</MenuItem>
         <MenuItem icon="image" @click="asked = 'icon'">Choose another icon…</MenuItem>
@@ -88,7 +109,7 @@ function deleted(): void {
     {{ lacking(entry) }}. A machine that boots into it is sent to its own disk until it has
     {{ entry.method === "wimboot" ? "all four" : "one" }}.
   </BaseNote>
-  <DraftForm v-if="may" :of="form" :what="entry.name">
+  <DraftForm v-if="may" ref="fieldset" :of="form" :what="entry.name">
     <div class="grid">
       <div class="nb-stack g-col-12 g-col-lg-7">
         <BaseTile title="What it loads">
@@ -133,8 +154,15 @@ function deleted(): void {
     <template #picture><SystemPicture :system="draft.icon" size="lg" /></template>
   </DraftForm>
   <EntryFacts v-else :entry="entry" />
+  <SentWindow
+    v-if="asked === 'sent'"
+    title="What a machine is sent"
+    :read="preview"
+    :machines="entry.machines"
+    @close="asked = null"
+  />
   <AddEntry
-    v-if="asked === 'copy'"
+    v-else-if="asked === 'copy'"
     :of="entry"
     @close="asked = null"
     @added="(id) => router.push({ name: 'boot-entry', params: { id } })"

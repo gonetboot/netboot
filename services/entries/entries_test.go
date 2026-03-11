@@ -390,6 +390,21 @@ func TestAnAnswerFileIsChosenAndTakenAway(t *testing.T) {
 	check.True(t, "none", !got.Installs() && got.Template == nil)
 }
 
+func TestADraftIsCheckedAndNotSaved(t *testing.T) {
+	h := start(t)
+	preseed := seed.Template(t, h.db, "debian-preseed")
+	id := h.added("Debian 13", models.MethodLinux, change{Kernel: new("/vmlinuz")}).ID
+	got := check.Must[*models.BootEntry](t)(h.Draft(t.Context(), id, change{Cmdline: new(" quiet "), TemplateID: new(&preseed.ID)}))
+	check.Equal(t, "what it would be", []any{got.Name, got.Kernel, got.Cmdline, got.Installs()}, []any{"Debian 13", "/vmlinuz", "quiet", true})
+	is := check.Must[*entries.Entry](t)(h.Get(t.Context(), id))
+	check.Equal(t, "what it is", []any{is.Cmdline, is.Installs()}, []any{"", false})
+
+	_, err := h.Draft(t.Context(), id, change{Kernel: new("vmlinuz")})
+	check.Field(t, err, "kernel", "This is neither a path on this server")
+	_, err = h.Draft(t.Context(), id+1, change{})
+	check.Code(t, err, apierr.CodeNotFound)
+}
+
 func TestTheIconsAreThoseThatThePagesDraw(t *testing.T) {
 	t.Parallel()
 	var drawn []string
@@ -454,6 +469,10 @@ func TestAFaultOfTheDatabaseIsSaidAndLeavesNothingHalfDone(t *testing.T) {
 	})
 	faults.Each(t, func() error {
 		_, err := h.Change(t.Context(), entry.ID, change{Name: new("Debian")})
+		return err
+	})
+	faults.Each(t, func() error {
+		_, err := h.Draft(t.Context(), entry.ID, change{})
 		return err
 	})
 	faults.Each(t, func() error { return h.Delete(t.Context(), entry.ID) })

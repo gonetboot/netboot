@@ -22,4 +22,5 @@ func RegisterRoutes(viewer, operator *gin.RouterGroup, h *Handler) {
 	operator.POST("/boot-entries", h.PostEntry)
 	operator.PATCH("/boot-entries/:id", h.PatchEntry)
 	operator.DELETE("/boot-entries/:id", h.DeleteEntry)
+	operator.POST("/boot-entries/:id/preview", h.PostPreview)
 }

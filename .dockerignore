@@ -4,6 +4,7 @@
 .*
 build/bin
 build/spa
+build/winpe
 dist
 data
 *.db

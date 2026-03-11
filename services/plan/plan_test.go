@@ -107,13 +107,13 @@ func TestTheNearestToTheMachineHasTheLastWord(t *testing.T) {
 	gdb := testsupport.OpenDB(t)
 	_ = check.Must[map[string]string](t)(defaults.New(gdb).Set(t.Context(), map[string]string{"a": "server", "b": "server", "c": "server", "d": "server"}))
 	entry := seed.Entry(t, gdb, "Debian 13", func(e *models.BootEntry) {
-		e.Cmdline, e.Variables = "auto=true url={{ autoinstall_url }}", map[string]string{"b": "entry", "c": "entry", "d": "entry"}
+		e.Variables = map[string]string{"b": "entry", "c": "entry", "d": "entry"}
 	})
 	group := seed.Group(t, gdb, "Web servers", func(g *models.Group) {
-		g.Cmdline, g.Variables = "console=ttyS0,115200", map[string]string{"c": "group", "d": "group"}
+		g.Variables = map[string]string{"c": "group", "d": "group"}
 	})
 	p := of(t, gdb, seed.Machine(t, gdb, "web01", in(group), boots(entry), func(m *models.Machine) {
-		m.Cmdline, m.Variables = "nomodeset", map[string]string{"d": "", "e": "machine"}
+		m.Variables = map[string]string{"d": "", "e": "machine"}
 	}))
 	check.Equal(t, "the variables", p.Variables, map[string]variables.Value{
 		"a": {Value: "server", From: variables.FromServer},
@@ -123,7 +123,6 @@ func TestTheNearestToTheMachineHasTheLastWord(t *testing.T) {
 		"e": {Value: "machine", From: variables.FromMachine},
 	})
 	// A kernel mostly goes by the last of two that contradict each other.
-	check.Equal(t, "the options of its kernel", p.Cmdline, "auto=true url={{ autoinstall_url }} console=ttyS0,115200 nomodeset")
 }
 
 func TestACardHasWhatItsNetworkSaysWhereItSaysNothing(t *testing.T) {

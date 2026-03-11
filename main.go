@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/gonetboot/netboot/app"
+	"github.com/gonetboot/netboot/build"
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/initializers"
 	"github.com/gonetboot/netboot/migrations"
@@ -118,7 +119,8 @@ func serve(ctx context.Context, stdout io.Writer) error {
 		return err
 	}
 
-	server, err := app.New(ctx, cfg, Version, gdb, log, book)
+	built := app.Built{Version: Version, Interface: build.Interface(), WindowsPE: build.WindowsPE()}
+	server, err := app.New(ctx, cfg, built, gdb, log, book)
 	if err != nil {
 		return err
 	}

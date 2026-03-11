@@ -16,6 +16,7 @@ package middlewares
 import (
 	"net"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -90,6 +91,33 @@ func Unheeded(c *gin.Context) (proxy, client netip.Addr, ok bool) {
 		proxy, ok = addressIn(c.Request.RemoteAddr)
 	}
 	return proxy, client, ok
+}
+
+// Address is where whoever asks has reached this server, such as http://10.20.0.5:8080. It is
+// one that a machine can be told to come back to, for it has just been there. What a client
+// was told by a proxy, only a trusted one is believed about.
+func Address(c *gin.Context) string {
+	scheme, host := "http", c.Request.Host
+	if ViaProxy(c) {
+		if said := nearest(c, "X-Forwarded-Proto"); said == "https" {
+			scheme = said
+		}
+		if said := nearest(c, "X-Forwarded-Host"); isHost(said) {
+			host = said
+		}
+	}
+	return scheme + "://" + host
+}
+
+// nearest is what the proxy nearest to the client says, when there are several.
+func nearest(c *gin.Context, header string) string {
+	said, _, _ := strings.Cut(c.GetHeader(header), ",")
+	return strings.TrimSpace(said)
+}
+
+func isHost(text string) bool {
+	at, err := url.Parse("http://" + text)
+	return err == nil && at.Host != "" && at.Host == text
 }
 
 // Peer is what connected to this server: the proxy a request came through, or the client.

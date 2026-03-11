@@ -50,6 +50,18 @@ test("something to boot is added, finished later, copied and deleted", async ({ 
   await expect(page.getByLabel("Initrd")).toHaveValue("/media/rescue/initrd.img /media/rescue/firmware.img");
   await expect(variables.getByLabel("Value of filesystem")).toHaveValue("xfs");
 
+  // What a machine would be sent can be read before it is saved.
+  await page.getByLabel("Answer file").selectOption("debian-preseed");
+  await page.getByRole("button", { name: "See what it sends" }).click();
+  await expect(window.getByRole("region", { name: "Boot script" })).toContainText(
+    /kernel http:\S+\/media\/rescue\/vmlinuz initrd=initrd.magic/,
+  );
+  await window.getByRole("button", { name: "Answer file" }).click();
+  await expect(window.getByRole("region", { name: "Answer file" })).toContainText("/install/example/done");
+  await page.keyboard.press("Escape");
+  await expect(window).toBeHidden();
+  await page.getByRole("button", { name: "Undo" }).click();
+
   // A copy has all of it, and is another one from then on.
   await more.press("Enter");
   await page.keyboard.press("ArrowDown");

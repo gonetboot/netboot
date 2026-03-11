@@ -26,7 +26,7 @@ type Method string
 const (
 	MethodLinux   Method = "linux"   // a kernel and an initrd
 	MethodWindows Method = "wimboot" // Windows PE, by way of iPXE's wimboot
-	MethodImage   Method = "iso"     // an image, fetched whole into memory
+	MethodImage   Method = "iso"     // an image, read over the network like a disc
 	MethodScript  Method = "ipxe"    // an iPXE script of one's own
 )
 

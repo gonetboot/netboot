@@ -16,6 +16,7 @@ package templates_test
 import (
 	"testing"
 
+	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/templates"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -28,7 +29,7 @@ func TestAnswerFilesAreListedByNameWithoutWhatIsInThem(t *testing.T) {
 	for _, name := range []string{"ubuntu-24", "debian-preseed", "Ubuntu-4"} {
 		seed.Template(t, gdb, name)
 	}
-	service := templates.New(gdb)
+	service := templates.New(gdb, testsupport.Logger(), &library.Library{})
 	testsupport.FaultsIn(t, gdb).Each(t, func() error {
 		all, err := service.List(t.Context())
 		if err != nil {

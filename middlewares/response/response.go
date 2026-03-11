@@ -79,16 +79,22 @@ func notNil[T any](items []T) []T {
 	return items
 }
 
-// Fail sends what went wrong, and ends the request. It alone decides what an error is to a
-// client: one that is not for clients goes to the log, with the number of the request that
-// the client is given. Why a request was refused is on the line that it has in the log anyway.
-func Fail(c *gin.Context, err error) {
+// Reason is what went wrong, to a client. One that is not for clients to know goes to the
+// log, with the number of the request that the client is given. Why a request was refused is
+// on the line that it has in the log anyway.
+func Reason(c *gin.Context, err error) *apierr.Error {
 	e := forClient(err)
 	if e.Code == apierr.CodeInternal {
 		Logger(c).Error("request failed", "error", err)
 	} else {
-		c.Set(keyLogger, Logger(c).With("error", err))
+		Note(c, "error", err)
 	}
+	return e
+}
+
+// Fail sends what went wrong, and ends the request.
+func Fail(c *gin.Context, err error) {
+	e := Reason(c, err)
 	if seconds, ok := e.Details[apierr.RetryAfter].(int); ok {
 		c.Header("Retry-After", strconv.Itoa(seconds))
 	}
@@ -127,6 +133,9 @@ func Begin(c *gin.Context, id string, log *slog.Logger) {
 	c.Set(keyRequestID, id)
 	c.Set(keyLogger, log.With("request_id", id))
 }
+
+// Note puts something on every line that a request has in the log from here on.
+func Note(c *gin.Context, args ...any) { c.Set(keyLogger, Logger(c).With(args...)) }
 
 // RequestID is the number of a request, which its answer and its log lines share.
 func RequestID(c *gin.Context) string { return c.GetString(keyRequestID) }

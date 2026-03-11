@@ -18,8 +18,13 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-# Before the server is compiled, which takes it in.
+# Before the server is compiled, which takes them in: the interface, and what Windows PE
+# fetches files with.
 COPY --from=ui /src/build/spa ./build/spa
+RUN for arch in amd64:x86_64 arm64:aarch64; do \
+      CGO_ENABLED=0 GOOS=windows GOARCH="${arch%:*}" go build -trimpath -ldflags "-s -w" \
+        -o "build/winpe/netboot-fetch-${arch#*:}.exe" ./cmd/netboot-fetch || exit 1; \
+    done
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /out/netboot .
 

@@ -54,7 +54,8 @@ func open(t *testing.T) *lab {
 	l.debian = seed.Entry(t, gdb, "Debian 13", func(e *models.BootEntry) { e.TemplateID = &answers.ID })
 	l.memtest = seed.Entry(t, gdb, "Memtest86+ 7")
 	l.group = seed.Group(t, gdb, "Web servers", func(g *models.Group) { g.BootEntryID = &l.debian.ID })
-	l.web01 = seed.Machine(t, gdb, "web01", func(m *models.Machine) { m.GroupID, m.NextBoot = &l.group.ID, models.BootSystem })
+	l.web01 = seed.Machine(t, gdb, "web01", func(m *models.Machine) { m.GroupID, m.NextBoot = &l.group.ID, models.BootSystem },
+		seed.On("eno1", "52:54:00:4a:10:0b", ""), seed.On("eno2", "52:54:00:4a:10:0c", ""))
 	l.bench01 = seed.Machine(t, gdb, "bench01", func(m *models.Machine) { m.BootEntryID, m.NextBoot = &l.memtest.ID, models.BootSystem })
 	return l
 }
@@ -182,7 +183,7 @@ func TestAnInstallThatNothingWasHeardOfIsNotBegunAgainByItself(t *testing.T) {
 	l.answers(l.web01)
 
 	const why = "It asked to boot again before its installer had said that it was done."
-	check.Equal(t, "what it is told", l.boots(l.web01), installs.Told{Why: why})
+	check.Equal(t, "what it is told", l.boots(l.web01), installs.Told{Why: why, Trouble: true})
 	l.is(l.web01, states.Stopped)
 	check.Equal(t, "why", l.state(l.web01).Reason, why)
 	check.Equal(t, "what it is told from then on", l.boots(l.web01), installs.Told{})
@@ -268,7 +269,7 @@ func TestAScriptThatCannotBeWrittenStopsTheInstall(t *testing.T) {
 	wrong := func() (string, error) { return "", apierr.Invalid("Line 3 is not finished.") }
 	for _, machine := range []*models.Machine{l.web01, l.bench01} {
 		told := check.Must[installs.Told](t)(l.Boot(t.Context(), by(machine), wrong))
-		check.Equal(t, "what it is told", told, installs.Told{Why: "Line 3 is not finished."})
+		check.Equal(t, "what it is told", told, installs.Told{Why: "Line 3 is not finished.", Trouble: true})
 		l.is(machine, states.Stopped)
 		check.Equal(t, "why", l.state(machine).Reason, "Line 3 is not finished.")
 	}
@@ -422,6 +423,19 @@ func TestAMachineIsKnownByItsToken(t *testing.T) {
 	}
 }
 
+func TestAMachineIsKnownByAnyOfItsCards(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	seed.Machine(t, l.db, "web02", seed.On("eno1", "52:54:00:4a:10:0d", ""))
+	for _, mac := range []models.MAC{"52:54:00:4a:10:0b", "52:54:00:4a:10:0c"} {
+		check.Equal(t, "whose it is", check.Must[*models.Machine](t)(l.ByMAC(t.Context(), mac)).ID, l.web01.ID)
+	}
+	for _, mac := range []models.MAC{"52:54:00:4a:10:0e", ""} {
+		_, err := l.ByMAC(t.Context(), mac)
+		check.Code(t, err, apierr.CodeNotFound)
+	}
+}
+
 func TestAMachineThatIsNotHere(t *testing.T) {
 	t.Parallel()
 	l := open(t)
@@ -468,4 +482,5 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	faults.Each(t, func() error { return l.Finished(t.Context(), by(l.web01), "") })
 	token := l.row(l.web01).Token
 	faults.Each(t, func() error { _, err := l.ByToken(t.Context(), token); return err })
+	faults.Each(t, func() error { _, err := l.ByMAC(t.Context(), "52:54:00:4a:10:0b"); return err })
 }

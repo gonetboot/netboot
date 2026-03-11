@@ -6,9 +6,9 @@
 # here so that changing it is one word rather than a rewrite. It stops and says so
 # if the machine has more than one disk it could mean.
 #
-# Everything about the machine comes from the inventory. What is left are the
-# choices nobody can make for you, and each is a variable you can set under
-# Settings for every machine, on the boot entry for every machine that uses it,
+# Everything about the machine comes from its page. What is left are the choices
+# nobody can make for you, and each is a variable you can set in the install
+# defaults for every machine, on the boot entry for every machine that uses it,
 # on a group for a set of them, or on one machine where it differs:
 #
 #   disk_type    look only on nvme, scsi, virtio, xen or emmc  (default: everywhere)
@@ -41,9 +41,8 @@ timezone {{ timezone | default("UTC") }} --utc
 
 ### Network ###################################################################
 #
-# The interface the machine installs over. The rest are written in %post, from
-# the inventory, because a kickstart network line cannot describe the routing a
-# second address needs.
+# The interface the machine installs over. The rest are written in %post, because
+# a kickstart network line cannot describe the routing a second address needs.
 
 # Deliberately one long line. A kickstart continues a line with a trailing
 # backslash, and a backslash followed by a line a condition left empty ends the
@@ -51,7 +50,7 @@ timezone {{ timezone | default("UTC") }} --utc
 {% if primary.static and primary.ip_address %}
 network --bootproto=static --device={{ primary.mac_address | default(primary_interface, true) }} --ip={{ primary.ip_address }} --netmask={{ primary.netmask }} --gateway={{ primary.if_gateway | default(gateway, true) }} --nameserver={{ name_servers | join(",") }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes --noipv6
 {% else %}
-# No address in the inventory, so it stays on DHCP. An empty --ip here is not
+# It sets no address by itself, so it stays on DHCP. An empty --ip here is not
 # ignored: Anaconda crashes on it.
 network --bootproto=dhcp --device={{ primary.mac_address | default(primary_interface, true) }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes
 {% endif %}
@@ -85,10 +84,8 @@ authselect --useshadow --passalgo=sha512
 
 %include /tmp/netboot-disk.ks
 
-# post_kernel_options, not kernel_options: the latter is the command line the
-# installer itself was booted with — auto=true and priority=critical and the
-# like — and putting those on the installed system would leave every boot of it
-# carrying arguments meant for an installer that has finished.
+# Only what the installed system is to start with. What the installer itself was
+# started with would stay on every start of a system that is long installed.
 bootloader --location=mbr{% if post_kernel_options %} --append="{{ post_kernel_options }}"{% endif %}
 
 ### Packages ##################################################################

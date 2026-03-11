@@ -19,3 +19,4 @@ release notes from pull request labels, not here.
 * [FEATURE] Settings that an admin changes on a page while the server runs, and what it has logged lately on another.
 * [FEATURE] Networks with a map of their addresses, which shows who has which and which are free.
 * [FEATURE] Boot entries that say what machines can boot: a Linux installer, Windows, an ISO image or an iPXE script, with the answer file and the variables that install it by itself.
+* [FEATURE] Boot scripts and filled-in answer files for each machine, which can be read before anything is saved. Ones to start from come with it, for Debian, Ubuntu, the Red Hat family, openSUSE, Alpine, Arch and Windows.

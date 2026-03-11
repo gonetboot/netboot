@@ -20,6 +20,16 @@ const things = computed(() => count(changed.value, "thing"));
 const toasts = useToastsStore();
 const form = useTemplateRef<HTMLFormElement>("form");
 
+// toWrong goes to the first field that was refused, and says whether there is one to go to.
+function toWrong(): boolean {
+  // A page also marks what is still missing, which is not why it was refused.
+  const refused = Object.keys(props.of.fields.value).length > 0;
+  const wrong = refused && form.value?.querySelector<HTMLElement>("[aria-invalid=true]");
+  if (wrong) wrong.focus();
+  return !!wrong;
+}
+defineExpose({ toWrong });
+
 async function save(): Promise<void> {
   if (!changed.value || props.of.saving.value) return;
   if (await props.of.save()) {
@@ -27,11 +37,7 @@ async function save(): Promise<void> {
     return;
   }
   await nextTick();
-  // A page also marks what is still missing, which is not why it was refused.
-  const refused = Object.keys(props.of.fields.value).length > 0;
-  const wrong = refused && form.value?.querySelector<HTMLElement>("[aria-invalid=true]");
-  if (wrong) wrong.focus();
-  else toasts.failed("It is not saved.", props.of.error.value);
+  if (!toWrong()) toasts.failed("It is not saved.", props.of.error.value);
 }
 
 // The bar goes with the last change, and would take the keyboard along. This runs just before it is drawn without it.

@@ -1,0 +1,202 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Command netboot-fetch is what Windows PE does not have. It comes with diskpart, DISM and
+// bcdboot, which is all that installing Windows takes, and with nothing that fetches a file
+// over HTTP. Without this the files would have to be on a Windows share, which is a second
+// server to set up, and one that no other system here needs.
+//
+//	netboot-fetch get URL FILE
+//	netboot-fetch post URL
+//
+// It exits with 2 when there is nothing at that address, so that a script can try another,
+// and with 1 when it has given up.
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+const (
+	done = iota
+	failed
+	missing
+)
+
+var errMissing = errors.New("there is nothing at that address")
+
+func main() { os.Exit(tool().run(os.Args[1:])) }
+
+// fetcher goes on trying: Windows PE takes a while to have a network, and five gigabytes take
+// long enough for the server to be started anew in between.
+type fetcher struct {
+	out      io.Writer
+	client   *http.Client
+	attempts int
+	pause    time.Duration // before each attempt but the first
+	silence  time.Duration // for which nothing may come before a connection is given up
+}
+
+func tool() *fetcher {
+	dialer := net.Dialer{Timeout: 30 * time.Second}
+	return &fetcher{
+		out:      os.Stdout,
+		client:   &http.Client{Transport: &http.Transport{DialContext: dialer.DialContext, DisableCompression: true}},
+		attempts: 40,
+		pause:    5 * time.Second,
+		silence:  2 * time.Minute,
+	}
+}
+
+func (f *fetcher) run(args []string) int {
+	var try func() error
+	switch {
+	case len(args) == 3 && args[0] == "get":
+		file := &download{fetcher: f, from: args[1], to: args[2]}
+		try = file.get
+	case len(args) == 2 && args[0] == "post":
+		try = func() error { return f.post(args[1]) }
+	default:
+		f.say("netboot-fetch get URL FILE | netboot-fetch post URL")
+		return failed
+	}
+
+	err := try()
+	for n := 1; n < f.attempts && mayPass(err); n++ {
+		f.say("netboot-fetch: %v. Trying again.", err)
+		time.Sleep(f.pause)
+		err = try()
+	}
+	if err == nil {
+		return done
+	}
+	f.say("netboot-fetch: %v.", err)
+	if errors.Is(err, errMissing) {
+		return missing
+	}
+	return failed
+}
+
+// mayPass reports whether something can be better the next time. A disk that is full is not.
+func mayPass(err error) bool {
+	_, ofAFile := errors.AsType[*fs.PathError](err)
+	return err != nil && !ofAFile && !errors.Is(err, errMissing)
+}
+
+func (f *fetcher) say(format string, args ...any) { _, _ = fmt.Fprintf(f.out, format+"\n", args...) }
+
+// ask sends a request and has the answer read. It is given up when nothing has come for too
+// long, so whoever reads calls alive each time that something has.
+func (f *fetcher) ask(method, url string, header http.Header, read func(answer *http.Response, alive func()) error) error {
+	ctx, giveUp := context.WithCancelCause(context.Background())
+	defer giveUp(nil)
+	watch := time.AfterFunc(f.silence, func() { giveUp(fmt.Errorf("nothing has come for %s", f.silence)) })
+	defer watch.Stop()
+
+	request, err := http.NewRequestWithContext(ctx, method, url, http.NoBody) //nolint:gosec // it is there to ask what it is told to
+	if err != nil {
+		return err
+	}
+	request.Header = header
+	answer, err := f.client.Do(request) //nolint:gosec // as above
+	if err == nil {
+		err = read(answer, func() { watch.Reset(f.silence) })
+		_ = answer.Body.Close()
+	}
+	return cmp.Or(context.Cause(ctx), err)
+}
+
+func unwanted(answer *http.Response) error {
+	if answer.StatusCode == http.StatusNotFound {
+		return errMissing
+	}
+	return fmt.Errorf("the server answered %s", answer.Status)
+}
+
+func (f *fetcher) post(url string) error {
+	return f.ask(http.MethodPost, url, http.Header{}, func(answer *http.Response, _ func()) error {
+		if answer.StatusCode/100 != 2 {
+			return unwanted(answer)
+		}
+		return nil
+	})
+}
+
+// download is a file on its way. What has come stays when it breaks off, and only the rest is
+// asked for, as long as the server still has the same file.
+type download struct {
+	*fetcher
+	from, to string
+
+	have int64
+	mark string // what the server tells this version of the file by
+}
+
+func (d *download) get() error {
+	header := http.Header{}
+	if d.have > 0 && d.mark != "" {
+		header.Set("Range", fmt.Sprintf("bytes=%d-", d.have))
+		header.Set("If-Range", d.mark)
+	}
+	return d.ask(http.MethodGet, d.from, header, func(answer *http.Response, alive func()) error {
+		switch answer.StatusCode {
+		case http.StatusOK:
+			d.have = 0 // All of it comes, whatever was asked for.
+		case http.StatusPartialContent:
+		case http.StatusRequestedRangeNotSatisfiable:
+			return nil // It is the same file, and nothing of it is missing.
+		default:
+			return unwanted(answer)
+		}
+		d.mark = cmp.Or(answer.Header.Get("ETag"), answer.Header.Get("Last-Modified"))
+		return d.write(answer, alive)
+	})
+}
+
+// write adds what comes to what is here, and says now and then how much that is.
+func (d *download) write(answer *http.Response, alive func()) error {
+	file, err := os.OpenFile(d.to, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	err = file.Truncate(d.have)
+	total, said := d.have+answer.ContentLength, d.have
+	buffer := make([]byte, 1<<20)
+	for err == nil {
+		n, came := answer.Body.Read(buffer)
+		if n > 0 {
+			alive()
+			_, err = file.WriteAt(buffer[:n], d.have)
+			d.have += int64(n)
+		}
+		if answer.ContentLength > 0 && said < total && (d.have == total || d.have-said > total/20) {
+			said = d.have
+			d.say("netboot-fetch: %s: %d%%", filepath.Base(d.to), d.have*100/total)
+		}
+		err = cmp.Or(err, came)
+	}
+	if err = cmp.Or(file.Close(), err); errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}

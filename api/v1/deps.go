@@ -15,6 +15,7 @@ package v1
 
 import (
 	"github.com/gonetboot/netboot/api/v1/general"
+	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/logbook"
@@ -29,6 +30,7 @@ type Deps struct {
 	Accounts  *accounts.Service
 	Entries   *entries.Service
 	Networks  *networks.Service
+	Preview   *preview.Preview
 	Templates *templates.Service
 	Settings  *settings.Service
 	Log       *logbook.Book

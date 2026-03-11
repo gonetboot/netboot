@@ -47,7 +47,7 @@ const cards = Object.entries(METHODS).map(([value, method]) => ({ value: value a
 const SAYS: Record<Method, string> = {
   linux: "A kernel and an initrd, fetched and started.",
   wimboot: "Windows PE, fetched and started.",
-  iso: "Fetched whole into memory, and started.",
+  iso: "Read over the network, like a disc in a drive.",
   ipxe: "A script of its own.",
 };
 </script>

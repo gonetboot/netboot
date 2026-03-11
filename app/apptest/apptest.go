@@ -27,6 +27,7 @@ import (
 	"runtime/debug"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -45,14 +46,26 @@ import (
 // Version is what the server under test says it is.
 const Version = "1.2.3-test"
 
+// Fetcher is what it has for Windows PE, in place of a program that takes a while to build.
+const Fetcher = "MZ, which is what a program for Windows begins with"
+
+// built has a little of everything, whatever this copy of the project was built with.
+var built = app.Built{
+	Version:   Version,
+	Interface: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Netboot</title>")}},
+	WindowsPE: fstest.MapFS{"netboot-fetch-x86_64.exe": {Data: []byte(Fetcher)}},
+}
+
 // Server is one that a test started.
 type Server struct {
 	App *app.App
 	DB  *gorm.DB
 	Log *logbook.Book // which has nothing in it but what a test puts there
 
+	// Faults has its database fail. See also Client.Survive.
+	Faults *testsupport.Faults
+
 	t      testing.TB
-	faults *testsupport.Faults
 	people atomic.Int64
 }
 
@@ -64,10 +77,10 @@ func Start(t testing.TB, change ...func(*config.Config)) *Server {
 		c(&cfg)
 	}
 	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
-	server, err := app.New(t.Context(), cfg, Version, gdb, testsupport.Logger(), book)
+	server, err := app.New(t.Context(), cfg, built, gdb, testsupport.Logger(), book)
 	check.OK(t, err)
 	refuseGinsContext(t, gdb)
-	return &Server{App: server, DB: gdb, Log: book, t: t, faults: testsupport.FaultsIn(t, gdb)}
+	return &Server{App: server, DB: gdb, Log: book, t: t, Faults: testsupport.FaultsIn(t, gdb)}
 }
 
 // refuseGinsContext ends a test in which a handler hands the database what Gin gave it, in
@@ -216,7 +229,7 @@ func (c *Client) Survive(method, path string, body any) *Answer {
 	t := c.server.t
 	t.Helper()
 	var answer *Answer
-	c.server.faults.Each(t, func() error {
+	c.server.Faults.Each(t, func() error {
 		answer = c.Do(method, path, body)
 		if answer.Status == http.StatusInternalServerError {
 			return testsupport.ErrDatabase

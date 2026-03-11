@@ -1,0 +1,200 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package library_test
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gonetboot/netboot/testsupport/check"
+)
+
+// block is something that the kernel lists in /sys/block.
+type block struct {
+	name                     string
+	gigabytes                int
+	removable, readOnly, usb bool
+}
+
+func disks(names ...string) []block {
+	var all []block
+	for _, name := range names {
+		all = append(all, block{name: name, gigabytes: 500})
+	}
+	return all
+}
+
+// sysBlock is a folder like /sys/block, with these in it, each a link into its bus.
+func sysBlock(t *testing.T, has []block) string {
+	t.Helper()
+	root := t.TempDir()
+	check.OK(t, os.Mkdir(filepath.Join(root, "block"), 0o750))
+	flag := map[bool]string{true: "1", false: "0"}
+	for _, b := range has {
+		bus := "0000:00:01.0"
+		if b.usb {
+			bus = "0000:00:14.0/usb1/1-1"
+		}
+		folder := filepath.Join(root, "devices", bus, b.name)
+		check.OK(t, os.MkdirAll(folder, 0o750))
+		for name, says := range map[string]string{
+			"size": fmt.Sprint(b.gigabytes * 1 << 21), "removable": flag[b.removable], "ro": flag[b.readOnly],
+		} {
+			check.OK(t, os.WriteFile(filepath.Join(folder, name), []byte(says+"\n"), 0o600))
+		}
+		check.OK(t, os.Symlink(folder, filepath.Join(root, "block", b.name)))
+	}
+	return filepath.Join(root, "block")
+}
+
+// run runs a script in which some commands are ours: each writes down how it was called, and
+// does nothing. It returns what the script said, what was called, and whether it went through.
+func run(t *testing.T, script string, ours ...string) (said, called string, through bool) {
+	t.Helper()
+	folder := t.TempDir()
+	calls := filepath.Join(folder, "calls")
+	for _, name := range ours {
+		stub := fmt.Sprintf("#!/bin/sh\necho %s \"$@\" >> '%s'\n", name, calls)
+		check.OK(t, os.WriteFile(filepath.Join(folder, name), []byte(stub), 0o700))
+	}
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", script)
+	cmd.Env = append(os.Environ(), "PATH="+folder+string(os.PathListSeparator)+os.Getenv("PATH"), "DISK=")
+	out, err := cmd.CombinedOutput()
+	text, _ := os.ReadFile(calls)
+	return string(out), string(text), err == nil
+}
+
+// looks runs what finds the disk, on a machine with these. It is tried as it is written, and
+// on one line, which is how a preseed has it: both have to come to the same.
+func (l *lab) looks(has []block, variables told) (found, reported string) {
+	l.Helper()
+	at := sysBlock(l.T, has)
+	for i, body := range []string{`{% include "find-disk" %}`, `{% filter oneline %}{% include "find-disk" %}{% endfilter %}`} {
+		script := strings.ReplaceAll(l.filled(body, variables), "/sys/block", at)
+		if i > 0 {
+			l.hasNot("what is to be on one line", strings.TrimSpace(script), "\n")
+		}
+		said, called, through := run(l.T, script+"\necho \"onto $DISK, called $DISK_NAME\"\n", "curl", "wget")
+		onto := lineWith(said, "onto /dev")
+		check.Equal(l, "it goes on only when it knows which", through, onto != "")
+		if i > 0 {
+			check.Equal(l, "on one line it finds", onto, found)
+			check.Equal(l, "on one line it reports", called, reported)
+		}
+		found, reported = onto, called
+	}
+	return found, reported
+}
+
+func TestTheOnlyDiskIsFoundOnAnyBus(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for of, one := range map[string]struct {
+		has  []block
+		want string
+	}{
+		"NVMe":                      {disks("nvme0n1"), "nvme0n1"},
+		"SCSI, SATA or SAS":         {disks("sda"), "sda"},
+		"virtio":                    {disks("vda"), "vda"},
+		"Xen":                       {disks("xvda"), "xvda"},
+		"eMMC, with its boot areas": {disks("mmcblk0", "mmcblk0boot0", "mmcblk0boot1", "mmcblk0rpmb"), "mmcblk0"},
+		"NVMe over several paths":   {disks("nvme0n1", "nvme0c0n1", "nvme0c1n1"), "nvme0n1"},
+		"one beside a USB stick":    {append(disks("nvme0n1"), block{name: "sda", gigabytes: 64, usb: true}), "nvme0n1"},
+		"one beside a card reader":  {append(disks("sda"), block{name: "sdb", gigabytes: 64, removable: true}), "sda"},
+		"one beside what a management card shows as a disk": {append(disks("sdb"), block{name: "sda", gigabytes: 16, readOnly: true}), "sdb"},
+		"one beside a disk that is too small":               {append(disks("sdb"), block{name: "sda", gigabytes: 7}), "sdb"},
+		"one beside what is no disk":                        {disks("vda", "loop0", "sr0", "dm-0", "md0", "zram0", "ram0"), "vda"},
+	} {
+		found, reported := l.looks(one.has, nil)
+		check.Equal(t, of, found, "onto /dev/"+one.want+", called "+one.want)
+		check.Equal(t, of+" reports", reported, "")
+	}
+}
+
+// What comes after this wipes the disk.
+func TestItStopsRatherThanGuessWhichDisk(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	two := disks("nvme0n1", "sda")
+	for of, one := range map[string]struct {
+		has    []block
+		said   told
+		found  string
+		report string
+	}{
+		"several": {disks("nvme0n1", "sda", "sdb"), nil, "", "This+machine+has+3+disks+it+could+install+onto:+nvme0n1+(500+GB),+sda+(500+GB),+sdb+(500+GB)." +
+			"+Say+which+on+its+page,+and+install+it+again."},
+		"none":                  {[]block{{name: "sda", gigabytes: 64, usb: true}}, nil, "", "No+disk+to+install+onto+was+found:+none+that+is+whole,+writable,+not+removable+and+at+least+8+GB."},
+		"two, one of the kind":  {two, told{"disk_type": "nvme"}, "nvme0n1", ""},
+		"two, one of the other": {two, told{"disk_type": "scsi"}, "sda", ""},
+		"two, none of the kind": {two, told{"disk_type": "virtio"}, "", "No+virtio+disk+to+install+onto+was+found:+none+that+is+whole,+writable,+not+removable+and+at+least+8+GB."},
+		"not the one it names":  {two, told{"disk": "/dev/nvme9n9"}, "", "There+is+no+disk+at+/dev/nvme9n9+on+this+machine."},
+	} {
+		found, reported := l.looks(one.has, one.said)
+		if one.found != "" {
+			one.found = "onto /dev/" + one.found + ", called " + one.found
+		}
+		check.Equal(t, of, found, one.found)
+		if one.report != "" {
+			one.report = "curl -fsS -X POST http://10.20.0.5:8080/install/T0KEN/failed?reason=" + one.report + "\n"
+		}
+		check.Equal(t, of+" reports", reported, one.report)
+	}
+}
+
+// What wipes the disk may be in a file without what finds it, by somebody's hand.
+func TestNothingIsWipedWithoutADisk(t *testing.T) {
+	t.Parallel()
+	_, called, through := run(t, open(t).filled(`{% include "wipe-disk" %}`, nil), "vgchange", "mdadm", "wipefs", "sgdisk", "dd", "blockdev")
+	check.Equal(t, "what it called", called, "")
+	check.True(t, "it stops", !through)
+}
+
+// A command that is no shell would only be found while a machine installs.
+func TestEveryCommandOfTheStartersIsShell(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for _, said := range []told{nil, {"disk": "/dev/sdb", "ntp_server": "time.example.com", "root_authorized_keys": "ssh-ed25519 AAAA one"}} {
+		file := map[string]string{}
+		for _, name := range linux {
+			file[name] = l.starter(name, said)
+		}
+		after := func(line, start string) string {
+			_, rest, found := strings.Cut(line, start)
+			check.True(t, start+" is there", found)
+			return rest
+		}
+		preseed, autoinstall, kickstart := file["debian-preseed"], file["ubuntu-autoinstall"], file["rhel-kickstart"]
+		for of, one := range map[string]struct{ shell, script string }{
+			"the preseed's early command":     {"sh", after(lineWith(preseed, "d-i partman/early_command"), " string ")},
+			"the preseed's late command":      {"sh", after(lineWith(preseed, "d-i preseed/late_command"), " string in-target ")},
+			"the autoinstall's early command": {"sh", lineWith(autoinstall, "@@DISK@@|$DISK")},
+			"the autoinstall's late command":  {"sh", after(lineWith(autoinstall, "curtin in-target"), "curtin in-target -- ")},
+			"the kickstart's %pre":            {"sh", between(t, kickstart, "%pre --erroronfail\n", "%end")},
+			"the kickstart's %post":           {"sh", between(t, kickstart, "%post --erroronfail --log=/root/netboot-post.log\n", "%end")},
+			"the script for openSUSE":         {"sh", file["opensuse-agama"]},
+			"the script for Alpine":           {"sh", file["alpine-install"]},
+			"the script for Arch":             {"bash", file["arch-install"]},
+		} {
+			check.True(t, of+" is there", strings.TrimSpace(one.script) != "")
+			if out, err := exec.CommandContext(t.Context(), one.shell, "-n", "-c", one.script).CombinedOutput(); err != nil {
+				t.Errorf("%s is no shell: %v: %s\n%s", of, err, out, one.script)
+			}
+		}
+	}
+}

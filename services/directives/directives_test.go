@@ -76,6 +76,16 @@ func answers(fields []directives.Field) []map[string]string {
 	return all
 }
 
+// lineOf is the number of the first line that begins with what is given.
+func lineOf(t *testing.T, text, start string) int {
+	t.Helper()
+	at := slices.IndexFunc(strings.Split(text, "\n"), func(line string) bool { return strings.HasPrefix(line, start) })
+	if at < 0 {
+		t.Fatalf("no line begins with %q", start)
+	}
+	return at + 1
+}
+
 func with(t *testing.T, f *directives.Format, text, id string, values map[string]string) string {
 	t.Helper()
 	return check.Must[directives.Edit](t)(f.Place(text, id, values)).Apply(text)

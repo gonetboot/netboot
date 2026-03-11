@@ -37,8 +37,6 @@ func getHealth(version string, gdb *gorm.DB, withInterface bool) gin.HandlerFunc
 		if err := ping(c.Request.Context(), gdb); err != nil {
 			body.Status, body.Database, status = "degraded", "unreachable", http.StatusServiceUnavailable
 		}
-		// From a cache, it would say that a dead server is well.
-		c.Header("Cache-Control", "no-store")
 		c.JSON(status, body)
 	}
 }

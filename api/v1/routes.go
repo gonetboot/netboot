@@ -55,6 +55,6 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	general.RegisterRoutes(admin, general.NewHandler(d.Settings, d.Server))
 	logs.RegisterRoutes(admin, logs.NewHandler(d.Log))
 	networks.RegisterRoutes(viewer, operator, networks.NewHandler(d.Networks))
-	entries.RegisterRoutes(viewer, operator, entries.NewHandler(d.Entries))
+	entries.RegisterRoutes(viewer, operator, entries.NewHandler(d.Entries, d.Preview))
 	templates.RegisterRoutes(viewer, templates.NewHandler(d.Templates))
 }

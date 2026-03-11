@@ -51,8 +51,9 @@ func TestACommandGoesInBesideThoseOfItsPart(t *testing.T) {
 	text := starter(t, "kickstart")
 
 	// The condition above it is about the root password, and not about this.
+	after := lineOf(t, text, "rootpw --lock") + 2
 	edit := check.Must[directives.Edit](t)(f.Place(text, "user", nil))
-	check.Equal(t, "the account", edit, directives.Edit{Line: 73, Found: 73, Lines: []string{
+	check.Equal(t, "the account", edit, directives.Edit{Line: after, Found: after, Lines: []string{
 		"user --name=admin --groups=wheel --iscrypted --password={{ user_password_crypted }}",
 	}})
 

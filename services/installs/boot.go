@@ -38,6 +38,9 @@ type Request struct {
 type Told struct {
 	Script string
 	Why    string
+	// Trouble is that this is not how it was meant to go, which is for whoever stands in front
+	// of the machine to know.
+	Trouble bool
 }
 
 // order is what has been decided to tell a machine.
@@ -70,7 +73,7 @@ func (s *Service) Boot(ctx context.Context, r Request, script func() (string, er
 			what, why = stop, apierr.Message(err)
 		}
 	}
-	told.Why = why
+	told.Why, told.Trouble = why, what == stop
 	if r.Look {
 		return told, nil
 	}
@@ -91,7 +94,7 @@ func (s *Service) Boot(ctx context.Context, r Request, script func() (string, er
 		}
 	})
 	if err == nil && what == stop {
-		s.log.WarnContext(ctx, "a machine stopped installing", "machine", one.Name, "reason", why)
+		s.log.WarnContext(ctx, "a machine was sent to its own disk", "machine", one.Name, "reason", why)
 	}
 	return told, err
 }

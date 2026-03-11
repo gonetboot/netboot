@@ -11,6 +11,16 @@ export interface Named {
   name: string;
 }
 
+// What a machine would be sent when it boots. What installs nothing by itself has no answer file.
+export interface Sent {
+  script: SentFile;
+  answers: SentFile | null;
+}
+export interface SentFile {
+  text: string;
+  error: string; // why there is none
+}
+
 // Something that machines can be told to boot, as the list of them has it.
 export interface BootEntry {
   id: number;

@@ -24,8 +24,18 @@ import (
 // ErrDatabase is what a database says that was told to fail.
 var ErrDatabase = errors.New("the database went away")
 
+// lost is what a database says to a transaction that has to make way for another one. It may
+// well succeed when it is tried again, which db.InTx does.
+type lost struct{}
+
+func (lost) Error() string    { return "another transaction was in the way" }
+func (lost) SQLState() string { return "40001" }
+
 // Faults has a database fail at a statement of the test's choosing.
-type Faults struct{ until atomic.Int64 }
+type Faults struct {
+	until atomic.Int64
+	loses atomic.Bool
+}
 
 // FaultsIn gives a test the say over when a database fails. Until it says so, none does.
 func FaultsIn(t testing.TB, gdb *gorm.DB) *Faults {
@@ -33,7 +43,12 @@ func FaultsIn(t testing.TB, gdb *gorm.DB) *Faults {
 	f := &Faults{}
 	fail := func(tx *gorm.DB) {
 		// A query inside another one is only written out, and has no answer to fail with.
-		if !tx.DryRun && f.until.Add(-1) == 0 {
+		if tx.DryRun || f.until.Add(-1) != 0 {
+			return
+		}
+		if f.loses.Swap(false) {
+			_ = tx.AddError(lost{})
+		} else {
 			_ = tx.AddError(ErrDatabase)
 		}
 	}
@@ -56,8 +71,18 @@ func FaultsIn(t testing.TB, gdb *gorm.DB) *Faults {
 // At has the statement fail that is the nth from now, and only that one.
 func (f *Faults) At(n int) { f.until.Store(int64(n)) }
 
+// Again has the transaction that the nth statement from now is in be done all over again from
+// there, as one is that another was in the way of.
+func (f *Faults) Again(n int) {
+	f.loses.Store(true)
+	f.At(n)
+}
+
 // Off has none fail, and reports whether one did.
-func (f *Faults) Off() (failed bool) { return f.until.Swap(0) <= 0 }
+func (f *Faults) Off() (failed bool) {
+	f.loses.Store(false)
+	return f.until.Swap(0) <= 0
+}
 
 // Each does something with the first statement of it failing, then with the second, and so
 // on until none is left to fail. Whatever it does then is done for real. Each failure has to

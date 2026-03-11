@@ -3,11 +3,13 @@
 .vscode/
 .DS_Store
 
-# What is built. The server takes build/spa in when it is compiled, and go:embed needs a file
-# to be there, so .gitkeep is the one that a fresh checkout has.
+# What is built. The server takes build/spa and build/winpe in when it is compiled, and
+# go:embed needs a file to be there, so .gitkeep is the one that a fresh checkout has.
 /build/bin/
 /build/spa/*
 !/build/spa/.gitkeep
+/build/winpe/*
+!/build/winpe/.gitkeep
 /dist/
 /netboot
 node_modules/

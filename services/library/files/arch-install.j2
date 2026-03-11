@@ -3,9 +3,9 @@
 #
 # It finds the machine's disk, uses the whole of it, and formats it {{ filesystem }}, on a
 # machine booted by UEFI or BIOS. It stops and says so if the machine has more than one
-# disk it could mean. Everything about the machine comes from the inventory. What is
-# left are the choices nobody can make for you, and each is a variable you can set
-# under Settings for every machine, on the boot entry for every machine that uses it,
+# disk it could mean. Everything about the machine comes from its page. What is left
+# are the choices nobody can make for you, and each is a variable you can set in the
+# install defaults for every machine, on the boot entry for every machine that uses it,
 # on a group for a set of them, or on one machine where it differs:
 #
 #   disk_type    look only on nvme, scsi, virtio, xen or emmc  (default: everywhere)
@@ -62,7 +62,7 @@ pacstrap -K /mnt base linux linux-firmware openssh curl xfsprogs $BOOT_PACKAGES{
 
 genfstab -U /mnt >> /mnt/etc/fstab
 
-# The network the machine comes up on, by MAC where the inventory has one.
+# The network the machine comes up on, by MAC where its page has one.
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}
 cat > "/mnt/etc/systemd/network/20-{{ name }}.network" <<NETWORK

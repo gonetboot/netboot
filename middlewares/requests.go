@@ -19,6 +19,7 @@ import (
 	"crypto/rand"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"time"
@@ -43,10 +44,14 @@ func Begin(log *slog.Logger) gin.HandlerFunc {
 			id = rand.Text()
 		}
 		c.Header(requestIDHeader, id)
-		response.Begin(c, id, log.With("method", c.Request.Method, "path", c.Request.URL.Path))
+		response.Begin(c, id, log.With("method", c.Request.Method, "path", machines.ReplaceAllString(c.Request.URL.Path, "$1…")))
 		c.Next()
 	}
 }
+
+// machines is the part of an address that has the token of a machine in it. Whoever has that
+// is given its answer file, so it is not for the log.
+var machines = regexp.MustCompile(`^(/(?:autoinstall|install)/)[^/]+`)
 
 func plainWord(s string) bool {
 	if s == "" || len(s) > 128 {
@@ -96,11 +101,16 @@ func Recover() gin.HandlerFunc {
 	})
 }
 
-// Secure sets the headers that say what a browser may do with a page from here. policy is
+// Secure sets the headers that say what a browser may do with what comes from here. policy is
 // where the page may load from: see ui.Policy.
+//
+// Nothing is kept anywhere, in a browser or on the way to it: there are passwords in some of
+// it, and what a machine is to boot can be something else a minute later. What may be kept
+// says so itself.
 func Secure(policy string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		h := c.Writer.Header()
+		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Security-Policy", policy)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")

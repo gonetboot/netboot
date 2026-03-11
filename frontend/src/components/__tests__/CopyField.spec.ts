@@ -3,6 +3,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import CopyButton from "@/components/CopyButton.vue";
 import CopyField from "@/components/CopyField.vue";
 import { useToastsStore } from "@/stores/toasts";
 
@@ -36,6 +37,14 @@ describe("something to take along", () => {
     await vi.advanceTimersByTimeAsync(1500);
     expect(at.get("[role=status]").text()).toBe("");
     expect(at.get("button i").classes()).toContain("bi-copy");
+  });
+
+  it("has a button with its name on it where there is no field beside it", () => {
+    const named = [false, true].map((named) => mount(CopyButton, { props: { value: "#!ipxe", named } }).get("button"));
+    expect(named.map((button) => [button.text(), button.attributes("aria-label")])).toEqual([
+      ["", "Copy"],
+      ["Copy", undefined],
+    ]);
   });
 
   it("is selected as a whole by whoever goes there", async () => {

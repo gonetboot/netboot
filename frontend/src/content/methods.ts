@@ -6,7 +6,7 @@ export type Method = "linux" | "wimboot" | "iso" | "ipxe";
 export const METHODS: Record<Method, { name: string; says: string }> = {
   linux: { name: "Kernel and initrd", says: "Every Linux installer." },
   wimboot: { name: "Windows PE", says: "Windows, and tools built on Windows PE." },
-  iso: { name: "ISO image", says: "Fetched whole into memory. For rescue and firmware images." },
+  iso: { name: "ISO image", says: "Read over the network, like a disc in a drive. For rescue and firmware images." },
   ipxe: { name: "iPXE script", says: "Your own, for what the others cannot say." },
 };
 

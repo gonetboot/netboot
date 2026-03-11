@@ -22,6 +22,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/gonetboot/netboot/api/boot"
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
 	v1 "github.com/gonetboot/netboot/api/v1"
@@ -33,6 +34,7 @@ type Deps struct {
 	DB      *gorm.DB
 	Metrics *metrics.Metrics
 	UI      *ui.UI
+	Boot    *boot.Handler
 
 	V1 v1.Deps
 }
@@ -41,6 +43,9 @@ type Deps struct {
 func RegisterRoutes(r *gin.Engine, d Deps) {
 	r.GET("/health", getHealth(d.Version, d.DB, d.UI.Built()))
 	r.GET("/metrics", d.Metrics.Serve(d.V1.Settings.MayReadMetrics))
+
+	// What machines ask for. None of them can sign in.
+	boot.RegisterRoutes(r.Group(""), d.Boot)
 
 	v1.RegisterRoutes(r.Group("/api/v1"), d.V1)
 

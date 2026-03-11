@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { call } from "@/api/http";
-import type { BootEntry, Named } from "@/api/types";
+import type { BootEntry, Named, Sent } from "@/api/types";
 import type { Arch, Method } from "@/content/methods";
 import type { Values } from "@/utils/values";
 
@@ -44,6 +44,9 @@ export interface EntryRequest extends Partial<Loads> {
 export const addEntry = (wanted: EntryRequest): Promise<EntryInFull> => call("POST", "/boot-entries", wanted);
 export const changeEntry = (id: number, changes: EntryRequest): Promise<EntryInFull> =>
   call("PATCH", `/boot-entries/${id}`, changes);
+// What a machine would be sent with these changes, which nothing is saved of. Without a machine it is one that is made up.
+export const previewEntry = (id: number, changes: EntryRequest, machine?: number): Promise<Sent> =>
+  call("POST", `/boot-entries/${id}/preview`, { machine_id: machine, changes });
 export const deleteEntry = (id: number): Promise<void> => call("DELETE", `/boot-entries/${id}`);
 
 export const getAnswerFiles = (): Promise<Named[]> =>

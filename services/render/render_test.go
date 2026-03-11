@@ -28,6 +28,7 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/services/render"
+	"github.com/gonetboot/netboot/services/variables"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
@@ -220,6 +221,27 @@ var broken = map[string]string{
 	"{% with x %}{% endwith %}":                   "“{% with x %}” can’t be read. ",
 	"{% filter %}{% endfilter %}":                 "{% filter %} needs to say more.",
 	"{% do %}":                                    "{% do %} needs to say more.",
+}
+
+// A variable by such a name would be set, and never seen or break the file. That it is refused
+// when it is saved is for the variables, which know nothing of templates.
+func TestNoVariableHasANameThatIsSomethingElseInATemplate(t *testing.T) {
+	t.Parallel()
+	taken := []string{}
+	for word := range strings.FieldsSeq(`and as autoescape block break call caller context continue cycler debug defined dict do elif else
+		endfor endif extends False false filter for from gettext gonja if ignore import in include is joiner kwargs lipsum loop macro
+		missing namespace ngettext None none not or pluralize print range raw recursive scoped self set super trans True true
+		undefined varargs with without`) {
+		body := "{{ " + word + " }}{% for n in [1] %} {{ " + word + " }}{% endfor %}"
+		text, err := among(nil).Render(t.Context(), body, map[string]any{word: "kept"})
+		if err != nil || text != "kept kept" {
+			taken = append(taken, word)
+			wrong := apierr.Fields{}
+			variables.Clean(wrong, "variables", map[string]string{word: "kept"})
+			check.Contains(t, wrong["variables"], word+" means something else in an answer file.")
+		}
+	}
+	check.Contains(t, strings.Join(taken, " "), "loop")
 }
 
 func TestAMistakeIsToldWithItsLine(t *testing.T) {
