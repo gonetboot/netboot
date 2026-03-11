@@ -36,6 +36,29 @@
 .nb-window-md {
   --wide: #{px(640)};
 }
+// For a file, which scrolls while the rest of the window stays.
+.nb-window-lg {
+  --wide: #{px(920)};
+  .nb-code {
+    max-height: calc(100dvh - #{px(300)});
+    overflow-y: auto;
+  }
+}
+// What there is to read of what a machine is sent, and for which one.
+.nb-sent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(10);
+  margin-bottom: px(14);
+  > .form-select {
+    flex: 1 1 px(200);
+    min-width: 0;
+  }
+  > .btn {
+    margin-left: auto;
+  }
+}
 @keyframes nb-rise {
   from {
     opacity: 0;

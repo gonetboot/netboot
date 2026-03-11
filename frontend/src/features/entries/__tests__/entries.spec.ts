@@ -460,6 +460,67 @@ describe("who boots an entry", () => {
   });
 });
 
+describe("what a boot entry sends", () => {
+  const SENT = { script: { text: "#!ipxe\nboot\n", error: "" }, answers: { text: "d-i a string b\n", error: "" } };
+  const at = "POST /boot-entries/2/preview";
+  const asIs = {
+    name: "Debian 13",
+    slug: "debian-13",
+    description: "",
+    icon: "debian",
+    arch: "x86_64",
+    method: "linux",
+    kernel: "/media/debian-13/vmlinuz",
+    initrds: ["/media/debian-13/initrd.gz"],
+    cmdline: DEBIAN.cmdline,
+    template_id: 1,
+    variables: { filesystem: "ext4" },
+  };
+
+  it("is read before it is saved, as each of its machines would be sent it", async () => {
+    const page = await open("/boot-entries/2", { [at]: SENT });
+    await page.fill("Kernel command line", "quiet");
+    await page.press("See what it sends");
+    expect(page.app.get("dialog h2").text()).toBe("What a machine is sent");
+    expect(page.app.findAll("dialog li").map((line) => line.text())).toEqual(["#!ipxe", "boot"]);
+    const [first] = DEBIAN.machines;
+    const now = expect.objectContaining({ ...asIs, cmdline: "quiet" }) as object;
+    expect(page.server.asked).toHaveBeenLastCalledWith(at, { machine_id: first!.id, changes: now });
+    await page.app.get("dialog select").setValue(0);
+    await settled();
+    expect(page.server.asked).toHaveBeenLastCalledWith(at, { changes: now });
+    await page.app.get("dialog .nb-close").trigger("click");
+    expect([page.app.find("dialog").exists(), bar(page)]).toEqual([false, "You changed 1 thing"]);
+  });
+
+  it("is not there while something is wrong with a field, which is said there", async () => {
+    const wrongs = { fields: { kernel: "This is neither a path nor an address." } };
+    const page = await open("/boot-entries/2", { [at]: refuse(422, "kernel: This is neither …", wrongs) });
+    await page.fill("Kernel", "vmlinuz");
+    await page.press("See what it sends");
+    expect([page.app.find("dialog").exists(), wrong(page)]).toEqual([false, [wrongs.fields.kernel]]);
+    expect(document.activeElement).toBe(page.field("Kernel"));
+    page.server.answers[at] = SENT;
+    await page.press("See what it sends");
+    expect([page.app.find("dialog").exists(), wrong(page)]).toEqual([true, []]);
+  });
+
+  it("is why not, when that is about no field", async () => {
+    const page = await open("/boot-entries/2", { [at]: refuse(500, "Something went wrong on the server.") });
+    await page.press("See what it sends");
+    expect(page.app.get("dialog [role=alert]").text()).toBe("Something went wrong on the server.");
+  });
+
+  it.each([
+    [2, "operator", true],
+    [6, "operator", false], // which lacks its kernel
+    [2, "viewer", false],
+  ])("is there to read (%i, for an %s): %s", async (id, role, there) => {
+    const page = await open(`/boot-entries/${id}`, { "GET /auth": signedIn({ role: role as "operator" | "viewer" }) });
+    expect(page.app.findAll("main button").some((one) => one.text() === "See what it sends")).toBe(there);
+  });
+});
+
 describe("what else can be done with a boot entry", () => {
   it("is a copy of it, with everything that it has", async () => {
     const page = await open("/boot-entries/2", { "POST /boot-entries": entry(9, "Debian 13 copy") });

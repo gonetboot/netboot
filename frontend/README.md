@@ -93,6 +93,7 @@ What pages are made of is in `components/`:
 | `BaseLoaded` | What a `useLoad` reads: its shape until it is there, or why it cannot be read and a way to try again |
 | `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
 | `CannotDelete` | The window that says why something can’t be deleted yet: the machines, and the groups, that still need it |
+| `SentWindow` | The window with what a machine would be sent: its boot script, and its answer file |
 | `BaseField`, `AreaField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
 | `PictureChoice`, `NamesAndValues`, `DiskField` | One of several by its picture, names with a value each (such as the variables of an answer file), and the two variables that say which disk |
 | `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
