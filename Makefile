@@ -20,7 +20,7 @@ LDFLAGS      := -s -w -X main.Version=$(VERSION)
 DOCKER_IMAGE ?= gonetboot/netboot
 
 # How much of the code the tests have to go through. It only ever goes up.
-COVERAGE_FLOOR ?= 94.0
+COVERAGE_FLOOR ?= 97.0
 
 # The Go that go.mod asks for. golangci-lint is built with one release, and cannot read the
 # standard library of a newer one.
