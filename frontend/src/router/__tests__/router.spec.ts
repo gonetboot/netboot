@@ -29,7 +29,8 @@ describe("the routes", () => {
       "not-found",
     ]);
   });
-  it("have a page each", async () => {
+  // This reads all there is, which takes a while on a computer that is busy.
+  it("have a page each", { timeout: 60_000 }, async () => {
     for (const route of routes) {
       const { default: page } = await (route.component as () => Promise<{ default: unknown }>)();
       expect(page, String(route.name)).toBeTruthy();
