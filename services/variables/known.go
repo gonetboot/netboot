@@ -27,9 +27,12 @@ var DiskTypes = []string{"auto", "nvme", "scsi", "virtio", "xen", "emmc"}
 // known is the variables that Netboot can make something of. Each gives its value as it is
 // kept, and the rest of a sentence that begins with its name when that cannot be one.
 var known = map[string]func(value string) (kept, why string){
-	"disk":                 disk,
-	"disk_type":            oneOf(DiskTypes...),
-	"firmware":             oneOf("uefi", "bios"),
+	"disk":      disk,
+	"disk_type": oneOf(DiskTypes...),
+	"firmware":  oneOf("uefi", "bios"),
+	"locale": shaped(`^([A-Za-z]{2,3}|C)([_-][A-Za-z0-9]+)*(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?$`,
+		"is a language and a country, such as en_US.UTF-8."),
+	"ntp_server":           shaped(`^[A-Za-z0-9:][A-Za-z0-9:._-]*$`, "is the name or the address of one time server, such as time.example.com."),
 	"root_authorized_keys": publicKeys,
 	"root_password_crypted": shaped(`^\$[0-9a-z]+\$[^\s:]+$`,
 		"is the hash of a password, and not the password. This makes one: openssl passwd -6"),
