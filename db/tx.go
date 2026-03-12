@@ -71,8 +71,8 @@ func Alone(tx *gorm.DB, table string) error {
 	case MySQL:
 		// This holds every row, and the room for another. Of two that find no row at all, one
 		// is made to begin again, which InTx does.
-		var ids []uint64
-		return tx.Table(table).Clauses(clause.Locking{Strength: "UPDATE"}).Pluck("id", &ids).Error
+		var rows []int
+		return tx.Table(table).Clauses(clause.Locking{Strength: "UPDATE"}).Select("1").Find(&rows).Error
 	default:
 		return nil // InTx lets one at a time write to SQLite.
 	}
