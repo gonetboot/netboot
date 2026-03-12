@@ -39,7 +39,13 @@ const twice = computed(() => {
 });
 const line = `${useId()}-line`;
 const wrong = computed(() => (props.without?.some((name) => wrongWith(name, props.wrong)) ? "" : props.wrong));
-const says = computed(() => wrong.value || (twice.value && `${twice.value} is there twice, and the last one counts.`));
+const own = computed(() => rows.value.find(({ name }) => elsewhere(name))?.name);
+const says = computed(
+  () =>
+    wrong.value ||
+    (own.value && `${own.value} has a field of its own on this page.`) ||
+    (twice.value && `${twice.value} is there twice, and the last one counts.`),
+);
 
 // The server says what is wrong of one of them: it begins with its name, or has it or its value in quotes.
 const isWrong = ({ name, value }: Row): boolean =>
@@ -49,7 +55,7 @@ const isWrong = ({ name, value }: Row): boolean =>
 let inRows = values.value;
 function tell(): void {
   const others = Object.entries(values.value).filter(([name]) => elsewhere(name));
-  const mine = rows.value.filter(({ name }) => name).map(({ name, value }) => [name, value]);
+  const mine = rows.value.filter(({ name }) => name && !elsewhere(name)).map(({ name, value }) => [name, value]);
   inRows = Object.fromEntries([...others, ...mine]);
   values.value = inRows;
 }
@@ -57,6 +63,10 @@ watch(values, (now) => {
   if (!same(now, inRows)) rows.value = listed(now);
   inRows = now;
 });
+watch(
+  () => props.without?.join(),
+  () => (rows.value = listed(values.value)),
+);
 
 const list = useTemplateRef<HTMLElement>("list");
 async function add(): Promise<void> {
