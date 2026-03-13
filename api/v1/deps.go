@@ -17,6 +17,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/services/accounts"
+	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/networks"
@@ -28,6 +29,7 @@ import (
 // what its handlers are, and routes.go is about those.
 type Deps struct {
 	Accounts  *accounts.Service
+	Defaults  *defaults.Service
 	Entries   *entries.Service
 	Networks  *networks.Service
 	Preview   *preview.Preview

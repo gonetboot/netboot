@@ -94,23 +94,33 @@ var words = []string{
 func Clean(wrong apierr.Fields, field string, values map[string]string) map[string]string {
 	kept := make(map[string]string, len(values))
 	for _, name := range slices.Sorted(maps.Keys(values)) {
-		value := strings.TrimSpace(strings.ReplaceAll(values[name], "\r\n", "\n"))
-		checkName(wrong, field, name)
-		if !utf8.ValidString(value) || strings.ContainsFunc(value, unseen) {
-			wrong.Add(field, "%s has a character in it that cannot be seen.", name)
-		}
-		if read := known[name]; read != nil && value != "" {
-			var why string
-			if value, why = read(value); why != "" {
-				wrong.Add(field, "%s %s", name, why)
-			}
-		}
-		kept[name] = value
+		kept[name] = One(wrong, field, name, values[name])
 	}
+	Fit(wrong, field, kept)
+	return kept
+}
+
+// One is a single variable as it is kept, for a form with a place for each.
+func One(wrong apierr.Fields, field, name, value string) string {
+	value = strings.TrimSpace(strings.ReplaceAll(value, "\r\n", "\n"))
+	checkName(wrong, field, name)
+	if !utf8.ValidString(value) || strings.ContainsFunc(value, unseen) {
+		wrong.Add(field, "%s has a character in it that cannot be seen.", name)
+	}
+	if read := known[name]; read != nil && value != "" {
+		var why string
+		if value, why = read(value); why != "" {
+			wrong.Add(field, "%s %s", name, why)
+		}
+	}
+	return value
+}
+
+// Fit says when there are more of them than there is room for.
+func Fit(wrong apierr.Fields, field string, kept map[string]string) {
 	if text, err := json.Marshal(kept); err != nil || len(text) > room {
 		wrong.Add(field, "All of them together are too long. There is room for %d KB.", (room+1)>>10)
 	}
-	return kept
 }
 
 func checkName(wrong apierr.Fields, field, name string) {

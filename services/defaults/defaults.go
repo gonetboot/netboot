@@ -19,6 +19,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -34,29 +38,57 @@ import (
 const name = "install.variables"
 
 // Service keeps them.
-type Service struct{ db *gorm.DB }
+type Service struct {
+	db  *gorm.DB
+	log *slog.Logger
+}
 
 // New makes one.
-func New(gdb *gorm.DB) *Service { return &Service{db: gdb} }
+func New(gdb *gorm.DB, log *slog.Logger) *Service { return &Service{db: gdb, log: log} }
 
 // Get is all of them.
 func (s *Service) Get(ctx context.Context) (map[string]string, error) {
 	return Read(s.db.WithContext(ctx))
 }
 
-// Set puts others in their place, and gives them back as they are kept.
-func (s *Service) Set(ctx context.Context, values map[string]string) (map[string]string, error) {
-	wrong := apierr.Fields{}
-	values = variables.Clean(wrong, "variables", values)
-	if err := wrong.Err(); err != nil {
-		return nil, err
-	}
-	text, err := json.Marshal(values)
+// Change sets some of them, takes away those that are to be nothing, and gives all of them back
+// as they are kept. The others stay as they are, whoever has changed them meanwhile. What is
+// wrong with one is said under its name.
+func (s *Service) Change(ctx context.Context, changes map[string]*string) (map[string]string, error) {
+	var kept map[string]string
+	changed := slices.Sorted(maps.Keys(changes))
+	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+		if err := db.Alone(tx, "settings"); err != nil {
+			return err
+		}
+		var err error
+		if kept, err = Read(tx); err != nil {
+			return err
+		}
+		wrong := apierr.Fields{}
+		for _, one := range changed {
+			if value := changes[one]; value != nil {
+				kept[one] = variables.One(wrong, one, one, *value)
+			} else {
+				delete(kept, one)
+			}
+		}
+		variables.Fit(wrong, "variables", kept)
+		if err := wrong.Err(); err != nil {
+			return err
+		}
+		text, err := json.Marshal(kept)
+		if err != nil {
+			return err
+		}
+		row := models.Setting{Name: name, Value: string(text), UpdatedAt: db.Now()}
+		return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error
+	})
 	if err != nil {
 		return nil, err
 	}
-	row := models.Setting{Name: name, Value: string(text), UpdatedAt: db.Now()}
-	return values, s.db.WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error
+	s.log.InfoContext(ctx, "install defaults changed", "variables", strings.Join(changed, ", "))
+	return kept, nil
 }
 
 // Read is all of them, for what reads something else at the same time.
