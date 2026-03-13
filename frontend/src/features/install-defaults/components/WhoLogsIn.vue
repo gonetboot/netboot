@@ -1,0 +1,96 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import { computed, useId, useTemplateRef } from "vue";
+
+import BaseField from "@/components/BaseField.vue";
+import BasePicture from "@/components/BasePicture.vue";
+import BaseRow from "@/components/BaseRow.vue";
+import BaseTile from "@/components/BaseTile.vue";
+import FieldLine from "@/components/FieldLine.vue";
+import type { Defaults, Own } from "@/features/install-defaults/draft";
+import { begins, readKeys } from "@/features/install-defaults/keys";
+
+// Whose keys and which passwords let somebody into a machine that Netboot has installed.
+const props = defineProps<{
+  was?: string; // the keys that are saved
+  wrong: (name: Own) => string;
+}>();
+const draft = defineModel<Defaults>({ required: true });
+const emit = defineEmits<{ add: [] }>();
+
+const keys = computed(() => readKeys(draft.value.root_authorized_keys));
+const adds = useTemplateRef<HTMLButtonElement>("adds");
+function take(at: number): void {
+  const left = keys.value.filter((_, i) => i !== at);
+  draft.value.root_authorized_keys = left.map(({ line }) => line).join("\n");
+  adds.value?.focus(); // The button that was pressed goes with its key.
+}
+
+// Whoever takes a key away may think that it opens nothing any more.
+const line = useId();
+const taken = computed(() => {
+  const left = keys.value.map((one) => one.line);
+  return readKeys(props.was ?? "").some((one) => !left.includes(one.line));
+});
+const wrongKeys = computed(() => props.wrong("root_authorized_keys"));
+</script>
+
+<template>
+  <BaseTile title="Who can log in" note="As root on Linux, Administrator on Windows">
+    <div class="nb-form grid">
+      <div class="g-col-12">
+        <ul v-if="keys.length" class="nb-rows nb-rows-tight">
+          <BaseRow v-for="(one, at) in keys" :key="at" :name="one.name || 'A key without a name'">
+            <template #picture><BasePicture icon="key" size="sm" /></template>
+            <code>{{ one.kind ? `${one.kind} ${begins(one)}` : one.line }}</code>
+            <template #end>
+              <button
+                type="button"
+                class="btn btn-soft btn-sm btn-round"
+                :aria-label="`Take ${one.name || 'this key'} away`"
+                @click="take(at)"
+              >
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+              </button>
+            </template>
+          </BaseRow>
+        </ul>
+        <div class="nb-acts">
+          <button
+            ref="adds"
+            type="button"
+            class="btn btn-soft btn-sm"
+            :aria-describedby="wrongKeys || taken ? line : undefined"
+            @click="emit('add')"
+          >
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>Add a key
+          </button>
+        </div>
+        <FieldLine
+          v-if="wrongKeys || taken"
+          :id="line"
+          :wrong="wrongKeys"
+          help="Machines that are installed from now on do not get what you took away. The ones that have it keep it."
+        />
+      </div>
+      <BaseField
+        v-model="draft.root_password_crypted"
+        class="g-col-12 g-col-sm-6"
+        label="Root password, as a hash"
+        mono
+        placeholder="$6$…"
+        help="From openssl passwd -6."
+        :wrong="wrong('root_password_crypted')"
+      />
+      <BaseField
+        v-model="draft.windows_admin_password"
+        class="g-col-12 g-col-sm-6"
+        label="Windows Administrator password"
+        type="password"
+        autocomplete="new-password"
+        help="It goes into the answer file as it is."
+        :wrong="wrong('windows_admin_password')"
+      />
+    </div>
+  </BaseTile>
+</template>

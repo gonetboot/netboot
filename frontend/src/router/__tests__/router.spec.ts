@@ -23,6 +23,7 @@ describe("the routes", () => {
       "settings-sessions",
       "settings-tokens",
       "settings-general",
+      "settings-install",
       "settings-logs",
       "settings-users",
       "settings-user",
