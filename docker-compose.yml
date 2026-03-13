@@ -1,7 +1,9 @@
 # `docker compose up` runs a server the way it is meant to be run.
 #
 # `make up` starts only the three database servers that the tests can use, each on a port of
-# its own that nothing else is likely to be on, and only for this machine.
+# its own that nothing else is likely to be on, and only for this machine. They keep all of it
+# in memory. How much that may be is limited, so that one which fills up stops by itself and
+# takes nothing else with it. `make down` empties them.
 
 name: netboot
 
@@ -24,7 +26,8 @@ services:
     environment:
       POSTGRES_PASSWORD: netboot
     ports: ["127.0.0.1:56432:5432"]
-    tmpfs: [/var/lib/postgresql/data]
+    tmpfs: ["/var/lib/postgresql/data:size=3g"]
+    mem_limit: 4g
     healthcheck:
       test: [CMD, pg_isready, -U, postgres]
       interval: 2s
@@ -37,7 +40,8 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: netboot
     ports: ["127.0.0.1:56306:3306"]
-    tmpfs: [/var/lib/mysql]
+    tmpfs: ["/var/lib/mysql:size=3g"]
+    mem_limit: 4g
     healthcheck:
       test: [CMD, mysqladmin, ping, -h, 127.0.0.1, -uroot, -pnetboot]
       interval: 2s
@@ -50,7 +54,8 @@ services:
     environment:
       MARIADB_ROOT_PASSWORD: netboot
     ports: ["127.0.0.1:56307:3306"]
-    tmpfs: [/var/lib/mysql]
+    tmpfs: ["/var/lib/mysql:size=3g"]
+    mem_limit: 4g
     healthcheck:
       test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
       interval: 2s
