@@ -43,6 +43,7 @@ import (
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/boot"
+	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/images"
 	"github.com/gonetboot/netboot/services/installs"
@@ -118,6 +119,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		Boot:    bootapi.NewHandler(installs.New(gdb, log), strangers.New(gdb, log), writer, set),
 		V1: v1.Deps{
 			Accounts:  a.accounts,
+			Defaults:  defaults.New(gdb, log),
 			Entries:   entries.New(gdb, log, machines),
 			Networks:  networks.New(gdb, log, machines, ownAddresses(set, log)),
 			Preview:   preview.New(writer, set),

@@ -20,3 +20,4 @@ release notes from pull request labels, not here.
 * [FEATURE] Networks with a map of their addresses, which shows who has which and which are free.
 * [FEATURE] Boot entries that say what machines can boot: a Linux installer, Windows, an ISO image or an iPXE script, with the answer file and the variables that install it by itself.
 * [FEATURE] Boot scripts and filled-in answer files for each machine, which can be read before anything is saved. Ones to start from come with it, for Debian, Ubuntu, the Red Hat family, openSUSE, Alpine, Arch and Windows.
+* [FEATURE] Install defaults: who can log in to the machines, their time zone, language and keyboard, said once for all of them.

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, useAttrs } from "vue";
+import { computed, useAttrs, useTemplateRef } from "vue";
 
 import BaseLabelled from "@/components/BaseLabelled.vue";
 
@@ -12,6 +12,9 @@ const value = defineModel<string>({ required: true });
 
 const attrs = useAttrs();
 const ofTheField = computed(() => ({ ...attrs, class: undefined }));
+
+const field = useTemplateRef<HTMLTextAreaElement>("field");
+defineExpose({ focus: () => field.value?.focus() });
 </script>
 
 <template>
@@ -25,6 +28,7 @@ const ofTheField = computed(() => ({ ...attrs, class: undefined }));
   >
     <textarea
       :id="id"
+      ref="field"
       v-model="value"
       rows="3"
       autocapitalize="none"

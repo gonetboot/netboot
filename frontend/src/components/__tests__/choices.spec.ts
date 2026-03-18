@@ -95,6 +95,24 @@ describe("names and what each is", () => {
     expect(now()).toEqual({ disk_type: "nvme", filesystem: "xfs" });
   });
 
+  it("do not take the place of one that has a field of its own, nor on the way to a longer name", async () => {
+    const { form, now } = keep(NamesAndValues, { disk: "/dev/sda" }, { label: "Variables", without: ["disk"] });
+    await form.get("button").trigger("click");
+    await form.get("input").setValue("disk");
+    expect(now()).toEqual({ disk: "/dev/sda" });
+    expect(form.get(".invalid-feedback").text()).toBe("disk has a field of its own on this page.");
+    await form.get("input").setValue("disk_scheduler");
+    await form.get("textarea").setValue("none");
+    expect(now()).toEqual({ disk: "/dev/sda", disk_scheduler: "none" });
+    expect(form.find(".invalid-feedback").exists()).toBe(false);
+  });
+
+  it("go once they have a field of their own", async () => {
+    const { form } = keep(NamesAndValues, { packages: "htop", windows_disk: "1" }, { label: "Variables" });
+    await form.setProps({ without: ["windows_disk"] });
+    expect(names(form)).toEqual(["packages"]);
+  });
+
   it("say when one is there twice, and are made anew by what is said elsewhere", async () => {
     const { form } = keep(
       NamesAndValues,

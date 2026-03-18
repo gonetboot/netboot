@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/api/v1/auth"
+	"github.com/gonetboot/netboot/api/v1/defaults"
 	"github.com/gonetboot/netboot/api/v1/entries"
 	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/api/v1/logs"
@@ -53,6 +54,7 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	tokens.RegisterRoutes(viewer.Group("", middlewares.InPerson()), tokens.NewHandler(d.Accounts))
 	users.RegisterRoutes(admin.Group("", middlewares.InPerson()), users.NewHandler(d.Accounts))
 	general.RegisterRoutes(admin, general.NewHandler(d.Settings, d.Server))
+	defaults.RegisterRoutes(operator, defaults.NewHandler(d.Defaults))
 	logs.RegisterRoutes(admin, logs.NewHandler(d.Log))
 	networks.RegisterRoutes(viewer, operator, networks.NewHandler(d.Networks))
 	entries.RegisterRoutes(viewer, operator, entries.NewHandler(d.Entries, d.Preview))

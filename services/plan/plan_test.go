@@ -105,7 +105,7 @@ func TestWhatIsNotSavedYetCanBeLookedAt(t *testing.T) {
 func TestTheNearestToTheMachineHasTheLastWord(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	_ = check.Must[map[string]string](t)(defaults.New(gdb).Set(t.Context(), map[string]string{"a": "server", "b": "server", "c": "server", "d": "server"}))
+	_ = check.Must[map[string]string](t)(defaults.New(gdb, testsupport.Logger()).Change(t.Context(), map[string]*string{"a": new("server"), "b": new("server"), "c": new("server"), "d": new("server")}))
 	entry := seed.Entry(t, gdb, "Debian 13", func(e *models.BootEntry) {
 		e.Variables = map[string]string{"b": "entry", "c": "entry", "d": "entry"}
 	})

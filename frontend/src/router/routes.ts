@@ -90,6 +90,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "General", role: "admin" },
   },
   {
+    path: "/settings/install",
+    name: "settings-install",
+    component: () => import("@/features/install-defaults/InstallView.vue"),
+    meta: { title: "Install defaults", role: "operator" },
+  },
+  {
     path: "/settings/logs",
     name: "settings-logs",
     component: () => import("@/features/server-settings/LogsView.vue"),
