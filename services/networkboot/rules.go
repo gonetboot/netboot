@@ -1,0 +1,93 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package networkboot
+
+import (
+	"cmp"
+	"context"
+	"net"
+	"net/netip"
+	"slices"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/services/settings"
+)
+
+// Where each of them listens: where somebody has said, or else where machines ask.
+func (s *Service) tftpAt(now settings.Values) string { return cmp.Or(now.TFTPAddr, s.o.TFTPAddr) }
+func (s *Service) dhcpAt(now settings.Values) string { return cmp.Or(now.DHCPAddr, s.o.DHCPAddr) }
+func (s *Service) proxyAt(now settings.Values) string {
+	return cmp.Or(now.DHCPProxyAddr, s.o.ProxyAddr)
+}
+
+// Save changes the settings, if they can work that way. TFTP and DHCP go by them when it
+// returns.
+func (s *Service) Save(ctx context.Context, changes map[string]string) error {
+	return s.o.Settings.Save(ctx, settings.NetworkBoot, changes, func(now settings.Values) apierr.Fields { return s.wrong(ctx, now) })
+}
+
+// place is where one of them listens.
+type place struct {
+	setting string // that says so
+	who     string
+	host    netip.Addr // which there is none of for all that this computer has
+	port    string
+}
+
+func placeOf(setting, who, addr string) place {
+	host, port, _ := net.SplitHostPort(addr)
+	at, _ := netip.ParseAddr(host)
+	if at.IsUnspecified() {
+		at = netip.Addr{}
+	}
+	return place{setting, who, at, port}
+}
+
+func (p place) meets(other place) bool {
+	return p.port == other.port && (p.host == other.host || !p.host.IsValid() || !other.host.IsValid())
+}
+
+// wrong is what cannot work of the settings, by the setting that says it. A port that another
+// program has is not among that: it can be gone the next time.
+func (s *Service) wrong(ctx context.Context, now settings.Values) apierr.Fields {
+	var places []place
+	listens := func(on bool, setting, who, addr string) {
+		if on && addr != "" {
+			places = append(places, placeOf(setting, who, addr))
+		}
+	}
+	listens(now.TFTP, "tftp_addr", "TFTP", s.tftpAt(now))
+	listens(now.DHCP != settings.DHCPOff, "dhcp_addr", "DHCP", s.dhcpAt(now))
+	listens(now.DHCP == settings.DHCPProxy, "dhcp_proxy_addr", "boot server requests", s.proxyAt(now))
+
+	wrong := apierr.Fields{}
+	own := s.o.Own()
+	for i, one := range places {
+		if one.port == "0" {
+			wrong.Add(one.setting, settings.NoPort)
+		}
+		if one.host.IsValid() && !one.host.IsLoopback() && len(own) > 0 && !slices.Contains(own, one.host.WithZone("")) {
+			wrong.Add(one.setting, "This server does not have the address %s.", one.host)
+		}
+		for j, other := range places {
+			if i != j && one.meets(other) {
+				wrong.Add(one.setting, "This is the port of %s too. Each of them needs its own.", other.who)
+			}
+		}
+	}
+	if now.DHCP != settings.DHCPOff && !s.address(ctx, now).IsValid() {
+		wrong.Add("dhcp_server_ip", "This server cannot tell which of its addresses machines can reach. Write it here.")
+	}
+	return wrong
+}

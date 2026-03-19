@@ -30,6 +30,14 @@ type Config struct {
 	// Addr is where the web interface and everything machines fetch over HTTP is served.
 	Addr string
 
+	// DataDir is the folder of the files that are not in the database: what machines boot from.
+	DataDir string
+
+	// Ports are where machines ask, and they cannot be told another place. Only Load puts them
+	// here, and without one TFTP and DHCP do not run. So a server that a test puts together never
+	// answers the machines on the network of whoever runs it.
+	Ports Ports
+
 	// Settings are the variables of what can also be set on a page, and only those that are
 	// set. What they say, and that they win, is services/settings' to know.
 	Settings map[string]string
@@ -46,6 +54,13 @@ type Config struct {
 	problems []string
 }
 
+// Ports are where TFTP and DHCP listen when no setting says another place.
+type Ports struct {
+	TFTP      string
+	DHCP      string
+	DHCPProxy string // where some machines ask once more, beside another DHCP server
+}
+
 // FirstAdmin is the first account. There is none without a name.
 type FirstAdmin struct {
 	Username string
@@ -54,7 +69,10 @@ type FirstAdmin struct {
 }
 
 // onPages are the variables of what can also be set on a page.
-var onPages = []string{"PUBLIC_URL", "TRUSTED_PROXIES", "LOG_LEVEL", "METRICS_TOKEN"}
+var onPages = []string{
+	"PUBLIC_URL", "TRUSTED_PROXIES", "LOG_LEVEL", "METRICS_TOKEN",
+	"TFTP_ENABLED", "TFTP_ADDR", "DHCP_MODE", "DHCP_ADDR", "DHCP_PROXY_ADDR", "DHCP_SERVER_IP", "MEDIA_ALLOWED_CIDRS",
+}
 
 // Load reads the environment. What is wrong with it, Validate says.
 func Load() Config { return read(os.LookupEnv) }
@@ -63,6 +81,8 @@ func read(lookup func(string) (string, bool)) Config {
 	env := reader{lookup: lookup}
 	c := Config{
 		Addr:     env.address("ADDR", "0.0.0.0:8080"),
+		DataDir:  env.word("DATA_DIR", "./data"),
+		Ports:    Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"},
 		Settings: env.those(onPages),
 		LogJSON:  env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		FirstAdmin: FirstAdmin{

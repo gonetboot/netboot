@@ -93,13 +93,17 @@ func TestEveryAnswerSaysWhatABrowserMayDoWithIt(t *testing.T) {
 	}
 }
 
-// Every computer is at 127.0.0.1, so on a network around that there is the one of this test.
+// Every computer is at 127.0.0.1, so on a network around that there is the one of this test. The
+// other is where machines are told that it is, which no computer has to have itself.
 func TestNoMachineIsOfferedAnAddressOfTheServer(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t)
-	network := seed.Network(t, server.DB, "Loopback", "127.0.0.0/24")
-	free := server.As(models.RoleViewer).Get(fmt.Sprintf("/api/v1/networks/%d/free?count=256", network.ID)).Is(http.StatusOK)
-	check.True(t, "its own is not free", !slices.Contains(apptest.Read[response.List[string]](free).Items, "127.0.0.1"))
+	server := apptest.Start(t, func(c *config.Config) { c.Settings = map[string]string{"DHCP_SERVER_IP": "198.51.100.5"} })
+	viewer := server.As(models.RoleViewer)
+	for subnet, own := range map[string]string{"127.0.0.0/24": "127.0.0.1", "198.51.100.0/24": "198.51.100.5"} {
+		network := seed.Network(t, server.DB, subnet, subnet)
+		free := viewer.Get(fmt.Sprintf("/api/v1/networks/%d/free?count=256", network.ID)).Is(http.StatusOK)
+		check.True(t, own+" is not free", !slices.Contains(apptest.Read[response.List[string]](free).Items, own))
+	}
 }
 
 func TestAWrongMethodIsRefused(t *testing.T) {

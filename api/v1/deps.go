@@ -20,6 +20,7 @@ import (
 	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/logbook"
+	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/templates"
@@ -28,13 +29,14 @@ import (
 // Deps is what the handlers need. It has a file of its own because a service is mostly called
 // what its handlers are, and routes.go is about those.
 type Deps struct {
-	Accounts  *accounts.Service
-	Defaults  *defaults.Service
-	Entries   *entries.Service
-	Networks  *networks.Service
-	Preview   *preview.Preview
-	Templates *templates.Service
-	Settings  *settings.Service
-	Log       *logbook.Book
-	Server    general.Server
+	Accounts    *accounts.Service
+	Defaults    *defaults.Service
+	Entries     *entries.Service
+	Networks    *networks.Service
+	Preview     *preview.Preview
+	Templates   *templates.Service
+	Settings    *settings.Service
+	NetworkBoot *networkboot.Service
+	Log         *logbook.Book
+	Server      general.Server
 }

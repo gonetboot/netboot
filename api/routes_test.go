@@ -99,6 +99,9 @@ var addresses = map[string]access{
 	"PATCH /api/v1/settings/install":        operator,
 	"POST /api/v1/settings/metrics-token":   admin,
 	"DELETE /api/v1/settings/metrics-token": admin,
+	"GET /api/v1/settings/network-boot":     admin,
+	"PATCH /api/v1/settings/network-boot":   admin,
+	"POST /api/v1/settings/network-boot":    admin,
 	"GET /api/v1/logs":                      admin,
 
 	"GET /api/v1/networks":                         known,

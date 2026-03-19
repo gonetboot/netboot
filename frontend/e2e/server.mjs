@@ -15,7 +15,10 @@ if (!fs.existsSync(binary)) {
 
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "netboot-e2e-"));
 const { PATH, HOME, TMPDIR } = process.env; // and nothing of what is set for a server of one's own
-const server = spawn(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ADDR: process.argv[2] } });
+// Machines on the network of this computer must never hear from a test. What is set here wins over whatever a page says.
+const nobody = "127.0.0.1:0"; // a port that is free, where only this computer can ask
+const env = { ADDR: process.argv[2], TFTP_ADDR: nobody, DHCP_ADDR: nobody, DHCP_PROXY_ADDR: nobody };
+const server = spawn(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ...env } });
 
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));
 server.on("exit", (code) => {
