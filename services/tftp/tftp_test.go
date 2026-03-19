@@ -265,6 +265,17 @@ func TestWhatIsRefusedIsToldWhy(t *testing.T) {
 	}
 }
 
+func TestOnlyWhoMayAskIsSentAnything(t *testing.T) {
+	t.Parallel()
+	here := netip.MustParseAddr("127.0.0.1")
+	refuses := start(t, func(o *tftp.Options) { o.MayAsk = func(client netip.Addr) bool { return client != here } })
+	sends := start(t, func(o *tftp.Options) { o.MayAsk = func(client netip.Addr) bool { return client == here } })
+	refuses.write("a.efi", []byte("boot"))
+	sends.write("a.efi", []byte("boot"))
+	check.Equal(t, "what the others are told", refuses.ask(read("a.efi")).hear(), append([]byte{0, 5, 0, 2}, "this server sends nothing to this address\x00"...))
+	check.Equal(t, "what whoever may ask is sent", string(sends.ask(read("a.efi")).load(512)), "boot")
+}
+
 func TestALinkOutOfTheDirectoryLeadsNowhere(t *testing.T) {
 	t.Parallel()
 	s := start(t)

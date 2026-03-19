@@ -41,6 +41,10 @@ type Options struct {
 	// is sent, not even through a link.
 	Dir string
 
+	// MayAsk says of the address of a client whether it is sent anything. It is asked by many at
+	// once, and may be nil for everybody.
+	MayAsk func(netip.Addr) bool
+
 	// Ended is told what became of each file that was asked for, by many at once. A transfer is
 	// under way until it returns, which it has a few seconds for even when the server is told to
 	// stop. It may be nil.
@@ -91,6 +95,7 @@ type Server struct {
 	log    *slog.Logger
 	socket *socket
 	root   *os.Root
+	mayAsk func(netip.Addr) bool
 	ended  func(context.Context, Transfer)
 	limits limits
 
@@ -115,6 +120,7 @@ func Listen(ctx context.Context, o Options, log *slog.Logger) (*Server, error) {
 		log:    log.With("part", "tftp"),
 		socket: socket,
 		root:   root,
+		mayAsk: o.MayAsk,
 		ended:  o.Ended,
 		limits: limits{clients: map[netip.Addr]int{}},
 		cut:    cut,
@@ -188,6 +194,9 @@ func (s *Server) answer(ctx context.Context, packet []byte, client netip.AddrPor
 	defer func() { _ = conn.Close() }()
 
 	r, code, err := wanted(packet)
+	if err == nil && s.mayAsk != nil && !s.mayAsk(client.Addr()) {
+		code, err = codeAccess, errors.New("this server sends nothing to this address")
+	}
 	if err != nil {
 		s.log.Warn("refused a request", "peer", client, "error", err)
 		_, _ = conn.Write(errorPacket(code, err.Error()))
