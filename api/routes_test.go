@@ -22,18 +22,22 @@ import (
 	"testing"
 
 	"github.com/gonetboot/netboot/app/apptest"
+	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
-// Who may use an address: the least role it takes, and whether a script can.
+// Who may use an address: the least role it takes, and whether a script can. Machines have no
+// role, and what they ask for is only for where the settings let them boot.
 type access struct {
 	role     models.Role
 	inPerson bool
+	boots    bool
 }
 
 var (
 	anybody  = access{}
+	machines = access{boots: true}
 	known    = access{role: models.RoleViewer}
 	own      = access{role: models.RoleViewer, inPerson: true}
 	operator = access{role: models.RoleOperator}
@@ -47,20 +51,20 @@ var addresses = map[string]access{
 	"GET /health":  anybody,
 	"GET /metrics": anybody,
 
-	"GET /boot.ipxe":                                anybody,
-	"GET /autoinstall/:token":                       anybody,
-	"GET /autoinstall/:token/user-data":             anybody,
-	"GET /autoinstall/:token/meta-data":             anybody,
-	"GET /autoinstall/:token/network-config":        anybody,
-	"GET /autoinstall/:token/vendor-data":           anybody,
-	"GET /autoinstall/:token/netboot.apkovl.tar.gz": anybody,
-	"GET /autoinstall/:token/winpeshl.ini":          anybody,
-	"GET /autoinstall/:token/install.cmd":           anybody,
-	"GET /autoinstall/:token/netboot-fetch.exe":     anybody,
-	"GET /install/:token/done":                      anybody,
-	"POST /install/:token/done":                     anybody,
-	"GET /install/:token/failed":                    anybody,
-	"POST /install/:token/failed":                   anybody,
+	"GET /boot.ipxe":                                machines,
+	"GET /autoinstall/:token":                       machines,
+	"GET /autoinstall/:token/user-data":             machines,
+	"GET /autoinstall/:token/meta-data":             machines,
+	"GET /autoinstall/:token/network-config":        machines,
+	"GET /autoinstall/:token/vendor-data":           machines,
+	"GET /autoinstall/:token/netboot.apkovl.tar.gz": machines,
+	"GET /autoinstall/:token/winpeshl.ini":          machines,
+	"GET /autoinstall/:token/install.cmd":           machines,
+	"GET /autoinstall/:token/netboot-fetch.exe":     machines,
+	"GET /install/:token/done":                      machines,
+	"POST /install/:token/done":                     machines,
+	"GET /install/:token/failed":                    machines,
+	"POST /install/:token/failed":                   machines,
 
 	"GET /api/v1/auth":           anybody,
 	"POST /api/v1/auth/setup":    anybody,
@@ -118,7 +122,7 @@ var beforeAPassword = []string{"GET /api/v1/auth/me", "POST /api/v1/auth/sign-ou
 
 func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t)
+	server := apptest.Start(t, func(c *config.Config) { c.Settings = map[string]string{"MEDIA_ALLOWED_CIDRS": "192.0.2.0/24"} })
 
 	served := map[string]bool{}
 	for _, route := range server.App.Routes() {
@@ -148,8 +152,9 @@ func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
 		path = strings.ReplaceAll(path, ":id", "4040404")
 		ask := func(c *apptest.Client) int { return c.Do(method, path, nil).Status }
 
-		if who == anybody {
+		if who == anybody || who == machines {
 			check.True(t, name+" is for anybody", !refused(ask(server.Client())))
+			check.Equal(t, name+", from where no machine may boot, may be used", !refused(ask(server.Client().From("198.51.100.7:4000"))), !who.boots)
 			continue
 		}
 		check.Equal(t, name+", for nobody in particular", ask(server.Client()), http.StatusUnauthorized)
