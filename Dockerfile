@@ -13,7 +13,7 @@ RUN npm run build
 
 # ---- the server ---------------------------------------------------------------------------
 FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS server
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates libcap
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -27,6 +27,10 @@ RUN for arch in amd64:x86_64 arm64:aarch64; do \
     done
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /out/netboot .
+# Machines ask on ports 67 and 69, which take this when it is not root that listens there. The
+# file has to have it, because there is nothing in the image to hand it on. So a container that
+# is denied every capability does not start: it needs NET_BIND_SERVICE, which it has by default.
+RUN setcap cap_net_bind_service=+ep /out/netboot
 
 # What a program expects to find around it. 65532 is what such images call nobody in
 # particular, so a volume made for another one of them fits.
@@ -52,8 +56,9 @@ COPY --from=server /out/netboot /netboot
 USER 65532:65532
 WORKDIR /data
 VOLUME ["/data"]
-ENV HOME=/data LOG_FORMAT=json
-EXPOSE 8080
+ENV HOME=/data DATA_DIR=/data LOG_FORMAT=json
+# HTTP, and what machines ask before that: DHCP, TFTP, and DHCP once more beside another server.
+EXPOSE 8080 67/udp 69/udp 4011/udp
 
 # Asked by the program itself: there is no other in here.
 HEALTHCHECK --interval=30s --timeout=6s --start-period=30s CMD ["/netboot", "healthcheck"]

@@ -29,14 +29,22 @@ PostgreSQL, MySQL or MariaDB.
 docker run --detach --name netboot --network host --volume netboot:/data gonetboot/netboot
 ```
 
-On the host's own network, because the machines that boot have to reach it. For
-only a look, `--publish 8080:8080` in its place will do.
+On the host's own network, because a machine that has no address yet asks everybody
+on its network, and that reaches no container with a network of its own. For only a
+look, `--publish 8080:8080` in its place will do.
 
 ### Binary
 
 The [releases](https://github.com/gonetboot/netboot/releases) have one for Linux,
 macOS, FreeBSD and Windows, each with a unit for systemd. `sha256sums.txt` says
 whether it came through whole.
+
+Machines ask on ports that not everybody may listen on. The unit sees to that. On Linux
+without it, and not as root, the file has to be allowed to once:
+
+```bash
+sudo setcap cap_net_bind_service=+ep netboot
+```
 
 Then open <http://localhost:8080>.
 
@@ -50,9 +58,64 @@ has all of it, with what each is for. The few that matter:
 | Variable | When it is not set | |
 |---|---|---|
 | `ADDR` | `0.0.0.0:8080` | Where the interface and what machines fetch are served |
+| `DATA_DIR` | `./data` | The folder of what machines boot from |
 | `DB_DRIVER` | `sqlite` | Or `postgres`, `mysql`, `mariadb` |
 | `DB_NAME` | `netboot.db` | The file, or the name of the database |
 | `LOG_FORMAT` | `text` | Or `json`, for something that collects logs |
+
+## How machines find it
+
+Under Settings, Network boot. A machine that boots from the network asks its DHCP server
+where to go, and there are three ways to have it come here:
+
+| | | |
+|---|---|---|
+| Beside your DHCP server | `DHCP_MODE=proxy` | That goes on giving out the addresses, with nothing to set on it. Netboot tells machines that ask to boot what to boot |
+| Give out addresses too | `DHCP_MODE=server` | For a network without a DHCP server. A machine gets its own address, or one from the range of its network |
+| Off | `DHCP_MODE=off` | How it is at first. Your DHCP server sends machines here |
+
+The machines have to reach these ports:
+
+| | |
+|---|---|
+| 8080 TCP | HTTP, for everything after the first program |
+| 69 UDP | TFTP, for the first program |
+| 67 UDP | DHCP, unless that is off |
+| 4011 UDP | DHCP once more, beside your DHCP server |
+
+What a machine asks everybody ends at the next router, unless that passes it on, as a
+DHCP relay or to a helper address. Give it the address of Netboot, beside that of your
+DHCP server if you have one.
+
+### With your own DHCP server
+
+While it is off here, yours has to tell a machine two things: the address of Netboot, as
+the next server or option 66, and the file to boot, as option 67. That is another one for
+each kind of firmware, and for iPXE, which is what those files are:
+
+| Who asks | Architecture, option 93 | File |
+|---|---|---|
+| iPXE, by its user class | | `http://10.20.0.5:8080/boot.ipxe?mac=${netX/mac}` |
+| BIOS | 0 | `ipxe/undionly.kpxe` |
+| UEFI, x86_64 | 7 and 9 | `ipxe/snponly.efi` |
+| UEFI, arm64 | 11 | `ipxe/snponly-arm64.efi` |
+
+For ISC's `dhcpd`, that is this, with the address of your Netboot:
+
+```text
+option arch code 93 = unsigned integer 16;
+
+next-server 10.20.0.5;
+if exists user-class and option user-class = "iPXE" {
+  filename "http://10.20.0.5:8080/boot.ipxe?mac=${netX/mac}";
+} elsif option arch = 00:0b {
+  filename "ipxe/snponly-arm64.efi";
+} elsif option arch = 00:07 or option arch = 00:09 {
+  filename "ipxe/snponly.efi";
+} else {
+  filename "ipxe/undionly.kpxe";
+}
+```
 
 ## What it answers
 
