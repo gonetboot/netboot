@@ -193,8 +193,10 @@ func (s *Service) Texts(section Section) (texts, fixed map[string]string) {
 	return texts, fixed
 }
 
-// Save changes settings of a section, by their names. What is not among them stays.
-func (s *Service) Save(ctx context.Context, section Section, changes map[string]string) error {
+// Save changes settings of a section, by their names. What is not among them stays. Whoever goes
+// by several of them together says in fits what would not work of the values that come of this.
+// That is refused as well, but for what was no better before and for what cannot be changed here.
+func (s *Service) Save(ctx context.Context, section Section, changes map[string]string, fits ...func(Values) apierr.Fields) error {
 	wrong := apierr.Fields{}
 	values := s.Now()
 	for name, text := range changes {
@@ -206,6 +208,14 @@ func (s *Service) Save(ctx context.Context, section Section, changes map[string]
 			wrong.Add(name, "%s says this where the server starts.", section[i].variable)
 		} else if err := section[i].read(&values, text); err != nil {
 			wrong.Add(name, "%s", err)
+		}
+	}
+	for _, fit := range fits {
+		before := fit(s.Now())
+		for name, says := range fit(values) {
+			if _, set := s.fixed[name]; !set && says != before[name] {
+				wrong.Add(name, "%s", says)
+			}
 		}
 	}
 	if err := wrong.Err(); err != nil {

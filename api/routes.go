@@ -19,6 +19,8 @@
 package api
 
 import (
+	"net/netip"
+
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
@@ -26,6 +28,7 @@ import (
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
 	v1 "github.com/gonetboot/netboot/api/v1"
+	"github.com/gonetboot/netboot/middlewares"
 )
 
 // Deps is what the handlers need.
@@ -44,8 +47,9 @@ func RegisterRoutes(r *gin.Engine, d Deps) {
 	r.GET("/health", getHealth(d.Version, d.DB, d.UI.Built()))
 	r.GET("/metrics", d.Metrics.Serve(d.V1.Settings.MayReadMetrics))
 
-	// What machines ask for. None of them can sign in.
-	boot.RegisterRoutes(r.Group(""), d.Boot)
+	// What machines ask for. None of them can sign in, so it goes by where they are.
+	machines := r.Group("", middlewares.MayBoot(func(from netip.Addr) bool { return d.V1.Settings.Now().MayBoot(from) }))
+	boot.RegisterRoutes(machines, d.Boot)
 
 	v1.RegisterRoutes(r.Group("/api/v1"), d.V1)
 

@@ -80,6 +80,7 @@ func TestServeAndHealthcheck(t *testing.T) {
 	check.OK(t, os.WriteFile(".env", []byte("ADDR="+addr+"\n"), 0o600))
 	t.Setenv("ADDR", "") // so that what the file sets is taken back afterwards
 	check.OK(t, os.Unsetenv("ADDR"))
+	t.Setenv("TFTP_ADDR", "127.0.0.1:0") // and not where machines ask: this computer's network is not ours
 
 	code, _, stderr := command("healthcheck")
 	check.Equal(t, "nobody there", code, exitFailed)

@@ -5,18 +5,13 @@ import { computed } from "vue";
 import BaseTile from "@/components/BaseTile.vue";
 import { useNow } from "@/composables/useNow";
 import type { General } from "@/features/server-settings/api";
+import { listensAt } from "@/utils/addresses";
 import { when } from "@/utils/time";
 
 const props = defineProps<{ server: General["server"] }>();
 const now = useNow();
 
-// It answers on every address it has, unless it was told one.
-const EVERY = ["", "0.0.0.0", "[::]"];
-const listens = computed(() => {
-  const colon = props.server.address.lastIndexOf(":");
-  const host = props.server.address.slice(0, colon);
-  return { port: props.server.address.slice(colon + 1), only: EVERY.includes(host) ? "" : host };
-});
+const listens = computed(() => listensAt(props.server.address));
 </script>
 
 <template>

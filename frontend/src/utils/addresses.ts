@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// IPv4 addresses as numbers, so that a network can be counted through.
+// Addresses. Those of IPv4 as numbers, so that a network can be counted through.
 
 // Block is addresses that follow on one another: a network, or a part of one.
 export interface Block {
@@ -40,6 +40,16 @@ export const lastOf = (block: Block): number => block.first + block.size - 1;
 
 // fromTo is a block in words: 10.20.0.0 to 10.20.0.255.
 export const fromTo = (block: Block): string => `${addressOf(block.first)} to ${addressOf(lastOf(block))}`;
+
+const EVERY = ["", "0.0.0.0", "[::]"];
+
+// listensAt takes apart where something listens, such as 0.0.0.0:8080: its port, and its address where it is at that one
+// only and not at every one there is.
+export function listensAt(place: string): { port: string; only: string } {
+  const colon = place.lastIndexOf(":");
+  const host = place.slice(0, Math.max(colon, 0));
+  return { port: place.slice(colon + 1), only: EVERY.includes(host) ? "" : host };
+}
 
 const MOST_SQUARES = 256;
 const SMALLEST_BLOCK = 16;

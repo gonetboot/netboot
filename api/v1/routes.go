@@ -22,6 +22,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/entries"
 	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/api/v1/logs"
+	"github.com/gonetboot/netboot/api/v1/networkboot"
 	"github.com/gonetboot/netboot/api/v1/networks"
 	"github.com/gonetboot/netboot/api/v1/sessions"
 	"github.com/gonetboot/netboot/api/v1/templates"
@@ -54,6 +55,7 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	tokens.RegisterRoutes(viewer.Group("", middlewares.InPerson()), tokens.NewHandler(d.Accounts))
 	users.RegisterRoutes(admin.Group("", middlewares.InPerson()), users.NewHandler(d.Accounts))
 	general.RegisterRoutes(admin, general.NewHandler(d.Settings, d.Server))
+	networkboot.RegisterRoutes(admin, networkboot.NewHandler(d.Settings, d.NetworkBoot))
 	defaults.RegisterRoutes(operator, defaults.NewHandler(d.Defaults))
 	logs.RegisterRoutes(admin, logs.NewHandler(d.Log))
 	networks.RegisterRoutes(viewer, operator, networks.NewHandler(d.Networks))

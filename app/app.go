@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -47,8 +48,10 @@ import (
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/images"
 	"github.com/gonetboot/netboot/services/installs"
+	"github.com/gonetboot/netboot/services/leases"
 	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/logbook"
+	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/render"
@@ -64,9 +67,10 @@ type App struct {
 	log    *slog.Logger
 	engine *gin.Engine
 
-	accounts  *accounts.Service
-	settings  *settings.Service
-	templates *templates.Service
+	accounts    *accounts.Service
+	settings    *settings.Service
+	templates   *templates.Service
+	networkBoot *networkboot.Service
 }
 
 // Built is what was put into the program when it was compiled. Either folder can be empty, for
@@ -100,7 +104,8 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	}
 
 	counted := metrics.New(built.Version)
-	machines := states.New(gdb)
+	own := func() []netip.Addr { return ownAddresses(set, log) }
+	machines, installing, unknown := states.New(gdb), installs.New(gdb, log), strangers.New(gdb, log)
 	answers := templates.New(gdb, log, files)
 	writer := boot.New(plan.New(gdb), render.New(answers.Snippet), noEditions, built.WindowsPE)
 	a := &App{
@@ -110,22 +115,29 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		accounts:  accounts.New(gdb, log),
 		settings:  set,
 		templates: answers,
+		networkBoot: networkboot.New(networkboot.Options{
+			DB: gdb, Log: log, Settings: set, Addresses: leases.New(gdb, log, own), Installs: installing, Strangers: unknown,
+			TFTPAddr: cfg.Ports.TFTP, DHCPAddr: cfg.Ports.DHCP, ProxyAddr: cfg.Ports.DHCPProxy,
+			Dir: filepath.Join(cfg.DataDir, "media"), Addr: cfg.Addr,
+			Own: func() []netip.Addr { return computerAddresses(log) },
+		}),
 	}
 	api.RegisterRoutes(a.engine, api.Deps{
 		Version: built.Version,
 		DB:      gdb,
 		Metrics: counted,
 		UI:      web,
-		Boot:    bootapi.NewHandler(installs.New(gdb, log), strangers.New(gdb, log), writer, set),
+		Boot:    bootapi.NewHandler(installing, unknown, writer, set),
 		V1: v1.Deps{
-			Accounts:  a.accounts,
-			Defaults:  defaults.New(gdb, log),
-			Entries:   entries.New(gdb, log, machines),
-			Networks:  networks.New(gdb, log, machines, ownAddresses(set, log)),
-			Preview:   preview.New(writer, set),
-			Templates: answers,
-			Settings:  set,
-			Log:       book,
+			Accounts:    a.accounts,
+			Defaults:    defaults.New(gdb, log),
+			Entries:     entries.New(gdb, log, machines),
+			Networks:    networks.New(gdb, log, machines, own),
+			Preview:     preview.New(writer, set),
+			Templates:   answers,
+			Settings:    set,
+			NetworkBoot: a.networkBoot,
+			Log:         book,
 			Server: general.Server{
 				Version: built.Version, StartedAt: time.Now(), Address: cfg.Addr, Engine: cfg.Database.Brand, Database: cfg.Database.Name,
 			},
@@ -175,8 +187,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.engine.Serve
 func (a *App) Routes() gin.RoutesInfo { return a.engine.Routes() }
 
 const (
-	// stopFor is how long requests that are being answered get to finish when the server is
-	// told to stop.
+	// stopFor is how long requests that are being answered, and files that are being sent, get
+	// to finish when the server is told to stop.
 	stopFor = 20 * time.Second
 
 	// Nothing keeps a connection that says nothing, and nothing is slower than two minutes.
@@ -220,6 +232,10 @@ func (a *App) Run(ctx context.Context) error {
 	})
 	group.Go(func() error {
 		a.settings.Follow(stopping)
+		return nil
+	})
+	group.Go(func() error {
+		a.networkBoot.Run(stopping, stopFor)
 		return nil
 	})
 	group.Go(func() error {

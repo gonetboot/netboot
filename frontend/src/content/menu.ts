@@ -38,6 +38,7 @@ export const SETTINGS: Parts[] = [
     title: "Server",
     parts: [
       { to: "settings-general", name: "General", icon: "sliders", colour: "slate" },
+      { to: "settings-network-boot", name: "Network boot", icon: "hdd-network", colour: "orange" },
       { to: "settings-install", name: "Install defaults", icon: "card-checklist", colour: "green" },
       { to: "settings-logs", name: "Logs", icon: "journal-text", colour: "brown" },
       { to: "settings-users", name: "Users", icon: "people", colour: "violet" },

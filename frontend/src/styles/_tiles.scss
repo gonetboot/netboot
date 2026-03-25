@@ -68,6 +68,38 @@
     }
   }
 }
+// One that is folded away until somebody opens it.
+.nb-fold {
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: px(10);
+    padding: var(--bs-card-spacer-y) var(--bs-card-spacer-x);
+    border-radius: inherit;
+    list-style: none;
+    cursor: pointer;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    > h2 {
+      flex: 1;
+    }
+    > .bi {
+      display: flex; // or it stands on the line of the letters, and not in the middle
+      color: var(--nb-mut);
+      font-size: px(17);
+    }
+  }
+  &[open] > summary {
+    padding-bottom: px(16);
+    > .bi {
+      transform: rotate(180deg);
+    }
+  }
+  > .card-body {
+    padding-top: 0;
+  }
+}
 .nb-acts {
   display: flex;
   flex-wrap: wrap;

@@ -130,8 +130,17 @@
     grid-template-columns: repeat(auto-fill, minmax(px(84), 1fr));
   }
 }
+// Where there is something to read in the pictures: large, with a sentence under each.
+.nb-posters {
+  display: grid;
+  gap: px(12);
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(auto-fit, minmax(px(180), 1fr));
+  }
+}
 .nb-pick,
-.nb-option {
+.nb-option,
+.nb-poster {
   position: relative;
   min-width: 0;
   border-radius: px(20);
@@ -152,8 +161,34 @@
     outline: 3px solid var(--nb-on);
     outline-offset: 2px;
   }
+  &:has(:disabled) {
+    cursor: default;
+    input {
+      cursor: default;
+    }
+  }
+  &:has(:disabled:checked) {
+    background: var(--nb-soft);
+    box-shadow: inset 0 0 0 2px var(--nb-line-2);
+    .nb-check {
+      background: var(--nb-line-2);
+      color: var(--nb-ink);
+    }
+  }
+}
+.nb-pick,
+.nb-poster {
+  .nb-check {
+    position: absolute;
+    top: var(--in);
+    right: var(--in);
+  }
+  &:not(:has(:checked)) .nb-check {
+    display: none;
+  }
 }
 .nb-pick {
+  --in: #{px(8)};
   display: grid;
   justify-items: center;
   align-content: start;
@@ -176,13 +211,28 @@
       overflow-wrap: anywhere;
     }
   }
-  .nb-check {
-    position: absolute;
-    top: px(8);
-    right: px(8);
+}
+.nb-poster {
+  --in: #{px(12)};
+  display: flex;
+  flex-direction: column;
+  gap: px(14);
+  padding: px(16) px(16) px(18);
+  border-radius: px(22);
+  background: var(--nb-soft);
+  &:not(:has(:checked, :disabled)):hover {
+    background: var(--nb-soft-2);
   }
-  &:not(:has(:checked)) .nb-check {
-    display: none;
+  .nb-pick-words {
+    color: var(--nb-mut);
+    font-size: px(14);
+    line-height: 1.4;
+    b {
+      display: block;
+      padding-bottom: px(3);
+      color: var(--nb-ink);
+      font-size: px(16);
+    }
   }
 }
 // The same with more to say of each: one under the other, with the words beside the picture.

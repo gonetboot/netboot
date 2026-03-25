@@ -153,3 +153,31 @@ func TestAPanicIsAnswered(t *testing.T) {
 	check.Contains(t, log.String(), "a secret")
 	check.Contains(t, log.String(), "middlewares_test.go")
 }
+
+func TestOnlyWhoMayBootIsLetThrough(t *testing.T) {
+	t.Parallel()
+	proxies := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.0.0.2/32")} }
+	machines := netip.MustParsePrefix("10.20.0.0/16")
+	for name, c := range map[string]struct {
+		remote, names string
+		status        int
+	}{
+		"a machine":                         {"10.20.0.21:5000", "", http.StatusOK},
+		"somebody else":                     {"10.30.0.21:5000", "", http.StatusForbidden},
+		"a machine, by a proxy":             {"10.0.0.2:5000", "10.20.0.21", http.StatusOK},
+		"somebody else, by a proxy":         {"10.0.0.2:5000", "10.30.0.21", http.StatusForbidden},
+		"somebody who says to be a machine": {"10.30.0.21:5000", "10.20.0.21", http.StatusForbidden},
+		"nobody knows who":                  {"@", "", http.StatusForbidden},
+	} {
+		from := func(r *http.Request) {
+			r.RemoteAddr = c.remote
+			if c.names != "" {
+				r.Header.Set("X-Forwarded-For", c.names)
+			}
+		}
+		served := false
+		answer := through(t, from, func(c *gin.Context) { served = true }, middlewares.TrustProxies(proxies), middlewares.MayBoot(machines.Contains))
+		check.Equal(t, name, answer.Code, c.status)
+		check.Equal(t, name+" is served", served, c.status == http.StatusOK)
+	}
+}

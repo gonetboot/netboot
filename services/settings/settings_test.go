@@ -47,7 +47,7 @@ func TestNothingHasToBeSet(t *testing.T) {
 	said, fixed := s.Texts(settings.General)
 	check.Equal(t, "what the page says", said, texts{"public_url": "", "trusted_proxies": "", "log_level": "info"})
 	check.Equal(t, "what the environment says", fixed, texts{})
-	check.Equal(t, "what the server goes by", s.Now(), settings.Values{})
+	check.Equal(t, "what the server goes by", s.Now(), settings.Values{TFTP: true, DHCP: settings.DHCPOff})
 	check.True(t, "anybody can read the metrics", s.MayReadMetrics(""))
 }
 

@@ -14,7 +14,8 @@ services:
       context: .
     restart: unless-stopped
     # Machines that boot have to reach it at the address of this host, and what they send
-    # before they have an address reaches no container that has a network of its own.
+    # before they have an address reaches no container that has a network of its own. So it is
+    # on the host's own ports: 8080, 69 for TFTP, and 67 and 4011 once it answers DHCP.
     network_mode: host
     volumes:
       - data:/data

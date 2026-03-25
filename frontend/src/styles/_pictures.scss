@@ -346,6 +346,72 @@
   white-space: nowrap;
 }
 
+// Who tells a machine what when it boots: a box for each, with a line to the machine. A pixel in it is one of the drawing,
+// so that all of it grows and shrinks together.
+.nb-wires {
+  display: block;
+  width: 100%;
+  max-width: px(300);
+  margin: 0 auto;
+  overflow: visible;
+  color: var(--nb-mut);
+  font-size: 11.5px;
+  font-weight: 650;
+  .nb-ask-say > & {
+    width: px(220);
+    margin: 0 0 px(18);
+  }
+  rect {
+    fill: var(--nb-tile);
+    stroke: var(--nb-line-2);
+    stroke-width: 1.5px;
+  }
+  text {
+    fill: var(--nb-ink);
+  }
+}
+.nb-wires-line {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2px;
+}
+.nb-wires-head {
+  fill: currentcolor;
+}
+.nb-wires .nb-wires-tells {
+  fill: currentcolor;
+  font-size: 11px;
+  text-anchor: middle;
+}
+.nb-wires .nb-wires-icon {
+  fill: currentcolor;
+  font: 400 14px/1 $bootstrap-icons-font;
+}
+.nb-wires-ours {
+  color: var(--nb-on);
+  rect {
+    fill: currentcolor;
+    stroke: currentcolor;
+  }
+  text,
+  .nb-wires-icon {
+    fill: var(--nb-over);
+  }
+  .nb-wires-tells {
+    fill: var(--nb-on-t);
+  }
+}
+.nb-wires-machine {
+  rect {
+    fill: var(--nb-me);
+    stroke: none;
+  }
+  .nb-wires-icon {
+    fill: var(--nb-over);
+    font-size: 20px;
+  }
+}
+
 // The logo.
 .nb-key {
   --k: #{px(36)};

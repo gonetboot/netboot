@@ -2,7 +2,7 @@
 
 import { expect, test } from "./test";
 
-// The settings of the server are everybody's. So no other test changes them, and this one does all that there is to do
+// The settings of the server are everybody's. So no other test changes these, and this one does all that there is to do
 // with them, one after another.
 test("the server is told how it is reached, what to log, and who can read its metrics", async ({ page, people }) => {
   const script = await people.elsewhere();
@@ -42,7 +42,7 @@ test("the server is told how it is reached, what to log, and who can read its me
   const search = page.getByRole("searchbox", { name: "Look for" });
   const nothing = page.getByRole("heading", { name: "Nothing it has said lately matches" });
   await search.fill("Settings were changed");
-  await expect(lines.filter({ hasText: "Settings were changed" })).toContainText("log_level");
+  await expect(lines.filter({ hasText: "log_level" })).toContainText("Settings were changed");
   await search.fill("The metrics need their token.");
   await expect(nothing).toBeVisible();
   await page.getByRole("switch", { name: "Web requests" }).check();

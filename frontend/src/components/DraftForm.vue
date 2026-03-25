@@ -13,7 +13,11 @@ import { count } from "@/utils/words";
 // until they are saved or undone. Whoever leaves before that is asked whether they mean to.
 //
 // Windows of the page go beside it and not into it: they have forms of their own.
-const props = defineProps<{ of: Draft<T>; what: string }>(); // what: as in "You changed web-01"
+const props = defineProps<{
+  of: Draft<T>;
+  what: string; // as in "You changed web-01"
+  first?: () => Promise<boolean>; // asks something before it is saved, and says whether to go on
+}>();
 const changed = computed(() => props.of.changed.value);
 const things = computed(() => count(changed.value, "thing"));
 
@@ -32,6 +36,7 @@ defineExpose({ toWrong });
 
 async function save(): Promise<void> {
   if (!changed.value || props.of.saving.value) return;
+  if (props.first && !(await props.first())) return;
   if (await props.of.save()) {
     toasts.done("Saved.");
     return;

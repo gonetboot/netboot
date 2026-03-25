@@ -32,6 +32,13 @@ describe("choosing by picture", () => {
     expect(choice.get(".invalid-feedback").text()).toBe("Debian 13 is gone.");
   });
 
+  it("cannot be done where the server was started with one", () => {
+    const choices = [{ value: "off", name: "Off" }];
+    const choice = mount(PictureChoice, { props: { label: "DHCP", choices, modelValue: "off", fixed: "DHCP_MODE" } });
+    expect(choice.get("input").element.matches(":disabled")).toBe(true);
+    expect(choice.get(".form-text").text()).toBe("Set by DHCP_MODE where this server starts.");
+  });
+
   it("is one press away from another way to look at it", async () => {
     const segments = [
       { value: "icons", name: "Icons", icon: "grid" },

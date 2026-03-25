@@ -36,6 +36,24 @@ type Values struct {
 	// LogLevel is how bad something has to be to be logged.
 	LogLevel slog.Level
 
+	// TFTP is whether that is answered, which the firmware of a machine fetches its first
+	// program by. TFTPAddr is where, and nothing is the port that firmware asks on.
+	TFTP     bool
+	TFTPAddr string
+
+	// DHCP is how that is answered, and DHCPAddr where. A machine that has an address from
+	// another server may ask what to boot once more, at DHCPProxyAddr.
+	DHCP          DHCPMode
+	DHCPAddr      string
+	DHCPProxyAddr string
+
+	// ServerIP is the address that machines are told to find this server at. Without one it is
+	// for services/networkboot to find out.
+	ServerIP netip.Addr
+
+	// BootFrom is who can fetch what machines boot from. Without any, that is everybody.
+	BootFrom []netip.Prefix
+
 	// metrics is the digest of the token that is asked for on /metrics, if one is.
 	metrics string
 }
@@ -76,7 +94,7 @@ var General = Section{
 }
 
 // all is every setting there is.
-var all = slices.Concat(General, Section{metricsToken})
+var all = slices.Concat(General, NetworkBoot, Section{metricsToken})
 
 // readAddress takes what a web browser would be given to reach this server.
 func readAddress(text string) (string, error) {

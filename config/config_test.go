@@ -36,8 +36,11 @@ func TestNothingHasToBeSet(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "0.0.0.0:8080" || c.LogJSON || len(c.Settings) > 0 {
+	if c.Addr != "0.0.0.0:8080" || c.DataDir != "./data" || c.LogJSON || len(c.Settings) > 0 {
 		t.Errorf("%+v", c)
+	}
+	if want := (Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"}); c.Ports != want {
+		t.Errorf("%+v, want %+v", c.Ports, want)
 	}
 	if c.Database.Engine != db.SQLite || c.Database.Name != "netboot.db" {
 		t.Errorf("%+v", c.Database)
@@ -47,13 +50,13 @@ func TestNothingHasToBeSet(t *testing.T) {
 func TestWhatIsSetIsRead(t *testing.T) {
 	t.Parallel()
 	c := from(map[string]string{
-		"ADDR": " [::1]:9000 ", "TRUSTED_PROXIES": " ", "METRICS_TOKEN": " kept as it is ",
+		"ADDR": " [::1]:9000 ", "DATA_DIR": " /srv/netboot ", "TRUSTED_PROXIES": " ", "METRICS_TOKEN": " kept as it is ",
 		"LOG_FORMAT": "JSON", "DB_DRIVER": "MariaDB", "DB_USER": "netboot", "DB_MAX_OPEN_CONNS": "7",
 	})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "[::1]:9000" || !c.LogJSON {
+	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || !c.LogJSON {
 		t.Errorf("%+v", c)
 	}
 	// What is on a page too is read elsewhere, and what says nothing is not set.
