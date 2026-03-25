@@ -117,7 +117,7 @@ gives the answers a test has for it. Most of what somebody can do is best tried 
 that. What takes a real browser or the real server is in `e2e/`. Each browser has a server
 of its own there. Its tests share that and begin signed in as alice, so one that ends
 sessions or changes a password becomes somebody else first (`people` in `e2e/test.ts`).
-The settings of the server are changed by one test only.
+A setting of the server is changed by one test only.
 
 ## Held back
 
