@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addressOf, between, blockOf, fromTo, holds, lastOf, numberOf, split } from "@/utils/addresses";
+import { addressOf, between, blockOf, fromTo, holds, lastOf, listensAt, numberOf, split } from "@/utils/addresses";
 
 describe("addresses", () => {
   it("are numbers that follow on one another", () => {
@@ -60,5 +60,16 @@ describe("the addresses of a network", () => {
     const all = split(block);
     expect([all.length, all[0]?.size, all[0]?.first]).toEqual([squares, size, block.first]);
     expect(lastOf(all.at(-1)!), "they reach to its end").toBe(lastOf(block));
+  });
+});
+
+describe("where something listens", () => {
+  it.each(["67", ":67", "0.0.0.0:67", "[::]:67"])("is every address at %j", (place) => {
+    expect(listensAt(place)).toEqual({ port: "67", only: "" });
+  });
+
+  it("can be one of them only", () => {
+    expect(listensAt("10.20.0.5:67")).toEqual({ port: "67", only: "10.20.0.5" });
+    expect(listensAt("[fd00::5]:69")).toEqual({ port: "69", only: "[fd00::5]" });
   });
 });

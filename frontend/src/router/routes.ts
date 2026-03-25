@@ -90,6 +90,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "General", role: "admin" },
   },
   {
+    path: "/settings/network-boot",
+    name: "settings-network-boot",
+    component: () => import("@/features/network-boot/NetworkBootView.vue"),
+    meta: { title: "Network boot", role: "admin" },
+  },
+  {
     path: "/settings/install",
     name: "settings-install",
     component: () => import("@/features/install-defaults/InstallView.vue"),

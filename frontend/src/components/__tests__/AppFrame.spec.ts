@@ -41,6 +41,7 @@ describe("the menu", () => {
       "Sessions",
       "API tokens",
       "General",
+      "Network boot",
       "Install defaults",
       "Logs",
       "Users",

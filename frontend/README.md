@@ -90,6 +90,7 @@ What pages are made of is in `components/`:
 |---|---|
 | `PageHeader`, `PageHero`, `PageBack` | The head of a page, that of a page about one thing, and the way back |
 | `BaseTile`, `BaseRow` in `.nb-rows` | A card, and one of a list, with what can be done with it. A card that has a `.stretched-link` in it is pressed as a whole |
+| `FoldTile` | A card with what is seldom wanted, folded away until somebody opens it |
 | `BaseLoaded` | What a `useLoad` reads: its shape until it is there, or why it cannot be read and a way to try again |
 | `BaseWindow`, `AskWindow`, `MakeWindow` | A window, one that asks first and says all that will change, and one that makes something and shows it meanwhile |
 | `CannotDelete` | The window that says why something can’t be deleted yet: the machines, and the groups, that still need it |
