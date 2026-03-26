@@ -31,14 +31,16 @@ const (
 	EventStranger  EventKind = "stranger"   // a machine that nobody has added asked to boot
 )
 
-// Event is something that happened to a machine.
+// Event is something that happened to a machine. There can be millions, and pages show the
+// last of a machine, of a kind, or of both. So the indexes for these end with the id, and have
+// them in order.
 type Event struct {
-	ID   uint64    `gorm:"column:id;primaryKey"`
+	ID   uint64    `gorm:"column:id;primaryKey;index:idx_events_machine_id,priority:2;index:idx_events_kind,priority:2;index:idx_events_machine_id_kind,priority:3"`
 	At   time.Time `gorm:"column:happened_at;not null;index:idx_events_happened_at"`
-	Kind EventKind `gorm:"column:kind;size:16;not null"`
+	Kind EventKind `gorm:"column:kind;size:16;not null;index:idx_events_kind,priority:1;index:idx_events_machine_id_kind,priority:2"`
 
 	// MachineID is nothing for a machine that nobody has added, which is known by its MAC.
-	MachineID *uint64  `gorm:"column:machine_id;index:idx_events_machine_id"`
+	MachineID *uint64  `gorm:"column:machine_id;index:idx_events_machine_id,priority:1;index:idx_events_machine_id_kind,priority:1"`
 	Machine   *Machine `gorm:"foreignKey:MachineID;constraint:OnDelete:CASCADE"`
 	MAC       MAC      `gorm:"column:mac;size:17"`
 	// Address is the one it asked from.
