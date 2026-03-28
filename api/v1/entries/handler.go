@@ -16,6 +16,7 @@
 package entries
 
 import (
+	"math"
 	"time"
 
 	"github.com/gonetboot/netboot/api/v1/preview"
@@ -58,6 +59,8 @@ type listed struct {
 	// Installs is whether it does so by itself, which takes an answer file. That is Template.
 	Installs bool   `json:"installs"`
 	Template *named `json:"template"`
+	// UsualMinutes is about how long that takes here, and nothing before one has ended.
+	UsualMinutes *int `json:"usual_minutes"`
 
 	// Machines is those that boot it, by their own choice or their group's.
 	Machines []states.Machine `json:"machines"`
@@ -70,6 +73,9 @@ func toListed(e *entries.Entry) listed {
 	}
 	if e.Template != nil {
 		l.Template = &named{ID: e.Template.ID, Name: e.Template.Name}
+	}
+	if e.Usual > 0 {
+		l.UsualMinutes = new(max(1, int(math.Round(e.Usual.Minutes()))))
 	}
 	return l
 }
