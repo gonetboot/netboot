@@ -95,6 +95,15 @@ var addresses = map[string]access{
 	"DELETE /api/v1/boot-entries/:id":       operator,
 	"POST /api/v1/boot-entries/:id/preview": operator,
 
+	"GET /api/v1/groups":               known,
+	"POST /api/v1/groups":              operator,
+	"GET /api/v1/groups/:id":           known,
+	"PATCH /api/v1/groups/:id":         operator,
+	"DELETE /api/v1/groups/:id":        operator,
+	"POST /api/v1/groups/:id/install":  operator,
+	"POST /api/v1/groups/:id/start":    operator,
+	"POST /api/v1/groups/:id/own-disk": operator,
+
 	"GET /api/v1/templates": known,
 
 	"GET /api/v1/events": known,

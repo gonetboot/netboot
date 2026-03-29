@@ -46,6 +46,7 @@ import (
 	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/entries"
+	"github.com/gonetboot/netboot/services/groups"
 	"github.com/gonetboot/netboot/services/history"
 	"github.com/gonetboot/netboot/services/images"
 	"github.com/gonetboot/netboot/services/installs"
@@ -133,6 +134,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Accounts:    a.accounts,
 			Defaults:    defaults.New(gdb, log),
 			Entries:     entries.New(gdb, log, machines),
+			Groups:      groups.New(gdb, log, machines, installing),
 			History:     history.New(gdb, machines),
 			Networks:    networks.New(gdb, log, machines, own),
 			Preview:     preview.New(writer, set),

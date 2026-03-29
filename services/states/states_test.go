@@ -14,6 +14,7 @@
 package states_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -82,6 +83,7 @@ func TestHowMachinesAreDoing(t *testing.T) {
 		"asked again": states.Ready,
 	} {
 		check.Equal(t, name, is[name].State, want)
+		check.Equal(t, name+" needs somebody", want.NeedsSomebody(), slices.Contains([]string{"cannot", "silent", "stopped"}, name))
 	}
 
 	left := func(name string) int {

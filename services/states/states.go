@@ -49,6 +49,9 @@ const (
 	OwnDisk    State = "own_disk" // it boots from its own disk, and nothing was installed on it from here
 )
 
+// NeedsSomebody reports whether nothing more comes of a machine until somebody looks after it.
+func (s State) NeedsSomebody() bool { return s == CannotBoot || s == Silent || s == Stopped }
+
 // silentAfter is how long an install may go on before something must have happened to it. The
 // slowest that was ever seen took a quarter of it.
 const silentAfter = 2 * time.Hour
