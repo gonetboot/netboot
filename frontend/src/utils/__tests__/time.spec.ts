@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { ago, clock, date, day, ends, exactly, greeting, shortDate, when } from "@/utils/time";
+import { ago, briefly, clock, date, day, ends, exactly, greeting, shortDate, when } from "@/utils/time";
 
 const at = (hour: number, minute = 0): Date => new Date(2000, 11, 23, hour, minute);
 
@@ -67,6 +67,7 @@ describe("times", () => {
       `tomorrow, ${time}`,
       `Dec\u00a025, ${time}`,
     ]);
+    expect(days.slice(0, 3).map((then) => briefly(then, now))).toEqual(["Dec\u00a017", "Dec\u00a022", time]);
     const seconds = exactly(new Date(2000, 11, 23, 9, 0, 7), now);
     expect(seconds).toMatch(/^0?9:00:07(\u00a0AM)?$/);
     expect(exactly(new Date(2000, 11, 22, 9, 0, 7), now)).toBe(`Dec\u00a022, ${seconds}`);

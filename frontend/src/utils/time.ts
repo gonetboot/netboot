@@ -57,6 +57,10 @@ export function when(at: Date, now: Date, inASentence = false): string {
   return `${day}, ${clock(at)}`;
 }
 
+// briefly is when something was, in as little room as there is: the time of day, and the day once that is over.
+export const briefly = (at: Date, now: Date): string =>
+  midnight(at) === midnight(now) ? clock(at) : shortDate(at, now);
+
 // ends is when something that goes on will be over, after that word: ends at 3:30 PM, and ends tomorrow, 9:00 AM.
 export function ends(at: Date, now: Date): string {
   return midnight(at) === midnight(now) ? `at ${clock(at)}` : when(at, now, true);
