@@ -12,7 +12,7 @@ import SheetPicture from "@/components/SheetPicture.vue";
 import { useLoad } from "@/composables/useLoad";
 import { getAnswerFiles, type EntryInFull } from "@/features/entries/api";
 import type { EntryDraft } from "@/features/entries/draft";
-import { withValue, wrongWith } from "@/utils/values";
+import { diskNames, withValue, wrongWith } from "@/utils/values";
 
 // The answer file, and what it is told. An image or a script is rarely an installer, so these are only asked for a disk once
 // there is an answer file. But a script is filled in with variables itself.
@@ -33,7 +33,7 @@ const installs = computed(
     windows.value ||
     draft.value.method === "linux" ||
     draft.value.template_id > 0 ||
-    saved.value.some((name) => ["disk", "disk_type"].includes(name)),
+    saved.value.some((name) => diskNames().includes(name)),
 );
 const tells = computed(() => installs.value || draft.value.method === "ipxe" || saved.value.length > 0);
 
@@ -47,11 +47,10 @@ const variable = (name: string): WritableComputedRef<string> =>
 const edition = variable("windows_image");
 const key = variable("windows_product_key");
 const password = variable("windows_admin_password");
-const elsewhere = computed(() =>
-  windows.value
-    ? ["windows_image", "windows_product_key", "windows_admin_password", "windows_disk", "disk_type"]
-    : ["disk", "disk_type"],
-);
+const elsewhere = computed(() => [
+  ...(windows.value ? ["windows_image", "windows_product_key", "windows_admin_password"] : []),
+  ...diskNames(windows.value),
+]);
 </script>
 
 <template>

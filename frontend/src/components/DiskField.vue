@@ -4,7 +4,7 @@ import { computed, ref } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
 import SelectField from "@/components/SelectField.vue";
-import { withValue, wrongWith, type Values } from "@/utils/values";
+import { diskNames, withValue, wrongWith, type Values } from "@/utils/values";
 
 // Which disk is installed onto. That is two of the variables: one names the disk, and disk_type says where to look for the
 // only one. What has something above it that says so too can leave it to that (above). It is told what is wrong with any of
@@ -13,7 +13,7 @@ const props = defineProps<{ above?: string; windows?: boolean; help?: string; wr
 const variables = defineModel<Values>({ required: true });
 
 const NAMED = "named";
-const names = computed(() => (props.windows ? "windows_disk" : "disk"));
+const names = computed(() => diskNames(props.windows)[0]!);
 const options = computed(() => [
   ...(props.above ? [{ value: "", name: props.above }] : []),
   { value: props.above ? "auto" : "", name: "Automatic" },
