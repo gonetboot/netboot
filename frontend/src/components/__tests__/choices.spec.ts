@@ -120,6 +120,21 @@ describe("names and what each is", () => {
     expect(names(form)).toEqual(["packages"]);
   });
 
+  it("come and go as others of them have a field of their own", async () => {
+    const values = { disk: "/dev/sda", filesystem: "ext4", windows_disk: "1" };
+    const { form, now } = keep(NamesAndValues, values, { label: "V", without: ["disk"] });
+    expect(names(form)).toEqual(["filesystem", "windows_disk"]);
+    await form.setProps({ without: ["windows_disk"] });
+    expect(names(form)).toEqual(["disk", "filesystem"]);
+    await form.findAll("textarea")[1]!.setValue("xfs");
+    expect(now()).toEqual({ ...values, filesystem: "xfs" });
+
+    const added = form.findAll("button").at(-1)!;
+    await added.trigger("click");
+    await form.setProps({ without: ["windows_disk"] });
+    expect(names(form), "but not for the same ones once more").toEqual(["disk", "filesystem", ""]);
+  });
+
   it("say when one is there twice, and are made anew by what is said elsewhere", async () => {
     const { form } = keep(
       NamesAndValues,
