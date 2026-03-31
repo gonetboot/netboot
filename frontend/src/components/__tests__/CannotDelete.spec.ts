@@ -34,6 +34,15 @@ describe("the window that says why something can’t be deleted yet", () => {
     expect(names(open(machines, through))).toEqual(want);
   });
 
+  it.each([
+    [4, false],
+    [5, true],
+    [6, true],
+    [7, false],
+  ])("has five or six of them in one row (%i)", (n, inOne) => {
+    expect(open(web(n)).find(".nb-apps-six").exists()).toBe(inOne);
+  });
+
   it("leads to each of them, and has in a group those of its own", () => {
     const window = open([...web(2, 2), machineOf("db1", "installed", { id: 9 })], groups(2));
     expect(window.findAllComponents(RouterLinkStub).map((link) => link.props("to"))).toEqual([

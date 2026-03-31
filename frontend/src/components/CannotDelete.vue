@@ -29,7 +29,7 @@ const shown = computed(() => ({
 
 <template>
   <BaseWindow class="nb-window-md" :title="title" :lead="lead" @close="$emit('close')">
-    <div class="nb-soft nb-apps nb-apps-four">
+    <div class="nb-soft nb-apps nb-apps-four" :class="{ 'nb-apps-six': all === 5 || all === 6 }">
       <BaseApp
         v-for="group in shown.groups"
         :key="`group ${group.id}`"

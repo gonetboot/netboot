@@ -294,6 +294,12 @@
 .nb-apps-four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+// Five or six are better in one row than in two, where they fit.
+.nb-apps-six {
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 .nb-app {
   position: relative;
   display: grid;
