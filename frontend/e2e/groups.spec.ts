@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { expect, test } from "./test";
+
+test("a group is added, told what its machines boot, switched off and deleted", async ({ page }) => {
+  const window = page.getByRole("dialog");
+  const main = page.getByRole("main");
+  const title = page.getByRole("heading", { level: 1 });
+  const disk = page.getByLabel("Which disk");
+  const options = page.getByLabel("Extra kernel options");
+  const variables = page.getByRole("group", { name: "Variables" });
+  const more = main.getByRole("button", { name: "More" });
+  await expect(
+    await page.request.post("/api/v1/boot-entries", {
+      data: { name: "Debian for the web", arch: "x86_64", method: "linux" },
+    }),
+  ).toBeOK();
+
+  await page.goto("/groups");
+  await page.getByRole("button", { name: "Add group" }).first().click();
+  await expect(window.getByLabel("Name", { exact: true })).toBeFocused();
+  await page.keyboard.type("Front ends");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Whatever answers on port 443");
+  await window.getByRole("radio", { name: "Debian for the web" }).check();
+  await expect(window.getByText("Its machines start Debian for the web, once that is finished.")).toBeVisible();
+  await window.getByLabel("Name", { exact: true }).press("Enter");
+  await expect(page.getByText("Front ends is added.")).toBeVisible();
+  await expect(window).toBeHidden();
+
+  // A name is taken however it is written.
+  await page.getByRole("button", { name: "Add group" }).first().click();
+  await page.keyboard.type("front ENDS");
+  await page.keyboard.press("Enter");
+  await expect(window.getByLabel("Name", { exact: true })).toHaveAccessibleDescription(
+    "There is a group called Front ends already.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(window).toBeHidden();
+
+  // Its tile leads to it wherever that is pressed.
+  const tile = main.locator(".card", { has: page.getByRole("link", { name: "Front ends" }) });
+  await expect(tile).toContainText("No machines yet. Whatever answers on port 443.");
+  await tile.click();
+  await expect(title).toHaveText("Front ends");
+  await expect(page).toHaveURL(/\/groups\/\d+$/);
+  await expect(page.getByRole("radio", { name: "Debian for the web" })).toBeChecked();
+  await expect(page.getByText("Nothing yet. What its machines do is written down here.")).toBeVisible();
+  await expect(main.getByRole("button", { name: /^(Install|Start)/ }), "there is nobody to do it").toHaveCount(0);
+
+  // What it adds, and what is wrong with it is said where it is.
+  await page.getByLabel("Disk to install onto").selectOption("One I name");
+  await disk.fill("the first one");
+  await options.fill("quiet console=ttyS0,115200");
+  await variables.getByRole("button", { name: "Add one" }).click();
+  await page.keyboard.type("packages");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("htop nginx");
+  await expect(page.getByText("You changed 2 things")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(disk).toBeFocused();
+  await expect(disk).toHaveAccessibleDescription(/^This is the name of a disk/);
+  await disk.fill("sda");
+  await page.getByRole("radio", { name: "Each decides" }).check();
+  await page.getByRole("switch", { name: "They may boot from the network" }).uncheck();
+  await options.press("Enter");
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(title).toHaveText(/^Front ends\s*Network boot is off$/);
+
+  await page.reload();
+  await expect(disk).toHaveValue("/dev/sda");
+  await expect(options).toHaveValue("quiet console=ttyS0,115200");
+  await expect(variables.getByLabel("Value of packages")).toHaveValue("htop nginx");
+  await expect(page.getByRole("radio", { name: "Each decides" })).toBeChecked();
+  await expect(page.getByRole("switch")).not.toBeChecked();
+
+  await more.click();
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await expect(window.getByRole("heading", { level: 2 })).toHaveText("Delete Front ends?");
+  await expect(window.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await window.getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL("/groups");
+  await expect(page.getByText("Front ends is deleted.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Front ends" })).toHaveCount(0);
+});
+
+test("a viewer reads a group on a phone, all but its secrets, and can do nothing with it", async ({ page, people }) => {
+  const made = await page.request.post("/api/v1/groups", {
+    data: {
+      name: "Cluster workers",
+      description: "All of production",
+      cmdline: "console=ttyS0",
+      variables: { root_password: "a lantern in the harbor", timezone: "UTC" },
+    },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+
+  await people.become("piotr", "viewer");
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto("/groups");
+  await expect(page.getByRole("button", { name: "Add group" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Cluster workers" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cluster workers");
+  await expect(page.getByRole("definition")).toHaveText(["console=ttyS0", "Not shown", "UTC"]);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button").or(main.getByRole("textbox")).or(main.getByRole("radio"))).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  const at = `/api/v1${new URL(page.url()).pathname}`;
+  const sent = (await (await page.request.get(at)).json()) as Record<string, unknown>;
+  expect([sent.variables, sent.hidden_variables], "nor is it sent").toEqual([{ timezone: "UTC" }, ["root_password"]]);
+  const refused = await Promise.all([
+    page.request.delete(at),
+    ...["install", "start", "own-disk"].map((what) => page.request.post(`${at}/${what}`)),
+  ]);
+  expect(refused.map((answer) => answer.status())).toEqual([403, 403, 403, 403]);
+});
