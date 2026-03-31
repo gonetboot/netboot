@@ -278,7 +278,8 @@
   align-items: center;
   gap: px(16) px(22);
   padding: px(2) 0 px(6);
-  > .nb-ico-xl {
+  > .nb-ico-xl,
+  > .nb-folder-xl {
     @include media-breakpoint-down(sm) {
       --s: #{px(76)};
     }
@@ -297,6 +298,12 @@
   }
   @include media-breakpoint-down(sm) {
     gap: px(14) px(16);
+    > .nb-acts:has(> .btn) {
+      width: 100%;
+      > .btn {
+        flex: 1;
+      }
+    }
   }
 }
 .nb-hero-words {

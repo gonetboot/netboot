@@ -34,6 +34,7 @@ export interface BootEntry {
   lacks: string[]; // what is still to be said before a machine can boot it
   installs: boolean; // by itself, and does not only start
   template: Named | null; // the answer file that has it do so
+  usual_minutes: number | null; // that it takes to install here, if any install of it has ended
   machines: Machine[]; // that boot it, by their own choice or their group's
 }
 

@@ -1,0 +1,786 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { openApp, settled, type Opened } from "@/__tests__/app";
+import { machineOf } from "@/__tests__/fleet";
+import { refuse, signedIn, type Answer } from "@/__tests__/server";
+import type { BootEntry, Machine, MachineEvent } from "@/api/types";
+import type { State } from "@/content/states";
+import type { Asked, GroupInFull } from "@/features/groups/api";
+import { useToastsStore } from "@/stores/toasts";
+
+afterEach(() => vi.useRealTimers());
+
+// ---- what there is on this server
+
+const entry = (id: number, name: string, more: Partial<BootEntry> = {}): BootEntry => ({
+  id,
+  name,
+  slug: name.toLowerCase().replace(/ /g, "-"),
+  description: "",
+  icon: "debian",
+  arch: "x86_64",
+  method: "linux",
+  lacks: [],
+  installs: true,
+  template: null,
+  usual_minutes: null,
+  machines: [],
+  ...more,
+});
+const DEBIAN = entry(1, "Debian 13", { template: { id: 1, name: "debian-preseed" }, usual_minutes: 7 });
+const UBUNTU = entry(2, "Ubuntu 24.04", {
+  icon: "ubuntu",
+  template: { id: 2, name: "ubuntu-autoinstall" },
+  usual_minutes: 11,
+});
+const MEMTEST = entry(3, "Memtest86+ 7", { icon: "memory", method: "iso", installs: false });
+const RESCUE = entry(4, "Rescue shell", { icon: "rescue", installs: false, lacks: ["kernel"] });
+const WINDOWS = entry(5, "Windows Server 2025", { icon: "windows", method: "wimboot" });
+const ENTRIES = [DEBIAN, UBUNTU, MEMTEST, RESCUE, WINDOWS];
+
+let made = 0;
+// A machine that boots one of them, by its own choice or its group's.
+const boots = (name: string, what: BootEntry, state: State = "installed", more: Partial<Machine> = {}): Machine =>
+  machineOf(name, state, {
+    id: ++made,
+    group_id: 3,
+    boot_entry_id: what.id,
+    icon: what.icon,
+    system: what.name,
+    installs: what.installs,
+    lacks: what.lacks,
+    ...more,
+  });
+const NOTHING = { boot_entry_id: null, icon: "", system: "", installs: false, installed_at: null };
+const web = (n: number, what = DEBIAN): Machine[] =>
+  Array.from({ length: n }, (_, i) => boots(`web${String(i + 1).padStart(2, "0")}`, what));
+const WEB01 = boots("web01", DEBIAN);
+const WEB02 = boots("web02", DEBIAN);
+const WEB03 = boots("web03", DEBIAN, "installing", { percent: 57, minutes_left: 3 });
+
+const group = (id: number, name: string, more: Partial<GroupInFull> = {}): GroupInFull => ({
+  id,
+  name,
+  description: "",
+  boot_entry: null,
+  paused: false,
+  machines: [],
+  cmdline: "",
+  variables: {},
+  hidden_variables: [],
+  created_at: "2000-11-30T20:12:00Z",
+  updated_at: "2000-11-30T20:12:00Z",
+  ...more,
+});
+const WEB = group(3, "Web servers", {
+  description: "The public front ends",
+  boot_entry: { id: 1, name: "Debian 13", icon: "debian" },
+  machines: [WEB01, WEB02, WEB03],
+  cmdline: "console=ttyS0,115200",
+  variables: { disk: "/dev/sda", packages: "htop nginx" },
+});
+const EMPTY = group(6, "Databases");
+
+const event = (id: number, more: Partial<MachineEvent>): MachineEvent => ({
+  id,
+  at: "2000-12-24T09:00:00Z",
+  kind: "started",
+  machine: WEB03,
+  mac: "",
+  address: "",
+  system: "Debian 13",
+  person: "",
+  detail: "",
+  seconds: 0,
+  ...more,
+});
+
+// ---- how it is opened and read
+
+const ALL = "GET /groups";
+const lately = (id: number): string => `GET /events?group_id=${id}&limit=5`;
+
+// The page of a machine belongs to another feature, and is only led to from here.
+async function open(address: string, more: Record<string, Answer> = {}): Promise<Opened> {
+  const page = await openApp("/", {
+    "GET /auth": signedIn({ role: "operator" }),
+    "GET /boot-entries": { items: ENTRIES },
+    [ALL]: { items: [WEB, EMPTY] },
+    ...Object.fromEntries([WEB, EMPTY].map((one) => [`${ALL}/${one.id}`, one])),
+    ...Object.fromEntries([3, 6].map((id) => [lately(id), { items: [] }])),
+    ...more,
+  });
+  page.router.addRoute({ path: "/machines/:id", name: "machine", component: { render: () => null } });
+  await page.router.push(address);
+  await settled();
+  return page;
+}
+const openWeb = (of: Partial<GroupInFull>, more: Record<string, Answer> = {}): Promise<Opened> =>
+  open("/groups/3", { [`${ALL}/3`]: { ...WEB, ...of }, ...more });
+
+const plain = (words: string): string => words.replace(/\s+/g, " ").trim();
+const texts = (page: Opened, of: string): string[] => page.app.findAll(of).map((one) => plain(one.text()));
+const said = (): [string, string?][] =>
+  useToastsStore().items.map(({ words, more }) => (more ? [words, more] : [words]));
+const bar = (page: Opened): string => (page.app.find(".nb-save").exists() ? page.app.get(".nb-save p").text() : "");
+const wrong = (page: Opened, within = "main"): string[] => texts(page, `${within} .invalid-feedback`);
+// What stands in a tile, beneath its title.
+function tile(page: Opened, title: string): string {
+  const card = page.app.findAll("main .card").find((one) => one.get("h2").text() === title)!;
+  return plain(card.text().slice(card.get("header").text().length));
+}
+async function pick(page: Opened, name: string, within = "main"): Promise<void> {
+  const card = page.app.findAll(`${within} .nb-pick`).find((one) => one.get("b").text() === name)!;
+  await card.get("input").setValue();
+}
+async function choose(page: Opened, label: string, option: string): Promise<void> {
+  const select = page.field(label) as unknown as HTMLSelectElement;
+  select.value = [...select.options].find(({ text }) => text === option)!.value;
+  select.dispatchEvent(new Event("change"));
+  await settled();
+}
+const more = async (page: Opened, item: string): Promise<void> => {
+  await page.app.get("main .dropdown > button").trigger("click");
+  await page.press(item);
+};
+
+describe("the groups", () => {
+  it("say what their machines boot, and how these are doing", async () => {
+    const page = await open("/groups", {
+      [ALL]: {
+        items: [
+          group(1, "Storage", {
+            description: "Ceph hosts in rack 3.",
+            boot_entry: { id: 2, name: "Ubuntu 24.04", icon: "ubuntu" },
+            machines: [
+              boots("ceph01", UBUNTU, "stopped"),
+              boots("ceph02", UBUNTU, "silent"),
+              boots("ceph03", RESCUE, "cannot_boot"),
+              boots("ceph04", UBUNTU, "booting"),
+              boots("ceph05", UBUNTU, "installing"),
+              boots("ceph06", UBUNTU, "own_disk"),
+            ],
+          }),
+          group(2, "Hypervisors", { machines: [boots("pve01", DEBIAN, "ready")] }),
+          group(4, "Workers", { machines: ["ready", "ready", "installed"].map((s) => boots("w", DEBIAN, s as State)) }),
+          { ...EMPTY, paused: true },
+        ],
+      },
+    });
+    expect(
+      page.app
+        .findAll("main .card")
+        .map((one) => [
+          ...one.findAll("h2, p").map((words) => plain(words.text())),
+          one.findAll(".badge").map((chip) => chip.text()),
+        ]),
+    ).toEqual([
+      ["Storage", "6 machines. Ceph hosts in rack 3.", "Ubuntu 24.04", ["3 stopped", "2 installing"]],
+      ["Hypervisors", "1 machine.", "Each decides for itself", ["1 at its next boot"]],
+      ["Workers", "3 machines.", "Each decides for itself", ["2 at their next boot", "1 installed"]],
+      ["Databases", "No machines yet.", "Each decides for itself", ["Network boot is off"]],
+    ]);
+    await page.app.get("main .card a").trigger("click");
+    await settled();
+    expect(page.at()).toBe("/groups/1");
+  });
+
+  it("say what they are for while there are none", async () => {
+    const page = await open("/groups", { [ALL]: { items: [] } });
+    expect(texts(page, ".nb-empty")[0]).toMatch(/^No groups yet A group says what its machines boot/);
+    await page.app.get(".nb-empty button").trigger("click");
+    expect(page.app.get("dialog h2").text()).toBe("Add a group");
+  });
+
+  it("are only looked at by a viewer", async () => {
+    const page = await open("/groups", { "GET /auth": signedIn({ role: "viewer" }), [ALL]: { items: [] } });
+    expect(page.app.find("main button").exists()).toBe(false);
+  });
+
+  it("follow what the machines are doing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const page = await open("/groups");
+    page.server.answers[ALL] = { items: [EMPTY] };
+    vi.advanceTimersByTime(10_000);
+    await settled();
+    expect(page.app.findAll("main .card")).toHaveLength(1);
+  });
+});
+
+describe("another group", () => {
+  const add = async (page: Opened): Promise<void> => {
+    await page.app.get("dialog form").trigger("submit");
+    await settled();
+  };
+
+  it("is shown while it is made, and is in the list then", async () => {
+    const page = await open("/groups", { "POST /groups": EMPTY });
+    await page.press("Add group");
+    expect(document.activeElement).toBe(page.field("Name"));
+    const look = (): string => texts(page, ".nb-look")[0]!;
+    expect(look()).toBe("A new groupEach of its machines boots what it is set to itself.");
+    expect(texts(page, "dialog .nb-pick")).toEqual([
+      "Each decidesfor itself",
+      "Debian 13",
+      "Ubuntu 24.04",
+      "Memtest86+ 7",
+      "Rescue shellIncomplete",
+      "Windows Server 2025",
+    ]);
+    await page.fill("Name", "Databases");
+    for (const [name, says] of [
+      ["Memtest86+ 7", "start Memtest86+ 7."],
+      ["Rescue shell", "start Rescue shell, once that is finished."],
+      ["Ubuntu 24.04", "install Ubuntu 24.04."],
+    ]) {
+      await pick(page, name!, "dialog");
+      expect(look()).toBe(`DatabasesIts machines ${says}`);
+    }
+    expect(page.app.findAll(".nb-look .nb-of-ubuntu")).toHaveLength(3);
+
+    page.server.answers[ALL] = { items: [EMPTY] };
+    await add(page);
+    expect(page.server.asked).toHaveBeenCalledWith("POST /groups", {
+      name: "Databases",
+      description: "",
+      boot_entry_id: 2,
+    });
+    expect(said()).toEqual([
+      ["Databases is added.", "It has a folder on this page, and is empty until you move machines into it."],
+    ]);
+    expect([page.app.findAll("main .card").length, page.app.find("dialog").exists()]).toEqual([1, false]);
+  });
+
+  it("can be made before there is anything to boot", async () => {
+    const page = await open("/groups", { "GET /boot-entries": { items: [] }, "POST /groups": EMPTY });
+    await page.press("Add group");
+    expect(page.app.get("dialog fieldset").text()).toContain("There is nothing to boot yet.");
+    await page.fill("Name", "Databases");
+    await page.fill("Description optional", "All of PostgreSQL");
+    await add(page);
+    expect(page.server.asked).toHaveBeenCalledWith("POST /groups", {
+      name: "Databases",
+      description: "All of PostgreSQL",
+      boot_entry_id: null,
+    });
+  });
+
+  it("says what is wrong at each field, or over them", async () => {
+    const taken = "There is a group called Web servers already.";
+    const page = await open("/groups", {
+      "GET /boot-entries": refuse(500, "The database is busy."),
+      "POST /groups": refuse(422, `name: ${taken}`, { fields: { name: taken } }),
+    });
+    await page.press("Add group");
+    expect(wrong(page, "dialog"), "what there is to boot can’t be read").toEqual(["The database is busy."]);
+    await add(page);
+    expect(wrong(page, "dialog")).toEqual([taken, "The database is busy."]);
+    expect(document.activeElement).toBe(page.field("Name"));
+    expect(page.app.find("dialog [role=alert]").exists()).toBe(false);
+    page.server.answers["POST /groups"] = refuse(500, "The database does not answer.");
+    await add(page);
+    expect(page.app.get("dialog [role=alert]").text()).toBe("The database does not answer.");
+    await page.press("Cancel");
+    expect(page.app.find("dialog").exists()).toBe(false);
+  });
+});
+
+describe("one group", () => {
+  it("has its machines, what they boot, what it adds, and what happened lately", async () => {
+    const page = await open("/groups/3", {
+      [lately(3)]: {
+        items: [
+          event(9, {}),
+          event(8, { kind: "to_install", person: "alice" }),
+          event(4, { kind: "finished", machine: WEB01, seconds: 425 }),
+        ],
+      },
+    });
+    expect(document.title).toBe("Web servers · Netboot");
+    expect(texts(page, ".nb-hero-words")).toEqual(["Web servers 3 machines. The public front ends."]);
+    expect(texts(page, "main .nb-app")).toEqual(["web01", "web02", "web033 min left"]);
+    expect(page.app.findAll("main .nb-app").map((one) => one.attributes("href"))).toEqual(
+      WEB.machines.map(({ id }) => `/machines/${id}`),
+    );
+    expect(page.app.get<HTMLInputElement>("main .nb-pick input:checked").element.value).toBe("1");
+    expect(page.field("Which disk").value).toBe("/dev/sda");
+    expect(page.field("Extra kernel options").value).toBe("console=ttyS0,115200");
+    const [, variables] = page.app.findAll("main fieldset");
+    expect(variables!.findAll("input").map(({ element }) => element.value)).toEqual(["packages"]);
+    expect(texts(page, "main .nb-row-words")).toEqual([
+      "web03 Began installing Debian 13",
+      "web03 Was asked to install by alice",
+      "web01 Finished installing Debian 13, in 7 minutes",
+    ]);
+  });
+
+  it("is changed, and only that is sent", async () => {
+    const page = await open("/groups/3");
+    await pick(page, "Ubuntu 24.04");
+    await choose(page, "Disk to install onto", "As the boot entry says");
+    await page.fill("Description", "");
+    expect(bar(page)).toBe("You changed 3 things");
+    const saved = {
+      ...WEB,
+      description: "",
+      boot_entry: { id: 2, name: "Ubuntu 24.04", icon: "ubuntu" },
+      variables: { packages: "htop nginx" },
+    };
+    page.server.answers["PATCH /groups/3"] = page.server.answers[`${ALL}/3`] = saved;
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", {
+      description: "",
+      boot_entry_id: 2,
+      variables: { packages: "htop nginx" },
+    });
+    expect([bar(page), said(), texts(page, ".nb-hero p")]).toEqual(["", [["Saved."]], ["3 machines."]]);
+  });
+
+  it("can be told all there is to say of one", async () => {
+    const page = await open("/groups/6", {
+      "PATCH /groups/6": (body: unknown) => ({ ...EMPTY, ...(body as object) }),
+    });
+    await page.fill("Name", "Postgres");
+    await page.fill("Description", "Three of them");
+    await page.fill("Extra kernel options", "quiet");
+    await page.press("Add one");
+    const [, variables] = page.app.findAll("main fieldset");
+    await variables!.get("input").setValue("timezone");
+    await variables!.get("textarea").setValue("UTC");
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/6", {
+      name: "Postgres",
+      description: "Three of them",
+      cmdline: "quiet",
+      variables: { timezone: "UTC" },
+    });
+  });
+
+  it("can leave it to each of its machines what it boots", async () => {
+    const page = await open("/groups/3", { "PATCH /groups/3": { ...WEB, boot_entry: null } });
+    await pick(page, "Each decides");
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { boot_entry_id: null });
+  });
+
+  it("names a disk as what it boots does", async () => {
+    const variables = { disk: "/dev/nvme0n1" };
+    const page = await open("/groups/6", {
+      [`${ALL}/6`]: { ...EMPTY, variables },
+      "PATCH /groups/6": (body: unknown) => ({ ...EMPTY, ...(body as object) }),
+    });
+    expect(page.field("Which disk").value).toBe("/dev/nvme0n1");
+    await pick(page, "Windows Server 2025");
+    const [, others] = page.app.findAll("main fieldset");
+    expect(
+      others!.findAll("input").map(({ element }) => element.value),
+      "it means nothing to Windows",
+    ).toEqual(["disk"]);
+    await choose(page, "Disk to install onto", "One I name");
+    await page.fill("Which disk", "1");
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/6", {
+      boot_entry_id: 5,
+      variables: { ...variables, windows_disk: "1" },
+    });
+  });
+
+  it("says what is wrong at each field", async () => {
+    const fields = {
+      name: "There is a group called Databases already.",
+      cmdline: "This has no more than one line.",
+      variables: "timezone is one that this server does not know.",
+      boot_entry_id: "This boot entry is not here.",
+      description: "This is too long.",
+    };
+    const page = await open("/groups/3", {
+      "PATCH /groups/3": refuse(422, "There is something wrong.", { fields }),
+    });
+    await page.fill("Name", "databases");
+    await page.press("Save");
+    expect(wrong(page)).toEqual([
+      fields.boot_entry_id,
+      fields.cmdline,
+      fields.variables,
+      fields.name,
+      fields.description,
+    ]);
+    expect(document.activeElement, "the first of them").toBe(page.field("Extra kernel options"));
+  });
+
+  it("asks before it is left with something that is not saved", async () => {
+    const page = await open("/groups/3");
+    await page.fill("Name", "Front ends");
+    await page.app.get("a.nb-back").trigger("click");
+    await settled();
+    expect(page.at()).toBe("/groups/3");
+    expect(page.app.find("dialog .nb-folder").exists()).toBe(true);
+  });
+
+  it("keeps up with its machines, and not over what somebody is writing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const page = await open("/groups/3");
+    await page.fill("Name", "Front ends");
+    page.server.answers[`${ALL}/3`] = { ...WEB, machines: [WEB01] };
+    page.server.answers[lately(3)] = { items: [event(1, {})] };
+    vi.advanceTimersByTime(10_000);
+    await settled();
+    expect(texts(page, "main .nb-app")).toEqual(["web01"]);
+    expect(texts(page, "main .nb-row-words")).toHaveLength(1);
+    expect(page.field("Name").value).toBe("Front ends");
+  });
+
+  it("has nobody in it at first, and nothing that happened", async () => {
+    const page = await open("/groups/6");
+    expect(texts(page, ".nb-hero-words")).toEqual(["Databases No machines yet."]);
+    expect(tile(page, "Its machines")).toBe("Nobody yet. Choose this group for a machine, and its icon is here.");
+    expect(tile(page, "Lately")).toBe("Nothing yet. What its machines do is written down here.");
+  });
+
+  it("says that it can’t tell what happened, and shows the rest", async () => {
+    const page = await open("/groups/3", { [lately(3)]: refuse(500, "The database is busy.") });
+    expect(tile(page, "Lately")).toBe("The database is busy.");
+    expect(page.field("Name").value).toBe("Web servers");
+  });
+
+  it("shows what it boots while the rest there is to boot can’t be read", async () => {
+    const page = await open("/groups/3", { "GET /boot-entries": refuse(500, "The database is busy.") });
+    expect(texts(page, "main .nb-pick")).toEqual(["Each decidesfor itself", "Debian 13"]);
+    expect(wrong(page)).toEqual(["The database is busy."]);
+  });
+
+  it("does not show all its machines at first when there are very many", async () => {
+    const few = await openWeb({ machines: web(60) });
+    expect(few.app.findAll("main .nb-app")).toHaveLength(60);
+
+    const page = await openWeb({ machines: web(1200) });
+    expect(texts(page, "main .nb-app").slice(-2)).toEqual(["web24", "+1,176and more"]);
+    await page.press("+1,176and more");
+    expect(page.app.findAll("main .nb-app")).toHaveLength(1200);
+    expect(document.activeElement!.textContent, "the first that was not there").toBe("web25");
+  });
+
+  it("is not there, or not any more", async () => {
+    const page = await open("/groups/99", {
+      [`${ALL}/99`]: refuse(404, "This group is not here."),
+      [lately(99)]: { items: [] },
+    });
+    expect(page.app.get("h1").text()).toBe("There is nothing here");
+    expect(page.app.get("a.nb-back").attributes("href")).toBe("/groups");
+  });
+
+  it("is only read by a viewer, without its secrets", async () => {
+    const page = await openWeb(
+      { hidden_variables: ["root_password"], paused: true },
+      { "GET /auth": signedIn({ role: "viewer" }) },
+    );
+    expect(page.app.findAll("main :is(button, input, select, textarea)")).toEqual([]);
+    expect(tile(page, "What they boot")).toBe("Debian 13");
+    expect(page.app.get("main a.nb-row").attributes("href")).toBe("/boot-entries/1");
+    expect(texts(page, "main .nb-facts > *")).toEqual([
+      "Extra kernel options",
+      "console=ttyS0,115200",
+      "disk",
+      "/dev/sda",
+      "packages",
+      "htop nginx",
+      "root_password",
+      "Not shown",
+    ]);
+    expect(tile(page, "Network boot")).toContain("Until somebody switches it on, they boot from their own disks");
+    expect(page.server.asked, "they choose nothing").not.toHaveBeenCalledWith("GET /boot-entries");
+  });
+
+  it("tells a viewer that it says nothing", async () => {
+    const page = await open("/groups/6", { "GET /auth": signedIn({ role: "viewer" }) });
+    expect(
+      ["Its machines", "What they boot", "What it adds", "Network boot"].map((title) => tile(page, title)),
+    ).toEqual(["Nobody yet.", "Each decides for itself", "Nothing.", "They may boot from the network."]);
+  });
+});
+
+describe("a group whose network boot is off", () => {
+  it("is switched off, and its machines are on their own disks", async () => {
+    const page = await open("/groups/3");
+    const off = { ...WEB, paused: true, machines: [WEB01, WEB03] };
+    page.server.answers["PATCH /groups/3"] = page.server.answers[`${ALL}/3`] = off;
+    const about = (): string => tile(page, "Network boot");
+    expect(about()).toContain("Switch it off during maintenance");
+    await page.app.get("main .form-switch input").setValue(false);
+    expect(about()).toContain("Until you switch it on");
+    expect(page.app.find(".nb-hero .badge").exists(), "it is not saved yet").toBe(false);
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { paused: true });
+    expect(texts(page, ".nb-hero .badge")).toEqual(["Network boot is off"]);
+    expect(texts(page, "main .nb-app"), "what goes on is not stopped by it").toEqual([
+      "web01Own disk",
+      "web033 min left",
+    ]);
+  });
+
+  it("does not have its machines install, and says why", async () => {
+    const page = await openWeb({ paused: true });
+    await page.press("Install all again…");
+    expect(page.app.find("dialog").exists()).toBe(false);
+    expect(said()).toEqual([["Nothing would happen.", "Network boot is off for Web servers. Switch it on first."]]);
+  });
+});
+
+describe("having all machines of a group install", () => {
+  // What the window says: its title, the sentence under it, what will change, and its button.
+  interface Window {
+    title: string;
+    why: string;
+    will: string[];
+    act: string;
+  }
+  async function ask(page: Opened): Promise<Window> {
+    await page.app.get("main .nb-hero .nb-acts > .btn").trigger("click");
+    await settled();
+    return {
+      title: page.app.get("dialog h2").text(),
+      why: page.app.get("dialog p").text(),
+      will: page.app.findAll("dialog .nb-will li").map((one) => {
+        const what = one.get("b").text();
+        return `${what} | ${plain(one.text()).slice(what.length)}`;
+      }),
+      act: page.app.get("dialog .nb-ask-acts .btn:last-child").text(),
+    };
+  }
+  const button = (page: Opened): string => page.app.get("main .nb-hero .nb-acts > .btn").text();
+
+  it("says before what will come of it", async () => {
+    const page = await open("/groups/3");
+    expect(button(page)).toBe("Install all again…");
+    expect(await ask(page)).toEqual<Window>({
+      title: "Install all 3 again?",
+      why:
+        "Every machine in Web servers installs from the start the next time it boots. " +
+        "web03 is installing now, and starts over.",
+      will: [
+        "Everything on their disks goes | The installers use the whole disk.",
+        "They install Debian 13 | With the answer file debian-preseed.",
+        "About 7 minutes each | Going by the last ones here.",
+        "Then they boot from their own disks | As they do now.",
+      ],
+      act: "Install all again",
+    });
+    expect(page.app.find("dialog .btn-danger").exists()).toBe(true);
+    expect(page.app.findAll("dialog .nb-folder .nb-ico")).toHaveLength(3);
+    await page.press("Cancel");
+    expect(page.app.find("dialog").exists()).toBe(false);
+  });
+
+  it("names those that stay as they are", async () => {
+    const page = await openWeb({
+      machines: [
+        ...web(2),
+        boots("web03", UBUNTU, "booting"),
+        boots("web04", UBUNTU, "installing"),
+        boots("web05", MEMTEST, "own_disk"),
+        boots("web06", RESCUE, "cannot_boot"),
+        machineOf("web07", "nothing", { ...NOTHING, id: 107 }),
+        machineOf("web08", "nothing", { ...NOTHING, id: 108 }),
+      ],
+    });
+    expect(await ask(page)).toEqual<Window>({
+      title: "Install 4 of 8 again?",
+      why:
+        "4 machines in Web servers install from the start the next time they boot. " +
+        "web03 and web04 are installing now, and start over.",
+      will: [
+        "Everything on their disks goes | The installers use the whole disk.",
+        "2 install Debian 13 | With the answer file debian-preseed.",
+        "2 install Ubuntu 24.04 | With the answer file ubuntu-autoinstall.",
+        "About 7 to 11 minutes each | Going by the last ones here.",
+        "Then they boot from their own disks | As they do now.",
+        "web07 and web08 stay as they are | No boot entry is set.",
+        "web05 stays as it is | Memtest86+ 7 only starts, and installs nothing.",
+        "web06 stays as it is | Rescue shell is not finished, and can’t be started.",
+      ],
+      act: "Install 4 again",
+    });
+  });
+
+  it("speaks of one machine as of one", async () => {
+    const page = await openWeb({ machines: [boots("web01", DEBIAN, "installing", { installed_at: null })] });
+    expect(button(page)).toBe("Install it…");
+    expect(await ask(page)).toEqual<Window>({
+      title: "Install web01?",
+      why: "web01 installs from the start the next time it boots. web01 is installing now, and starts over.",
+      will: [
+        "Everything on its disk goes | The installer uses the whole disk.",
+        "It installs Debian 13 | With the answer file debian-preseed.",
+        "About 7 minutes | Going by the last ones here.",
+        "Then it boots from its own disk | As it does now.",
+      ],
+      act: "Install it",
+    });
+  });
+
+  it("does not guess how long it takes, nor what a machine does that is asked already", async () => {
+    const page = await openWeb({
+      machines: [boots("web01", DEBIAN, "ready"), boots("web02", { ...WINDOWS, id: 5 }), boots("web03", DEBIAN)],
+    });
+    const { will } = await ask(page);
+    expect(will).toEqual([
+      "Everything on their disks goes | The installers use the whole disk.",
+      "2 install Debian 13 | With the answer file debian-preseed.",
+      "web02 installs Windows Server 2025 | ",
+      "Then they boot from their own disks | ",
+    ]);
+  });
+
+  it("is for what only starts another question, and wipes nothing", async () => {
+    const page = await openWeb({
+      machines: web(3, MEMTEST).map((one, i) => ({ ...one, state: i ? "own_disk" : "installing" }) as Machine),
+    });
+    expect(button(page)).toBe("Start Memtest86+ 7 on all…");
+    expect(await ask(page)).toEqual<Window>({
+      title: "Start Memtest86+ 7 on all 3?",
+      why:
+        "Every machine in Web servers starts it the next time it boots. " +
+        "web01 is installing now, and gives that up.",
+      will: [
+        "Nothing on their disks is wiped | What is started installs nothing by itself.",
+        "They start Memtest86+ 7 | Only that once.",
+        "Then they boot from their own disks | As they do now.",
+      ],
+      act: "Start all",
+    });
+    expect(page.app.find("dialog .btn-danger").exists()).toBe(false);
+    page.server.answers["POST /groups/3/start"] = { asked: 3, not_asked: [] } satisfies Asked;
+    await page.press("Start all");
+    expect(page.server.asked).toHaveBeenCalledWith("POST /groups/3/start");
+    expect(said()).toEqual([["3 machines start at their next boot.", "Restart them, and it begins."]]);
+  });
+
+  it("can start several systems at once", async () => {
+    const shell = entry(9, "Shell", { installs: false });
+    const page = await openWeb({
+      machines: [boots("web01", MEMTEST, "own_disk"), boots("web02", shell, "own_disk")],
+    });
+    expect(button(page)).toBe("Start what they boot on all…");
+    const { title, will } = await ask(page);
+    expect(title).toBe("Start what they boot on all 2?");
+    expect(will.slice(1, 3)).toEqual([
+      "web01 starts Memtest86+ 7 | Only that once.",
+      "web02 starts Shell | Only that once.",
+    ]);
+  });
+
+  it("is not offered where nobody has anything to boot", async () => {
+    const page = await openWeb({ machines: [machineOf("web01", "nothing", NOTHING), boots("web02", RESCUE)] });
+    expect(page.app.find("main .nb-hero .nb-acts > .btn").exists()).toBe(false);
+  });
+
+  it("goes by what is saved, and says so of what is not", async () => {
+    const page = await open("/groups/3");
+    await pick(page, "Ubuntu 24.04");
+    const { will } = await ask(page);
+    expect(will.slice(0, 3)).toEqual([
+      "What you changed does not count | It is not saved yet.",
+      "Everything on their disks goes | The installers use the whole disk.",
+      "They install Debian 13 | With the answer file debian-preseed.",
+    ]);
+  });
+
+  it.each<[Asked, [string, string]]>([
+    [{ asked: 6, not_asked: [] }, ["6 machines install at their next boot.", "Restart them, and it begins."]],
+    [
+      { asked: 1, not_asked: [{ id: 7, name: "web07", why: "No boot entry is set." }] },
+      ["1 machine installs at its next boot.", "Restart the others. web07 stays as it is."],
+    ],
+    [
+      { asked: 1200, not_asked: ["a", "b", "c", "d", "e"].map((name, id) => ({ id, name, why: "" })) },
+      ["1,200 machines install at their next boot.", "Restart the others. a, b, c and 2 more stay as they are."],
+    ],
+    [
+      { asked: 0, not_asked: [{ id: 7, name: "web07", why: "No boot entry is set." }] },
+      ["No machine was asked.", "What they are set to has changed in the meantime."],
+    ],
+  ])("says who will (%#)", async (answer, words) => {
+    const page = await open("/groups/3", { "POST /groups/3/install": answer });
+    await ask(page);
+    page.server.answers[`${ALL}/3`] = { ...WEB, machines: [boots("web01", DEBIAN, "ready")] };
+    await page.press("Install all again");
+    expect(said()).toEqual([words]);
+    expect(page.app.find("dialog").exists()).toBe(false);
+    expect(texts(page, "main .nb-app")).toEqual(["web01Next boot"]);
+  });
+
+  it("says in the window what goes wrong", async () => {
+    const off = "Network boot is off for Web servers, so nothing would happen. Switch it on first.";
+    const page = await open("/groups/3", { "POST /groups/3/install": refuse(409, off) });
+    await ask(page);
+    await page.press("Install all again");
+    expect(page.app.get("dialog [role=alert]").text()).toBe(off);
+  });
+
+  it("is asked again when starting has become installing in the meantime", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const page = await openWeb({ machines: web(2, MEMTEST) });
+    await ask(page);
+    page.server.answers[`${ALL}/3`] = WEB;
+    vi.advanceTimersByTime(10_000);
+    await settled();
+    expect(page.app.find("dialog").exists()).toBe(false);
+    expect(button(page)).toBe("Install all again…");
+  });
+});
+
+describe("what else can be done with a group", () => {
+  it("is sending its machines to their own disks", async () => {
+    const page = await open("/groups/3", { "POST /groups/3/own-disk": undefined });
+    page.server.answers[`${ALL}/3`] = { ...WEB, machines: [WEB01] };
+    await more(page, "Send all to their own disks");
+    expect(page.server.asked).toHaveBeenCalledWith("POST /groups/3/own-disk");
+    expect(said()).toEqual([["They boot from their own disks.", "None of them installs until you ask again."]]);
+    expect(texts(page, "main .nb-app")).toEqual(["web01"]);
+
+    page.server.answers["POST /groups/3/own-disk"] = refuse(500, "The database is busy.");
+    await more(page, "Send all to their own disks");
+    expect(said().at(-1)).toEqual(["That did not work.", "The database is busy."]);
+  });
+
+  it.each([
+    [WEB.machines, "3 machines are still in it. Move them to another group, or take them out."],
+    [[WEB01], "One machine is still in it. Move it to another group, or take it out."],
+  ])("is not deleting it while it has machines (%#)", async (machines, why) => {
+    const page = await openWeb({ machines });
+    await more(page, "Delete…");
+    expect(texts(page, "dialog h2, dialog p")).toEqual(["Web servers can’t be deleted yet", why]);
+    expect(texts(page, "dialog .nb-app")).toEqual(machines.map(({ name }) => name));
+    await page.press("Close");
+    expect(page.app.find("dialog").exists()).toBe(false);
+  });
+
+  it("is deleting it, with whatever was not saved", async () => {
+    const page = await open("/groups/6", { "DELETE /groups/6": undefined });
+    expect(texts(page, "main .dropdown-item"), "there is nobody to send anywhere").toEqual(["Delete…"]);
+    await page.fill("Name", "Postgres");
+    await more(page, "Delete…");
+    expect(texts(page, "dialog h2, dialog p, dialog .nb-will li")).toEqual([
+      "Delete Databases?",
+      "No machine is in it, so none notices.",
+      "The group goes, and what it addsThis can’t be undone.",
+    ]);
+    page.server.answers[ALL] = { items: [WEB] };
+    await page.press("Delete");
+    expect([page.at(), said()]).toEqual(["/groups", [["Databases is deleted."]]]);
+    expect(page.app.findAll("main .card")).toHaveLength(1);
+  });
+
+  it("leaves what it boots, and says why when it can’t be deleted", async () => {
+    const inIt = "web10 is still in it. Move it to another group, or take it out.";
+    const page = await openWeb({ machines: [] }, { "DELETE /groups/3": refuse(409, inIt) });
+    await more(page, "Delete…");
+    expect(texts(page, "dialog .nb-will li").at(-1)).toBe("Debian 13 staysWhat it boots is not deleted with it.");
+    await page.press("Delete");
+    expect(page.app.get("dialog [role=alert]").text()).toBe(inIt);
+    await page.press("Cancel");
+    expect(page.app.find("dialog").exists()).toBe(false);
+  });
+});

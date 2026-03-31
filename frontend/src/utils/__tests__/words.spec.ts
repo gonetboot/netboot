@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { capital, count, listed, sentence } from "@/utils/words";
+import { capital, count, listed, sentence, some } from "@/utils/words";
 
 describe("words", () => {
   it("say how many there are of something", () => {
@@ -21,6 +21,16 @@ describe("words", () => {
       "a phone",
       "a phone and a tablet",
       "a phone, a tablet and 2 computers",
+    ]);
+  });
+
+  it("name a few of many", () => {
+    const web = (n: number): string[] => Array.from({ length: n }, (_, i) => `web${i + 1}`);
+    expect([1, 4, 5, 1203].map((n) => some(web(n)))).toEqual([
+      "web1",
+      "web1, web2, web3 and web4",
+      "web1, web2, web3 and 2 more",
+      "web1, web2, web3 and 1,200 more",
     ]);
   });
 

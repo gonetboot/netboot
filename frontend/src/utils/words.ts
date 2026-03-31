@@ -10,6 +10,10 @@ export function listed(words: string[]): string {
   return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
 
+// some is names as a sentence has them: all of a few, and of many the first and how many more there are.
+export const some = (names: string[]): string =>
+  listed(names.length > 4 ? [...names.slice(0, 3), `${(names.length - 3).toLocaleString("en-US")} more`] : names);
+
 // capital begins words with a capital letter, for where they stand by themselves: Yesterday.
 export const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 
