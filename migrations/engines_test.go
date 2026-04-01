@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -54,6 +55,16 @@ func TestUpMakesTheSchemaOnce(t *testing.T) {
 	wg.Wait()
 	check.Equal(t, "what is left to do", pending(t, gdb), []string(nil))
 	check.OK(t, migrations.Verify(gdb))
+}
+
+func TestDatabasesOnOneServerDoNotWaitForEachOther(t *testing.T) {
+	t.Parallel()
+	one, other := testsupport.EmptyDB(t), testsupport.EmptyDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	check.OK(t, migrations.Locked(ctx, one, func() error {
+		return migrations.Locked(ctx, other, func() error { return nil })
+	}))
 }
 
 func TestUpStopsWhenTheServerIsToldTo(t *testing.T) {
