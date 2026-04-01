@@ -300,6 +300,7 @@
 .toast-container {
   inset: auto auto px(34) 50%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   max-width: calc(100% - #{px(32)});
   margin: 0;
