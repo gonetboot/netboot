@@ -46,9 +46,12 @@
 }
 // Of so many more that are not shown.
 .nb-ico-more {
-  background: var(--nb-tile);
+  background: var(--nb-soft);
   color: var(--nb-ink);
   font-weight: 700;
+  .nb-soft & {
+    background: var(--nb-tile);
+  }
 }
 // Of something that is not there.
 .nb-ico-none {
@@ -65,7 +68,7 @@
   background: var(--nb-soft);
   box-shadow: inset 0 0 0 2px var(--nb-line-2);
   color: var(--nb-mut);
-  :is(.nb-soft, .nb-look, .nb-folder) & {
+  :is(.nb-soft, .nb-look) & {
     background: var(--nb-tile);
   }
   .nb-hero & {
@@ -169,11 +172,11 @@
       font-size: 56cqw;
     }
   }
-  .nb-ico-waiting {
-    box-shadow: inset 0 0 0 1px var(--nb-line-2);
-  }
   .nb-ico-none {
     border-width: 1px;
+  }
+  .nb-look & {
+    background: var(--nb-tile);
   }
   .nb-hero & {
     background: var(--nb-tile);
@@ -191,6 +194,12 @@
 }
 .nb-folder-xs {
   --s: #{px(42)};
+}
+.nb-folder-sm,
+.nb-folder-xs {
+  .nb-ico-waiting {
+    box-shadow: inset 0 0 0 1px var(--nb-line-2);
+  }
 }
 .nb-folder-empty {
   grid-template-columns: auto;
@@ -293,6 +302,12 @@
 // In a window there is room for more than four, but not for much of them.
 .nb-apps-four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+// Five or six are better in one row than in two, where they fit.
+.nb-apps-six {
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 .nb-app {
   position: relative;

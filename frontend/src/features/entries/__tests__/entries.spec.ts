@@ -22,6 +22,7 @@ const entry = (id: number, name: string, more: Partial<EntryInFull> = {}): Entry
   lacks: [],
   installs: false,
   template: null,
+  usual_minutes: null,
   machines: [],
   kernel: "",
   initrds: [],

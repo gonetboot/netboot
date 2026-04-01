@@ -16,6 +16,7 @@ package entries_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/middlewares/response"
@@ -50,7 +51,7 @@ func TestAnOperatorSaysWhatMachinesCanBoot(t *testing.T) {
 	at := fmt.Sprint("/api/v1/boot-entries/", made["id"])
 	want := body{
 		"name": "Debian 13", "slug": "debian-13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux",
-		"lacks": list{"kernel"}, "installs": true, "template": body{"id": float64(preseed.ID), "name": "debian-preseed"},
+		"lacks": list{"kernel"}, "installs": true, "template": body{"id": float64(preseed.ID), "name": "debian-preseed"}, "usual_minutes": nil,
 		"kernel": "", "initrds": list{"/media/initrd.gz"}, "cmdline": "auto=true", "files": body{}, "wimboot_args": "", "image": "", "script": "",
 		"variables": body{"filesystem": "ext4"}, "hidden_variables": list{}, "groups": list{}, "machines": list{},
 	}
@@ -80,7 +81,7 @@ func TestAnOperatorSaysWhatMachinesCanBoot(t *testing.T) {
 	check.Equal(t, "how that one is doing", one["machines"].(list)[0].(body)["state"], any("own_disk"))
 	check.Equal(t, "what a list says", without(one, "id", "machines"), body{
 		"name": "Debian 13", "slug": "debian-13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux",
-		"lacks": list{}, "installs": false, "template": nil,
+		"lacks": list{}, "installs": false, "template": nil, "usual_minutes": nil,
 	})
 
 	check.OK(t, server.DB.Model(web).Update("boot_entry_id", nil).Error)
@@ -111,6 +112,28 @@ func TestWhoeverMayOnlyLookIsToldNoSecrets(t *testing.T) {
 	for _, answer := range []*apptest.Answer{operator.Get(at), operator.Patch(at, body{"description": "The usual one"}), server.As(models.RoleAdmin).Get(at)} {
 		got := apptest.Read[body](answer.Is(200))
 		check.Equal(t, "all of them, and none is hidden", []any{got["variables"], got["hidden_variables"]}, []any{all, list{}})
+	}
+}
+
+func TestAnEntrySaysHowLongItUsuallyTakes(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	viewer, web01 := server.As(models.RoleViewer), seed.Machine(t, server.DB, "web01")
+	for name, each := range map[string]struct {
+		took    time.Duration
+		minutes any
+	}{"Debian 13": {7*time.Minute + 20*time.Second, 7.0}, "Alpine": {20 * time.Second, 1.0}, "Never tried": {0, nil}} {
+		entry := seed.Entry(t, server.DB, name)
+		if each.took > 0 {
+			seed.Install(t, server.DB, web01, entry, func(i *models.Install) {
+				i.Outcome, i.EndedAt = models.OutcomeFinished, new(i.StartedAt.Add(each.took))
+			})
+		}
+		got := apptest.Read[body](viewer.Get(fmt.Sprint("/api/v1/boot-entries/", entry.ID)).Is(200))
+		check.Equal(t, name, got["usual_minutes"], each.minutes)
+	}
+	for _, item := range apptest.Read[response.List[body]](viewer.Get("/api/v1/boot-entries").Is(200)).Items {
+		check.Equal(t, "in the list, of "+item["name"].(string), item["usual_minutes"] == nil, item["name"] == "Never tried")
 	}
 }
 

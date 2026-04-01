@@ -104,6 +104,7 @@ What pages are made of is in `components/`:
 | `MachineApp`, `BaseApp` in `.nb-apps` | A machine as it is met everywhere, with its name and a word under it, and the same for something else |
 | `MachinePicture`, `SystemPicture`, `FolderPicture`, `SheetPicture` | A machine as it is doing, what machines boot, a group of machines, and an answer file |
 | `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Other pictures, and words beside a name |
+| `EventRow` | Something that happened to a machine, as one of a list. The words are in `content/events.ts` |
 | `AddressMap` | The addresses of a network, a square each, with a key. For a page about one machine it rings that machine's (`me`) |
 | `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script to read |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |

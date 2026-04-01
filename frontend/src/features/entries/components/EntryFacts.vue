@@ -7,6 +7,7 @@ import CodeLines from "@/components/CodeLines.vue";
 import { METHODS } from "@/content/methods";
 import type { EntryInFull } from "@/features/entries/api";
 import WhoBootsIt from "@/features/entries/components/WhoBootsIt.vue";
+import { toRead } from "@/utils/values";
 
 // An entry for whoever may look and not change it. Of the secrets among its variables they are only sent the names.
 const props = defineProps<{ entry: EntryInFull }>();
@@ -23,12 +24,7 @@ const loads = computed(() => {
   ];
   return all.filter(([, value]) => value);
 });
-const told = computed(() =>
-  [
-    ...Object.entries(props.entry.variables),
-    ...props.entry.hidden_variables.map((name): [string, string] => [name, "Not shown"]),
-  ].sort(([a], [b]) => a.localeCompare(b)),
-);
+const told = computed(() => toRead(props.entry.variables, props.entry.hidden_variables));
 </script>
 
 <template>

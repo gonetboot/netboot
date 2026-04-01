@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -48,6 +49,8 @@ type Entry struct {
 
 	// Machines is those that boot it, by their own choice or their group's.
 	Machines []states.Machine
+	// Usual is how long an install of it takes here, and nothing before one has ended.
+	Usual time.Duration
 	// Groups is those that are set to it, which List does not say.
 	Groups []models.Group
 }
@@ -71,7 +74,7 @@ func (s *Service) List(ctx context.Context) ([]Entry, error) {
 	slices.SortFunc(rows, func(a, b models.BootEntry) int { return names.Compare(a.Name, b.Name) })
 	all := make([]Entry, len(rows))
 	for i, row := range rows {
-		all[i] = Entry{BootEntry: row, Machines: booting(fleet, row.ID)}
+		all[i] = with(fleet, row)
 	}
 	return all, nil
 }
@@ -92,11 +95,16 @@ func (s *Service) Get(ctx context.Context, id uint64) (*Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Entry{BootEntry: *row, Machines: booting(fleet, id), Groups: groups}, nil
+	entry := with(fleet, *row)
+	entry.Groups = groups
+	return &entry, nil
 }
 
-func booting(fleet *states.Fleet, id uint64) []states.Machine {
-	return fleet.Of(func(m *states.Machine) bool { return m.BootEntryID != nil && *m.BootEntryID == id })
+// with is an entry with what the fleet says of it.
+func with(fleet *states.Fleet, row models.BootEntry) Entry {
+	booting := fleet.Of(func(m *states.Machine) bool { return m.BootEntryID != nil && *m.BootEntryID == row.ID })
+	usual, _ := fleet.Usual(row.ID)
+	return Entry{BootEntry: row, Machines: booting, Usual: usual}
 }
 
 // withTemplate has a query bring the name of the answer file along.

@@ -56,3 +56,18 @@ test("on a phone the menu is a dock, and a window keeps the keyboard until it is
   await expect(window).toBeHidden();
   await expect(more).toBeFocused();
 });
+
+test("on a phone what went wrong is there to its end, and is put away", async ({ page }) => {
+  const why = "The database can’t be written to, because the disk that it is on is full.";
+  await page.route("**/api/v1/auth/sign-out", (route) => route.fulfill({ status: 503, json: { error: why } }));
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const said = page.getByRole("alert");
+  await expect(said).toContainText(why);
+  await page.keyboard.press("Escape");
+  await expect(said).toBeInViewport({ ratio: 1 });
+  await said.getByRole("button", { name: "Close" }).click();
+  await expect(said).toHaveCount(0);
+});

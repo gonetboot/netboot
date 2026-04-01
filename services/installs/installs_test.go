@@ -390,6 +390,15 @@ func TestSomebodySendsMachinesToTheirOwnDisks(t *testing.T) {
 	check.Equal(t, "nothing happened to one that did so anyway", l.history(web03), []string{})
 }
 
+func TestWithoutAnyMachineNamedNoneIsTold(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	check.OK(t, l.OwnDisk(t.Context()))
+	l.is(l.web01, states.Ready)
+	check.OK(t, l.Ask(t.Context()))
+	check.Equal(t, "what happened", l.history(l.web01), []string{})
+}
+
 func TestSomebodySaysThatItDidFinish(t *testing.T) {
 	t.Parallel()
 	l := open(t)

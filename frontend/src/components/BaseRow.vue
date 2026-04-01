@@ -3,8 +3,9 @@
 import { RouterLink, type RouteLocationRaw } from "vue-router";
 
 // One of a list (.nb-rows): its picture, its name with a word beside it, a line about it, and at its end what can be done.
-// One that leads somewhere is pressed as a whole. On a phone what is at the end can stand under it.
-defineProps<{ name: string; to?: RouteLocationRaw; under?: boolean }>();
+// One that leads somewhere is pressed as a whole, and has an arrow for that unless its list is too dense for one (plain).
+// On a phone what is at the end can stand under it.
+defineProps<{ name: string; to?: RouteLocationRaw; plain?: boolean; under?: boolean }>();
 </script>
 
 <template>
@@ -15,9 +16,9 @@ defineProps<{ name: string; to?: RouteLocationRaw; under?: boolean }>();
         <b>{{ name }}<slot name="chip" /></b>
         <slot />
       </div>
-      <div v-if="to || $slots.end" class="nb-row-end" :class="{ 'nb-row-under': under }">
+      <div v-if="(to && !plain) || $slots.end" class="nb-row-end" :class="{ 'nb-row-under': under }">
         <slot name="end" />
-        <i v-if="to" class="bi bi-chevron-right" aria-hidden="true"></i>
+        <i v-if="to && !plain" class="bi bi-chevron-right" aria-hidden="true"></i>
       </div>
     </component>
   </li>

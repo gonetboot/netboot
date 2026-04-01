@@ -17,7 +17,13 @@ export interface Parts {
 
 export const MENU: Parts[] = [
   { parts: [{ to: "overview", name: "Overview", icon: "grid-1x2", colour: "blue" }] },
-  { title: "Fleet", parts: [{ to: "networks", name: "Networks", icon: "diagram-3", colour: "teal" }] },
+  {
+    title: "Fleet",
+    parts: [
+      { to: "groups", name: "Groups", icon: "collection", colour: "violet" },
+      { to: "networks", name: "Networks", icon: "diagram-3", colour: "teal" },
+    ],
+  },
   {
     title: "What they boot",
     parts: [{ to: "boot-entries", name: "Boot entries", icon: "power", colour: "orange" }],

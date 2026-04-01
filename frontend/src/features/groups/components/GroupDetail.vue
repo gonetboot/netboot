@@ -1,0 +1,226 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+
+import type { MachineEvent } from "@/api/types";
+import BaseChip from "@/components/BaseChip.vue";
+import BaseField from "@/components/BaseField.vue";
+import BaseMenu from "@/components/BaseMenu.vue";
+import BaseSwitch from "@/components/BaseSwitch.vue";
+import BaseTile from "@/components/BaseTile.vue";
+import CannotDelete from "@/components/CannotDelete.vue";
+import DiskField from "@/components/DiskField.vue";
+import DraftForm from "@/components/DraftForm.vue";
+import FolderPicture from "@/components/FolderPicture.vue";
+import MenuItem from "@/components/MenuItem.vue";
+import NamesAndValues from "@/components/NamesAndValues.vue";
+import PageHero from "@/components/PageHero.vue";
+import { useAction } from "@/composables/useAction";
+import { useDraft } from "@/composables/useDraft";
+import { useLoad, type Load } from "@/composables/useLoad";
+import { changeGroup, getEntries, sendToOwnDisks, type GroupInFull } from "@/features/groups/api";
+import { askingOf } from "@/features/groups/asking";
+import AskAll from "@/features/groups/components/AskAll.vue";
+import BootChoice from "@/features/groups/components/BootChoice.vue";
+import DeleteGroup from "@/features/groups/components/DeleteGroup.vue";
+import GroupFacts from "@/features/groups/components/GroupFacts.vue";
+import GroupMachines from "@/features/groups/components/GroupMachines.vue";
+import LatelyTile from "@/features/groups/components/LatelyTile.vue";
+import { draftOf, requestOf } from "@/features/groups/draft";
+import { planOf } from "@/features/groups/plan";
+import { about } from "@/features/groups/words";
+import { useSessionStore } from "@/stores/session";
+import { useToastsStore } from "@/stores/toasts";
+import { diskNames } from "@/utils/values";
+import { count } from "@/utils/words";
+
+const props = defineProps<{ group: GroupInFull; lately: Load<MachineEvent[]> }>();
+const emit = defineEmits<{ changed: [] }>();
+
+const router = useRouter();
+const session = useSessionStore();
+const toasts = useToastsStore();
+const may = computed(() => session.can("operator"));
+
+const form = useDraft(
+  () => draftOf(props.group),
+  async (changes) => {
+    const group = await changeGroup(props.group.id, requestOf(changes));
+    emit("changed");
+    return draftOf(group);
+  },
+);
+const { draft, fields } = form;
+
+const entries = useLoad(getEntries);
+onMounted(() => {
+  if (may.value) void entries.load();
+});
+const chosen = computed(() => entries.data.value?.find(({ id }) => id === draft.value.boot_entry_id));
+const windows = computed(() => chosen.value?.method === "wimboot"); // which names its disks in another way
+
+// ---- having all of them install, or start what they boot
+
+const asked = ref<"install" | "start" | "delete" | null>(null);
+const plan = computed(() => planOf(props.group.machines, entries.data.value));
+const kind = computed(() => plan.value && (plan.value.installs ? "install" : "start"));
+
+// What was asked about one of the two must never become the other under somebody's finger.
+watch(kind, (_, before) => {
+  if (asked.value === before) asked.value = null;
+});
+
+function ask(): void {
+  if (props.group.paused) {
+    toasts.failed("Nothing would happen.", `Network boot is off for ${props.group.name}. Switch it on first.`);
+    return;
+  }
+  void entries.load();
+  asked.value = kind.value;
+}
+
+const { run, error } = useAction(async () => {
+  await sendToOwnDisks(props.group.id);
+  toasts.done("They boot from their own disks.", "None of them installs until you ask again.");
+  emit("changed");
+});
+async function toOwnDisks(): Promise<void> {
+  if (!(await run()) && error.value) toasts.failed("That did not work.", error.value);
+}
+
+// ---- deleting it, which waits for its machines
+
+const why = computed(() =>
+  props.group.machines.length === 1
+    ? "One machine is still in it. Move it to another group, or take it out."
+    : `${count(props.group.machines.length, "machine")} are still in it. Move them to another group, or take them out.`,
+);
+function deleted(): void {
+  form.undo(); // there is nothing left to save it to
+  void router.push({ name: "groups" });
+}
+</script>
+
+<template>
+  <PageHero :title="group.name">
+    <template #picture><FolderPicture :machines="group.machines" size="xl" /></template>
+    <template v-if="group.paused" #chip>
+      <BaseChip tone="warning" icon="pause-fill">Network boot is off</BaseChip>
+    </template>
+    {{ about(group) }}
+    <template v-if="may" #acts>
+      <button v-if="plan" type="button" class="btn btn-tile" @click="ask">{{ askingOf(group, plan).button }}</button>
+      <BaseMenu>
+        <template v-if="group.machines.length">
+          <MenuItem icon="hdd" @click="toOwnDisks">Send all to their own disks</MenuItem>
+          <hr class="dropdown-divider" />
+        </template>
+        <MenuItem icon="trash3" bad @click="asked = 'delete'">Delete…</MenuItem>
+      </BaseMenu>
+    </template>
+  </PageHero>
+  <DraftForm v-if="may" :of="form" :what="group.name">
+    <div class="grid">
+      <div class="nb-stack g-col-12 g-col-lg-7">
+        <GroupMachines :machines="group.machines" :paused="group.paused" />
+        <BaseTile title="What they boot" note="A machine that names its own still has its own">
+          <BootChoice
+            v-model="draft.boot_entry_id"
+            :entries="entries"
+            :saved="group.boot_entry"
+            bare
+            :wrong="fields.boot_entry_id"
+          />
+        </BaseTile>
+        <BaseTile title="What it adds" note="On top of the boot entry, and under the machine">
+          <div class="nb-form grid">
+            <div class="nb-form g-col-12 g-col-sm-6">
+              <DiskField
+                v-model="draft.variables"
+                above="As the boot entry says"
+                :windows="windows"
+                help=""
+                :wrong="fields.variables"
+              />
+            </div>
+            <BaseField
+              v-model="draft.cmdline"
+              class="g-col-12 g-col-sm-6"
+              label="Extra kernel options"
+              mono
+              :wrong="fields.cmdline"
+            />
+            <NamesAndValues
+              v-model="draft.variables"
+              class="g-col-12"
+              label="Variables"
+              :without="diskNames(windows)"
+              help="What the answer file is told for all of them."
+              :wrong="fields.variables"
+            />
+          </div>
+        </BaseTile>
+      </div>
+      <div class="nb-stack g-col-12 g-col-lg-5">
+        <BaseTile title="About it">
+          <div class="nb-form">
+            <BaseField v-model="draft.name" label="Name" autocapitalize="words" :wrong="fields.name" />
+            <BaseField
+              v-model="draft.description"
+              label="Description"
+              placeholder="What they have in common"
+              autocapitalize="sentences"
+              :wrong="fields.description"
+            />
+          </div>
+        </BaseTile>
+        <BaseTile title="Network boot" :class="{ 'nb-warn': !draft.boots }">
+          <BaseSwitch
+            v-model="draft.boots"
+            label="They may boot from the network"
+            :about="
+              draft.boots
+                ? 'Switch it off during maintenance, and they boot from their own disks, whatever each of them is set to.'
+                : 'Until you switch it on, they boot from their own disks, whatever each of them is set to.'
+            "
+          />
+        </BaseTile>
+        <LatelyTile :of="lately" />
+      </div>
+    </div>
+    <template #picture><FolderPicture :machines="group.machines" /></template>
+  </DraftForm>
+  <div v-else class="grid">
+    <div class="nb-stack g-col-12 g-col-lg-7">
+      <GroupMachines :machines="group.machines" :paused="group.paused" />
+      <GroupFacts :group="group" />
+    </div>
+    <div class="nb-stack g-col-12 g-col-lg-5">
+      <BaseTile title="Network boot" :class="{ 'nb-warn': group.paused }">
+        {{
+          group.paused
+            ? "Until somebody switches it on, they boot from their own disks, whatever each of them is set to."
+            : "They may boot from the network."
+        }}
+      </BaseTile>
+      <LatelyTile :of="lately" />
+    </div>
+  </div>
+  <AskAll
+    v-if="plan && asked === kind"
+    :group="group"
+    :plan="plan"
+    :unsaved="form.changed.value > 0"
+    @close="asked = null"
+    @asked="emit('changed')"
+  />
+  <CannotDelete
+    v-else-if="asked === 'delete' && group.machines.length"
+    :title="`${group.name} can’t be deleted yet`"
+    :lead="why"
+    :machines="group.machines"
+    @close="asked = null"
+  />
+  <DeleteGroup v-else-if="asked === 'delete'" :group="group" @close="asked = null" @deleted="deleted" />
+</template>

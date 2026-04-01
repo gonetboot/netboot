@@ -114,7 +114,8 @@
 .nb-ask-say {
   grid-area: say;
   padding: px(28) px(26) 0 px(28);
-  > .nb-ico {
+  > .nb-ico,
+  > .nb-folder {
     margin-bottom: px(18);
   }
   > h2 {
@@ -220,6 +221,7 @@
     max-width: 24ch;
     color: var(--nb-mut);
     font-size: px(14);
+    text-wrap: balance;
   }
   @include media-breakpoint-down(sm) {
     grid-template-columns: auto minmax(0, 1fr);
@@ -298,6 +300,7 @@
 .toast-container {
   inset: auto auto px(34) 50%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   max-width: calc(100% - #{px(32)});
   margin: 0;

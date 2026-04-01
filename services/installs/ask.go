@@ -94,6 +94,9 @@ func giveUp(of *gorm.DB) error {
 // tell changes machines, all of them or none, and says so once.
 func (s *Service) tell(ctx context.Context, ids []uint64, said string, change func(*gorm.DB, []models.Machine) error) error {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	if len(ids) == 0 {
+		return nil // Asked for none of them, the database would find all there are.
+	}
 	var all []models.Machine
 	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
 		// Their rows are written to first, in one order, as with a machine that asks.

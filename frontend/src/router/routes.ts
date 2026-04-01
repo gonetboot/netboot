@@ -40,6 +40,19 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Overview" },
   },
   {
+    path: "/groups",
+    name: "groups",
+    component: () => import("@/features/groups/GroupsView.vue"),
+    meta: { title: "Groups" },
+  },
+  {
+    path: "/groups/:id(\\d+)",
+    name: "group",
+    component: () => import("@/features/groups/GroupView.vue"),
+    props: true,
+    meta: { title: "Group", part: "groups" },
+  },
+  {
     path: "/networks",
     name: "networks",
     component: () => import("@/features/networks/NetworksView.vue"),

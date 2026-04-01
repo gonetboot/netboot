@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { same } from "@/utils/same";
-import { withValue, wrongWith } from "@/utils/values";
+import { diskNames, toRead, withValue, wrongWith } from "@/utils/values";
 
 describe("names and what each is", () => {
   it("hold the same whichever of them comes first", () => {
@@ -24,6 +24,21 @@ describe("names and what each is", () => {
     expect(withValue(all, "disk", "/dev/sda")).toEqual({ filesystem: "xfs", disk: "/dev/sda" });
     expect(withValue(all, "filesystem", "")).toEqual({});
     expect(all).toEqual({ filesystem: "xfs" });
+  });
+
+  it("name the disk by another variable for Windows", () => {
+    expect([diskNames(), diskNames(true)]).toEqual([
+      ["disk", "disk_type"],
+      ["windows_disk", "disk_type"],
+    ]);
+  });
+
+  it("are read by name, and of the secret ones there is only that", () => {
+    expect(toRead({ timezone: "UTC", filesystem: "xfs" }, ["root_password"])).toEqual([
+      ["filesystem", "xfs"],
+      ["root_password", "Not shown"],
+      ["timezone", "UTC"],
+    ]);
   });
 
   it("say what is wrong with one of them at its own field", () => {

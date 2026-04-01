@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { EventKind, Happened } from "@/content/events";
 import type { Arch, Method } from "@/content/methods";
 import type { State } from "@/content/states";
 
@@ -33,6 +34,7 @@ export interface BootEntry {
   lacks: string[]; // what is still to be said before a machine can boot it
   installs: boolean; // by itself, and does not only start
   template: Named | null; // the answer file that has it do so
+  usual_minutes: number | null; // that it takes to install here, if any install of it has ended
   machines: Machine[]; // that boot it, by their own choice or their group's
 }
 
@@ -53,6 +55,16 @@ export interface Machine {
   lacks: string[]; // what its boot entry has not, when it cannot boot
   reason: string; // why its installer stopped
   installed_at: string | null;
+}
+
+// Something that happened to a machine, or that it did.
+export interface MachineEvent extends Happened {
+  id: number;
+  at: string;
+  kind: EventKind;
+  machine: Machine | null; // as it is now, and nothing for one that nobody has added
+  mac: string; // by which that one is known
+  address: string; // that it asked from
 }
 
 // What an address is in use for.
