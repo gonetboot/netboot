@@ -30,13 +30,15 @@ import (
 const lockFor = 2 * time.Minute
 
 // locks take and release one lock that every server on a database has to agree on, so the
-// name and the number are fixed. SQLite has none and needs none: its database is a file that
-// one server opens.
+// name and the number are fixed. On MySQL it would be one of all the databases there, which
+// have nothing to do with each other, so its name says which: by its sum, because a lock may
+// not have a long one. SQLite has none and needs none: its database is a file that one server
+// opens.
 var locks = map[string]struct{ take, release string }{
 	db.Postgres: {"SELECT pg_advisory_lock(7639201)", "SELECT pg_advisory_unlock(7639201)"},
 	db.MySQL: {
-		fmt.Sprintf("SELECT GET_LOCK('netboot:migrate', %d)", int(lockFor.Seconds())),
-		"SELECT RELEASE_LOCK('netboot:migrate')",
+		fmt.Sprintf("SELECT GET_LOCK(CONCAT('netboot:migrate:', MD5(DATABASE())), %d)", int(lockFor.Seconds())),
+		"SELECT RELEASE_LOCK(CONCAT('netboot:migrate:', MD5(DATABASE())))",
 	},
 }
 

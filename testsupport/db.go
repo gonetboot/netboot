@@ -16,15 +16,11 @@
 package testsupport
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"hash/fnv"
 	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
@@ -35,21 +31,6 @@ import (
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/migrations"
 )
-
-const (
-	// engineVariable says which engine the tests run on: sqlite when it is not set, which
-	// needs nothing installed, or postgres, mysql or mariadb, which `make up` starts.
-	engineVariable = "TEST_ENGINE"
-	// addressVariable is where that engine is, if not where `make up` puts it.
-	addressVariable = "TEST_ENGINE_ADDR"
-)
-
-// servers is the engines that are servers, as docker-compose.yml starts them.
-var servers = map[string]config.Database{
-	"postgres": {Engine: db.Postgres, Host: "127.0.0.1", Port: "56432", User: "postgres", Name: "postgres", SSLMode: "disable"},
-	"mysql":    {Engine: db.MySQL, Host: "127.0.0.1", Port: "56306", User: "root", Name: "mysql"},
-	"mariadb":  {Engine: db.MySQL, Host: "127.0.0.1", Port: "56307", User: "root", Name: "mysql"},
-}
 
 // OpenDB gives a test a database of its own, with every table and no rows.
 func OpenDB(t testing.TB) *gorm.DB {
@@ -63,18 +44,11 @@ func OpenDB(t testing.TB) *gorm.DB {
 		return open(t, config.Database{Engine: db.SQLite, Name: file})
 	}
 
-	name, used := borrow()
-	if !used {
-		create(t, *server, name)
-	}
-	t.Cleanup(func() { giveBack(name) })
-	gdb := open(t, on(*server, name))
-	if used {
-		if err := empty(gdb); err != nil {
-			t.Fatalf("empty the test database: %v", err)
-		}
-	} else if err := migrations.Up(t.Context(), gdb, Logger()); err != nil {
-		t.Fatalf("make the tables: %v", err)
+	one := take(t, *server)
+	t.Cleanup(func() { giveBack(one) })
+	gdb := one.withTables(t)
+	if err := empty(gdb); err != nil {
+		t.Fatalf("empty the test database: %v", err)
 	}
 	return gdb
 }
@@ -86,40 +60,18 @@ func EmptyDB(t testing.TB) *gorm.DB {
 	if server == nil {
 		return open(t, config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "netboot.db")})
 	}
-	name := databaseName(t.Name())
-	create(t, *server, name)
-	t.Cleanup(func() { drop(t, *server, name) })
-	return open(t, on(*server, name))
+	one := take(t, *server)
+	t.Cleanup(func() { giveBack(one) })
+	// It is another one beside that, or whatever this test makes would be handed on with it.
+	beside := shared{Database: one.Database}
+	beside.Name += withoutTables
+	beside.create(t)
+	t.Cleanup(func() { run(t, fmt.Sprintf(statements[beside.Engine].drop, beside.Name)) })
+	return open(t, beside.Database)
 }
 
 // Logger says nothing, for whatever has to be given one.
 func Logger() *slog.Logger { return slog.New(slog.DiscardHandler) }
-
-func engineServer(t testing.TB) *config.Database {
-	t.Helper()
-	name := cmp.Or(os.Getenv(engineVariable), "sqlite")
-	if name == "sqlite" {
-		return nil
-	}
-	server, ok := servers[name]
-	if !ok {
-		t.Fatalf("%s is %q, which is not sqlite, postgres, mysql or mariadb", engineVariable, name)
-	}
-	if addr := os.Getenv(addressVariable); addr != "" {
-		host, port, err := net.SplitHostPort(addr)
-		if err != nil {
-			t.Fatalf("%s: %v", addressVariable, err)
-		}
-		server.Host, server.Port = host, port
-	}
-	server.Password = "netboot"
-	return &server
-}
-
-func on(server config.Database, name string) config.Database {
-	server.Name = name
-	return server
-}
 
 func open(t testing.TB, cfg config.Database) *gorm.DB {
 	t.Helper()
@@ -178,94 +130,4 @@ func sqliteWithSchema(t testing.TB) []byte {
 		t.Fatalf("make the tables: %v", err)
 	}
 	return file
-}
-
-// databases is those this package's tests have made on a server and are done with. They are
-// used again, because emptying one is quick and making its tables is not.
-var databases struct {
-	sync.Mutex
-	free []string
-	made int
-}
-
-func borrow() (name string, used bool) {
-	databases.Lock()
-	defer databases.Unlock()
-	if last := len(databases.free) - 1; last >= 0 {
-		name = databases.free[last]
-		databases.free = databases.free[:last]
-		return name, true
-	}
-	databases.made++
-	return databaseName(fmt.Sprint(databases.made)), false
-}
-
-func giveBack(name string) {
-	databases.Lock()
-	defer databases.Unlock()
-	databases.free = append(databases.free, name)
-}
-
-// databaseName is one that no other package's tests use, which run at the same time. It is
-// the same on every run, so what a run leaves behind the next one replaces.
-func databaseName(what string) string {
-	dir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	sum := fnv.New64a()
-	_, _ = fmt.Fprintln(sum, dir, what)
-	return fmt.Sprintf("netboot_test_%x", sum.Sum64())
-}
-
-func create(t testing.TB, server config.Database, name string) {
-	t.Helper()
-	drop(t, server, name)
-	onServer(t, server, "CREATE DATABASE "+name)
-}
-
-func drop(t testing.TB, server config.Database, name string) {
-	t.Helper()
-	onServer(t, server, "DROP DATABASE IF EXISTS "+name)
-}
-
-func onServer(t testing.TB, server config.Database, statement string) {
-	t.Helper()
-	gdb := open(t, server)
-	if err := gdb.Exec(statement).Error; err != nil {
-		t.Fatalf("%s on %s:%s, which make up starts: %v", statement, server.Host, server.Port, err)
-	}
-}
-
-// empty removes every row.
-func empty(gdb *gorm.DB) error {
-	all, err := gdb.Migrator().GetTables()
-	if err != nil {
-		return err
-	}
-	var tables []string
-	for _, table := range all {
-		if table != "schema_migrations" {
-			tables = append(tables, table)
-		}
-	}
-	if len(tables) == 0 {
-		return nil
-	}
-	if gdb.Name() == db.Postgres {
-		return gdb.Exec("TRUNCATE " + strings.Join(tables, ", ") + " RESTART IDENTITY CASCADE").Error
-	}
-	// One connection for all of it, as the switch is for the connection it is said on.
-	return gdb.Connection(func(tx *gorm.DB) error {
-		statements := []string{"SET FOREIGN_KEY_CHECKS = 0"}
-		for _, table := range tables {
-			statements = append(statements, "DELETE FROM "+table)
-		}
-		for _, statement := range append(statements, "SET FOREIGN_KEY_CHECKS = 1") {
-			if err := tx.Exec(statement).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
 }
