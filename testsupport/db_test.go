@@ -16,8 +16,10 @@ package testsupport_test
 import (
 	"testing"
 
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 func TestEveryTestHasADatabaseOfItsOwn(t *testing.T) {
@@ -35,13 +37,23 @@ func TestADatabaseIsHandedOnEmpty(t *testing.T) {
 	for range 2 {
 		t.Run("", func(t *testing.T) {
 			gdb := testsupport.OpenDB(t)
-			if !gdb.Migrator().HasTable("marks") {
-				check.OK(t, gdb.Exec("CREATE TABLE marks (id INTEGER PRIMARY KEY)").Error)
-			}
 			var n int64
-			check.OK(t, gdb.Table("marks").Count(&n).Error)
+			check.OK(t, gdb.Model(&models.Group{}).Count(&n).Error)
 			check.Equal(t, "rows", n, int64(0))
-			check.OK(t, gdb.Exec("INSERT INTO marks VALUES (1)").Error)
+			check.Equal(t, "the number of the first", seed.Group(t, gdb, "Storage").ID, uint64(1))
 		})
 	}
+}
+
+func TestWhatATestMakesInAnEmptyDatabaseIsNotHandedOn(t *testing.T) {
+	for range 2 {
+		t.Run("", func(t *testing.T) {
+			gdb := testsupport.EmptyDB(t)
+			check.Equal(t, "tables", len(check.Must[[]string](t)(gdb.Migrator().GetTables())), 0)
+			check.OK(t, gdb.Exec("CREATE TABLE marks (id INTEGER PRIMARY KEY)").Error)
+		})
+	}
+	gdb := testsupport.OpenDB(t)
+	check.True(t, "one with tables has them", gdb.Migrator().HasTable(&models.Group{}))
+	check.True(t, "and no others", !gdb.Migrator().HasTable("marks"))
 }
