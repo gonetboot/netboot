@@ -1,0 +1,95 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package media
+
+import (
+	"context"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/states"
+)
+
+// use is a boot entry that has something of a system here.
+type use struct {
+	id   uint64
+	name string
+	// boots is set when its files are what it loads. Otherwise it only mentions them, as a
+	// script does that lets somebody choose from several systems.
+	boots bool
+}
+
+type usedBy []use // the oldest first
+
+// mentioned finds what is of this server in a command line and in a script. What has a host
+// before it is somebody else's.
+var mentioned = regexp.MustCompile(`(?:^|[\s"'=}])` + at + `([A-Za-z0-9._-]+)`)
+
+// uses is all boot entries that have something of a system here, by the slug of that.
+func (s *Service) uses(ctx context.Context) (map[string]usedBy, error) {
+	var all []models.BootEntry
+	err := s.DB.WithContext(ctx).
+		Select("id", "name", "kernel", "initrds", "cmdline", "files", "image", "script").
+		Order("id").Find(&all).Error
+	if err != nil {
+		return nil, err
+	}
+	uses := map[string]usedBy{}
+	for _, e := range all {
+		found := map[string]bool{} // each slug, and whether its files are loaded
+		for _, text := range []string{e.Cmdline, e.Script} {
+			for _, match := range mentioned.FindAllStringSubmatch(text, -1) {
+				found[strings.ToLower(match[1])] = false
+			}
+		}
+		for _, file := range slices.Concat([]string{e.Kernel, e.Image}, e.Initrds, slices.Collect(maps.Values(e.Files))) {
+			if name, here := strings.CutPrefix(file, at); here {
+				slug, _, _ := strings.Cut(name, "/")
+				found[strings.ToLower(slug)] = true
+			}
+		}
+		for slug, loaded := range found {
+			uses[slug] = append(uses[slug], use{id: e.ID, name: e.Name, boots: loaded})
+		}
+	}
+	return uses, nil
+}
+
+// boots is the entry that came with a system, as nobody could have made one sooner.
+func (u usedBy) boots() *uint64 {
+	if ids := u.those(true); len(ids) > 0 {
+		return &ids[0]
+	}
+	return nil
+}
+
+func (u usedBy) ids() []uint64 { return append(u.those(true), u.those(false)...) }
+
+func (u usedBy) those(boots bool) []uint64 {
+	var ids []uint64
+	for _, one := range u {
+		if one.boots == boots {
+			ids = append(ids, one.id)
+		}
+	}
+	return ids
+}
+
+func (u usedBy) machines(fleet *states.Fleet) []states.Machine {
+	ids := u.ids()
+	return fleet.Of(func(m *states.Machine) bool { return m.BootEntryID != nil && slices.Contains(ids, *m.BootEntryID) })
+}
