@@ -220,25 +220,38 @@ func (s *Service) Change(ctx context.Context, id uint64, change Change) (*Entry,
 	return s.Get(ctx, id)
 }
 
-// Delete removes one that nothing is set to.
-func (s *Service) Delete(ctx context.Context, id uint64) error {
-	var name string
+// Delete removes entries that nothing is set to: all of these, or none of them.
+func (s *Service) Delete(ctx context.Context, ids ...uint64) error {
+	var gone []string
 	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		entry, err := find(tx, id)
-		if err != nil {
+		gone = nil
+		if err := unused(tx, ids); err != nil {
 			return err
 		}
-		if err := unused(tx, id); err != nil {
-			return err
+		for _, id := range ids {
+			entry, err := find(tx, id)
+			if err != nil {
+				return err
+			}
+			if err := tx.Delete(entry).Error; err != nil {
+				return err
+			}
+			gone = append(gone, entry.Name)
 		}
-		name = entry.Name
-		return tx.Delete(entry).Error
+		return nil
 	})
 	if err != nil {
 		return err
 	}
-	s.log.InfoContext(ctx, "a boot entry was deleted", "boot_entry", name)
+	for _, name := range gone {
+		s.log.InfoContext(ctx, "a boot entry was deleted", "boot_entry", name)
+	}
 	return nil
+}
+
+// Unused refuses entries that something is set to, as Delete does, and leaves all of them.
+func (s *Service) Unused(ctx context.Context, ids ...uint64) error {
+	return unused(s.db.WithContext(ctx), ids)
 }
 
 // alone runs fn while nobody else adds or changes an entry. Two at once would otherwise both
@@ -252,14 +265,14 @@ func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 	})
 }
 
-// unused refuses to go on while something is set to an entry, and says what. A machine that
-// boots it through its group is not named: it is the group that has to change.
-func unused(tx *gorm.DB, id uint64) error {
-	groups, err := setTo(tx, &models.Group{}, id)
+// unused refuses to go on while something is set to one of these entries, and says what. A
+// machine that boots it through its group is not named: it is the group that has to change.
+func unused(tx *gorm.DB, ids []uint64) error {
+	groups, err := setTo(tx, &models.Group{}, ids)
 	if err != nil {
 		return err
 	}
-	machines, err := setTo(tx, &models.Machine{}, id)
+	machines, err := setTo(tx, &models.Machine{}, ids)
 	if err != nil {
 		return err
 	}
@@ -277,10 +290,10 @@ func unused(tx *gorm.DB, id uint64) error {
 		With("groups", groups).With("machines", machines)
 }
 
-// setTo is the names of what is set to an entry itself.
-func setTo(tx *gorm.DB, what any, id uint64) ([]string, error) {
+// setTo is the names of what is set to one of these entries itself.
+func setTo(tx *gorm.DB, what any, ids []uint64) ([]string, error) {
 	var all []string
-	err := tx.Model(what).Where("boot_entry_id = ?", id).Pluck("name", &all).Error
+	err := tx.Model(what).Where("boot_entry_id IN ?", ids).Pluck("name", &all).Error
 	slices.SortFunc(all, names.Compare)
 	return all, err
 }

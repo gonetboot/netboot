@@ -379,6 +379,25 @@ func TestAnEntryThatSomethingIsSetToStays(t *testing.T) {
 	check.Equal(t, "what was once installed", install.System, "Debian 13")
 }
 
+func TestSeveralAreDeletedTogetherOrNotAtAll(t *testing.T) {
+	h := start(t)
+	one, other := h.added("Debian 13", models.MethodLinux, change{}), h.added("Debian 13 for tests", models.MethodLinux, change{})
+	web := seed.Group(t, h.db, "Web servers", func(g *models.Group) { g.BootEntryID = &other.ID })
+	both := []uint64{one.ID, other.ID}
+	for _, refused := range []error{h.Unused(t.Context(), both...), h.Delete(t.Context(), both...)} {
+		check.Code(t, refused, apierr.CodeInUse)
+		check.Fails(t, refused, "It is still set for the group Web servers.")
+	}
+	check.Equal(t, "how many are left", len(check.Must[[]entries.Entry](t)(h.List(t.Context()))), 2)
+
+	check.OK(t, h.db.Delete(web).Error)
+	check.OK(t, h.Unused(t.Context(), both...))
+	testsupport.FaultsIn(t, h.db).Each(t, func() error { return h.Delete(t.Context(), both...) })
+	check.Equal(t, "and then", len(check.Must[[]entries.Entry](t)(h.List(t.Context()))), 0)
+	check.OK(t, h.Unused(t.Context()))
+	check.OK(t, h.Delete(t.Context()))
+}
+
 func TestAnAnswerFileIsChosenAndTakenAway(t *testing.T) {
 	h := start(t)
 	preseed, own := seed.Template(t, h.db, "debian-preseed"), seed.Template(t, h.db, "my-own")
