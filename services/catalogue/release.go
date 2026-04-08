@@ -110,10 +110,28 @@ type Boot struct {
 }
 
 // Boot says how a release is started and installed.
-func (r Release) Boot(arch models.Arch) Boot {
-	var from fileBoot
+func (r Release) Boot(arch models.Arch) Boot { return r.boot(r.says.Boot, arch) }
+
+// FromImage says the same of one whose files came out of an image. The rest of it is in that
+// too, and fits the kernel in it, which what the mirror has by now may not.
+func (r Release) FromImage(arch models.Arch) Boot {
+	if r.says.Image == nil {
+		return r.Boot(arch)
+	}
+	b := r.boot(r.says.Image, arch)
 	if r.says.Boot != nil {
-		from = *r.says.Boot
+		// What said where the mirror has something would only mislead whoever reads the entry.
+		maps.DeleteFunc(b.Variables, func(name, _ string) bool {
+			return strings.Contains(r.says.Boot.Cmdline, name) && !strings.Contains(r.says.Image.Cmdline, name)
+		})
+	}
+	return b
+}
+
+func (r Release) boot(says *fileBoot, arch models.Arch) Boot {
+	from := fileBoot{}
+	if says != nil {
+		from = *says
 	}
 	b := Boot{Cmdline: r.fill(from.Cmdline, arch), Template: from.Template, Variables: map[string]string{}}
 	for _, variables := range []map[string]string{from.Variables, r.says.Variables, r.says.ArchVariables[arch]} {

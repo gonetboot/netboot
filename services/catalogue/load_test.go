@@ -127,6 +127,41 @@ families:
 	check.Equal(t, "what there is", versions(c), versions(shipped(t)))
 }
 
+func TestASecondFileSaysHowAnImageStarts(t *testing.T) {
+	t.Parallel()
+	c := with(t, `
+families:
+  - id: rocky
+    boot: {cmdline: ours}
+  - id: almalinux
+    image: {cmdline: ours}
+  - id: fedora
+    boot: {cmdline: ours}
+    image: {cmdline: ours from an image}
+    releases:
+      - version: "46"
+        arches: [x86_64]
+      - version: "47"
+        arches: [x86_64]
+        boot: {cmdline: its own}
+      - version: "48"
+        arches: [x86_64]
+        image: {cmdline: its own}
+`)
+	said := map[string][2]string{}
+	for of, version := range map[string]string{"rocky": "9", "almalinux": "9", "fedora": "46", "fedora ": "47", "fedora  ": "48"} {
+		r := find(t, c, strings.TrimSpace(of), version)
+		said[strings.TrimSpace(of)+" "+version] = [2]string{r.Boot(x64).Cmdline, r.FromImage(x64).Cmdline}
+	}
+	check.Equal(t, "how each starts, and how from an image", said, map[string][2]string{
+		"rocky 9":     {"ours", "ours"},
+		"almalinux 9": {"inst.repo={{ repo_url }} inst.ks={{ autoinstall_url }} inst.text", "ours"},
+		"fedora 46":   {"ours", "ours from an image"},
+		"fedora 47":   {"its own", "its own"},
+		"fedora 48":   {"ours", "its own"},
+	})
+}
+
 func TestTheNearestVariableCounts(t *testing.T) {
 	t.Parallel()
 	r := find(t, with(t, `
