@@ -13,7 +13,10 @@
 
 package models
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // MediaSource is a way that a system comes to this server.
 type MediaSource string
@@ -43,6 +46,15 @@ type Origin struct {
 	From string `gorm:"column:came_from;type:text;not null" json:"from"`
 	// By is their name, also when they are no longer here.
 	By string `gorm:"column:got_by;size:255;not null" json:"by"`
+}
+
+// Shown is what somebody may read of it. After the question mark of an address there can be a
+// key to what is there.
+func (o Origin) Shown() Origin {
+	if o.Source == MediaAddress {
+		o.From, _, _ = strings.Cut(o.From, "?")
+	}
+	return o
 }
 
 // Media is a system that this server has for machines to boot, or is about to have.

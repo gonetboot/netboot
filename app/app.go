@@ -183,7 +183,7 @@ func newEngine(set *settings.Service, log *slog.Logger, counted *metrics.Metrics
 	engine.Use(
 		middlewares.TrustProxies(func() []netip.Prefix { return set.Now().TrustedProxies }),
 		middlewares.Begin(log),
-		middlewares.Log("/health", "/metrics", "/api/v1/logs"),
+		middlewares.Log("/health", "/metrics", "/api/v1/logs", "/api/v1/media", "/api/v1/media/bootloaders"),
 		counted.Count(),
 		middlewares.Recover(),
 		middlewares.Secure(web.Policy()),

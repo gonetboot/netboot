@@ -197,19 +197,13 @@ func (s *Service) begin(ctx context.Context, slug string, becomes func(there *mo
 	if err != nil {
 		return nil, err
 	}
-	s.Log.InfoContext(ctx, "a system is on its way", "system", row.Name, "from", from(row.Coming()))
+	from := row.Coming().Shown()
+	s.Log.InfoContext(ctx, "a system is on its way", "system", row.Name, "from", string(from.Source)+" "+from.From)
 	j := newJob(ctx, *row)
 	if j.from() == models.MediaUpload {
 		j.uploads = make(chan upload, 1)
 	}
 	return &System{Media: *row, Progress: s.start(j).progress()}, nil
-}
-
-// from says where something comes from, for the log. An address may have a password after its
-// question mark.
-func from(o models.Origin) string {
-	what, _, _ := strings.Cut(o.From, "?")
-	return strings.TrimSpace(string(o.Source) + " " + what)
 }
 
 // check is the row of what somebody wants, and how many bytes the disk has to have room for.

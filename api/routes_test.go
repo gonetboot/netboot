@@ -109,6 +109,18 @@ var addresses = map[string]access{
 
 	"GET /api/v1/templates": known,
 
+	"GET /api/v1/media":              known,
+	"POST /api/v1/media":             operator,
+	"GET /api/v1/media/store":        known,
+	"GET /api/v1/media/images":       known,
+	"GET /api/v1/media/bootloaders":  known,
+	"POST /api/v1/media/bootloaders": operator,
+	"GET /api/v1/media/:id":          known,
+	"DELETE /api/v1/media/:id":       operator,
+	"PUT /api/v1/media/:id/image":    operator,
+	"POST /api/v1/media/:id/again":   operator,
+	"POST /api/v1/media/:id/cancel":  operator,
+
 	"GET /api/v1/events": known,
 
 	"GET /api/v1/settings/general":          admin,
