@@ -164,6 +164,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Log:         book,
 			Server: general.Server{
 				Version: built.Version, StartedAt: time.Now(), Address: cfg.Addr, Engine: cfg.Database.Brand, Database: cfg.Database.Name,
+				Files: store.Data, Images: store.ByHand,
 			},
 		},
 	})

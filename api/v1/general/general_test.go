@@ -14,6 +14,8 @@
 package general_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -38,8 +40,10 @@ type general struct {
 	}
 	Server struct {
 		Version, Address, Engine, Database string
+		Files, Images                      string
 		StartedAt                          time.Time `json:"started_at"`
 	}
+	Disk *struct{ All, Free, Media int64 }
 }
 
 func TestAnAdminSetsHowTheServerIsReached(t *testing.T) {
@@ -58,6 +62,18 @@ func TestAnAdminSetsHowTheServerIsReached(t *testing.T) {
 	check.Contains(t, wrong.Fields["log_level"], "debug, info, warn")
 	admin.Patch(at, body{"port": "80"}).Is(400)
 	admin.Patch(at, "nonsense").Is(400)
+}
+
+func TestItSaysWhereTheFilesAreAndHowFullThatDiskIs(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	server := apptest.Start(t, func(c *config.Config) { c.DataDir, c.ImageDir = data, "/mnt/images" })
+	check.OK(t, os.Mkdir(filepath.Join(data, "media", "debian-13-x86_64"), 0o750))
+	check.OK(t, server.DB.Create(&models.Media{Slug: "debian-13-x86_64", Files: 2, Bytes: 84_000_000, State: models.MediaReady, StartedAt: time.Now()}).Error)
+	got := apptest.Read[general](server.As(models.RoleAdmin).Get(at).Is(200))
+	check.Equal(t, "where they are", []string{got.Server.Files, got.Server.Images}, []string{data, "/mnt/images"})
+	check.Equal(t, "what the systems take", got.Disk.Media, int64(84_000_000))
+	check.True(t, "there is a disk around them", got.Disk.All > got.Disk.Free && got.Disk.Free > 0)
 }
 
 func TestAProxyThatNobodyTrustsIsNamed(t *testing.T) {

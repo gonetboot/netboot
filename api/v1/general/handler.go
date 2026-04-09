@@ -21,6 +21,7 @@ import (
 
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/services/media"
 	"github.com/gonetboot/netboot/services/settings"
 )
 
@@ -31,17 +32,20 @@ type Server struct {
 	Address   string    `json:"address"`
 	Engine    string    `json:"engine"`
 	Database  string    `json:"database"`
+	Files     string    `json:"files"`  // the folder with what machines fetch
+	Images    string    `json:"images"` // the one that images are put into by hand
 }
 
 // Handler answers for them.
 type Handler struct {
 	settings *settings.Service
+	media    *media.Service
 	server   Server
 }
 
 // NewHandler makes one.
-func NewHandler(service *settings.Service, server Server) *Handler {
-	return &Handler{settings: service, server: server}
+func NewHandler(service *settings.Service, systems *media.Service, server Server) *Handler {
+	return &Handler{settings: service, media: systems, server: server}
 }
 
 type general struct {
@@ -50,6 +54,14 @@ type general struct {
 	Proxy    *proxy            `json:"proxy"`
 	Metrics  metrics           `json:"metrics"`
 	Server   Server            `json:"server"`
+	Disk     *disk             `json:"disk"` // where the files are, if it can be asked
+}
+
+// disk is how full one is, in bytes.
+type disk struct {
+	All   int64 `json:"all"`
+	Free  int64 `json:"free"`
+	Media int64 `json:"media"` // what the systems take that machines boot
 }
 
 // proxy is one that this request came through and that nobody has said to trust.
@@ -71,6 +83,15 @@ func (h *Handler) send(c *gin.Context) {
 	body.Settings, body.Fixed = h.settings.Texts(settings.General)
 	if address, client, ok := middlewares.Unheeded(c); ok {
 		body.Proxy = &proxy{Address: address.String(), For: client.String()}
+	}
+	// Nobody has to go without the settings because of a disk.
+	if room, err := h.media.Store.Disk(); err == nil {
+		taken, err := h.media.Taken(c.Request.Context())
+		if err != nil {
+			response.Fail(c, err)
+			return
+		}
+		body.Disk = &disk{All: room.All, Free: room.Free, Media: taken}
 	}
 	response.OK(c, body)
 }
