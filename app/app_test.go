@@ -16,11 +16,14 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -118,7 +121,7 @@ func TestTheTokenOfAMachineIsNotInTheLog(t *testing.T) {
 	const token = "T0KEN"
 	var log bytes.Buffer
 	gdb := testsupport.OpenDB(t)
-	server := check.Must[*app.App](t)(app.New(t.Context(), config.Config{}, bare, gdb, slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{}))
+	server := check.Must[*app.App](t)(app.New(t.Context(), config.Config{DataDir: t.TempDir()}, bare, gdb, slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{}))
 	seed.Machine(t, gdb, "web01", seed.On("eno1", "52:54:00:4a:10:0b", ""), func(m *models.Machine) { m.Token = token })
 	ask := func(method, path string) {
 		t.Helper()
@@ -146,7 +149,7 @@ func TestTheTokenOfAMachineIsNotInTheLog(t *testing.T) {
 func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
 	t.Parallel()
 	var log bytes.Buffer
-	cfg := config.Config{Settings: map[string]string{"TRUSTED_PROXIES": "10.0.0.0/8"}}
+	cfg := config.Config{DataDir: t.TempDir(), Settings: map[string]string{"TRUSTED_PROXIES": "10.0.0.0/8"}}
 	server, err := app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{})
 	check.OK(t, err)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/nothing.txt", http.NoBody)
@@ -167,7 +170,7 @@ func freeAddress(t *testing.T) string {
 func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	t.Parallel()
 	addr := freeAddress(t)
-	server, err := app.New(t.Context(), config.Config{Addr: addr}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	server, err := app.New(t.Context(), config.Config{Addr: addr, DataDir: t.TempDir()}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -183,10 +186,34 @@ func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	}
 }
 
+func TestAMachineThatStillFetchesDoesNotKeepItFromStopping(t *testing.T) {
+	t.Parallel()
+	addr, data := freeAddress(t), t.TempDir()
+	server, err := app.New(t.Context(), config.Config{Addr: addr, DataDir: data}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	check.OK(t, err)
+	server.StopFor(time.Millisecond)
+	image, err := os.Create(filepath.Join(data, "media", "image.iso"))
+	check.OK(t, err)
+	check.OK(t, errors.Join(image.Truncate(1<<30), image.Close()))
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx) }()
+	check.OK(t, answers(t, addr))
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/media/image.iso", http.NoBody)
+	check.OK(t, err)
+	answer, err := http.DefaultClient.Do(request)
+	check.OK(t, err)
+	defer func() { _ = answer.Body.Close() }()
+	check.Equal(t, "how large it is", answer.ContentLength, int64(1<<30)) // which nobody reads on here
+	stop()
+	check.OK(t, <-done)
+}
+
 func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 	t.Parallel()
 	addr := freeAddress(t)
-	cfg := config.Config{Addr: addr, FirstAdmin: config.FirstAdmin{Username: "alice", Password: "correct horse battery"}}
+	cfg := config.Config{Addr: addr, DataDir: t.TempDir(), FirstAdmin: config.FirstAdmin{Username: "alice", Password: "correct horse battery"}}
 	server, err := app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
@@ -211,7 +238,7 @@ func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
 func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 	t.Parallel()
 	gdb, addr := testsupport.OpenDB(t), freeAddress(t)
-	server, err := app.New(t.Context(), config.Config{Addr: addr}, bare, gdb, testsupport.Logger(), &logbook.Book{})
+	server, err := app.New(t.Context(), config.Config{Addr: addr, DataDir: t.TempDir()}, bare, gdb, testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -255,7 +282,7 @@ func TestRunSaysWhenItsAddressIsTaken(t *testing.T) {
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	check.OK(t, err)
 	defer func() { _ = listener.Close() }()
-	server, err := app.New(t.Context(), config.Config{Addr: listener.Addr().String()}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	server, err := app.New(t.Context(), config.Config{Addr: listener.Addr().String(), DataDir: t.TempDir()}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	check.Fails(t, server.Run(t.Context()), "in use")
 }

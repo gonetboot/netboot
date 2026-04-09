@@ -31,7 +31,13 @@ type Config struct {
 	Addr string
 
 	// DataDir is the folder of the files that are not in the database: what machines boot from.
-	DataDir string
+	// ImageDir is where somebody puts installation images by hand. It is empty for a folder of
+	// the first.
+	DataDir  string
+	ImageDir string
+
+	// FetchFromHere lets systems be fetched from the computer that this server runs on itself.
+	FetchFromHere bool
 
 	// Ports are where machines ask, and they cannot be told another place. Only Load puts them
 	// here, and without one TFTP and DHCP do not run. So a server that a test puts together never
@@ -80,11 +86,13 @@ func Load() Config { return read(os.LookupEnv) }
 func read(lookup func(string) (string, bool)) Config {
 	env := reader{lookup: lookup}
 	c := Config{
-		Addr:     env.address("ADDR", "0.0.0.0:8080"),
-		DataDir:  env.word("DATA_DIR", "./data"),
-		Ports:    Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"},
-		Settings: env.those(onPages),
-		LogJSON:  env.oneOf("LOG_FORMAT", "text", "json") == "json",
+		Addr:          env.address("ADDR", "0.0.0.0:8080"),
+		DataDir:       env.word("DATA_DIR", "./data"),
+		ImageDir:      env.word("MEDIA_IMPORT_DIR", ""),
+		FetchFromHere: env.oneOf("MEDIA_ALLOW_LOOPBACK", "false", "true") == "true",
+		Ports:         Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"},
+		Settings:      env.those(onPages),
+		LogJSON:       env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		FirstAdmin: FirstAdmin{
 			Username: env.word("BOOTSTRAP_ADMIN_USERNAME", ""),
 			Password: env.text("BOOTSTRAP_ADMIN_PASSWORD"),

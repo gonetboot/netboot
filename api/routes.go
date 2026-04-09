@@ -25,6 +25,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/api/boot"
+	"github.com/gonetboot/netboot/api/files"
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
 	v1 "github.com/gonetboot/netboot/api/v1"
@@ -50,9 +51,13 @@ func RegisterRoutes(r *gin.Engine, d Deps) {
 	// What machines ask for. None of them can sign in, so it goes by where they are.
 	machines := r.Group("", middlewares.MayBoot(func(from netip.Addr) bool { return d.V1.Settings.Now().MayBoot(from) }))
 	boot.RegisterRoutes(machines, d.Boot)
+	files.RegisterRoutes(machines, files.NewHandler(d.V1.Media.Store))
 
 	v1.RegisterRoutes(r.Group("/api/v1"), d.V1)
 
-	// Every address that is not above, which are the interface's.
+	// Every address that is not above, which are the interface's. Its page about what machines
+	// fetch would otherwise be taken for the folder of that.
+	r.GET("/media", d.UI.Handle)
+	r.HEAD("/media", d.UI.Handle)
 	r.NoRoute(d.UI.Handle)
 }

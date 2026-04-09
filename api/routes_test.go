@@ -66,6 +66,9 @@ var addresses = map[string]access{
 	"GET /install/:token/failed":                    machines,
 	"POST /install/:token/failed":                   machines,
 
+	"GET /media":       anybody, // the page about them
+	"GET /media/*path": machines,
+
 	"GET /api/v1/auth":           anybody,
 	"POST /api/v1/auth/setup":    anybody,
 	"POST /api/v1/auth/sign-in":  anybody,

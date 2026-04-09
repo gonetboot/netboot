@@ -64,6 +64,7 @@ needs. There is no service anywhere that can be had without being handed it.
 | `initializers/` | The logger and the database |
 | `app/` | The server, put together |
 | `api/v1/<resource>/` | One file for each thing that can be asked, which calls a service |
+| `api/files/` | What machines fetch, which cannot sign in |
 | `services/<subject>/` | The rules and the queries, one package for each subject |
 | `models/` | The rows, and no queries |
 | `db/` | What differs between the engines, which nothing else knows |
