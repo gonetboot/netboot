@@ -15,6 +15,7 @@ package boot
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -103,8 +104,14 @@ func (s *Sent) cmdline(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		words := strings.Fields(text)
+		if s.Answers == nil {
+			// An installer that is sent to answers that are not there stops at that. One that
+			// is told of none asks whoever is in front of it.
+			words = slices.DeleteFunc(words, func(word string) bool { return strings.Contains(word, s.answersAt()) })
+		}
 		// What a line of a script has after it is another command, so one is all this may be.
-		lines[i] = strings.Join(strings.Fields(text), " ")
+		lines[i] = strings.Join(words, " ")
 	}
 	return variables.JoinCmdline(lines...), nil
 }
