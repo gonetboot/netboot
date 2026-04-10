@@ -276,6 +276,10 @@
   }
 }
 
+// Bootstrap draws no shadows unless all of them are switched on, and without one a menu is lost on a tile.
+.dropdown-menu {
+  box-shadow: var(--bs-dropdown-box-shadow);
+}
 .dropdown-item {
   display: flex;
   align-items: center;
