@@ -29,7 +29,7 @@ src/
   content/            what is written once: names, the menu
   api/                http.ts, the one place that asks the server, and types several features read
   utils/              plain functions
-  stores/             what the whole interface knows: who is signed in, the theme, what was said
+  stores/             what the whole interface knows: who is signed in, the theme, what was said, what is uploaded
   composables/        useLoad, useAction and what else several features share
   components/         what several features draw
   features/<name>/    a part of the interface: its pages, its api.ts, its components and tests

@@ -59,8 +59,8 @@ function notReached(status: number): ApiError {
 // What a proxy says of a server that is not there. Netboot itself always says why.
 const FROM_A_PROXY = [502, 503, 504];
 
-// refusal is the error for an answer that is one. For what does not go through call, such as an upload.
-export function refusal(status: number, body: Refused): ApiError {
+// refusal is the error for an answer that is one.
+function refusal(status: number, body: Refused): ApiError {
   if (status === 401) listeners.forEach((listener) => listener());
   return new ApiError(
     status,
@@ -73,15 +73,16 @@ export function refusal(status: number, body: Refused): ApiError {
 }
 
 // ask makes a request, and gives back what the server answered or throws an ApiError. The session's cookie goes along
-// by itself, because the server is where the page came from.
+// by itself, because the server is where the page came from. A file is sent as it is, and everything else as JSON.
 async function ask<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const asJSON = body !== undefined && !(body instanceof Blob);
   let answer: Response;
   try {
     answer = await fetch(url, {
       method,
       signal,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: asJSON ? { "Content-Type": "application/json" } : {},
+      body: asJSON ? JSON.stringify(body) : body,
     });
   } catch (e) {
     if (signal?.aborted) throw e;
