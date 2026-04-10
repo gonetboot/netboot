@@ -29,6 +29,14 @@ const listens = computed(() => listensAt(props.server.address));
       <dd>
         {{ server.engine }}<small>{{ ` ${server.database}` }}</small>
       </dd>
+      <dt>Files</dt>
+      <dd>
+        <code>{{ server.files }}</code>
+      </dd>
+      <dt>Images</dt>
+      <dd>
+        <code>{{ server.images }}</code>
+      </dd>
     </dl>
     <p class="form-text">
       These are read when the server starts, because it needs them before it can read anything else.

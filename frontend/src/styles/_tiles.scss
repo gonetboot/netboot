@@ -281,6 +281,22 @@ a.nb-row {
   padding-top: px(12);
 }
 
+// ---- how full a disk is
+
+.nb-disk {
+  display: flex;
+  gap: px(3);
+  height: px(26);
+  overflow: hidden;
+  border-radius: px(13);
+  > .nb-spot {
+    flex: var(--nb-part) 1 0;
+    min-width: px(8);
+    aspect-ratio: auto;
+    border-radius: 0;
+  }
+}
+
 // ---- which of a list are shown, over the list
 
 .nb-over-list {

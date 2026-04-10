@@ -17,7 +17,23 @@ export interface General {
   fixed: Partial<Record<keyof GeneralSettings, string>>; // by which variable, for those that are set where it starts
   proxy: { address: string; for: string } | null; // one that this page came through, and that nobody trusts yet
   metrics: { token: boolean; fixed: string; made_at: string | null };
-  server: { version: string; started_at: string; address: string; engine: string; database: string };
+  server: {
+    version: string;
+    started_at: string;
+    address: string;
+    engine: string;
+    database: string;
+    files: string; // the folder with what machines fetch
+    images: string; // and the one for images that somebody puts there by hand
+  };
+  disk: Disk | null; // that the files are on, where the server can ask
+}
+
+// How full a disk is, in bytes.
+export interface Disk {
+  all: number;
+  free: number;
+  media: number; // what the systems take that machines boot
 }
 
 export const getGeneral = (): Promise<General> => call("GET", "/settings/general");

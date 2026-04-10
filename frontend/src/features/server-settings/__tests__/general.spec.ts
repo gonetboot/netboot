@@ -21,7 +21,10 @@ const GENERAL: General = {
     address: "0.0.0.0:8080",
     engine: "PostgreSQL",
     database: "netboot",
+    files: "/data",
+    images: "/data/iso",
   },
+  disk: { all: 1.9e12, free: 1.4e12, media: 7.6e9 },
 };
 const ASK = "GET /settings/general";
 const open = (general: Partial<General> = {}, more: Record<string, Answer> = {}): Promise<Opened> =>
@@ -34,7 +37,29 @@ describe("the general settings", () => {
   it("say what the server runs on", async () => {
     const page = await open();
     expect(page.app.get("h1").text()).toBe("General");
-    expect(facts(page)).toEqual(["0.1.0", "Today, 9:00 AM", "Port 8080", "PostgreSQL netboot"]);
+    expect(facts(page)).toEqual(["0.1.0", "Today, 9:00 AM", "Port 8080", "PostgreSQL netboot", "/data", "/data/iso"]);
+  });
+
+  it("say how full its disk is, and what of that the media take", async () => {
+    const page = await open();
+    const disk = page.app.get(".card:has(.nb-disk)");
+    expect(plain(disk.get("header").text())).toBe("This server’s disk1.4 TB free of 1.9 TB");
+    expect(disk.findAll("li").map((one) => plain(one.text()))).toEqual([
+      "7.6 GB media",
+      "492 GB everything else on it",
+      "1.4 TB free",
+    ]);
+    expect(disk.get(".nb-disk").attributes("aria-label")).toBe("7.6 GB of media, 492 GB of other files, 1.4 TB free");
+    expect(disk.findAll(".nb-disk > i")).toHaveLength(3);
+  });
+
+  it("draw no part of the disk that nothing is on, and nothing of one that cannot be asked", async () => {
+    const page = await open({ disk: { all: 1e12, free: 0, media: 1.2e12 } });
+    expect(page.app.findAll(".nb-disk > i"), "what is counted while it changes can be more than there is").toHaveLength(
+      1,
+    );
+    page.app.unmount();
+    expect((await open({ disk: null })).app.find(".nb-disk").exists()).toBe(false);
   });
 
   it("say when it answers at one address only, and since which day it runs", async () => {
