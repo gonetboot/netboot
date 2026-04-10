@@ -138,6 +138,12 @@ $alert-margin-bottom: 0;
 $alert-border-width: 0;
 $alert-border-radius: $border-radius-lg;
 
+$progress-height: px(8);
+$progress-bg: var(--nb-soft-2);
+$progress-border-radius: px(4);
+$progress-box-shadow: none;
+$progress-bar-bg: var(--nb-on);
+
 $toast-max-width: max-content;
 $toast-padding-x: px(12);
 $toast-padding-y: px(11);

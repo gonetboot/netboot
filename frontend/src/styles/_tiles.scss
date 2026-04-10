@@ -24,9 +24,23 @@
     outline: none;
   }
 }
+.nb-now {
+  --bs-card-bg: var(--nb-now);
+  --bs-card-color: var(--nb-now-t);
+  --bs-secondary-color: var(--nb-now-m);
+  --nb-under: var(--nb-now-under);
+  .progress {
+    --bs-progress-bg: var(--nb-now-2);
+    --bs-progress-bar-bg: var(--nb-now-t);
+  }
+  .btn-soft {
+    @include btn-colours(var(--nb-now-2), var(--nb-now-t), var(--nb-now-line));
+  }
+}
 .nb-need {
   --bs-card-bg: var(--nb-bad);
   --bs-card-color: var(--nb-bad-t);
+  --nb-ring: var(--nb-bad);
   h2 {
     font-size: px(25);
     line-height: 1.12;
@@ -279,6 +293,110 @@ a.nb-row {
   gap: px(6);
   margin-top: auto;
   padding-top: px(12);
+}
+
+// ---- a system: its picture, how much there is of it, and what can be done with it
+
+// As many beside each other as have room for their words, and three at most.
+@mixin up-to-three($least) {
+  grid-template-columns: repeat(auto-fill, minmax(min(max(#{$least}, 26%), 100%), 1fr));
+}
+
+.nb-systems {
+  @include up-to-three(px(290));
+  > .nb-need {
+    grid-column: 1 / -1;
+  }
+}
+.nb-system {
+  display: flex;
+  align-items: flex-start;
+  gap: px(15);
+  > .dropdown {
+    z-index: 2; // all of the tile is a link, and this lies over that
+    margin: px(-8) px(-10) 0 0;
+    &:has(.show) {
+      z-index: 3;
+    }
+    > .btn {
+      @include btn-colours(transparent, var(--nb-mut), var(--nb-soft));
+      --bs-btn-hover-color: var(--nb-ink);
+      box-shadow: none;
+    }
+  }
+  + .progress {
+    margin-top: px(16);
+  }
+  ~ .form-text {
+    margin-top: px(12);
+  }
+  .nb-need & {
+    flex-wrap: wrap;
+    > .nb-acts {
+      padding: 0;
+    }
+  }
+}
+.nb-system-words {
+  flex: 1;
+  min-width: 0;
+  color: var(--bs-secondary-color);
+  font-size: px(14);
+  overflow-wrap: anywhere;
+  h2 {
+    color: var(--nb-ink);
+  }
+  b {
+    display: block;
+    padding-top: px(7);
+    color: var(--nb-ink);
+    font-weight: 600;
+  }
+  .nb-now & {
+    h2 {
+      color: var(--nb-now-t);
+    }
+    b {
+      color: inherit;
+    }
+  }
+  .nb-need & {
+    flex-basis: min(#{px(360)}, 60%); // so the buttons go under it before it gets narrow
+    color: inherit;
+    h2 {
+      color: inherit;
+      font-size: px(22);
+    }
+  }
+}
+
+// ---- those that can be got, in columns
+
+.nb-shop {
+  display: grid;
+  @include up-to-three(px(260));
+  gap: 0 px(34);
+  clip-path: inset(2px px(-8) px(-8)); // there is no line over the first of a column
+  > li {
+    border-top: 1px solid var(--nb-line);
+  }
+  .nb-row {
+    flex-wrap: nowrap;
+    padding-block: px(13);
+  }
+  .nb-row-words {
+    flex: 1;
+    font-size: px(13.5);
+  }
+}
+.nb-shop-title {
+  margin: px(22) 0 px(4);
+  color: var(--nb-mut);
+  font-size: px(13.5);
+  font-weight: 600;
+  .nb-tile-head + & {
+    margin-top: px(-6);
+  }
 }
 
 // ---- how full a disk is

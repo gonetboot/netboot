@@ -39,6 +39,9 @@
 .nb-ico.nb-ghost {
   background: var(--nb-soft);
   color: var(--nb-mut);
+  :is(.nb-soft, .nb-option) & {
+    background: var(--nb-tile);
+  }
 }
 // Of a person.
 .nb-ico-round {
