@@ -95,13 +95,21 @@ func loopback(t *testing.T, others texts) texts {
 	return at
 }
 
-// free is a port that nobody listens on, where only this computer can ask.
+// free is a port that nobody listens on, where only this computer can ask. It is none of those
+// that the system hands out, or it could give the same one to another test in between.
 func free(t *testing.T) string {
 	t.Helper()
-	conn := taken(t, "127.0.0.1:0")
-	defer func() { _ = conn.Close() }()
-	return conn.LocalAddr().String()
+	for {
+		addr := fmt.Sprintf("127.0.0.1:%d", 20_000+(os.Getpid()*64+int(ports.Add(1)))%10_000)
+		var config net.ListenConfig
+		if conn, err := config.ListenPacket(t.Context(), "udp4", addr); err == nil {
+			_ = conn.Close()
+			return addr
+		}
+	}
 }
+
+var ports atomic.Int32 // that were looked at
 
 // taken is a port that another program has.
 func taken(t *testing.T, addr string) net.PacketConn {
