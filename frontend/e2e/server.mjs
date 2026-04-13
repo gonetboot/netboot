@@ -7,6 +7,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { startMirror } from "./mirror.mjs";
+
 const binary = path.resolve(import.meta.dirname, "../../build/bin/netboot");
 if (!fs.existsSync(binary)) {
   console.error("There is no build/bin/netboot. make build makes it.");
@@ -14,10 +16,18 @@ if (!fs.existsSync(binary)) {
 }
 
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "netboot-e2e-"));
+fs.mkdirSync(path.join(folder, "data"));
+fs.writeFileSync(path.join(folder, "data", "catalogue.yaml"), await startMirror());
 const { PATH, HOME, TMPDIR } = process.env; // and nothing of what is set for a server of one's own
 // Machines on the network of this computer must never hear from a test. What is set here wins over whatever a page says.
 const nobody = "127.0.0.1:0"; // a port that is free, where only this computer can ask
-const env = { ADDR: process.argv[2], TFTP_ADDR: nobody, DHCP_ADDR: nobody, DHCP_PROXY_ADDR: nobody };
+const env = {
+  ADDR: process.argv[2],
+  TFTP_ADDR: nobody,
+  DHCP_ADDR: nobody,
+  DHCP_PROXY_ADDR: nobody,
+  MEDIA_ALLOW_LOOPBACK: "true", // which is where the mirror is
+};
 const server = spawn(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ...env } });
 
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));
