@@ -6,8 +6,9 @@ import CannotDelete from "@/components/CannotDelete.vue";
 import type { EntryInFull } from "@/features/entries/api";
 import { capital, count, listed } from "@/utils/words";
 
-// Why an entry stays: groups are set to it, and machines boot it. When it is one group, that is where to change it.
-const props = defineProps<{ entry: EntryInFull }>();
+// Why an entry stays, or something that has one: groups are set to it, and machines boot it. When it is one group, that is
+// where to change it.
+const props = defineProps<{ entry: Pick<EntryInFull, "name" | "groups" | "machines">; title?: string }>();
 defineEmits<{ close: [] }>();
 
 const only = computed(() => (props.entry.groups.length === 1 ? props.entry.groups[0] : undefined));
@@ -28,7 +29,7 @@ const lead = computed(() => {
 
 <template>
   <CannotDelete
-    :title="`${entry.name} can’t be deleted yet`"
+    :title="title ?? `${entry.name} can’t be deleted yet`"
     :lead="lead"
     :machines="entry.machines"
     :groups="entry.groups"

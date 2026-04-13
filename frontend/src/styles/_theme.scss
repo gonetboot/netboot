@@ -271,3 +271,9 @@ textarea.form-control:not([rows="1"]) {
 .alert-success > .bi {
   color: var(--nb-ok-t);
 }
+
+// How much of something there is.
+.progress-bar {
+  width: calc(var(--nb-percent) * 1%);
+  border-radius: inherit;
+}

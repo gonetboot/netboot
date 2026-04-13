@@ -79,6 +79,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Boot entry", part: "boot-entries" },
   },
   {
+    path: "/media",
+    name: "media",
+    component: () => import("@/features/media/MediaView.vue"),
+    meta: { title: "Media" },
+  },
+  {
     path: "/settings/account",
     name: "settings-account",
     component: () => import("@/features/your-account/ProfileView.vue"),

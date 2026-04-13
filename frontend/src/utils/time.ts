@@ -72,6 +72,15 @@ export function exactly(at: Date, now: Date): string {
   return midnight(at) === midnight(now) ? time : `${shortDate(at, now)}, ${time}`;
 }
 
+// roughly is how long something will take, for as long as nobody can say it better: about 4 minutes, and about an hour.
+export function roughly(seconds: number): string {
+  if (seconds < 45) return "less than a minute";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 55) return `about ${minutes === 1 ? "a minute" : `${minutes} minutes`}`;
+  const hours = Math.round(minutes / 60);
+  return `about ${hours === 1 ? "an hour" : `${hours} hours`}`;
+}
+
 const midnight = (at: Date): number => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 
 // greeting is what one says at that time of day.

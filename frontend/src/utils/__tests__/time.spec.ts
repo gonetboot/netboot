@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { ago, briefly, clock, date, day, ends, exactly, greeting, shortDate, when } from "@/utils/time";
+import { ago, briefly, clock, date, day, ends, exactly, greeting, roughly, shortDate, when } from "@/utils/time";
 
 const at = (hour: number, minute = 0): Date => new Date(2000, 11, 23, hour, minute);
 
@@ -71,5 +71,21 @@ describe("times", () => {
     const seconds = exactly(new Date(2000, 11, 23, 9, 0, 7), now);
     expect(seconds).toMatch(/^0?9:00:07(\u00a0AM)?$/);
     expect(exactly(new Date(2000, 11, 22, 9, 0, 7), now)).toBe(`Dec\u00a022, ${seconds}`);
+  });
+
+  it("say about how long something will take", () => {
+    expect([0, 44, 45, 89, 90, 240, 3269, 3270, 5369, 5370, 10_800].map(roughly)).toEqual([
+      "less than a minute",
+      "less than a minute",
+      "about a minute",
+      "about a minute",
+      "about 2 minutes",
+      "about 4 minutes",
+      "about 54 minutes",
+      "about an hour",
+      "about an hour",
+      "about 2 hours",
+      "about 3 hours",
+    ]);
   });
 });

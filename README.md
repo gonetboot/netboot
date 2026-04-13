@@ -58,10 +58,15 @@ has all of it, with what each is for. The few that matter:
 | Variable | When it is not set | |
 |---|---|---|
 | `ADDR` | `0.0.0.0:8080` | Where the interface and what machines fetch are served |
-| `DATA_DIR` | `./data` | The folder of what machines boot from |
+| `DATA_DIR` | `./data` | The folder of what machines boot from. It can take tens of GB |
 | `DB_DRIVER` | `sqlite` | Or `postgres`, `mysql`, `mariadb` |
 | `DB_NAME` | `netboot.db` | The file, or the name of the database |
 | `LOG_FORMAT` | `text` | Or `json`, for something that collects logs |
+
+Images that are put in the folder `iso` in `DATA_DIR` can be chosen on the Media page, so a
+large one need not go through a browser. For those that do, a proxy in front of Netboot must
+not limit how large they are, and has to pass them on as they come. With nginx that is
+`client_max_body_size 0` and `proxy_request_buffering off`.
 
 ## How machines find it
 
@@ -123,6 +128,7 @@ if exists user-class and option user-class = "iPXE" {
 |---|---|
 | `/` | The interface |
 | `/api/v1/` | What the interface uses, and scripts can too |
+| `/media/` | The files that machines boot, for every address that may boot: a machine that starts cannot sign in |
 | `/health` | Whether it is well, for whatever watches over it |
 | `/metrics` | What Prometheus can read of it |
 

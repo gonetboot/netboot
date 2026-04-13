@@ -29,7 +29,7 @@ src/
   content/            what is written once: names, the menu
   api/                http.ts, the one place that asks the server, and types several features read
   utils/              plain functions
-  stores/             what the whole interface knows: who is signed in, the theme, what was said
+  stores/             what the whole interface knows: who is signed in, the theme, what was said, what is uploaded
   composables/        useLoad, useAction and what else several features share
   components/         what several features draw
   features/<name>/    a part of the interface: its pages, its api.ts, its components and tests
@@ -118,7 +118,8 @@ gives the answers a test has for it. Most of what somebody can do is best tried 
 that. What takes a real browser or the real server is in `e2e/`. Each browser has a server
 of its own there. Its tests share that and begin signed in as alice, so one that ends
 sessions or changes a password becomes somebody else first (`people` in `e2e/test.ts`).
-A setting of the server is changed by one test only.
+A setting of the server is changed by one test only. It gets its systems from a mirror that
+is started with it (`e2e/mirror.mjs`), and nothing from the internet.
 
 ## Held back
 

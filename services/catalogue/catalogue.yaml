@@ -17,6 +17,11 @@
 # the command line of its kernel, the starter file that answers its installer, and variables for
 # both. A system without a template starts its own installer, which asks its own questions.
 #
+# image is the same for a release whose files came out of an image that somebody has, and is only
+# there where that differs. The rest of the system is in that image too, and has to be what
+# belongs to the kernel in it, which what a mirror has by now may not be. A command line that
+# names image.iso has the image kept whole beside the kernel.
+#
 # {arch} is what a system calls the architecture in its addresses: Debian says amd64 where the
 # kernel says x86_64. {mirror} is the mirror_url, and {folder} the folder that the files are in
 # here, below /media. All three are filled in when a release is fetched, and {{ these }} when a
@@ -104,6 +109,9 @@ families:
     boot:
       cmdline: ip=dhcp url={{ iso_url }} autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null
       template: ubuntu-autoinstall
+    image:
+      cmdline: ip=dhcp url={{ base_url }}/media/{folder}/image.iso autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null
+      template: ubuntu-autoinstall
     releases:
       - version: "26.04"
         label: 26.04 LTS (Resolute Raccoon)
@@ -144,6 +152,9 @@ families:
       template: rhel-kickstart
       variables:
         repo_url: "{mirror}"
+    image: &dvd
+      cmdline: inst.repo={{ base_url }}/media/{folder} inst.ks={{ autoinstall_url }} inst.text
+      template: rhel-kickstart
     releases:
       - version: "10"
         label: "10"
@@ -170,6 +181,7 @@ families:
     name: AlmaLinux
     label: AlmaLinux
     boot: *anaconda
+    image: *dvd
     releases:
       - version: "10"
         label: "10"
@@ -194,6 +206,7 @@ families:
     name: CentOS-Stream
     label: CentOS Stream
     boot: *anaconda
+    image: *dvd
     releases:
       - version: "10"
         label: "10"
@@ -212,6 +225,7 @@ families:
     name: Fedora
     label: Fedora Server
     boot: *anaconda
+    image: *dvd
     releases:
       - version: "45"
         label: "45"
@@ -268,6 +282,8 @@ families:
           cmdline: install={{ repo_url }}
           variables:
             repo_url: "{mirror}"
+        image:
+          cmdline: install={{ base_url }}/media/{folder}
 
   - id: alpine
     name: Alpine
@@ -276,6 +292,9 @@ families:
     # the overlay is what goes on to install it: a script that system runs by itself.
     boot:
       cmdline: ip=dhcp modloop={mirror}/modloop-lts alpine_repo={{ repo_url }} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz
+      template: alpine-install
+    image:
+      cmdline: ip=dhcp modloop={{ base_url }}/media/{folder}/boot/modloop-lts alpine_repo={{ repo_url }} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz
       template: alpine-install
     releases:
       - version: "3.24"
@@ -313,6 +332,9 @@ families:
     # served is a script, which the live system runs because of script=.
     boot:
       cmdline: ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac} archisobasedir=arch archiso_http_srv={mirror}/ script={{ autoinstall_url }}
+      template: arch-install
+    image:
+      cmdline: ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac} archisobasedir=arch archiso_http_srv={{ base_url }}/media/{folder}/ script={{ autoinstall_url }}
       template: arch-install
     releases:
       - version: rolling
@@ -363,9 +385,7 @@ families:
     # anybody. Supply the DVD from the customer portal; detection reads the
     # .treeinfo inside it exactly as it does for the rebuilds below, and what the
     # machine installs from is that DVD, unpacked here.
-    boot:
-      cmdline: inst.repo={{ base_url }}/media/{folder} inst.ks={{ autoinstall_url }} inst.text
-      template: rhel-kickstart
+    boot: *dvd
     releases:
       - version: "10"
         label: "10"

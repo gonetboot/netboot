@@ -47,6 +47,7 @@ type (
 		Directory string        `yaml:"directory"`
 		Hidden    bool          `yaml:"hidden"`
 		Boot      *fileBoot     `yaml:"boot"`
+		Image     *fileBoot     `yaml:"image"`
 		Releases  []fileRelease `yaml:"releases"`
 	}
 	fileRelease struct {
@@ -60,6 +61,7 @@ type (
 		MirrorURLs    map[models.Arch]string            `yaml:"mirror_urls"`
 		SyncFiles     map[string]string                 `yaml:"sync_files"`
 		Boot          *fileBoot                         `yaml:"boot"`
+		Image         *fileBoot                         `yaml:"image"`
 		Variables     map[string]string                 `yaml:"variables"`
 		ArchVariables map[models.Arch]map[string]string `yaml:"arch_variables"`
 	}
@@ -142,7 +144,10 @@ func lay(under, over []fileSystem) []fileSystem {
 		u := &under[at]
 		u.Name, u.Label = cmp.Or(o.Name, u.Name), cmp.Or(o.Label, u.Label)
 		u.Kind, u.Directory = cmp.Or(o.Kind, u.Kind), cmp.Or(o.Directory, u.Directory)
-		u.Boot, u.Hidden = cmp.Or(o.Boot, u.Boot), o.Hidden
+		if o.Boot != nil {
+			u.Boot, u.Image = o.Boot, nil // It starts like that from an image too, if nobody says otherwise.
+		}
+		u.Image, u.Hidden = cmp.Or(o.Image, u.Image), o.Hidden
 
 		var added []fileRelease
 		for _, r := range o.Releases {
@@ -179,7 +184,8 @@ func (f fileSystem) system() (System, error) {
 			continue
 		}
 		if r.Boot == nil {
-			r.Boot = f.Boot
+			// One that starts in a way of its own does so from an image too.
+			r.Boot, r.Image = f.Boot, cmp.Or(r.Image, f.Image)
 		}
 		release, err := r.release(s)
 		if err != nil {

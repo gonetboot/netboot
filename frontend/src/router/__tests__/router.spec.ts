@@ -21,6 +21,7 @@ describe("the routes", () => {
       "network",
       "boot-entries",
       "boot-entry",
+      "media",
       "settings-account",
       "settings-sessions",
       "settings-tokens",

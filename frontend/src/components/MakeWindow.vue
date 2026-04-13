@@ -6,7 +6,8 @@ import BaseDialog from "@/components/BaseDialog.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import WindowHead from "@/components/WindowHead.vue";
 
-// A window that makes something, which shows at its side what will be there while it is filled in.
+// A window that makes something, which shows at its side what will be there while it is filled in. Where Cancel does more than
+// to close it, there is another button for that (cancel).
 const props = defineProps<{
   title: string;
   name: string; // of what is being made, and what to call it until it has one
@@ -46,7 +47,9 @@ watch(
         <slot />
       </div>
       <footer>
-        <button type="button" class="btn btn-soft" :disabled="busy" @click="emit('close')">Cancel</button>
+        <slot name="cancel">
+          <button type="button" class="btn btn-soft" :disabled="busy" @click="emit('close')">Cancel</button>
+        </slot>
         <button type="submit" class="btn btn-primary" :disabled="off || busy">{{ act }}</button>
       </footer>
     </form>

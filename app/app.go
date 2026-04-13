@@ -44,15 +44,17 @@ import (
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/boot"
+	"github.com/gonetboot/netboot/services/catalogue"
 	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/entries"
+	"github.com/gonetboot/netboot/services/fetch"
 	"github.com/gonetboot/netboot/services/groups"
 	"github.com/gonetboot/netboot/services/history"
-	"github.com/gonetboot/netboot/services/images"
 	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/leases"
 	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/logbook"
+	"github.com/gonetboot/netboot/services/media"
 	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/plan"
@@ -70,9 +72,12 @@ type App struct {
 	engine *gin.Engine
 
 	accounts    *accounts.Service
+	media       *media.Service
 	settings    *settings.Service
 	templates   *templates.Service
 	networkBoot *networkboot.Service
+
+	stopFor time.Duration
 }
 
 // Built is what was put into the program when it was compiled. Either folder can be empty, for
@@ -104,25 +109,39 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	if err != nil {
 		return nil, fmt.Errorf("read the starter files: %w", err)
 	}
+	store, err := media.OpenStore(cfg.DataDir, cfg.ImageDir)
+	if err != nil {
+		return nil, fmt.Errorf("open the folder for the files that machines fetch: %w", err)
+	}
+	systems, err := catalogue.Load(filepath.Join(store.Data, "catalogue.yaml"))
+	if err != nil {
+		return nil, fmt.Errorf("read which systems there are: %w", err)
+	}
 
 	counted := metrics.New(built.Version)
 	own := func() []netip.Addr { return ownAddresses(set, log) }
 	machines, installing, unknown := states.New(gdb), installs.New(gdb, log), strangers.New(gdb, log)
+	boots := entries.New(gdb, log, machines)
 	answers := templates.New(gdb, log, files)
-	writer := boot.New(plan.New(gdb), render.New(answers.Snippet), noEditions, built.WindowsPE)
+	writer := boot.New(plan.New(gdb), render.New(answers.Snippet), store.Editions, built.WindowsPE)
 	a := &App{
-		cfg:       cfg,
-		log:       log,
-		engine:    newEngine(set, log, counted, web),
-		accounts:  accounts.New(gdb, log),
+		cfg:      cfg,
+		log:      log,
+		engine:   newEngine(set, log, counted, web),
+		accounts: accounts.New(gdb, log),
+		media: media.New(media.Deps{
+			DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
+			Entries: boots, Templates: answers, Machines: machines,
+		}),
 		settings:  set,
 		templates: answers,
 		networkBoot: networkboot.New(networkboot.Options{
 			DB: gdb, Log: log, Settings: set, Addresses: leases.New(gdb, log, own), Installs: installing, Strangers: unknown,
 			TFTPAddr: cfg.Ports.TFTP, DHCPAddr: cfg.Ports.DHCP, ProxyAddr: cfg.Ports.DHCPProxy,
-			Dir: filepath.Join(cfg.DataDir, "media"), Addr: cfg.Addr,
+			Dir: store.Media, Addr: cfg.Addr,
 			Own: func() []netip.Addr { return computerAddresses(log) },
 		}),
+		stopFor: stopFor,
 	}
 	api.RegisterRoutes(a.engine, api.Deps{
 		Version: built.Version,
@@ -133,9 +152,10 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		V1: v1.Deps{
 			Accounts:    a.accounts,
 			Defaults:    defaults.New(gdb, log),
-			Entries:     entries.New(gdb, log, machines),
+			Entries:     boots,
 			Groups:      groups.New(gdb, log, machines, installing),
 			History:     history.New(gdb, machines),
+			Media:       a.media,
 			Networks:    networks.New(gdb, log, machines, own),
 			Preview:     preview.New(writer, set),
 			Templates:   answers,
@@ -144,14 +164,12 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Log:         book,
 			Server: general.Server{
 				Version: built.Version, StartedAt: time.Now(), Address: cfg.Addr, Engine: cfg.Database.Brand, Database: cfg.Database.Name,
+				Files: store.Data, Images: store.ByHand,
 			},
 		},
 	})
 	return a, nil
 }
-
-// noEditions is for as long as this server knows no images of its own.
-func noEditions(string) ([]images.Edition, error) { return nil, nil }
 
 // newEngine sets what every request goes through, and in which order:
 //
@@ -166,7 +184,7 @@ func newEngine(set *settings.Service, log *slog.Logger, counted *metrics.Metrics
 	engine.Use(
 		middlewares.TrustProxies(func() []netip.Prefix { return set.Now().TrustedProxies }),
 		middlewares.Begin(log),
-		middlewares.Log("/health", "/metrics", "/api/v1/logs"),
+		middlewares.Log("/health", "/metrics", "/api/v1/logs", "/api/v1/media", "/api/v1/media/bootloaders"),
 		counted.Count(),
 		middlewares.Recover(),
 		middlewares.Secure(web.Policy()),
@@ -239,16 +257,26 @@ func (a *App) Run(ctx context.Context) error {
 		return nil
 	})
 	group.Go(func() error {
-		a.networkBoot.Run(stopping, stopFor)
+		a.networkBoot.Run(stopping, a.stopFor)
+		return nil
+	})
+	group.Go(func() error {
+		a.media.Run(stopping)
 		return nil
 	})
 	group.Go(func() error {
 		<-stopping.Done()
 		a.log.Info("stopping")
 		// Not from the context that is done, or nothing would get to finish.
-		finishing, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopFor)
+		finishing, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.stopFor)
 		defer cancel()
-		if err := server.Shutdown(finishing); err != nil {
+		err := server.Shutdown(finishing)
+		if errors.Is(err, context.DeadlineExceeded) {
+			// A machine in the middle of a large image takes longer than anybody waits for a stop.
+			a.log.Warn("stopping before every answer was finished")
+			err = server.Close()
+		}
+		if err != nil {
 			return fmt.Errorf("stop: %w", err)
 		}
 		return nil

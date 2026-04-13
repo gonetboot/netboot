@@ -37,6 +37,7 @@ type fleet struct {
 	Template models.Template
 	Snippet  models.Snippet
 	Entry    models.BootEntry
+	Media    models.Media
 	Group    models.Group
 	Machine  models.Machine
 	Stranger models.Stranger
@@ -79,6 +80,15 @@ func ofEverything(t *testing.T, gdb *gorm.DB) *fleet {
 		Image: "/media/memtest.iso", Script: long, TemplateID: &f.Template.ID, Variables: told,
 	}
 	save(&f.Entry)
+	f.Media = models.Media{
+		Name: "Debian 13", Slug: "debian-13-x86_64", System: "debian", Version: "13", Arch: models.ArchX8664, Icon: "debian",
+		Origin: models.Origin{Source: models.MediaAddress, From: "https://files.example.net/debian.iso", By: "alice"},
+		Files:  812, Bytes: 5 << 30, Note: "The image does not say which version it is.",
+		State: models.MediaFailed, Reason: "The other side closed the connection.",
+		Again: &models.Origin{Source: models.MediaUpload, From: "debian.iso", By: "ben"},
+		Came:  3 << 30, All: 6 << 30, StartedAt: at, EndedAt: &at,
+	}
+	save(&f.Media)
 	f.Group = models.Group{
 		Name: "Web servers", Description: "The front ends", BootEntryID: &f.Entry.ID, Cmdline: "console=ttyS0,115200",
 		Variables: told, Paused: true,
@@ -233,6 +243,15 @@ func TestWhatABootEntryLacks(t *testing.T) {
 	id := uint64(3)
 	check.True(t, "it installs with an answer file", models.BootEntry{TemplateID: &id}.Installs())
 	check.True(t, "and only starts without one", !models.BootEntry{}.Installs())
+}
+
+func TestWhereASystemComesFrom(t *testing.T) {
+	t.Parallel()
+	mirror, upload := models.Origin{Source: models.MediaMirror}, models.Origin{Source: models.MediaUpload, By: "ben"}
+	check.Equal(t, "the first time", models.Media{Origin: mirror}.Coming(), mirror)
+	check.Equal(t, "from somewhere else, once it is here", models.Media{Origin: mirror, Again: &upload}.Coming(), upload)
+	check.True(t, "there is nothing of it yet", !models.Media{Came: 5}.Here())
+	check.True(t, "there is", models.Media{Files: 2}.Here())
 }
 
 func TestHowLongAnInstallTook(t *testing.T) {

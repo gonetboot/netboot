@@ -58,7 +58,10 @@ export default defineConfig(({ mode }) => ({
     // One origin, as when the server serves the interface itself: a request needs no address, and no other site is
     // let in for the sake of development. What machines ask for is there too, for a person to try.
     proxy: Object.fromEntries(
-      ["/api", "/health", "/boot.ipxe", "/autoinstall/", "/install/"].map((path) => [path, "http://127.0.0.1:8080"]),
+      ["/api", "/health", "/boot.ipxe", "/autoinstall/", "/install/", "/media/"].map((path) => [
+        path,
+        "http://127.0.0.1:8080",
+      ]),
     ),
   },
 }));

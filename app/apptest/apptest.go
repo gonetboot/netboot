@@ -72,7 +72,7 @@ type Server struct {
 // Start starts one, with any change to what it is told.
 func Start(t testing.TB, change ...func(*config.Config)) *Server {
 	t.Helper()
-	cfg := config.Config{Addr: "127.0.0.1:0"}
+	cfg := config.Config{Addr: "127.0.0.1:0", DataDir: t.TempDir()}
 	for _, c := range change {
 		c(&cfg)
 	}

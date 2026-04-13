@@ -36,6 +36,7 @@ func tables() []any {
 		&models.Template{},
 		&models.Snippet{},
 		&models.BootEntry{},
+		&models.Media{},
 		&models.Group{},
 		&models.Machine{},
 		&models.Interface{},

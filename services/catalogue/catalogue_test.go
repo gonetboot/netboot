@@ -192,6 +192,52 @@ func TestWhatABootEntryBeginsWith(t *testing.T) {
 	}
 }
 
+// An image is of some day, and what its mirror has is of today. The one has the kernel, and the
+// other would have what it needs next.
+func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
+	t.Parallel()
+	c := shipped(t)
+	dvd := func(folder string) catalogue.Boot {
+		return catalogue.Boot{
+			Cmdline:  "inst.repo={{ base_url }}/media/" + folder + " inst.ks={{ autoinstall_url }} inst.text",
+			Template: "rhel-kickstart", Variables: map[string]string{},
+		}
+	}
+	for _, is := range []struct {
+		system, version string
+		arch            models.Arch
+		want            catalogue.Boot
+	}{
+		{"rocky", "9", arm64, dvd("rocky-9-aarch64")},
+		{"almalinux", "10", x64, dvd("almalinux-10-x86_64")},
+		{"centos-stream", "9", x64, dvd("centos-stream-9-x86_64")},
+		{"fedora", "45", x64, dvd("fedora-45-x86_64")},
+		{"rhel", "10", x64, dvd("rhel-10-x86_64")},
+		{"ubuntu", "24.04", arm64, catalogue.Boot{
+			Cmdline: "ip=dhcp url={{ base_url }}/media/ubuntu-24.04-aarch64/image.iso autoinstall " +
+				"ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null",
+			Template: "ubuntu-autoinstall", Variables: map[string]string{},
+		}},
+		{"alpine", "3.24", x64, catalogue.Boot{ // whose packages are always those of the mirror
+			Cmdline: "ip=dhcp modloop={{ base_url }}/media/alpine-3.24-x86_64/boot/modloop-lts " +
+				"alpine_repo={{ repo_url }} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz",
+			Template: "alpine-install", Variables: map[string]string{"repo_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main"},
+		}},
+		{"arch", "rolling", x64, catalogue.Boot{
+			Cmdline: "ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac} archisobasedir=arch " +
+				"archiso_http_srv={{ base_url }}/media/arch-rolling-x86_64/ script={{ autoinstall_url }}",
+			Template: "arch-install", Variables: map[string]string{},
+		}},
+		{"opensuse", "15.6", x64, catalogue.Boot{Cmdline: "install={{ base_url }}/media/opensuse-15.6-x86_64", Variables: map[string]string{}}},
+	} {
+		check.Equal(t, is.system+" "+is.version, find(t, c, is.system, is.version).FromImage(is.arch), is.want)
+	}
+	for system, version := range map[string]string{"debian": "13", "opensuse": "16.1", "windows": "11"} {
+		r := find(t, c, system, version)
+		check.Equal(t, system+" starts the same from both", r.FromImage(x64), r.Boot(x64))
+	}
+}
+
 // Its kernel comes from one place and loads the image from another, and can only use one that
 // was built with it. Nothing notices before a machine is in the middle of installing.
 func TestUbuntusKernelAndImageAreOfTheSameBuild(t *testing.T) {

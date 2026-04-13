@@ -55,11 +55,20 @@
   gap: px(8);
   .nb-window & {
     --at-least: #{px(140)};
+    // Four that do not fit in a row stand two by two, and not three and one.
+    @include media-breakpoint-down(lg) {
+      &:has(> :first-child:nth-last-child(4)) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
   }
 }
 // With a word or two on each.
 .nb-cards-short {
   --at-least: #{px(118)};
+  .nb-window & {
+    --at-least: #{px(80)};
+  }
 }
 // With a sentence on each.
 .nb-cards.nb-cards-long {
@@ -276,6 +285,46 @@
   background: var(--nb-on);
   color: var(--nb-over);
   font-size: px(14);
+}
+
+// Where a file is dropped, or chosen by pressing anywhere on it.
+.nb-drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: px(5);
+  padding: px(26) px(18);
+  border: 2px dashed var(--nb-line-2);
+  border-radius: px(20);
+  color: var(--nb-mut);
+  text-align: center;
+  > .bi {
+    font-size: px(30);
+    line-height: 1;
+  }
+  > b {
+    color: var(--nb-ink);
+    font-size: px(16);
+  }
+  > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+    &::file-selector-button {
+      cursor: pointer;
+    }
+  }
+  &:hover,
+  &.nb-drop-over {
+    border-color: var(--nb-on);
+    background: var(--nb-on-g);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
 }
 
 // Names and what each is, a pair on a line.

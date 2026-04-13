@@ -42,6 +42,9 @@ func TestNothingHasToBeSet(t *testing.T) {
 	if want := (Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"}); c.Ports != want {
 		t.Errorf("%+v, want %+v", c.Ports, want)
 	}
+	if c.ImageDir != "" || c.FetchFromHere {
+		t.Errorf("%+v", c)
+	}
 	if c.Database.Engine != db.SQLite || c.Database.Name != "netboot.db" {
 		t.Errorf("%+v", c.Database)
 	}
@@ -52,11 +55,12 @@ func TestWhatIsSetIsRead(t *testing.T) {
 	c := from(map[string]string{
 		"ADDR": " [::1]:9000 ", "DATA_DIR": " /srv/netboot ", "TRUSTED_PROXIES": " ", "METRICS_TOKEN": " kept as it is ",
 		"LOG_FORMAT": "JSON", "DB_DRIVER": "MariaDB", "DB_USER": "netboot", "DB_MAX_OPEN_CONNS": "7",
+		"MEDIA_IMPORT_DIR": "/mnt/images", "MEDIA_ALLOW_LOOPBACK": "True",
 	})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || !c.LogJSON {
+	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || c.ImageDir != "/mnt/images" || !c.FetchFromHere || !c.LogJSON {
 		t.Errorf("%+v", c)
 	}
 	// What is on a page too is read elsewhere, and what says nothing is not set.
@@ -71,7 +75,7 @@ func TestWhatIsSetIsRead(t *testing.T) {
 func TestWhatCannotBeReadIsRefusedByNameAllAtOnce(t *testing.T) {
 	t.Parallel()
 	err := from(map[string]string{
-		"ADDR": "8080", "LOG_FORMAT": "xml",
+		"ADDR": "8080", "LOG_FORMAT": "xml", "MEDIA_ALLOW_LOOPBACK": "maybe",
 		"DB_DRIVER": "oracle", "DB_MAX_OPEN_CONNS": "many",
 	}).Validate()
 	if err == nil {
@@ -79,7 +83,7 @@ func TestWhatCannotBeReadIsRefusedByNameAllAtOnce(t *testing.T) {
 	}
 	for _, want := range []string{
 		`ADDR is "8080", which is not a host and a port, such as 0.0.0.0:8080`,
-		`LOG_FORMAT is "xml", which is not text or json`,
+		`LOG_FORMAT is "xml", which is not text or json`, `MEDIA_ALLOW_LOOPBACK is "maybe", which is not false or true`,
 		`DB_DRIVER is "oracle"`, `DB_MAX_OPEN_CONNS is "many", which is not a number of at least 1`,
 	} {
 		if !strings.Contains(err.Error(), want) {

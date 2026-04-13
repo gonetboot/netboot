@@ -26,7 +26,10 @@ export const MENU: Parts[] = [
   },
   {
     title: "What they boot",
-    parts: [{ to: "boot-entries", name: "Boot entries", icon: "power", colour: "orange" }],
+    parts: [
+      { to: "boot-entries", name: "Boot entries", icon: "power", colour: "orange" },
+      { to: "media", name: "Media", icon: "disc", colour: "gold" },
+    ],
   },
 ];
 

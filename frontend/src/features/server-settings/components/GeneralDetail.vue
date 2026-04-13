@@ -10,6 +10,7 @@ import CardChoice, { type Card } from "@/components/CardChoice.vue";
 import DraftForm from "@/components/DraftForm.vue";
 import { useDraft } from "@/composables/useDraft";
 import { changeGeneral, type General, type Level } from "@/features/server-settings/api";
+import DiskTile from "@/features/server-settings/components/DiskTile.vue";
 import DropMetricsToken from "@/features/server-settings/components/DropMetricsToken.vue";
 import MakeMetricsToken from "@/features/server-settings/components/MakeMetricsToken.vue";
 import MetricsTile from "@/features/server-settings/components/MetricsTile.vue";
@@ -50,6 +51,7 @@ const asked = ref<"make" | "drop" | null>(null);
 </script>
 
 <template>
+  <DiskTile v-if="general.disk" :disk="general.disk" />
   <DraftForm :of="form" what="the settings">
     <div class="grid">
       <div class="nb-stack g-col-12 g-col-lg-7">

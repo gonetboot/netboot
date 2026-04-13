@@ -145,7 +145,8 @@ func TestACommandLineThatNamesAnInitrdIsLeftAlone(t *testing.T) {
 func TestAllWhoHaveASayInTheCommandLineAreHeard(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)
-	debian := seed.Entry(t, b.db, "Debian 13", func(e *models.BootEntry) { e.Cmdline = "auto=true url={{ autoinstall_url }}" })
+	debian := seed.Entry(t, b.db, "Debian 13", installs(t, b.db, "debian-preseed", "d-i\n"),
+		func(e *models.BootEntry) { e.Cmdline = "auto=true url={{ autoinstall_url }}" })
 	web := seed.Group(t, b.db, "Web servers", func(g *models.Group) { g.Cmdline = "console={{ console }}" })
 	web01 := b.web01(debian, func(m *models.Machine) {
 		m.GroupID, m.Cmdline = &web.ID, "hostname={{ hostname }}"
@@ -154,6 +155,20 @@ func TestAllWhoHaveASayInTheCommandLineAreHeard(t *testing.T) {
 	// A line of its own would be the next command. The machine comes last, because that is what
 	// a kernel goes by.
 	check.Contains(t, b.script(web01), "vmlinuz auto=true url=http://10.20.0.5:8080/autoinstall/T0KEN console=ttyS0,115200 reboot hostname=web01\nboot\n")
+}
+
+func TestNoInstallerIsSentToAnAnswerFileThatIsNotThere(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	ubuntu := seed.Entry(t, b.db, "Ubuntu 24.04", func(e *models.BootEntry) {
+		e.Cmdline = "ip=dhcp autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"
+	})
+	web01 := b.web01(ubuntu, func(m *models.Machine) { m.Cmdline = "answers={{ autoinstall_url }} quiet" })
+	check.Contains(t, b.script(web01), "vmlinuz ip=dhcp autoinstall cloud-config-url=/dev/null quiet\nboot\n")
+
+	installs(t, b.db, "ubuntu-autoinstall", "#cloud-config\n")(ubuntu)
+	check.OK(t, b.db.Model(ubuntu).UpdateColumn("template_id", ubuntu.TemplateID).Error)
+	check.Contains(t, b.script(web01), "ds=nocloud-net;s=http://10.20.0.5:8080/autoinstall/T0KEN/ ")
 }
 
 func TestAMistakeInACommandLineIsSaidToBeOfTheRightOne(t *testing.T) {
