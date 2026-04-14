@@ -87,12 +87,9 @@ down: ## Stop them again, which empties them
 test-all: ## Run the server's tests on every engine, side by side
 	@$(MAKE) --no-print-directory -j 4 test-sqlite test-postgres test-mysql test-mariadb
 
-# A server is not quicker with more tests of a package at a time, and only needs more memory.
-test-postgres test-mysql test-mariadb: AT_ONCE := -parallel 8
-
 .PHONY: test-sqlite test-postgres test-mysql test-mariadb
 test-sqlite test-postgres test-mysql test-mariadb: test-%:
-	@set -o pipefail; TEST_ENGINE=$* go test -race -shuffle=on $(AT_ONCE) ./... 2>&1 \
+	@set -o pipefail; TEST_ENGINE=$* go test -race -shuffle=on ./... 2>&1 \
 		| awk '!/no test files/ {print "$*: " $$0; fflush()}'
 
 # Of what is there only for tests, nothing is measured.

@@ -25,7 +25,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -73,138 +75,157 @@ func engineServer(t testing.TB) *config.Database {
 
 // The databases on a server are shared by all the tests of all packages, whatever run or
 // folder these are of. A test takes one that nobody has, and empties it, because that is
-// quick and making its tables is not. So there are never more than tests that run at the same
-// time, and a run finds those that the last one has left.
+// quick and making its tables is not. So a run finds those that the last one has left.
 
 // statements is what the engines say differently. A lock ends with the connection that took
 // it, and so with the tests, however they end.
-var statements = map[string]struct{ lock, all, drop string }{
+var statements = map[string]struct{ lock, unlock, all, drop string }{
 	db.Postgres: {
-		lock: "SELECT pg_try_advisory_lock(hashtextextended('%s', 0))",
-		all:  "SELECT datname FROM pg_database WHERE datname LIKE 'netboot\\_test\\_%'",
-		drop: "DROP DATABASE IF EXISTS %s WITH (FORCE)",
+		lock:   "SELECT pg_try_advisory_lock(hashtextextended('%s', 0))",
+		unlock: "SELECT pg_advisory_unlock(hashtextextended('%s', 0))",
+		all:    "SELECT datname FROM pg_database WHERE datname LIKE 'netboot\\_test\\_%'",
+		drop:   "DROP DATABASE IF EXISTS %s WITH (FORCE)",
 	},
 	db.MySQL: {
-		lock: "SELECT GET_LOCK('%s', 0)",
-		all:  "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'netboot\\_test\\_%'",
-		drop: "DROP DATABASE IF EXISTS %s",
+		lock:   "SELECT GET_LOCK('%s', 0)",
+		unlock: "SELECT RELEASE_LOCK('%s')",
+		all:    "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'netboot\\_test\\_%'",
+		drop:   "DROP DATABASE IF EXISTS %s",
 	},
 }
 
 const (
-	// many is how many databases of other code may lie about.
-	many = 100
+	// most is how many databases with the tables of the same code there are, for a server is
+	// not quicker with more tests at a time. Whoever wants another waits for one that has ended.
+	most = 24
+	// patience is how long that takes at most. Tests that have one and want a second could wait
+	// for each other for good.
+	patience = 10 * time.Second
 	// withoutTables ends the name of one that is only there while a test has the one that is
 	// called the same without this.
 	withoutTables = "_bare"
 )
 
-// pool is what the tests of this package have taken.
-var pool struct {
-	sync.Mutex
-	server *sql.DB
-	locks  *sql.Conn
-	free   []*shared
-	next   int
-}
-
-// shared is a database on a server.
+// shared is a database on a server, which one test has at a time.
 type shared struct {
 	config.Database
 
-	made bool // it has its tables, which these tests have seen
+	number int
 }
 
-func take(t testing.TB, server config.Database) *shared {
+var (
+	// asking has one test of a package at a time look for one that is free.
+	asking sync.Mutex
+	// admin is for what is done to databases from outside.
+	admin *sql.DB
+	// ours is what the tests of this package have now, and the one connection that holds it.
+	ours struct {
+		sync.Mutex
+		locks   *sql.Conn
+		numbers map[int]bool
+	}
+	// last is the number that was given back last, which is the first to look at.
+	last atomic.Int64
+)
+
+func take(t testing.TB, on config.Database) *shared {
 	t.Helper()
-	pool.Lock()
-	defer pool.Unlock()
-	if last := len(pool.free) - 1; last >= 0 {
-		one := pool.free[last]
-		pool.free = pool.free[:last]
-		return one
+	asking.Lock()
+	defer asking.Unlock()
+	if admin == nil {
+		connect(t, on)
 	}
-	if pool.locks == nil {
-		connect(t, server)
-	}
-	for {
-		server.Name = fmt.Sprintf("%s%d", prefix(), pool.next)
-		pool.next++
-		if lock(t, server) {
-			return &shared{Database: server}
+	for since := time.Now(); ; time.Sleep(50 * time.Millisecond) {
+		for i := range most {
+			if n := (int(last.Load()) + i) % most; lock(t, &on, n) {
+				return &shared{Database: on, number: n}
+			}
+		}
+		for n := most; time.Since(since) > patience; n++ {
+			if lock(t, &on, n) {
+				return &shared{Database: on, number: n}
+			}
 		}
 	}
 }
 
-func giveBack(one *shared) {
-	pool.Lock()
-	defer pool.Unlock()
-	pool.free = append(pool.free, one)
-}
-
-func connect(t testing.TB, server config.Database) {
+func connect(t testing.TB, on config.Database) {
 	t.Helper()
-	gdb, err := db.Open(server.Engine, server.DSN(), logger.Discard)
+	gdb, err := db.Open(on.Engine, on.DSN(), logger.Discard)
 	if err == nil {
-		pool.server, err = gdb.DB()
+		admin, err = gdb.DB()
 	}
 	if err == nil {
-		pool.locks, err = pool.server.Conn(context.Background())
+		ours.numbers = map[int]bool{}
+		ours.locks, err = admin.Conn(context.Background())
 	}
 	if err != nil {
-		t.Fatalf("reach %s on %s:%s, which make up starts: %v", server.Engine, server.Host, server.Port, err)
+		t.Fatalf("reach %s on %s:%s, which make up starts: %v", on.Engine, on.Host, on.Port, err)
 	}
 }
 
-func lock(t testing.TB, one config.Database) bool {
+// lock has the server keep the one with this number for a test, unless another has it.
+func lock(t testing.TB, on *config.Database, number int) bool {
 	t.Helper()
-	var ours bool
-	query := fmt.Sprintf(statements[one.Engine].lock, one.Name)
-	if err := pool.locks.QueryRowContext(context.Background(), query).Scan(&ours); err != nil {
-		t.Fatalf("take the test database %s: %v", one.Name, err)
+	ours.Lock()
+	defer ours.Unlock()
+	if ours.numbers[number] {
+		return false // for the server, all tests of a package are one
 	}
-	return ours
+	on.Name = fmt.Sprintf("%s%d", prefix(), number)
+	if !locked(t, statements[on.Engine].lock, on.Name) {
+		return false
+	}
+	ours.numbers[number] = true
+	return true
 }
 
-// withTables opens it. One of an earlier run has its tables already, unless that was stopped
+func (one *shared) giveBack(t testing.TB) {
+	t.Helper()
+	ours.Lock()
+	defer ours.Unlock()
+	locked(t, statements[one.Engine].unlock, one.Name)
+	delete(ours.numbers, one.number)
+	last.Store(int64(one.number))
+}
+
+func locked(t testing.TB, statement, name string) (done bool) {
+	t.Helper()
+	if err := ours.locks.QueryRowContext(context.Background(), fmt.Sprintf(statement, name)).Scan(&done); err != nil {
+		t.Fatalf("take the test database %s, or give it back: %v", name, err)
+	}
+	return done
+}
+
+// withTables opens it. One of an earlier test has its tables already, unless that was stopped
 // on the way.
 func (one *shared) withTables(t testing.TB) *gorm.DB {
 	t.Helper()
-	if !one.made && !one.has(t) {
-		one.create(t)
-	}
-	gdb := open(t, one.Database)
-	if one.made {
-		return gdb
-	}
-	if migrations.Up(t.Context(), gdb, Logger()) != nil {
-		one.create(t)
-		gdb = open(t, one.Database)
-		if err := migrations.Up(t.Context(), gdb, Logger()); err != nil {
-			t.Fatalf("make the tables: %v", err)
+	if slices.Contains(names(t, one.Engine), one.Name) {
+		gdb := open(t, one.Database)
+		if migrations.Up(t.Context(), gdb, Logger()) == nil {
+			return gdb
 		}
 	}
-	one.made = true
+	one.create(t)
+	gdb := open(t, one.Database)
+	if err := migrations.Up(t.Context(), gdb, Logger()); err != nil {
+		t.Fatalf("make the tables: %v", err)
+	}
 	return gdb
 }
 
-func (one *shared) has(t testing.TB) bool {
-	t.Helper()
-	return slices.Contains(names(t, one.Engine), one.Name)
-}
-
-// create makes it anew and without tables. If there are many that other code has made, whose
-// tables were others, one that nobody has makes room for it.
+// create makes it anew and without tables. Where as many are of other code, whose tables were
+// others, one that nobody has makes room for it.
 func (one *shared) create(t testing.TB) {
 	t.Helper()
-	one.made = false
 	var others []string
 	for _, name := range names(t, one.Engine) {
 		if !strings.HasPrefix(name, prefix()) {
 			others = append(others, name)
 		}
 	}
-	if len(others) > many {
+	if len(others) >= most {
 		dropOne(t, one.Engine, others)
 	}
 	run(t, fmt.Sprintf(statements[one.Engine].drop, one.Name))
@@ -213,11 +234,12 @@ func (one *shared) create(t testing.TB) {
 
 func dropOne(t testing.TB, engine string, names []string) {
 	t.Helper()
-	pool.Lock()
-	defer pool.Unlock()
+	ours.Lock()
+	defer ours.Unlock()
 	for _, name := range names {
-		if lock(t, config.Database{Engine: engine, Name: strings.TrimSuffix(name, withoutTables)}) {
+		if locked(t, statements[engine].lock, strings.TrimSuffix(name, withoutTables)) {
 			run(t, fmt.Sprintf(statements[engine].drop, name))
+			locked(t, statements[engine].unlock, strings.TrimSuffix(name, withoutTables))
 			return
 		}
 	}
@@ -225,7 +247,7 @@ func dropOne(t testing.TB, engine string, names []string) {
 
 func names(t testing.TB, engine string) []string {
 	t.Helper()
-	rows, err := pool.server.QueryContext(t.Context(), statements[engine].all)
+	rows, err := admin.QueryContext(t.Context(), statements[engine].all)
 	if err != nil {
 		t.Fatalf("read which test databases there are: %v", err)
 	}
@@ -246,7 +268,7 @@ func names(t testing.TB, engine string) []string {
 
 func run(t testing.TB, statement string) {
 	t.Helper()
-	if _, err := pool.server.ExecContext(context.Background(), statement); err != nil {
+	if _, err := admin.ExecContext(context.Background(), statement); err != nil {
 		t.Fatalf("%s: %v", statement, err)
 	}
 }
