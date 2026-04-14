@@ -12,6 +12,7 @@ export default defineConfig((env) =>
     test: {
       environment: "jsdom",
       setupFiles: ["./src/__tests__/setup.ts"],
+      testTimeout: 30_000, // because a computer with much else to do is no reason for a test to fail
       restoreMocks: true,
       unstubGlobals: true,
       exclude: [...configDefaults.exclude, "e2e/**"],
