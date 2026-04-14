@@ -45,7 +45,7 @@ func OpenDB(t testing.TB) *gorm.DB {
 	}
 
 	one := take(t, *server)
-	t.Cleanup(func() { giveBack(one) })
+	t.Cleanup(func() { one.giveBack(t) })
 	gdb := one.withTables(t)
 	if err := empty(gdb); err != nil {
 		t.Fatalf("empty the test database: %v", err)
@@ -61,7 +61,7 @@ func EmptyDB(t testing.TB) *gorm.DB {
 		return open(t, config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "netboot.db")})
 	}
 	one := take(t, *server)
-	t.Cleanup(func() { giveBack(one) })
+	t.Cleanup(func() { one.giveBack(t) })
 	// It is another one beside that, or whatever this test makes would be handed on with it.
 	beside := shared{Database: one.Database}
 	beside.Name += withoutTables
