@@ -426,21 +426,24 @@ func TestNoTemplateStopsTheServer(t *testing.T) {
 }
 
 func TestATemplateHasAnEnd(t *testing.T) {
-	r := among(map[string]string{"long": strings.Repeat("x", 1<<20), "short": "x"})
-	for body, want := range map[string]string{
-		"{% for a in range(10000) %}{% for b in range(10000) %}x{% endfor %}{% endfor %}":                                  "Line 1: Its loops go round too often.",
-		"{% for a in range(10000) %}{% for b in range(10000) %}{% endfor %}{% endfor %}":                                   "Line 1: Its loops go round too often.",
-		"{% filter upper %}{% for a in range(10000) %}{% for b in range(10000) %}x{% endfor %}{% endfor %}{% endfilter %}": "Line 1: Its loops go round too often.",
-		"{% filter upper %}\n{% for a in range(10000) %}" + strings.Repeat("x", 100_000) + "{% endfor %}{% endfilter %}":   "Line 2: Its loops go round too often.",
-		"{% for a in range(10) %}{% include 'long' %}{% endfor %}":                                                         "What comes out of it is larger than 8 MB, which no installer reads.",
-		"{% for a in range(300) %}{% include 'short' %}{% endfor %}":                                                       "It includes snippets more than 256 times.",
-	} {
-		_, err := r.Render(t.Context(), body, nil)
-		check.Fails(t, err)
-		check.Equal(t, body[:40], err.Error(), want)
-	}
-
+	long := strings.Repeat("x", 1<<20)
+	// The clock stands still here while anything is worked out, so that a slow computer does not
+	// come to the time that is allowed before it comes to what each of these is about.
 	synctest.Test(t, func(t *testing.T) {
+		r := among(map[string]string{"long": long, "short": "x"})
+		for body, want := range map[string]string{
+			"{% for a in range(10000) %}{% for b in range(10000) %}x{% endfor %}{% endfor %}":                                  "Line 1: Its loops go round too often.",
+			"{% for a in range(10000) %}{% for b in range(10000) %}{% endfor %}{% endfor %}":                                   "Line 1: Its loops go round too often.",
+			"{% filter upper %}{% for a in range(10000) %}{% for b in range(10000) %}x{% endfor %}{% endfor %}{% endfilter %}": "Line 1: Its loops go round too often.",
+			"{% filter upper %}\n{% for a in range(10000) %}" + strings.Repeat("x", 100_000) + "{% endfor %}{% endfilter %}":   "Line 2: Its loops go round too often.",
+			"{% for a in range(10) %}{% include 'long' %}{% endfor %}":                                                         "What comes out of it is larger than 8 MB, which no installer reads.",
+			"{% for a in range(300) %}{% include 'short' %}{% endfor %}":                                                       "It includes snippets more than 256 times.",
+		} {
+			_, err := r.Render(t.Context(), body, nil)
+			check.Fails(t, err)
+			check.Equal(t, body[:40], err.Error(), want)
+		}
+
 		slow := render.New(func(context.Context, string) (string, error) {
 			time.Sleep(6 * time.Second)
 			return "x", nil
