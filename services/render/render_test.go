@@ -295,9 +295,6 @@ func TestTheLineOfAMistakeIsWhereItsTagBegins(t *testing.T) {
 func TestAMistakeThatShowsWhenAFileIsFilledIn(t *testing.T) {
 	r := among(nil)
 	for body, want := range map[string]string{
-		"{{ hostname | nope }}":                         "There is no filter called “nope”.",
-		"{% filter nope %}a{% endfilter %}":             "There is no filter called “nope”.",
-		"{% if hostname is nope %}{% endif %}":          "There is no test called “nope”.",
 		"{{ nope() }}":                                  "There is no function called “nope”.",
 		"{{ hostname.nope() }}":                         "There is no method called “nope”.",
 		"{{ nope.x }}":                                  "There is nothing called “nope”.",
@@ -324,6 +321,46 @@ func TestAMistakeThatShowsWhenAFileIsFilledIn(t *testing.T) {
 
 	_, err := r.Render(t.Context(), "{{ 1 % 0 }}", nil)
 	check.Fails(t, err, "Something is divided by 0.")
+}
+
+// What a machine never gets to is found as well, because another one may.
+func TestWhatNothingIsCalledIsFoundWithoutAMachine(t *testing.T) {
+	r := among(nil)
+	for body, want := range map[string]string{
+		"{{ hostname | nope }}":                                  "There is no filter called “nope”.",
+		"{{ hostname | default('a | b') | upper | nope('c') }}":  "There is no filter called “nope”.",
+		"{% filter nope %}a{% endfilter %}":                      "There is no filter called “nope”.",
+		"{% if group %}{{ hostname\n | nope }}{% endif %}":       "There is no filter called “nope”.",
+		"{% if hostname is nope %}{% endif %}":                   "There is no test called “nope”.",
+		"{% if hostname is not nope %}{% endif %}":               "There is no test called “nope”.",
+		"{% for x in name_servers if x is nope %}{% endfor %}":   "There is no test called “nope”.",
+		"{% set x = 'it is here' ~ \"a | b \\\" | c\" | nope %}": "There is no filter called “nope”.",
+	} {
+		check.Equal(t, "Check of "+body, fmt.Sprint(r.Check("a\n"+body)), "Line 2: "+want)
+		if _, err := r.Render(t.Context(), "a\n"+body, machine()); !strings.Contains(body, "group") {
+			check.Equal(t, "Render of "+body, fmt.Sprint(err), "Line 2: "+want)
+		}
+	}
+	for _, body := range []string{
+		"{{ 'this is nope | nope' }}", "{# is nope | nope #}", "{% raw %}{{ a | nope }}{% endraw %}",
+		"{% if a is defined and b is not none and 'c' is in name_servers %}{% endif %}", "{% filter oneline | upper %}a{% endfilter %}",
+	} {
+		check.OK(t, r.Check(body))
+	}
+}
+
+func TestWhatATemplateIncludes(t *testing.T) {
+	t.Parallel()
+	const text = `{% include "find-disk" %}
+{# {% include "remark" %} #}{% raw %}{% include "raw" %}{% endraw %}
+{%- if uefi %}
+{% include 'Wipe disk' ignore missing with context %}{% include "motd" without context -%}
+{% endif %}`
+	check.Equal(t, "what it includes", render.Includes(text), []render.Include{
+		{Name: "find-disk", Line: 1}, {Name: "Wipe disk", Line: 4, Optional: true}, {Name: "motd", Line: 4},
+	})
+	check.Equal(t, "as far as it can be read", render.Includes("{% include 'a' %}\n{% if %}\n{% include 'b' %}"), []render.Include{{Name: "a", Line: 1}})
+	check.Equal(t, "nothing", len(render.Includes("include 'a'")), 0)
 }
 
 func TestAMistakeInASnippetNamesIt(t *testing.T) {
