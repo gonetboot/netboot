@@ -184,7 +184,7 @@ const maybe = "\x01"
 var (
 	maybeComma = regexp.MustCompile(`\{%[-+]?\s*if\b[^%]*%\}\s*,\s*\{%[-+]?\s*endif\s*[-+]?%\}|\{\{-?\s*["'],["']\s+if\b[^}]*\}\}`)
 	noComma    = regexp.MustCompile(maybe + `(\s*[}\]])`)
-	jsonWord   = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*"|[^\s{}\[\],:"` + maybe + `]+`)
+	jsonWord   = regexp.MustCompile(`(?s)` + jsonText + `|[^\s{}\[\],:"` + maybe + `]+`)
 )
 
 // notJSON is why a text is not a JSON object, and where that shows.

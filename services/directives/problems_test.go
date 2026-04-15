@@ -270,6 +270,15 @@ func TestATemplateMayLookLikeAnything(t *testing.T) {
 	}
 }
 
+// Looking for the end of what is in quotes from each quote again would take hours.
+func TestATextWhoseQuotesNeverEndIsReadOnce(t *testing.T) {
+	f := format(t, "ignition")
+	for _, text := range []string{`"\`, `\"`, `{"a": "\`} {
+		text = strings.Repeat(text, models.BodySize/len(text))
+		check.Equal(t, "how much is wrong", len(read(t, f, text).Problems), 1)
+	}
+}
+
 func TestATextThatIsTooLongIsNotRead(t *testing.T) {
 	f := format(t, "preseed")
 	long := strings.Repeat("d-i a/b string c\n", models.BodySize/16)
