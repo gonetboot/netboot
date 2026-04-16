@@ -21,6 +21,7 @@ import (
 	"testing/fstest"
 
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -49,6 +50,9 @@ func TestEverySystemHasAFileToStartFrom(t *testing.T) {
 
 func TestEveryFileSaysWhatItIsFor(t *testing.T) {
 	files := load(t)
+	for _, f := range files.Starters {
+		check.True(t, f.Name+" has a picture", slices.Contains(entries.Icons, f.System))
+	}
 	name := regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 	seen := map[string]bool{}
 	for _, f := range slices.Concat(files.Starters, files.Snippets) {
@@ -76,8 +80,7 @@ func TestAStarterIncludesOnlySnippetsThatAreThere(t *testing.T) {
 			included[found[1]] = true
 		}
 	}
-	// This one is run by Windows PE, which fetches it by its name.
-	included["windows-install"] = true
+	included[library.WindowsInstall] = true
 	check.Equal(t, "snippets that something uses", len(included), len(files.Snippets))
 }
 

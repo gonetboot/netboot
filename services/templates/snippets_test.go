@@ -14,6 +14,7 @@
 package templates_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/gonetboot/netboot/apierr"
@@ -22,6 +23,7 @@ import (
 	"github.com/gonetboot/netboot/services/templates"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 func TestASnippetIsFoundByItsName(t *testing.T) {
@@ -46,6 +48,100 @@ func TestASnippetIsFoundByItsName(t *testing.T) {
 	for _, name := range []string{"disk", "", "—"} { // Another one whose name comes to nothing is not this one.
 		_, err := service.Snippet(t.Context(), name)
 		check.Code(t, err, apierr.CodeNotFound)
-		check.Fails(t, err, "There is no snippet “"+name+"”.")
+		check.Fails(t, err, "There is no snippet called “"+name+"”.")
 	}
+}
+
+func TestASnippetSaysWhatIncludesIt(t *testing.T) {
+	d := start(t, &library.Library{Starters: []library.File{{Name: "arch", Format: models.FormatOther, System: "arch", Text: "{% include \"find-disk\" %}\n"}}})
+	check.OK(t, d.Bring(t.Context()))
+	disk := survives(d, func() (*snippet, error) {
+		return d.AddSnippet(t.Context(), change{Name: new("Find disk"), Format: new(models.FormatAny), Body: new("lsblk\n")})
+	})
+	check.Equal(t, "what the log says", d.said(), `a snippet was added: snippet="Find disk"`)
+	check.Equal(t, "who has waited for it", len(disk.IncludedBy), 1)
+
+	body := func(text string) func(*models.Template) {
+		return func(f *models.Template) { f.Body = text }
+	}
+	preseed := seed.Template(t, d.db, "debian-10", body("{% include 'Find disk' %}\n{% include \"find-disk\" ignore missing %}\n"))
+	seed.Template(t, d.db, "debian-9", body("{% if uefi %}{% include 'FIND DISK' %}{% endif %}"))
+	seed.Template(t, d.db, "of others", body("{% include 'motd' %} {# {% include 'find-disk' %} #}{% raw %}{% include 'find-disk' %}{% endraw %} %include find-disk"))
+	seed.Snippet(t, d.db, "partitions", func(s *models.Snippet) { s.Body, s.Format = "{% include 'find-disk' %}", models.FormatPreseed })
+	seed.Template(t, d.db, "by way of another", body("{% include 'partitions' %}"))
+	entry := seed.Entry(t, d.db, "Rescue", func(e *models.BootEntry) {
+		e.Icon, e.Cmdline, e.Script = "rescue", "{% include 'find-disk' %}", "{% include 'find-disk' %}"
+	})
+	seed.Entry(t, d.db, "Debian", func(e *models.BootEntry) { e.Icon, e.TemplateID = "debian", &preseed.ID })
+	seed.Group(t, d.db, "Web servers", func(g *models.Group) { g.Cmdline = "disk={% include 'find-disk' %}" })
+	seed.Machine(t, d.db, "web01", func(m *models.Machine) { m.Cmdline = "disk={% include 'find-disk' %}" })
+
+	got := survives(d, func() (*snippet, error) { return d.GetSnippet(t.Context(), disk.ID) })
+	var by []string
+	for _, one := range got.IncludedBy {
+		by = append(by, fmt.Sprintf("%s %s %s %s", one.Kind, one.Name, one.Format, one.System))
+	}
+	check.Equal(t, "who includes it", by, []string{
+		"template arch other arch", "template debian-9 preseed ", "template debian-10 preseed debian", "snippet partitions preseed ",
+		"boot_entry Rescue  rescue", "group Web servers  ", "machine web01  ",
+	})
+	check.Equal(t, "which one the entry is", got.IncludedBy[4].ID, entry.ID)
+
+	all := survives(d, func() ([]snippet, error) { return d.Snippets(t.Context()) })
+	check.Equal(t, "how many there are", len(all), 2)
+	check.Equal(t, "what a list says of it", []any{all[0].Name, all[0].Body, len(all[0].IncludedBy)}, []any{"Find disk", "", len(by)})
+
+	err := d.DeleteSnippet(t.Context(), disk.ID)
+	check.Code(t, err, apierr.CodeInUse)
+	check.Fails(t, err, "arch, debian-9, debian-10 and 4 more still need it.")
+}
+
+func TestASnippetThatIsIncludedKeepsANameItIsFoundBy(t *testing.T) {
+	d := start(t)
+	disk := seed.Snippet(t, d.db, "find-disk")
+	file := seed.Template(t, d.db, "debian", func(f *models.Template) { f.Body = "{% include 'find-disk' %}" })
+	rename := func(to string) error {
+		_, err := d.ChangeSnippet(t.Context(), disk.ID, change{Name: &to})
+		return err
+	}
+	check.OK(t, rename("Find disk"))
+	check.Field(t, rename("Disks"), "name", "It is included as Find disk by debian, which would not find it any more. Change that there first.")
+	check.OK(t, rename("find-disk!"))
+
+	check.OK(t, d.db.Model(file).Update("body", "{% include 'Find disk' %}{% include 'find-disk' %}").Error)
+	check.OK(t, rename("Find-Disk"))
+	check.Field(t, rename("—"), "name", "by debian,")
+	check.OK(t, d.db.Model(file).Update("body", "").Error)
+	survives(d, func() (any, error) { return nil, rename("—") })
+	check.Equal(t, "what the log says", d.said(), "a snippet was changed: snippet=—")
+
+	// A name that comes to nothing is found by itself alone.
+	check.OK(t, d.db.Model(file).Update("body", "{% include '—' %}").Error)
+	check.Field(t, rename("–"), "name", "It is included as — by debian")
+	check.Fails(t, d.DeleteSnippet(t.Context(), disk.ID), "debian still needs it.")
+	check.OK(t, d.db.Delete(file).Error)
+	survives(d, func() (any, error) { return nil, d.DeleteSnippet(t.Context(), disk.ID) })
+	check.Equal(t, "what the log says then", d.said(), "a snippet was deleted: snippet=—")
+	check.Code(t, d.DeleteSnippet(t.Context(), disk.ID), apierr.CodeNotFound)
+	_, err := d.GetSnippet(t.Context(), disk.ID)
+	check.Fails(t, err, "This snippet is not here.")
+}
+
+func TestWhatWindowsPERunsIsNeededByEveryWindows(t *testing.T) {
+	d := start(t)
+	runs := seed.Snippet(t, d.db, library.WindowsInstall)
+	answers := seed.Template(t, d.db, "windows-unattend", func(f *models.Template) { f.Format = models.FormatUnattend })
+	windows := func(e *models.BootEntry) { e.Method, e.Icon = models.MethodWindows, "windows" }
+	seed.Entry(t, d.db, "Windows by hand", windows)
+	check.OK(t, d.DeleteSnippet(t.Context(), runs.ID))
+
+	runs = seed.Snippet(t, d.db, library.WindowsInstall)
+	seed.Entry(t, d.db, "Windows 11", windows, func(e *models.BootEntry) { e.TemplateID = &answers.ID })
+	got := d.gotSnippet(runs.ID)
+	check.Equal(t, "that is what it is for", got.ForWindows, true)
+	check.Equal(t, "who needs it", []string{got.IncludedBy[0].Name, got.IncludedBy[0].System}, []string{"Windows 11", "windows"})
+	check.Fails(t, d.DeleteSnippet(t.Context(), runs.ID), "Windows 11 still needs it.")
+	_, err := d.ChangeSnippet(t.Context(), runs.ID, change{Name: new("setup")})
+	check.Field(t, err, "name", "by Windows 11,")
+	check.Equal(t, "another one is for no Windows", d.gotSnippet(seed.Snippet(t, d.db, "motd").ID).ForWindows, false)
 }

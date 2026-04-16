@@ -64,7 +64,8 @@ func plainWord(s string) bool {
 const LineOfRequest = "request"
 
 // Log writes a line for every request, at the level of how it went. What is asked over and
-// over while a page is open is left out unless it failed, or it would be most of the log.
+// over while a page is open is left out unless it failed, or it would be most of the log. That
+// is named by its route, as in /things/:id.
 func Log(quiet ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		began := time.Now()
@@ -77,7 +78,7 @@ func Log(quiet ...string) gin.HandlerFunc {
 			level = slog.LevelError
 		case status >= http.StatusBadRequest:
 			level = slog.LevelWarn
-		case slices.Contains(quiet, c.Request.URL.Path):
+		case slices.Contains(quiet, c.FullPath()):
 			return
 		}
 		log := response.Logger(c).With(

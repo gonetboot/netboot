@@ -56,7 +56,7 @@ func TestWhatIsNeededAndWhatIsThereTwice(t *testing.T) {
 	lines = slices.Insert(lines, first, "", "selinux --permissive")
 	check.Equal(t, "the problems", read(t, f, strings.Join(lines, "\n")).Problems, []directives.Problem{
 		{Title: "Time zone is not set", More: "The zone, and whether the hardware clock is UTC.", Mend: "timezone"},
-		{Title: "SELinux is set more than once", More: fmt.Sprintf("Also on line %d.", first), Line: first + 2},
+		{Title: "SELinux is set more than once", More: fmt.Sprintf("Also on line %d.", first), Line: first + 2, Also: first},
 	})
 }
 
@@ -84,6 +84,13 @@ func TestTheAlternativeIsAsGood(t *testing.T) {
 	check.Equal(t, "the other way round", wrong(t, f, "rootpw x\nrootpw --lock\n"), []string{
 		"2: Root password is set in two ways. “Root password” is on line 1, and a machine can only have one of them.",
 	})
+	var also []int
+	for _, p := range read(t, f, "rootpw x\nrootpw --lock\n").Problems {
+		if p.Also > 0 {
+			also = append(also, p.Also)
+		}
+	}
+	check.Equal(t, "the line of the other one", also, []int{1})
 }
 
 func TestWhatAFileMayHaveSeveralOfIsNotThereTwice(t *testing.T) {

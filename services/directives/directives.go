@@ -93,7 +93,8 @@ type Field struct {
 
 	Type    string // text, boolean or choice
 	Default string
-	Options []string // of a choice
+	Options []string          // of a choice
+	Names   map[string]string // what an option is called that does not say so by itself
 }
 
 // place is where a directive goes, and what it says there.

@@ -26,9 +26,9 @@ func (h *Handler) GetTemplates(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	items := make([]template, len(rows))
-	for i, row := range rows {
-		items[i] = template{ID: row.ID, Name: row.Name, Comment: row.Comment, Format: row.Format, UpdatedAt: row.UpdatedAt}
+	items := make([]listed, len(rows))
+	for i := range rows {
+		items[i] = listed{about: toAbout(&rows[i]), Beginning: rows[i].Body}
 	}
 	response.Items(c, items)
 }

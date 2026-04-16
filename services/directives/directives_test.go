@@ -147,6 +147,9 @@ func fields(t *testing.T, of string, all []directives.Field) {
 			check.True(t, name+" is yes or no", field.Default == "true" || field.Default == "false")
 		case "choice":
 			check.True(t, name+" is one of its options", slices.Contains(field.Options, field.Default))
+			for option, called := range field.Names {
+				check.True(t, name+" can be "+option+", which has a name", slices.Contains(field.Options, option) && called != "")
+			}
 		default:
 			t.Errorf("%s is a %q", name, field.Type)
 		}

@@ -78,7 +78,7 @@ func (l *lab) sent(file *models.Template, said told) *boot.Sent {
 	snippets := func(_ context.Context, name string) (string, error) {
 		at := slices.IndexFunc(l.files.Snippets, func(f library.File) bool { return f.Name == name })
 		if at < 0 {
-			return "", apierr.NotFound("There is no snippet “%s”.", name)
+			return "", apierr.NotFound("There is no snippet called “%s”.", name)
 		}
 		return l.files.Snippets[at].Text, nil
 	}

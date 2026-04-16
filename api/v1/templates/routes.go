@@ -16,6 +16,11 @@ package templates
 import "github.com/gin-gonic/gin"
 
 // RegisterRoutes adds the addresses.
-func RegisterRoutes(viewer *gin.RouterGroup, h *Handler) {
+func RegisterRoutes(viewer, operator *gin.RouterGroup, h *Handler) {
 	viewer.GET("/templates", h.GetTemplates)
+	viewer.GET("/templates/:id", h.GetTemplate)
+	operator.POST("/templates", h.PostTemplate)
+	operator.PATCH("/templates/:id", h.PatchTemplate)
+	operator.DELETE("/templates/:id", h.DeleteTemplate)
+	operator.POST("/templates/:id/preview", h.PostPreview)
 }

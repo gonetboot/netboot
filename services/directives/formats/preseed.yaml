@@ -14,22 +14,19 @@ skeleton:
       label: Root filesystem
       type: choice
       options: [xfs, ext4, btrfs, per-machine]
+      names: { per-machine: Each machine says }
       default: xfs
-      help: Written into the file, or left to the machine's own filesystem variable.
     - name: swap
       label: Swap
       type: choice
       options: ['none', '1024', '2048', '4096', '8192']
+      names: { none: None, '1024': 1 GB, '2048': 2 GB, '4096': 4 GB, '8192': 8 GB }
       default: 'none'
-      help: Megabytes. None gives the root filesystem the whole disk.
     - name: separate_boot
-      label: Separate /boot
+      label: A /boot of its own, 1 GB
       type: boolean
-      default: 'false'
-    - name: boot_size
-      label: /boot size (MB)
-      type: text
-      default: '1024'
+      default: 'true'
+      help: What Red Hat's family and Debian's recovery guides expect.
 
 sections:
   - { id: localisation, label: Language and keyboard }
@@ -318,6 +315,7 @@ directives:
         label: Swap
         type: choice
         options: ['none', '1024', '2048', '4096', '8192']
+        names: { none: None, '1024': 1 GB, '2048': 2 GB, '4096': 4 GB, '8192': 8 GB }
         default: 'none'
     insert: |
       d-i partman-efi/non_efi_system boolean true

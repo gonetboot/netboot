@@ -15,28 +15,116 @@ package templates
 
 import (
 	"context"
-	"slices"
+
+	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/names"
 )
 
-// Snippet is what is in one, by the name that a file includes it by. That may be written as it
-// is in an address: "find-disk" is also what somebody has called Find disk since.
+// Snippet is a piece that files include, and what it is to them.
+type Snippet struct {
+	models.Snippet
+
+	// AsItCame is whether it is a starter file that nobody has changed.
+	AsItCame bool
+	// ForWindows is whether it is what Windows PE runs, which no file includes.
+	ForWindows bool
+	// IncludedBy is what cannot be filled in without it.
+	IncludedBy []*Includer
+}
+
+// Snippet is what is in one, by the name that a file includes it by.
 func (s *Service) Snippet(ctx context.Context, name string) (string, error) {
-	var all []models.Snippet
-	if err := s.db.WithContext(ctx).Select("id", "name").Find(&all).Error; err != nil {
+	tx := s.db.WithContext(ctx)
+	here, err := readShelf(tx)
+	if err != nil {
 		return "", err
 	}
-	at := slices.IndexFunc(all, func(one models.Snippet) bool { return one.Name == name })
-	if slug := names.Slug(name); at < 0 && slug != "" {
-		at = slices.IndexFunc(all, func(one models.Snippet) bool { return names.Slug(one.Name) == slug })
+	id, found := here.Find(name)
+	if !found {
+		return "", apierr.NotFound("There is no snippet called “%s”.", name)
 	}
-	if at < 0 {
-		return "", apierr.NotFound("There is no snippet “%s”.", name)
+	var row models.Snippet
+	err = tx.Take(&row, id).Error
+	return row.Body, err
+}
+
+// Snippets is all of them by name, without what is in them.
+func (s *Service) Snippets(ctx context.Context) ([]Snippet, error) {
+	tx := s.db.WithContext(ctx)
+	rows, err := ofSnippets.list(tx)
+	if err != nil {
+		return nil, err
 	}
-	var found models.Snippet
-	err := s.db.WithContext(ctx).Take(&found, all[at].ID).Error
-	return found.Body, err
+	all, err := s.needed(tx, rows)
+	for i := range all {
+		all[i].Body = ""
+	}
+	return all, err
+}
+
+// GetSnippet is one of them, whole.
+func (s *Service) GetSnippet(ctx context.Context, id uint64) (*Snippet, error) {
+	return get(s.db.WithContext(ctx), ofSnippets, id, s.needed)
+}
+
+// needed is snippets with what they are to the files that include them.
+func (s *Service) needed(tx *gorm.DB, rows []models.Template) ([]Snippet, error) {
+	had, err := readGiven(tx)
+	if err != nil {
+		return nil, err
+	}
+	by, err := includers(tx)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := usedBy(tx)
+	if err != nil {
+		return nil, err
+	}
+	all := make([]Snippet, len(rows))
+	for i, row := range rows {
+		for _, one := range by[row.ID] {
+			if one.Kind == "template" {
+				one.System = s.system(one.starter, entries[one.ID])
+			}
+		}
+		all[i] = Snippet{
+			Snippet: models.Snippet(row), AsItCame: asItCame(had.Snippets, &row),
+			ForWindows: finds(row.Name, library.WindowsInstall), IncludedBy: by[row.ID],
+		}
+	}
+	return all, nil
+}
+
+// AddSnippet makes one. Something may include it already, which had nothing to include until now.
+func (s *Service) AddSnippet(ctx context.Context, want Change) (*Snippet, error) {
+	return add(ctx, s, ofSnippets, want, s.needed)
+}
+
+// ChangeSnippet changes one.
+func (s *Service) ChangeSnippet(ctx context.Context, id uint64, to Change) (*Snippet, error) {
+	return change(ctx, s, ofSnippets, id, to, s.needed)
+}
+
+// DeleteSnippet removes one that nothing includes.
+func (s *Service) DeleteSnippet(ctx context.Context, id uint64) error {
+	return s.remove(ctx, ofSnippets, id, func(tx *gorm.DB) error {
+		all, err := includers(tx)
+		if err != nil || all[id] == nil {
+			return err
+		}
+		var by []string
+		for _, one := range all[id] {
+			by = append(by, one.Name)
+		}
+		words := "%s still need it."
+		if len(by) == 1 {
+			words = "%s still needs it."
+		}
+		return apierr.InUse(words, names.Some(by)).With("included_by", by)
+	})
 }

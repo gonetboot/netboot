@@ -38,7 +38,7 @@ func among(snippets map[string]string) *render.Renderer {
 		if body, found := snippets[name]; found {
 			return body, nil
 		}
-		return "", apierr.NotFound("There is no snippet “%s”.", name)
+		return "", apierr.NotFound("There is no snippet called “%s”.", name)
 	})
 }
 
@@ -303,7 +303,7 @@ func TestAMistakeThatShowsWhenAFileIsFilledIn(t *testing.T) {
 		"{{ nope + 1 }}":                                "There is nothing in “nope” to work with.",
 		"{{ group + 1 }}":                               "There is nothing in “group” to work with.",
 		"{% for x in group %}{% endfor %}":              "There is nothing here to go through.",
-		"{% include 'gone' %}":                          "There is no snippet “gone”.",
+		"{% include 'gone' %}":                          "There is no snippet called “gone”.",
 		"{% if uefi %}\n{{ nope() | slug }}{% endif %}": "There is no function called “nope”.",
 		"{{ range() }}":                                 "Range takes one number, two or three.",
 		"{{ range(1, 2, 3, 4) }}":                       "Range takes one number, two or three.",
@@ -378,7 +378,7 @@ func TestAMistakeInASnippetNamesIt(t *testing.T) {
 		"unread":  "Line 3 of the snippet “unread”: {% if %} needs to say more.",
 		"unknown": "Line 2 of the snippet “unknown”: There is no function called “nope”.",
 		"further": "Line 2 of the snippet “unknown”: There is no function called “nope”.",
-		"asks":    "Line 2 of the snippet “asks”: There is no snippet “gone”.",
+		"asks":    "Line 2 of the snippet “asks”: There is no snippet called “gone”.",
 		"round":   "Line 3 of the snippet “back”: The snippet “round” includes itself.",
 		"itself":  "Line 1 of the snippet “itself”: The snippet “itself” includes itself.",
 	} {
@@ -421,11 +421,11 @@ func TestNothingIsReadFromTheDisk(t *testing.T) {
 	asked := ""
 	r := render.New(func(_ context.Context, name string) (string, error) {
 		asked = name
-		return "", apierr.NotFound("There is no snippet “%s”.", name)
+		return "", apierr.NotFound("There is no snippet called “%s”.", name)
 	})
 	for _, path := range []string{"/etc/passwd", "../../../../etc/passwd", "render_test.go"} {
 		out, err := r.Render(t.Context(), "{% include '"+path+"' %}", nil)
-		check.Fails(t, err, "There is no snippet “"+path+"”.")
+		check.Fails(t, err, "There is no snippet called “"+path+"”.")
 		check.Equal(t, "what came out", out, "")
 		check.Equal(t, "what was asked for", asked, path)
 	}

@@ -25,13 +25,13 @@ func TestANewFileIsMadeFromAFewChoices(t *testing.T) {
 	f := format(t, "preseed")
 	plain := check.Must[string](t)(f.Start(nil))
 	check.Contains(t, plain, "filesystem{ xfs }")
-	check.Lacks(t, plain, "/boot }")
+	check.Contains(t, plain, "mountpoint{ /boot }")
+	check.Contains(t, plain, "1024 1024 1024")
 	check.Lacks(t, plain, "linux-swap")
 
-	chosen := check.Must[string](t)(f.Start(map[string]string{"filesystem": "ext4", "swap": "2048", "separate_boot": "true", "boot_size": "700"}))
+	chosen := check.Must[string](t)(f.Start(map[string]string{"filesystem": "ext4", "swap": "2048", "separate_boot": "false"}))
 	check.Contains(t, chosen, "filesystem{ ext4 }")
-	check.Contains(t, chosen, "mountpoint{ /boot }")
-	check.Contains(t, chosen, "700 700 700")
+	check.Lacks(t, chosen, "/boot }")
 	check.Contains(t, chosen, "linux-swap")
 
 	each := check.Must[string](t)(f.Start(map[string]string{"filesystem": "per-machine"}))

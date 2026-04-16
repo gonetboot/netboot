@@ -60,7 +60,7 @@ func (b *bench) writer() *boot.Writer {
 		if text, there := b.snippets[name]; there {
 			return text, nil
 		}
-		return "", apierr.NotFound("There is no snippet “%s”.", name)
+		return "", apierr.NotFound("There is no snippet called “%s”.", name)
 	}
 	editions := func(file string) ([]images.Edition, error) { return b.images[file], b.broken }
 	return boot.New(plan.New(b.db), render.New(snippets), editions, b.tools)

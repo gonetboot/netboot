@@ -14,28 +14,176 @@
 package templates_test
 
 import (
+	"fmt"
+	"maps"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
-func TestTheAnswerFilesThereAre(t *testing.T) {
+type (
+	body = map[string]any
+	list = []any
+)
+
+func TestAnOperatorWritesAnAnswerFile(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t)
-	viewer := server.As(models.RoleViewer)
+	operator, viewer := server.As(models.RoleOperator), server.As(models.RoleViewer)
 	check.Equal(t, "at first", string(viewer.Get("/api/v1/templates").Is(200).Body), `{"items":[]}`)
 
-	row := seed.Template(t, server.DB, "ubuntu-autoinstall", func(f *models.Template) {
-		f.Format, f.Comment = models.FormatCloudInit, "Ubuntu, by Subiquity"
+	text := strings.Repeat("d-i\n", 20)
+	made := apptest.Read[body](operator.Survive("POST", "/api/v1/templates", body{
+		"name": "debian", "comment": "Debian, on one disk", "format": "preseed", "body": text,
+	}).Is(201))
+	about := body{
+		"id": made["id"], "name": "debian", "comment": "Debian, on one disk", "format": "preseed", "system": "", "starter": "", "as_it_came": false,
+		"boot_entries": list{}, "updated_at": made["updated_at"],
+	}
+	whole := func(more body) body {
+		all := body{"body": text, "version": made["version"], "machines": list{}}
+		maps.Copy(all, about)
+		maps.Copy(all, more)
+		return all
+	}
+	check.Equal(t, "what it says of a new one", made, whole(nil))
+
+	entry := seed.Entry(t, server.DB, "Debian 13", func(e *models.BootEntry) {
+		e.TemplateID, e.Icon = new(uint64(made["id"].(float64))), "debian"
 	})
-	got := apptest.Read[response.List[map[string]any]](viewer.Survive("GET", "/api/v1/templates", nil).Is(200))
-	check.Equal(t, "then", got.Items, []map[string]any{{
-		"id": float64(row.ID), "name": "ubuntu-autoinstall", "comment": "Ubuntu, by Subiquity", "format": "cloud-init",
-		"updated_at": row.UpdatedAt.Format(time.RFC3339Nano),
-	}})
+	boots := func(m *models.Machine) { m.BootEntryID = &entry.ID }
+	web01 := seed.Machine(t, server.DB, "web01", boots)
+	seed.Machine(t, server.DB, "db01")
+	at := fmt.Sprint("/api/v1/templates/", made["id"])
+	about["system"], about["boot_entries"] = "debian", list{body{"id": float64(entry.ID), "name": "Debian 13", "icon": "debian"}}
+	machines := body{"machines": list{body{"id": float64(web01.ID), "name": "web01", "boot_entry_id": float64(entry.ID)}}}
+	check.Equal(t, "once it is used", apptest.Read[body](viewer.Survive("GET", at, nil).Is(200)), whole(machines))
+
+	items := apptest.Read[response.List[body]](viewer.Survive("GET", "/api/v1/templates", nil).Is(200)).Items
+	about["beginning"] = strings.TrimSpace(strings.Repeat("d-i\n", 14))
+	check.Equal(t, "what a list says", items, []body{about})
+
+	refused := apptest.Read[response.ErrorBody](operator.Survive("DELETE", at, nil).Is(409))
+	check.Equal(t, "why it stays", refused, response.ErrorBody{
+		Error: "Debian 13 uses it. Give it another answer file first.", Code: "in_use",
+		Details: body{"boot_entries": list{"Debian 13"}}, RequestID: refused.RequestID,
+	})
+
+	changed := apptest.Read[body](operator.Survive("PATCH", at, body{"body": "short\n", "version": made["version"]}).Is(200))
+	check.Equal(t, "what changed", []any{changed["body"], changed["name"], changed["machines"]}, []any{"short\n", "debian", machines["machines"]})
+	late := apptest.Read[response.ErrorBody](operator.Patch(at, body{"body": "late\n", "version": made["version"]}).Is(409))
+	check.Equal(t, "whoever is late", []string{string(late.Code), late.Error}, []string{"conflict", "This template has been saved since you opened it."})
+	operator.Patch(at, body{"text": "?"}).Is(400) // There is no such thing to change.
+
+	check.OK(t, server.DB.Model(&models.Machine{}).Where("id = ?", web01.ID).Update("boot_entry_id", nil).Error)
+	check.OK(t, server.DB.Delete(entry).Error)
+	operator.Survive("DELETE", at, nil).Is(204)
+	for _, answer := range []*apptest.Answer{
+		operator.Get(at), operator.Delete(at), operator.Patch(at, body{}), operator.Post(at+"/preview", body{}),
+	} {
+		answer.Is(404)
+	}
+	for _, answer := range []*apptest.Answer{
+		operator.Get(at + "x"), operator.Delete(at + "x"), operator.Patch(at+"x", body{}), operator.Post(at+"x/preview", body{}),
+		operator.Post(at+"/preview", body{"text": "?"}),
+	} {
+		answer.Is(400)
+	}
+}
+
+func TestANewAnswerFileBeginsAsOthersOfItsFormatDo(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	operator := server.As(models.RoleOperator)
+	add := func(what body) *apptest.Answer { return operator.Post("/api/v1/templates", what) }
+	text := func(what body) string { return apptest.Read[body](add(what).Is(201))["body"].(string) }
+
+	made := text(body{"name": "1", "format": "kickstart", "choices": body{"filesystem": "ext4", "swap": "2048", "separate_boot": "false"}})
+	check.Contains(t, made, "part swap --fstype=swap --size=2048")
+	check.Lacks(t, made, "part /boot")
+	check.Contains(t, text(body{"name": "2", "format": "kickstart"}), "part /boot --fstype=xfs --size=1024")
+	check.Contains(t, text(body{"name": "3", "format": "ignition"}), `"ignition"`)
+	check.Equal(t, "one that nothing is known of", text(body{"name": "4", "format": "other"}), "")
+	check.Equal(t, "one that is to be empty", text(body{"name": "5", "format": "kickstart", "body": ""}), "")
+
+	wrong := func(what body) map[string]string {
+		return apptest.Read[response.ErrorBody](add(what).Is(422)).Fields
+	}
+	check.Equal(t, "what is wrong with a choice", wrong(body{"name": "6", "format": "preseed", "choices": body{"swap": "9"}}), map[string]string{
+		"swap": "This is one of none, 1024, 2048, 4096, 8192.",
+	})
+	check.Equal(t, "without anything", len(wrong(body{})), 2)
+	check.Contains(t, wrong(body{"name": "7", "format": "yaml"})["format"], "There is no such format.")
+}
+
+// filled is a preview.
+type filled struct {
+	Text    string `json:"text"`
+	Error   string `json:"error"`
+	Line    int    `json:"line"`
+	Snippet string `json:"snippet"`
+}
+
+func TestAnAnswerFileIsFilledInBeforeItIsSaved(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	operator := server.As(models.RoleOperator)
+	row := seed.Template(t, server.DB, "debian", func(f *models.Template) { f.Body = "saved\n" })
+	seed.Snippet(t, server.DB, "greeting", func(s *models.Snippet) { s.Body = "# {{ hostname }}\n{{ nope() }}\n" })
+	entry := seed.Entry(t, server.DB, "Debian 13", func(e *models.BootEntry) {
+		e.TemplateID, e.Variables = &row.ID, map[string]string{"filesystem": "btrfs"}
+	})
+	web01 := seed.Machine(t, server.DB, "web01", func(m *models.Machine) { m.BootEntryID = &entry.ID })
+	at := fmt.Sprint("/api/v1/templates/", row.ID, "/preview")
+	read := func(what body) filled { return apptest.Read[filled](operator.Post(at, what).Is(200)) }
+	draft := func(text string) body { return body{"changes": body{"body": text}} }
+
+	check.Equal(t, "what is saved", apptest.Read[filled](operator.Survive("POST", at, body{}).Is(200)), filled{Text: "saved\n"})
+	const text = "{{ hostname }} {{ filesystem }}\n"
+	check.Equal(t, "for a machine that is made up", read(draft(text)).Text, "example btrfs\n")
+	check.Equal(t, "for one that there is", read(body{"machine_id": web01.ID, "changes": body{"body": text}}).Text, "web01 btrfs\n")
+	check.Equal(t, "nothing was saved", read(body{}).Text, "saved\n")
+
+	check.Equal(t, "what is wrong with it", read(draft("a\nb\n{% if %}\n")).Line, 3)
+	check.Equal(t, "what is wrong with a snippet", read(draft("a\n{% include 'greeting' %}\n")), filled{
+		Error: "There is no function called “nope”.", Line: 2, Snippet: "greeting",
+	})
+	check.Equal(t, "a snippet that is not there", read(draft("{% include 'greetings' %}")), filled{Error: "There is no snippet called “greetings”.", Line: 1})
+
+	operator.Post(at, body{"machine_id": 4040404}).Is(404)
+	fields := apptest.Read[response.ErrorBody](operator.Post(at, draft("\x00")).Is(422)).Fields
+	check.Contains(t, fields["body"], "This is not text.")
+}
+
+func TestEveryStarterFileIsFilledInForAMachineThatIsMadeUp(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	operator := server.As(models.RoleOperator)
+	var names list
+	for _, file := range check.Must[*library.Library](t)(library.Load()).Starters {
+		names = append(names, file.Name)
+	}
+	operator.Post("/api/v1/starters", body{"names": names}).Is(200)
+	all := apptest.Read[response.List[body]](operator.Get("/api/v1/templates").Is(200)).Items
+	check.Equal(t, "how many there are", len(all), len(names))
+	for _, one := range all {
+		got := apptest.Read[filled](operator.Post(fmt.Sprint("/api/v1/templates/", one["id"], "/preview"), body{}).Is(200))
+		check.Equal(t, "what is wrong with "+one["name"].(string), got.Error, "")
+		check.True(t, one["name"].(string)+" says something", len(got.Text) > 200)
+	}
+}
+
+func TestTheDayAFileWasSavedIsSaid(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	row := seed.Template(t, server.DB, "debian")
+	got := apptest.Read[body](server.As(models.RoleViewer).Get(fmt.Sprint("/api/v1/templates/", row.ID)).Is(200))
+	check.Equal(t, "when that was", got["updated_at"], any(row.UpdatedAt.Format(time.RFC3339Nano)))
 }
