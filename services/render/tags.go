@@ -39,7 +39,8 @@ type tag struct {
 	word  string // which order it is
 	about string // what comes after the word, or the value
 
-	snippet string // the one that it includes
+	snippet  string // the one that it includes
+	optional bool   // and that it does without
 }
 
 var (
@@ -47,11 +48,31 @@ var (
 	order = regexp.MustCompile(`^(\w*)\s*((?s).*)$`)
 	each  = regexp.MustCompile(`^[A-Za-z_]\w*(\s*,\s*[A-Za-z_]\w*)?\s+in\s+\S`)
 	name  = regexp.MustCompile(`^[A-Za-z_]\w*(\.\w+|\[[^\[\]]+\])*\s*(=|$)`)
-	quote = regexp.MustCompile(`^(?:"([^"]+)"|'([^']+)')(?:\s+ignore\s+missing)?(?:\s+with(?:out)?\s+context)?$`)
+	quote = regexp.MustCompile(`^(?:"([^"]+)"|'([^']+)')(\s+ignore\s+missing)?(?:\s+with(?:out)?\s+context)?$`)
 	raw   = regexp.MustCompile(`\{%[-+]?\s*endraw\b`)
 )
 
+// Include is a snippet that a template is to have in a place of its own.
+type Include struct {
+	Name     string
+	Line     int
+	Optional bool // It is filled in without the snippet too, where that is not there.
+}
+
+// Includes is what a template includes, from its beginning to its end or its first mistake.
+func Includes(body string) []Include {
+	tags, _ := readTags(body)
+	var all []Include
+	for _, t := range tags {
+		if t.snippet != "" {
+			all = append(all, Include{Name: t.snippet, Line: t.line, Optional: t.optional})
+		}
+	}
+	return all
+}
+
 // readTags finds the tags of a template, and what is wrong with how they are put together.
+// With a mistake come those before it.
 func readTags(body string) ([]tag, *Mistake) {
 	if len(body) > room {
 		return nil, &Mistake{Why: fmt.Sprintf("This is longer than %d KB, which no installer reads.", room>>10)}
@@ -89,7 +110,7 @@ func readTags(body string) ([]tag, *Mistake) {
 			why = open.take(found)
 		}
 		if why != "" {
-			return nil, &Mistake{Line: line, Why: why}
+			return tags, &Mistake{Line: line, Why: why}
 		}
 		tags = append(tags, found)
 		pass(found.text)
@@ -98,7 +119,7 @@ func readTags(body string) ([]tag, *Mistake) {
 		if found.word == "raw" { // Nothing in it is a tag.
 			end := raw.FindStringIndex(body[at:])
 			if end == nil {
-				return nil, open.end()
+				return tags, open.end()
 			}
 			pass(body[at : at+end[0]])
 			at += end[0]
@@ -223,7 +244,7 @@ func (t *tag) read() (why string) {
 		if quoted == nil {
 			return "{% include %} needs the name of a snippet in quotes."
 		}
-		t.snippet = quoted[1] + quoted[2]
+		t.snippet, t.optional = quoted[1]+quoted[2], quoted[3] != ""
 	}
 	return ""
 }

@@ -62,7 +62,12 @@ const told = computed(() => toRead(props.entry.variables, props.entry.hidden_var
       <BaseTile title="Unattended install">
         <dl class="nb-facts">
           <dt>Answer file</dt>
-          <dd>{{ entry.template?.name ?? "None: it stops and asks" }}</dd>
+          <dd v-if="entry.template">
+            <RouterLink class="nb-link" :to="{ name: 'template', params: { id: entry.template.id } }">
+              {{ entry.template.name }}
+            </RouterLink>
+          </dd>
+          <dd v-else>None: it stops and asks</dd>
           <template v-for="[name, value] in told" :key="name">
             <dt>
               <code>{{ name }}</code>

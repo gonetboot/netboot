@@ -1,0 +1,47 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import { computed } from "vue";
+
+import BaseChip from "@/components/BaseChip.vue";
+import SystemPicture from "@/components/SystemPicture.vue";
+import { useNow } from "@/composables/useNow";
+import { readBy } from "@/content/formats";
+import type { TemplateInList } from "@/features/templates/api";
+import { uses } from "@/features/templates/words";
+import { paint } from "@/utils/paint";
+import { ago } from "@/utils/time";
+
+// An answer file in the list: how it begins, small, and who reads it.
+const props = defineProps<{ template: TemplateInList }>();
+
+const CUT_AT = 80; // where the server ends a line that goes on
+const lines = computed(() => paint(props.template.beginning, props.template.format, CUT_AT));
+const now = useNow();
+const changed = computed(() => ago(new Date(props.template.updated_at), now.value));
+</script>
+
+<template>
+  <li class="card nb-doc">
+    <div class="nb-doc-page" aria-hidden="true">
+      <div v-for="(line, i) in lines" :key="i">
+        <span v-for="(piece, j) in line" :key="j" :class="`nb-code-${piece.kind}`">{{ piece.words }}</span>
+      </div>
+    </div>
+    <div class="nb-doc-words">
+      <SystemPicture :system="template.system" size="sm" />
+      <h2>
+        <RouterLink class="stretched-link" :to="{ name: 'template', params: { id: template.id } }">
+          {{ template.name }}
+        </RouterLink>
+      </h2>
+      {{ readBy(template.format, template.system) }}
+      <b>{{ uses(template) }}</b>
+      <BaseChip v-if="template.as_it_came">As it came</BaseChip>
+      <BaseChip v-else tone="primary">
+        <span
+          >Yours<span class="d-none d-sm-inline">, changed {{ changed }}</span></span
+        >
+      </BaseChip>
+    </div>
+  </li>
+</template>

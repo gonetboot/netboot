@@ -28,11 +28,13 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/models"
 )
 
-// largestBody is the most a request may carry, which is plenty for the longest answer file.
-// An image that is uploaded is read by its own handler, and not by Bind.
-const largestBody = 4 << 20
+// largestBody is the most a request may carry: the longest answer file, of which JSON makes six
+// bytes of one where it has to write a letter as \u003c, and some room for the rest. An image
+// that is uploaded is read by its own handler, and not by Bind.
+const largestBody = 6*models.BodySize + 1<<20
 
 // Bind reads the body of a request. When it cannot, it says why and answers false.
 //

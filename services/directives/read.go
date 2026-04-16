@@ -247,7 +247,11 @@ func opening(step string) string {
 
 // ---- JSON ---------------------------------------------------------------------------------
 
-var jsonToken = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*(?:"|\z)|[{}\[\],:]|[^\s{}\[\],:"]+`)
+// jsonText is something in quotes, or all that is left where nothing ends it. If that were not
+// one, the rest of the text would be looked through again from each quote in it.
+const jsonText = `"(?:[^"\\]|\\.)*(?:"|\\?\z)`
+
+var jsonToken = regexp.MustCompile(`(?s)` + jsonText + `|[{}\[\],:]|[^\s{}\[\],:"]+`)
 
 // readJSON makes a tree of members and of things in lists. The root is the object that holds
 // everything, and nothing can be put into a text that has none.

@@ -26,8 +26,10 @@ package render
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -84,8 +86,38 @@ func (r *Renderer) Render(ctx context.Context, body string, values map[string]an
 // machine to fill it in for. Whether the snippets are there that it includes is not part of
 // that.
 func (r *Renderer) Check(body string) error {
-	_, err := r.open("", body)
-	return err
+	file, err := r.open("", body)
+	if err != nil {
+		return err
+	}
+	for _, t := range file.tags {
+		if why := r.unknown(t); why != "" {
+			return &Mistake{Line: t.line, Why: why}
+		}
+	}
+	return nil
+}
+
+// asks is what a tag goes by a name for: | a filter, or is a test. What is in quotes only looks
+// like it.
+var asks = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\|\s*([A-Za-z_]\w*)|\bis\s+(?:not\s+)?([A-Za-z_]\w*)`)
+
+// unknown is what a tag asks for that there is none of. The engine says so too, but only of a
+// tag that it gets to, which for most is only on some machines.
+func (r *Renderer) unknown(t tag) string {
+	about := t.about
+	if t.word == "filter" {
+		about = "|" + about
+	}
+	for _, asked := range asks.FindAllStringSubmatch(about, -1) {
+		switch filter, test := asked[1], asked[2]; {
+		case filter != "" && !r.engine.Filters.Exists(filter):
+			return fmt.Sprintf("There is no filter called “%s”.", filter)
+		case test != "" && !r.engine.Tests.Exists(test):
+			return fmt.Sprintf("There is no test called “%s”.", test)
+		}
+	}
+	return ""
 }
 
 // file is a template or a snippet that can be read.

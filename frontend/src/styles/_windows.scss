@@ -36,6 +36,10 @@
 .nb-window-md {
   --wide: #{px(640)};
 }
+// For rows with something to press at their end.
+.nb-window-xl {
+  --wide: #{px(820)};
+}
 // For a file, which scrolls while the rest of the window stays.
 .nb-window-lg {
   --wide: #{px(920)};
@@ -90,9 +94,15 @@
   > footer {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
     gap: px(8);
     margin-top: px(24);
+    > p {
+      flex: 1;
+      color: var(--nb-mut);
+      font-size: px(14);
+    }
   }
   @include media-breakpoint-down(sm) {
     padding: px(22) px(18) calc(#{px(24)} + env(safe-area-inset-bottom));
@@ -114,8 +124,7 @@
 .nb-ask-say {
   grid-area: say;
   padding: px(28) px(26) 0 px(28);
-  > .nb-ico,
-  > .nb-folder {
+  > :is(.nb-ico, .nb-folder, .nb-sheet) {
     margin-bottom: px(18);
   }
   > h2 {

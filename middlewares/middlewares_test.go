@@ -143,6 +143,22 @@ func TestRequestsAreLoggedByHowTheyWent(t *testing.T) {
 	check.Contains(t, log.String(), "client=198.51.100.7 proxy=192.0.2.1")
 }
 
+// What is asked about one thing or another is one of those too, by the name of its route.
+func TestWhatIsAskedOverAndOverIsNamedByItsRoute(t *testing.T) {
+	t.Parallel()
+	var log bytes.Buffer
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log("/things/:id/read"))
+	engine.POST("/things/:id/read", func(*gin.Context) {})
+	engine.POST("/things/:id/write", func(*gin.Context) {})
+	for _, path := range []string{"/things/7/read", "/things/8/write"} {
+		engine.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, http.NoBody))
+	}
+	check.Lacks(t, log.String(), "/things/7")
+	check.Contains(t, log.String(), "/things/8/write")
+}
+
 func TestAPanicIsAnswered(t *testing.T) {
 	t.Parallel()
 	var log bytes.Buffer

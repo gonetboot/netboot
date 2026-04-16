@@ -188,7 +188,7 @@ func TestAWindowsThatCannotBeInstalledIsNotStarted(t *testing.T) {
 	entry := b.windows(b.unattended("1"))
 	web01 := b.web01(entry)
 	delete(b.snippets, "windows-install")
-	check.Equal(t, "why", b.refused(web01), "What Windows PE runs can’t be filled in. There is no snippet “windows-install”.")
+	check.Equal(t, "why", b.refused(web01), "What Windows PE runs can’t be filled in. There is no snippet called “windows-install”.")
 
 	b.broken = errors.New("the disk is gone")
 	_, err := b.writer().For(t.Context(), plan.For{Machine: web01.ID}, base)

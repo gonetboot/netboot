@@ -25,6 +25,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/images"
+	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/names"
 )
 
@@ -92,7 +93,7 @@ func (s *Sent) InstallCmd(ctx context.Context) (string, error) {
 	if s.wrong != nil {
 		return "", s.wrong
 	}
-	text, err := s.fill(ctx, "What Windows PE runs", `{% include "windows-install" %}`)
+	text, err := s.fill(ctx, "What Windows PE runs", `{% include "`+library.WindowsInstall+`" %}`)
 	// A batch file does not always find its own labels without these.
 	return strings.ReplaceAll(text, "\n", "\r\n"), err
 }

@@ -90,6 +90,8 @@ func TestWhatIsNotSavedYetCanBeLookedAt(t *testing.T) {
 	is("an answer file for a machine", made(plan.For{Machine: web01.ID, Answers: text}), "web01", "Debian 13", text.Body)
 	is("an answer file for nobody's", made(plan.For{Answers: text}), "example", "Example", text.Body)
 	is("both", made(plan.For{Entry: draft, Answers: text}), "example", "Debian 14", text.Body)
+	seed.Entry(t, gdb, "Debian 12", func(e *models.BootEntry) { e.TemplateID = &answers.ID })
+	is("one that is used, for nobody's", made(plan.For{Answers: answers}), "example", "Debian 13", answers.Name+answers.Body)
 
 	// Reading a file does no harm to a machine that would not be sent any.
 	bench := seed.Machine(t, gdb, "bench01")

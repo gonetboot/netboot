@@ -398,6 +398,19 @@ describe("one boot entry", () => {
     ]);
   });
 
+  it("leads to its answer file, or to another that somebody has just chosen", async () => {
+    const page = await open("/boot-entries/2");
+    const link = (): [string, string?] => {
+      const found = page.app.get("main .form-text a");
+      return [found.text(), found.attributes("href")];
+    };
+    expect(link()).toEqual(["Open debian-preseed", "/templates/1"]);
+    await choose(page, "Answer file", "windows-unattend");
+    expect(link()).toEqual(["Open windows-unattend", "/templates/2"]);
+    await choose(page, "Answer file", "None: it stops and asks");
+    expect(page.app.find("main .form-text a").exists()).toBe(false);
+  });
+
   it("keeps its answer file while the others can’t be read", async () => {
     const page = await open("/boot-entries/2", { "GET /templates": refuse(500, "The database is busy.") });
     const select = page.field("Answer file") as unknown as HTMLSelectElement;
@@ -668,7 +681,9 @@ describe("a boot entry to a viewer", () => {
   });
 
   it("has what it is for, and what answers for it", async () => {
-    expect(facts(await look(2, { [`${ALL}/2`]: { ...DEBIAN, description: "For everything" } }))).toMatchObject({
+    const page = await look(2, { [`${ALL}/2`]: { ...DEBIAN, description: "For everything" } });
+    expect(page.app.get("main dd a").attributes("href")).toBe("/templates/1");
+    expect(facts(page)).toMatchObject({
       Kernel: "/media/debian-13/vmlinuz",
       Initrd: "/media/debian-13/initrd.gz",
       "Command line": "auto=true url={{ autoinstall_url }}",

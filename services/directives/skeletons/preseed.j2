@@ -7,7 +7,7 @@
 <# The tools a filesystem needs that a minimal install does not already have.
    ext4 is absent on purpose: e2fsprogs is in the base system on all of these. #>
 <% set fsprogs = {"xfs": "xfsprogs", "btrfs": "btrfs-progs"}[filesystem] | default("") %>
-# A preseed for Debian, on a <% if filesystem == "per-machine" %>filesystem chosen per machine<% else %><< filesystem >> root<% endif %>.
+# A preseed for Debian, with <% if filesystem == "per-machine" %>a filesystem chosen per machine<% else %><< filesystem >><% endif %> for its root.
 #
 # It finds the machine's disk and uses all of it, booted by UEFI or BIOS, and stops
 # and says so if there is more than one disk it could mean. The machine's own values,
@@ -97,7 +97,7 @@ d-i partman-auto/expert_recipe string \
                       method{ efi } format{ } \
               . \
 <% if separate_boot %>
-              << boot_size >> << boot_size >> << boot_size >> << fs >> \
+              1024 1024 1024 << fs >> \
                       $primary{ } $bootable{ } \
                       method{ format } format{ } \
                       use_filesystem{ } filesystem{ << fs >> } \

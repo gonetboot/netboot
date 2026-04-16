@@ -15,6 +15,8 @@
 package ui
 
 import (
+	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -55,10 +57,12 @@ func (u *UI) Built() bool { return len(u.html) > 0 }
 
 var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
 
-// Policy says where the page may load anything from, which is here. The one script written
-// into the page itself, which sets light or dark before anything is drawn, is allowed by
-// what is in it, so that no other can be slipped in.
-func (u *UI) Policy() string {
+// Policy says where a page may load anything from, which is here. The one script written into
+// the page itself, which sets light or dark before anything is drawn, is allowed by what is in
+// it, so that no other can be slipped in.
+func (u *UI) Policy() string { return u.policy("style-src 'self'") }
+
+func (u *UI) policy(styles string) string {
 	scripts := []string{"script-src 'self'"}
 	for _, script := range inlineScript.FindAllSubmatch(u.html, -1) {
 		sum := sha256.Sum256(script[1])
@@ -67,7 +71,7 @@ func (u *UI) Policy() string {
 	return strings.Join([]string{
 		"default-src 'self'",
 		strings.Join(scripts, " "),
-		"style-src 'self'",
+		styles,
 		"img-src 'self' data:",
 		"object-src 'none'",
 		"base-uri 'self'",
@@ -101,9 +105,21 @@ func (u *UI) Handle(c *gin.Context) {
 		response.Fail(c, apierr.NotFound("There is no file %s.", c.Request.URL.Path))
 
 	default:
-		c.Header("Cache-Control", "no-cache")
-		c.Data(http.StatusOK, "text/html; charset=utf-8", u.html)
+		u.sendPage(c)
 	}
+}
+
+// placeForPass is where the page has the pass for its styles, which it is given when it is sent.
+const placeForPass = `<meta property="csp-nonce" nonce="`
+
+// sendPage gives the page a pass that nobody can guess, for the styles that it makes itself:
+// the editor of answer files brings its own and puts them into the page. Whatever somebody
+// else might get into it has no pass. It is good for this one time, so the page is not kept.
+func (u *UI) sendPage(c *gin.Context) {
+	pass := rand.Text()
+	c.Header("Cache-Control", "no-store")
+	c.Header("Content-Security-Policy", u.policy("style-src 'self' 'nonce-"+pass+"'"))
+	c.Data(http.StatusOK, "text/html; charset=utf-8", bytes.Replace(u.html, []byte(placeForPass), []byte(placeForPass+pass), 1))
 }
 
 // meansAFile reports whether whoever asks for this wants a file and not a page. A browser

@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -53,16 +54,16 @@ func ask(t *testing.T, files fs.FS, method, path string) *httptest.ResponseRecor
 
 func TestWhatIsServedWhere(t *testing.T) {
 	t.Parallel()
-	const forever, askFirst = "public, max-age=31536000, immutable", "no-cache"
+	const forever, askFirst, never = "public, max-age=31536000, immutable", "no-cache", "no-store"
 	for path, want := range map[string]struct {
 		status int
 		body   string
 		cache  string
 	}{
-		"/":                           {200, page, askFirst},
-		"/index.html":                 {200, page, askFirst},
-		"/machines/7":                 {200, page, askFirst},
-		"/machines/web-1.example.com": {200, page, askFirst},
+		"/":                           {200, page, never},
+		"/index.html":                 {200, page, never},
+		"/machines/7":                 {200, page, never},
+		"/machines/web-1.example.com": {200, page, never},
 		"/favicon.svg":                {200, "<svg/>", askFirst},
 		"/assets/js/main-1.js":        {200, "start()", forever},
 		"/assets/js/main-0.js":        {404, "", ""},
@@ -81,6 +82,23 @@ func TestWhatIsServedWhere(t *testing.T) {
 		}
 	}
 	check.Equal(t, "a page is not sent to", ask(t, built(), http.MethodPost, "/machines").Code, http.StatusNotFound)
+}
+
+// The styles that a page makes itself need what only the page has that was sent just now.
+func TestEachPageHasAPassOfItsOwnForStyles(t *testing.T) {
+	t.Parallel()
+	files := fstest.MapFS{"index.html": {Data: []byte(`<!doctype html><meta property="csp-nonce" nonce="" /><title>Netboot</title>`)}}
+	passes := map[string]bool{}
+	for range 2 {
+		got := ask(t, files, http.MethodGet, "/templates/3")
+		_, pass, _ := strings.Cut(got.Header().Get("Content-Security-Policy"), "; style-src 'self' 'nonce-")
+		pass, _, _ = strings.Cut(pass, "'; ")
+		check.True(t, "nobody guesses it", len(pass) >= 26)
+		check.Equal(t, "the page", got.Body.String(), `<!doctype html><meta property="csp-nonce" nonce="`+pass+`" /><title>Netboot</title>`)
+		check.Lacks(t, got.Header().Get("Content-Security-Policy"), "unsafe")
+		passes[pass] = true
+	}
+	check.Equal(t, "how many there were", len(passes), 2)
 }
 
 func TestAServerWithoutAnInterfaceSaysSo(t *testing.T) {

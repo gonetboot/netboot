@@ -6,6 +6,8 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!-- The colour of the browser's own bar on a phone, in each theme. The script below picks one. -->
     <meta name="theme-color" content="#dce5f4" data-light="#dce5f4" data-dark="#080b14" />
+    <!-- What lets the editor of answer files bring its styles. The server fills it in as it sends the page (api/ui/ui.go). -->
+    <meta property="csp-nonce" nonce="" />
     <title>Netboot</title>
     <!--
       Light or dark, before anything is drawn. Whatever is not here and at once, such as a module, runs after the first

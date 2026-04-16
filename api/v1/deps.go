@@ -19,6 +19,7 @@ import (
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/entries"
+	"github.com/gonetboot/netboot/services/formats"
 	"github.com/gonetboot/netboot/services/groups"
 	"github.com/gonetboot/netboot/services/history"
 	"github.com/gonetboot/netboot/services/logbook"
@@ -26,6 +27,7 @@ import (
 	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/settings"
+	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/services/templates"
 )
 
@@ -35,11 +37,13 @@ type Deps struct {
 	Accounts    *accounts.Service
 	Defaults    *defaults.Service
 	Entries     *entries.Service
+	Formats     *formats.Service
 	Groups      *groups.Service
 	History     *history.Service
 	Media       *media.Service
 	Networks    *networks.Service
 	Preview     *preview.Preview
+	States      *states.Service
 	Templates   *templates.Service
 	Settings    *settings.Service
 	NetworkBoot *networkboot.Service

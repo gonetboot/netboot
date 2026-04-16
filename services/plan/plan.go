@@ -86,7 +86,10 @@ func (s *Service) Make(ctx context.Context, what For) (*Plan, error) {
 		if what.Answers == nil {
 			return nil, apierr.Invalid("%s has nothing to boot.", machine.Name)
 		}
-		entry = &models.BootEntry{Name: "Example", Slug: "example", Method: models.MethodLinux, Arch: models.ArchX8664}
+		var err error
+		if entry, err = using(tx, what.Answers); err != nil {
+			return nil, err
+		}
 	}
 	p := &Plan{Machine: machine, Cards: cards(machine.Interfaces, networks), Entry: *entry, Answers: what.Answers}
 	if p.Answers == nil && entry.TemplateID != nil {
@@ -121,6 +124,19 @@ func read(tx *gorm.DB, id uint64) (models.Machine, []models.Network, error) {
 	}
 	var networks []models.Network
 	return machine, networks, tx.Find(&networks).Error
+}
+
+// using is something to boot that an answer file is for. What there is of that here has a say in
+// what is filled in, and only a file that nothing uses gets something made up.
+func using(tx *gorm.DB, file *models.Template) (*models.BootEntry, error) {
+	var entries []models.BootEntry
+	if err := tx.Where("template_id = ?", file.ID).Order("id").Limit(1).Find(&entries).Error; err != nil {
+		return nil, err
+	}
+	if len(entries) > 0 {
+		return &entries[0], nil
+	}
+	return &models.BootEntry{Name: "Example", Slug: "example", Method: models.MethodLinux, Arch: models.ArchX8664}, nil
 }
 
 func gone(err error, sentence string) error {

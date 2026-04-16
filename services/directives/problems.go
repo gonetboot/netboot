@@ -26,6 +26,10 @@ import (
 type Reading struct {
 	Lines    map[string][]int // the lines that each directive is on, by its ID
 	Problems []Problem        // those with the whole of it first, and then by line
+
+	// Unreadable is whether no installer can make anything of it. Why that is so is the only
+	// problem then.
+	Unreadable bool
 }
 
 // Problem is something that an installer stops at or passes over. It says so in the middle of
@@ -33,6 +37,7 @@ type Reading struct {
 type Problem struct {
 	Title, More string
 	Line        int    // 0 for the text as a whole
+	Also        int    // another line that it is about, or 0
 	Stops       bool   // whether no install gets past it. Otherwise it only looks wrong
 	Mend        string // the ID of the directive that puts it right, if there is one
 }
@@ -61,7 +66,7 @@ func (f *Format) Read(source string) (Reading, error) {
 	}
 	if flaw := r.malformed(); flaw != nil {
 		// Where anything is in such a file is a guess, and so would be all the others.
-		found.Problems = []Problem{*flaw}
+		found.Problems, found.Unreadable = []Problem{*flaw}, true
 		return found, nil
 	}
 	found.Problems = slices.Concat(r.missing(), r.twice(), r.misplaced(), r.unheard(), r.unended(), r.joined())
@@ -105,10 +110,12 @@ func (r *reading) twice() []Problem {
 		d := r.f.directives[says.directive]
 		several := d.Repeatable || slices.Contains(r.f.Several, n.key)
 		if before := first[place{n.up, says, n.key}]; before != nil && !several {
+			also := r.line(before.start)
 			found = append(found, Problem{
 				Title: d.Label + " is set more than once",
-				More:  fmt.Sprintf("Also on line %d.", r.line(before.start)),
+				More:  fmt.Sprintf("Also on line %d.", also),
 				Line:  r.line(n.start),
+				Also:  also,
 			})
 		}
 		for _, i := range r.f.instead(d) {
@@ -118,10 +125,12 @@ func (r *reading) twice() []Problem {
 				if d.InsteadOf != "" {
 					main = other
 				}
+				also := r.line(before.start)
 				found = append(found, Problem{
 					Title: main.Label + " is set in two ways",
-					More:  fmt.Sprintf("“%s” is on line %d, and a machine can only have one of them.", other.Label, r.line(before.start)),
+					More:  fmt.Sprintf("“%s” is on line %d, and a machine can only have one of them.", other.Label, also),
 					Line:  r.line(n.start),
+					Also:  also,
 				})
 			}
 		}

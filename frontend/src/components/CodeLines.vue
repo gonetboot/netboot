@@ -2,12 +2,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import type { SnippetFormat } from "@/content/formats";
 import { paint } from "@/utils/paint";
 
 // A script or a file to read, with its lines counted. It scrolls sideways, and by the keyboard too, or goes on in the next
-// line where it is to be read as a whole.
-const props = defineProps<{ text: string; label: string; wrap?: boolean }>();
-const lines = computed(() => props.text.replace(/\n$/, "").split("\n").map(paint));
+// line where it is to be read as a whole. Without a format it is painted as a script.
+const props = defineProps<{ text: string; label: string; format?: SnippetFormat; wrap?: boolean }>();
+const lines = computed(() => paint(props.text.replace(/\n$/, ""), props.format));
 </script>
 
 <template>

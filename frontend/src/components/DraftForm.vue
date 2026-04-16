@@ -1,11 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts" generic="T extends object">
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, nextTick, useTemplateRef } from "vue";
 
-import AskWindow from "@/components/AskWindow.vue";
+import AskBeforeLeaving from "@/components/AskBeforeLeaving.vue";
+import SaveBar from "@/components/SaveBar.vue";
 import type { Draft } from "@/composables/useDraft";
-import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
 import { count } from "@/utils/words";
 
@@ -44,58 +43,15 @@ async function save(): Promise<void> {
   await nextTick();
   if (!toWrong()) toasts.failed("It is not saved.", props.of.error.value);
 }
-
-// The bar goes with the last change, and would take the keyboard along. This runs just before it is drawn without it.
-watch(changed, (left) => {
-  if (!left && document.activeElement?.closest(".nb-save"))
-    document.getElementById("main")?.focus({ preventScroll: true });
-});
-
-// ---- leaving
-
-const router = useRouter();
-const session = useSessionStore();
-const answer = shallowRef<((leaves: boolean) => void) | null>(null);
-
-// It is asked by the router and not by the route, which is only asked when another one takes over: from one machine to
-// another it is the same route.
-const stopAsking = router.beforeEach((to, from) => {
-  if (!changed.value || to.path === from.path || !session.me) return true;
-  return new Promise<boolean>((resolve) => (answer.value = resolve));
-});
-function leave(leaves: boolean): void {
-  answer.value?.(leaves);
-  answer.value = null;
-}
-
-// Closing the tab is asked about by the browser itself, in its own words.
-function closing(event: BeforeUnloadEvent): void {
-  if (changed.value) event.preventDefault();
-}
-onMounted(() => window.addEventListener("beforeunload", closing));
-onBeforeUnmount(() => {
-  window.removeEventListener("beforeunload", closing);
-  stopAsking();
-});
 </script>
 
 <template>
   <form ref="form" class="nb-draft" novalidate @submit.prevent="save">
     <slot />
-    <div v-if="changed" class="nb-save">
-      <div role="region" aria-label="Changes">
-        <p>You changed {{ things }}</p>
-        <button type="button" class="btn btn-soft" :disabled="of.saving.value" @click="of.undo()">Undo</button>
-        <!-- Not disabled meanwhile: a browser takes the keyboard away from a button that is. -->
-        <button type="submit" class="btn btn-primary">Save</button>
-      </div>
-    </div>
+    <SaveBar v-if="changed" :busy="of.saving.value" @undo="of.undo()">You changed {{ things }}</SaveBar>
   </form>
-  <AskWindow
-    v-if="answer"
-    title="Leave without saving?"
-    act="Leave"
-    danger
+  <AskBeforeLeaving
+    :unsaved="changed > 0"
     :will="[
       {
         icon: 'x-lg',
@@ -104,10 +60,8 @@ onBeforeUnmount(() => {
       },
       { icon: 'check-lg', what: 'What was saved stays', more: 'Nothing else changes.' },
     ]"
-    @act="leave(true)"
-    @close="leave(false)"
   >
     <template #picture><slot name="picture" /></template>
     You changed {{ what }}, and that is not saved.
-  </AskWindow>
+  </AskBeforeLeaving>
 </template>

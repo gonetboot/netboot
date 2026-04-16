@@ -46,8 +46,10 @@ import (
 	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/catalogue"
 	"github.com/gonetboot/netboot/services/defaults"
+	"github.com/gonetboot/netboot/services/directives"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/fetch"
+	"github.com/gonetboot/netboot/services/formats"
 	"github.com/gonetboot/netboot/services/groups"
 	"github.com/gonetboot/netboot/services/history"
 	"github.com/gonetboot/netboot/services/installs"
@@ -109,6 +111,10 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	if err != nil {
 		return nil, fmt.Errorf("read the starter files: %w", err)
 	}
+	known, err := directives.Load(files)
+	if err != nil {
+		return nil, fmt.Errorf("read what an answer file can say: %w", err)
+	}
 	store, err := media.OpenStore(cfg.DataDir, cfg.ImageDir)
 	if err != nil {
 		return nil, fmt.Errorf("open the folder for the files that machines fetch: %w", err)
@@ -123,7 +129,8 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	machines, installing, unknown := states.New(gdb), installs.New(gdb, log), strangers.New(gdb, log)
 	boots := entries.New(gdb, log, machines)
 	answers := templates.New(gdb, log, files)
-	writer := boot.New(plan.New(gdb), render.New(answers.Snippet), store.Editions, built.WindowsPE)
+	renderer := render.New(answers.Snippet)
+	writer := boot.New(plan.New(gdb), renderer, store.Editions, built.WindowsPE)
 	a := &App{
 		cfg:      cfg,
 		log:      log,
@@ -153,11 +160,13 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Accounts:    a.accounts,
 			Defaults:    defaults.New(gdb, log),
 			Entries:     boots,
+			Formats:     formats.New(known, renderer, answers),
 			Groups:      groups.New(gdb, log, machines, installing),
 			History:     history.New(gdb, machines),
 			Media:       a.media,
 			Networks:    networks.New(gdb, log, machines, own),
 			Preview:     preview.New(writer, set),
+			States:      machines,
 			Templates:   answers,
 			Settings:    set,
 			NetworkBoot: a.networkBoot,
@@ -184,7 +193,8 @@ func newEngine(set *settings.Service, log *slog.Logger, counted *metrics.Metrics
 	engine.Use(
 		middlewares.TrustProxies(func() []netip.Prefix { return set.Now().TrustedProxies }),
 		middlewares.Begin(log),
-		middlewares.Log("/health", "/metrics", "/api/v1/logs", "/api/v1/media", "/api/v1/media/bootloaders"),
+		middlewares.Log("/health", "/metrics", "/api/v1/logs", "/api/v1/media", "/api/v1/media/bootloaders",
+			"/api/v1/formats/:format/read", "/api/v1/templates/:id/preview"),
 		counted.Count(),
 		middlewares.Recover(),
 		middlewares.Secure(web.Policy()),

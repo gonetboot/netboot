@@ -37,10 +37,15 @@ type Library struct {
 	Snippets []File
 }
 
+// WindowsInstall is the snippet that Windows PE runs to install any Windows. It is asked for by
+// this name, so there is no file that includes it.
+const WindowsInstall = "windows-install"
+
 // File is one of them.
 type File struct {
 	Name    string
 	Format  models.Format
+	System  string // whose installer reads a starter, by the name that its picture has
 	Comment string
 	Text    string
 }
@@ -49,8 +54,8 @@ type File struct {
 func Load() (*Library, error) { return read(shipped) }
 
 type entry struct {
-	Name, File, Comment string
-	Format              models.Format
+	Name, File, System, Comment string
+	Format                      models.Format
 }
 
 func read(from fs.FS) (*Library, error) {
@@ -80,7 +85,7 @@ func files(from fs.FS, entries []entry) ([]File, error) {
 			return nil, fmt.Errorf("the file of %s: %w", e.Name, err)
 		}
 		comment := strings.ReplaceAll(strings.TrimSpace(e.Comment), "'", "’")
-		all = append(all, File{Name: e.Name, Format: e.Format, Comment: comment, Text: string(text)})
+		all = append(all, File{Name: e.Name, Format: e.Format, System: e.System, Comment: comment, Text: string(text)})
 	}
 	return all, nil
 }

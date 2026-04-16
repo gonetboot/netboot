@@ -9,6 +9,9 @@
 .nb-form-two {
   @include media-breakpoint-up(sm) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    > .form-check {
+      grid-column: 1 / -1; // it has its words beside it, and more of them than there is room for in a half
+    }
   }
 }
 // Fields of several widths beside each other, in the twelve columns of the grid.
@@ -433,6 +436,19 @@
       padding: 0 px(8);
     }
   }
+}
+// How many there are of something to look at.
+.nb-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: px(20);
+  height: px(20);
+  padding: 0 px(5);
+  border-radius: px(10);
+  background: var(--nb-amb);
+  color: var(--nb-over-amb);
+  font-size: px(12);
+  font-weight: 750;
 }
 
 // ---- a page whose fields are saved together, and the bar that comes up once one of them is changed

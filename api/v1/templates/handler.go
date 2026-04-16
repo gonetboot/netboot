@@ -11,27 +11,120 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package templates is the answer files, for whoever wants to look at them.
+// Package templates is the answer files: everybody may look at them, and operators write them.
 package templates
 
 import (
 	"time"
 
+	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/formats"
+	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/services/templates"
 )
 
 // Handler answers for them.
-type Handler struct{ templates *templates.Service }
+type Handler struct {
+	templates *templates.Service
+	formats   *formats.Service
+	machines  *states.Service
+	preview   *preview.Preview
+}
 
 // NewHandler makes one.
-func NewHandler(service *templates.Service) *Handler { return &Handler{templates: service} }
+func NewHandler(service *templates.Service, f *formats.Service, machines *states.Service, p *preview.Preview) *Handler {
+	return &Handler{templates: service, formats: f, machines: machines, preview: p}
+}
 
-// template is what a list says of one.
+// about is what there is to say of a template besides what is in it.
+type about struct {
+	ID      uint64        `json:"id"`
+	Name    string        `json:"name"`
+	Comment string        `json:"comment"`
+	Format  models.Format `json:"format"`
+
+	// System is whose installer reads it, by the name of a picture. It is empty where neither
+	// what uses it nor the starter file that it was says so.
+	System string `json:"system"`
+	// Starter is which starter file it was, and AsItCame whether nobody has changed that.
+	Starter  string `json:"starter"`
+	AsItCame bool   `json:"as_it_came"`
+
+	// BootEntries is those that use it.
+	BootEntries []entry `json:"boot_entries"`
+
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type entry struct {
+	ID   uint64 `json:"id"`
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+}
+
+func toAbout(t *templates.Template) about {
+	entries := make([]entry, len(t.Entries))
+	for i, e := range t.Entries {
+		entries[i] = entry{ID: e.ID, Name: e.Name, Icon: e.Icon}
+	}
+	return about{
+		ID: t.ID, Name: t.Name, Comment: t.Comment, Format: t.Format, System: t.System, Starter: t.Starter, AsItCame: t.AsItCame,
+		BootEntries: entries, UpdatedAt: t.UpdatedAt,
+	}
+}
+
+// listed is what a list says of one.
+type listed struct {
+	about
+	// Beginning is its first lines, each only as far as there is room for on a page.
+	Beginning string `json:"beginning"`
+}
+
+// template is all of one.
 type template struct {
-	ID        uint64        `json:"id"`
-	Name      string        `json:"name"`
-	Comment   string        `json:"comment"`
-	Format    models.Format `json:"format"`
-	UpdatedAt time.Time     `json:"updated_at"`
+	about
+	Body string `json:"body"`
+	// Version is to be sent back with a change, so that it is not written over what somebody else
+	// has saved meanwhile.
+	Version string `json:"version"`
+	// Machines is those that boot one of the entries.
+	Machines []machine `json:"machines"`
+}
+
+type machine struct {
+	ID          uint64 `json:"id"`
+	Name        string `json:"name"`
+	BootEntryID uint64 `json:"boot_entry_id"`
+}
+
+func toTemplate(t *templates.Template, fleet *states.Fleet) template {
+	body := template{about: toAbout(t), Body: t.Body, Version: templates.Version(t.Template), Machines: []machine{}}
+	booting := map[uint64]bool{}
+	for _, e := range t.Entries {
+		booting[e.ID] = true
+	}
+	for _, m := range fleet.Machines {
+		if m.BootEntryID != nil && booting[*m.BootEntryID] {
+			body.Machines = append(body.Machines, machine{ID: m.ID, Name: m.Name, BootEntryID: *m.BootEntryID})
+		}
+	}
+	return body
+}
+
+// templateRequest is what a template is to be. What is left out stays as it is, and of a new
+// one is empty.
+type templateRequest struct {
+	Name    *string        `json:"name"`
+	Comment *string        `json:"comment"`
+	Format  *models.Format `json:"format"`
+	Body    *string        `json:"body"`
+
+	// Version is of what was changed. When something else has been saved since, this is refused.
+	// Without one, it is written over whatever there is.
+	Version string `json:"version"`
+}
+
+func (r *templateRequest) change() templates.Change {
+	return templates.Change{Name: r.Name, Comment: r.Comment, Format: r.Format, Body: r.Body, Version: r.Version}
 }

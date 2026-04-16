@@ -41,24 +41,40 @@ type given struct {
 	Snippets  map[string]string `json:"snippets"`
 }
 
+// of is that of one kind, and the files of that kind.
+func (g given) of(k kind) map[string]string {
+	if k.table == ofSnippets.table {
+		return g.Snippets
+	}
+	return g.Templates
+}
+
+func (s *Service) filesOf(k kind) []library.File {
+	if k.table == ofSnippets.table {
+		return s.files.Snippets
+	}
+	return s.files.Starters
+}
+
+// asItCame is whether a file is a starter file that nobody has changed.
+func asItCame(had map[string]string, row *models.Template) bool {
+	return row.Starter != "" && had[row.Starter] == fingerprint(row.Body)
+}
+
 // Bring puts in the files that this server has never had, which on a new one is all of them,
 // and has those that nobody has changed say what they say in this version.
 func (s *Service) Bring(ctx context.Context) error {
 	var added, renewed []string
-	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+	err := s.alone(ctx, func(tx *gorm.DB) error {
 		added, renewed = nil, nil
-		if err := db.Alone(tx, "templates"); err != nil {
-			return err
-		}
 		had, err := readGiven(tx)
 		if err != nil {
 			return err
 		}
-		if err := s.bring(tx, "snippets", s.files.Snippets, had.Snippets, &added, &renewed); err != nil {
-			return err
-		}
-		if err := s.bring(tx, "templates", s.files.Starters, had.Templates, &added, &renewed); err != nil {
-			return err
+		for _, k := range []kind{ofSnippets, ofTemplates} {
+			if err := s.bring(tx, k, had.of(k), &added, &renewed); err != nil {
+				return err
+			}
 		}
 		return writeGiven(tx, had)
 	})
@@ -74,40 +90,67 @@ func (s *Service) Bring(ctx context.Context) error {
 	return nil
 }
 
-// bring does it for one of the two tables, which have the same columns.
-func (s *Service) bring(tx *gorm.DB, table string, files []library.File, had map[string]string, added, renewed *[]string) error {
-	var here []models.Template
-	if err := tx.Table(table).Find(&here).Error; err != nil {
+// bring does it for one kind.
+func (s *Service) bring(tx *gorm.DB, k kind, had map[string]string, added, renewed *[]string) error {
+	here, err := k.started(tx)
+	if err != nil {
 		return err
 	}
-	for _, file := range files {
-		at := slices.IndexFunc(here, func(t models.Template) bool { return t.Starter == file.Name })
-		last, before := had[file.Name]
-		switch text := fingerprint(file.Text); {
-		case at >= 0:
-			if last == text || fingerprint(here[at].Body) != last {
+	for _, file := range s.filesOf(k) {
+		its, other := k.of(here, file)
+		_, before := had[file.Name]
+		switch {
+		case its != nil:
+			if !asItCame(had, its) || its.Body == file.Text {
 				continue
 			}
-			if err := tx.Table(table).Model(&here[at]).Update("body", file.Text).Error; err != nil {
+			if err := tx.Table(k.table).Model(its).Update("body", file.Text).Error; err != nil {
 				return err
 			}
-			had[file.Name] = text
+			had[file.Name] = fingerprint(file.Text)
 			*renewed = append(*renewed, file.Name)
 
 		case !before:
-			had[file.Name] = text
-			if slices.ContainsFunc(here, func(t models.Template) bool { return strings.EqualFold(t.Name, file.Name) }) {
+			had[file.Name] = fingerprint(file.Text)
+			if other != nil {
 				s.log.WarnContext(tx.Statement.Context, "a starter file was left out, because there is something else by its name here", "file", file.Name)
 				continue
 			}
-			row := models.Template{Name: file.Name, Comment: file.Comment, Format: file.Format, Body: file.Text, Starter: file.Name}
-			if err := tx.Table(table).Create(&row).Error; err != nil {
+			if err := k.create(tx, file); err != nil {
 				return err
 			}
 			*added = append(*added, file.Name)
 		}
 	}
 	return nil
+}
+
+// started is the names of all there are of a kind, with what is in those that were a starter
+// file.
+func (k kind) started(tx *gorm.DB) ([]models.Template, error) {
+	var rows []models.Template
+	err := tx.Table(k.table).Select("id", "name", "starter", "CASE WHEN starter <> '' THEN body ELSE '' END AS body").Find(&rows).Error
+	return rows, err
+}
+
+// of is which of those a starter file is, whatever it is called since, or else what is in its
+// place: something of somebody's own that has its name.
+func (k kind) of(here []models.Template, file library.File) (its, other *models.Template) {
+	for i, row := range here {
+		switch {
+		case row.Starter == file.Name:
+			return &here[i], nil
+		case k.clash(row.Name, file.Name):
+			other = &here[i]
+		}
+	}
+	return nil, other
+}
+
+func (k kind) create(tx *gorm.DB, file library.File) error {
+	return tx.Table(k.table).Create(&models.Template{
+		Name: file.Name, Comment: file.Comment, Format: file.Format, Body: file.Text, Starter: file.Name,
+	}).Error
 }
 
 // Starter is the template that a starter file is here, whatever it is called since, or one of

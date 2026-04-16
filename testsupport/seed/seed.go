@@ -64,6 +64,12 @@ func Template(t testing.TB, gdb *gorm.DB, name string, changes ...func(*models.T
 	return save(t, gdb, &models.Template{Name: name, Format: models.FormatPreseed, Body: "d-i mirror/country string manual\n"}, changes)
 }
 
+// Snippet adds a piece that any file can include.
+func Snippet(t testing.TB, gdb *gorm.DB, name string, changes ...func(*models.Snippet)) *models.Snippet {
+	t.Helper()
+	return save(t, gdb, &models.Snippet{Name: name, Format: models.FormatAny, Body: "echo " + name + "\n"}, changes)
+}
+
 // Entry adds something to boot, which starts a kernel and installs nothing.
 func Entry(t testing.TB, gdb *gorm.DB, name string, changes ...func(*models.BootEntry)) *models.BootEntry {
 	t.Helper()

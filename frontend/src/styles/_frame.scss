@@ -254,6 +254,9 @@
     > .btn {
       flex: 1 0 auto;
     }
+    > .nb-segments {
+      width: 100%;
+    }
   }
 }
 .nb-head-words {
@@ -283,6 +286,9 @@
     @include media-breakpoint-down(sm) {
       --s: #{px(76)};
     }
+  }
+  > .nb-ico-plain {
+    background: var(--nb-tile);
   }
   .badge {
     height: px(30);

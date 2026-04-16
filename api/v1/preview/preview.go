@@ -17,6 +17,7 @@ package preview
 
 import (
 	"cmp"
+	"errors"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/plan"
+	"github.com/gonetboot/netboot/services/render"
 	"github.com/gonetboot/netboot/services/settings"
 )
 
@@ -62,9 +64,40 @@ func (p *Preview) Show(c *gin.Context, what plan.For) {
 	response.OK(c, body)
 }
 
+// answers is an answer file by itself, with where the mistake is if it cannot be filled in.
+type answers struct {
+	file
+	Line    int    `json:"line"`    // 0 when it is no one line
+	Snippet string `json:"snippet"` // the one that it is in, if it is not in the file itself
+}
+
+// ShowAnswerFile answers with only that, for whoever is writing it.
+func (p *Preview) ShowAnswerFile(c *gin.Context, what plan.For) {
+	all, err := p.sent(c, what)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	text, failed := all.AnswerFile(c.Request.Context())
+	shown, err := written(text, failed)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	body := answers{file: shown}
+	if mistake, any := errors.AsType[*render.Mistake](failed); any {
+		body.Error, body.Line, body.Snippet = mistake.Why, mistake.Line, mistake.Snippet
+	}
+	response.OK(c, body)
+}
+
+func (p *Preview) sent(c *gin.Context, what plan.For) (*boot.Sent, error) {
+	return p.writer.For(c.Request.Context(), what, cmp.Or(p.settings.Now().PublicURL, middlewares.Address(c)))
+}
+
 func (p *Preview) read(c *gin.Context, what plan.For) (*sent, error) {
-	ctx, base := c.Request.Context(), cmp.Or(p.settings.Now().PublicURL, middlewares.Address(c))
-	all, err := p.writer.For(ctx, what, base)
+	ctx := c.Request.Context()
+	all, err := p.sent(c, what)
 	if err != nil {
 		return nil, err
 	}

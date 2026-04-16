@@ -38,7 +38,7 @@ func among(snippets map[string]string) *render.Renderer {
 		if body, found := snippets[name]; found {
 			return body, nil
 		}
-		return "", apierr.NotFound("There is no snippet “%s”.", name)
+		return "", apierr.NotFound("There is no snippet called “%s”.", name)
 	})
 }
 
@@ -295,9 +295,6 @@ func TestTheLineOfAMistakeIsWhereItsTagBegins(t *testing.T) {
 func TestAMistakeThatShowsWhenAFileIsFilledIn(t *testing.T) {
 	r := among(nil)
 	for body, want := range map[string]string{
-		"{{ hostname | nope }}":                         "There is no filter called “nope”.",
-		"{% filter nope %}a{% endfilter %}":             "There is no filter called “nope”.",
-		"{% if hostname is nope %}{% endif %}":          "There is no test called “nope”.",
 		"{{ nope() }}":                                  "There is no function called “nope”.",
 		"{{ hostname.nope() }}":                         "There is no method called “nope”.",
 		"{{ nope.x }}":                                  "There is nothing called “nope”.",
@@ -306,7 +303,7 @@ func TestAMistakeThatShowsWhenAFileIsFilledIn(t *testing.T) {
 		"{{ nope + 1 }}":                                "There is nothing in “nope” to work with.",
 		"{{ group + 1 }}":                               "There is nothing in “group” to work with.",
 		"{% for x in group %}{% endfor %}":              "There is nothing here to go through.",
-		"{% include 'gone' %}":                          "There is no snippet “gone”.",
+		"{% include 'gone' %}":                          "There is no snippet called “gone”.",
 		"{% if uefi %}\n{{ nope() | slug }}{% endif %}": "There is no function called “nope”.",
 		"{{ range() }}":                                 "Range takes one number, two or three.",
 		"{{ range(1, 2, 3, 4) }}":                       "Range takes one number, two or three.",
@@ -326,6 +323,46 @@ func TestAMistakeThatShowsWhenAFileIsFilledIn(t *testing.T) {
 	check.Fails(t, err, "Something is divided by 0.")
 }
 
+// What a machine never gets to is found as well, because another one may.
+func TestWhatNothingIsCalledIsFoundWithoutAMachine(t *testing.T) {
+	r := among(nil)
+	for body, want := range map[string]string{
+		"{{ hostname | nope }}":                                  "There is no filter called “nope”.",
+		"{{ hostname | default('a | b') | upper | nope('c') }}":  "There is no filter called “nope”.",
+		"{% filter nope %}a{% endfilter %}":                      "There is no filter called “nope”.",
+		"{% if group %}{{ hostname\n | nope }}{% endif %}":       "There is no filter called “nope”.",
+		"{% if hostname is nope %}{% endif %}":                   "There is no test called “nope”.",
+		"{% if hostname is not nope %}{% endif %}":               "There is no test called “nope”.",
+		"{% for x in name_servers if x is nope %}{% endfor %}":   "There is no test called “nope”.",
+		"{% set x = 'it is here' ~ \"a | b \\\" | c\" | nope %}": "There is no filter called “nope”.",
+	} {
+		check.Equal(t, "Check of "+body, fmt.Sprint(r.Check("a\n"+body)), "Line 2: "+want)
+		if _, err := r.Render(t.Context(), "a\n"+body, machine()); !strings.Contains(body, "group") {
+			check.Equal(t, "Render of "+body, fmt.Sprint(err), "Line 2: "+want)
+		}
+	}
+	for _, body := range []string{
+		"{{ 'this is nope | nope' }}", "{# is nope | nope #}", "{% raw %}{{ a | nope }}{% endraw %}",
+		"{% if a is defined and b is not none and 'c' is in name_servers %}{% endif %}", "{% filter oneline | upper %}a{% endfilter %}",
+	} {
+		check.OK(t, r.Check(body))
+	}
+}
+
+func TestWhatATemplateIncludes(t *testing.T) {
+	t.Parallel()
+	const text = `{% include "find-disk" %}
+{# {% include "remark" %} #}{% raw %}{% include "raw" %}{% endraw %}
+{%- if uefi %}
+{% include 'Wipe disk' ignore missing with context %}{% include "motd" without context -%}
+{% endif %}`
+	check.Equal(t, "what it includes", render.Includes(text), []render.Include{
+		{Name: "find-disk", Line: 1}, {Name: "Wipe disk", Line: 4, Optional: true}, {Name: "motd", Line: 4},
+	})
+	check.Equal(t, "as far as it can be read", render.Includes("{% include 'a' %}\n{% if %}\n{% include 'b' %}"), []render.Include{{Name: "a", Line: 1}})
+	check.Equal(t, "nothing", len(render.Includes("include 'a'")), 0)
+}
+
 func TestAMistakeInASnippetNamesIt(t *testing.T) {
 	r := among(map[string]string{
 		"unread":  "a\n\n{% if %}",
@@ -341,7 +378,7 @@ func TestAMistakeInASnippetNamesIt(t *testing.T) {
 		"unread":  "Line 3 of the snippet “unread”: {% if %} needs to say more.",
 		"unknown": "Line 2 of the snippet “unknown”: There is no function called “nope”.",
 		"further": "Line 2 of the snippet “unknown”: There is no function called “nope”.",
-		"asks":    "Line 2 of the snippet “asks”: There is no snippet “gone”.",
+		"asks":    "Line 2 of the snippet “asks”: There is no snippet called “gone”.",
 		"round":   "Line 3 of the snippet “back”: The snippet “round” includes itself.",
 		"itself":  "Line 1 of the snippet “itself”: The snippet “itself” includes itself.",
 	} {
@@ -384,11 +421,11 @@ func TestNothingIsReadFromTheDisk(t *testing.T) {
 	asked := ""
 	r := render.New(func(_ context.Context, name string) (string, error) {
 		asked = name
-		return "", apierr.NotFound("There is no snippet “%s”.", name)
+		return "", apierr.NotFound("There is no snippet called “%s”.", name)
 	})
 	for _, path := range []string{"/etc/passwd", "../../../../etc/passwd", "render_test.go"} {
 		out, err := r.Render(t.Context(), "{% include '"+path+"' %}", nil)
-		check.Fails(t, err, "There is no snippet “"+path+"”.")
+		check.Fails(t, err, "There is no snippet called “"+path+"”.")
 		check.Equal(t, "what came out", out, "")
 		check.Equal(t, "what was asked for", asked, path)
 	}

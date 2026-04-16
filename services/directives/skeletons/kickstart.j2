@@ -4,7 +4,7 @@
 <# The tools a filesystem needs that a minimal install does not already have.
    ext4 is absent on purpose: e2fsprogs is in the base system on all of these. #>
 <% set fsprogs = {"xfs": "xfsprogs", "btrfs": "btrfs-progs"}[filesystem] | default("") %>
-# A kickstart for the Red Hat family, on a <% if filesystem == "per-machine" %>filesystem chosen per machine<% else %><< filesystem >> root<% endif %>.
+# A kickstart for the Red Hat family, with <% if filesystem == "per-machine" %>a filesystem chosen per machine<% else %><< filesystem >><% endif %> for its root.
 #
 # Red Hat Enterprise Linux, Rocky, AlmaLinux, CentOS Stream and Fedora all read
 # this. It finds the machine's disk and uses all of it, booted by UEFI or BIOS, and
@@ -96,7 +96,7 @@ chrony
   echo "zerombr"
   echo "reqpart"
 <% if separate_boot %>
-  echo "part /boot --fstype=<< fs >> --size=<< boot_size >> --ondisk=$DISK_NAME"
+  echo "part /boot --fstype=<< fs >> --size=1024 --ondisk=$DISK_NAME"
 <% endif %>
 <% if swap != "none" %>
   echo "part swap --fstype=swap --size=<< swap >> --ondisk=$DISK_NAME"

@@ -30,6 +30,7 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
@@ -147,11 +148,23 @@ func TestBind(t *testing.T) {
 		`{"tags":[{"color":1}]}`:   {Code: apierr.CodeInvalid, Error: "tags.0.color: This has to be text.", Fields: map[string]string{"tags.0.color": "This has to be text."}},
 		`{"in":"7"}`:               {Code: apierr.CodeInvalid, Error: "in: This has to be a number.", Fields: map[string]string{"in": "This has to be a number."}},
 		`{"more":[]}`:              {Code: apierr.CodeInvalid, Error: "more: This has to be a set of names and values.", Fields: map[string]string{"more": "This has to be a set of names and values."}},
-		strings.Repeat(" ", 5<<20): {Code: apierr.CodeTooLarge, Error: "A request may be 4 MB at most."},
+		strings.Repeat(" ", 8<<20): {Code: apierr.CodeTooLarge, Error: "A request may be 7 MB at most."},
 	} {
 		_, failed := bind(body)
 		check.Equal(t, fmt.Sprintf("%.30s", body), failed, want)
 	}
+}
+
+func TestTheLongestFileGetsThroughHoweverItIsWritten(t *testing.T) {
+	t.Parallel()
+	body := `{"body":"` + strings.Repeat(`\u003c`, models.BodySize) + `"}`
+	ask(t, "/things", body, func(c *gin.Context) {
+		var into struct {
+			Body string `json:"body"`
+		}
+		check.True(t, "it can be read", response.Bind(c, &into))
+		check.Equal(t, "how long it is", len(into.Body), models.BodySize)
+	})
 }
 
 func TestID(t *testing.T) {

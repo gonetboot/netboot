@@ -4,6 +4,7 @@ export interface Segment<T> {
   value: T;
   name: string;
   icon?: string;
+  count?: number; // of what somebody has to look at there
 }
 </script>
 
@@ -23,6 +24,7 @@ const value = defineModel<T>({ required: true });
       @click="value = one.value"
     >
       <i v-if="one.icon" class="bi" :class="`bi-${one.icon}`" aria-hidden="true"></i>{{ one.name }}
+      <span v-if="one.count" class="nb-count">{{ one.count.toLocaleString("en-US") }}</span>
     </button>
   </div>
 </template>

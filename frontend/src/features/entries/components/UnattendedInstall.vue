@@ -25,6 +25,7 @@ const options = computed(() => {
   const known = files.data.value ?? (props.entry.template ? [props.entry.template] : []);
   return [{ value: 0, name: "None: it stops and asks" }, ...known.map(({ id, name }) => ({ value: id, name }))];
 });
+const file = computed(() => options.value.find(({ value }) => value && value === draft.value.template_id));
 
 const windows = computed(() => draft.value.method === "wimboot");
 const saved = computed(() => Object.keys(props.entry.variables)); // which are never out of sight
@@ -67,7 +68,12 @@ const elsewhere = computed(() => [
             :wrong="wrong.template_id || files.error.value"
           />
         </div>
-        <p v-if="draft.template_id" class="form-text">It answers what the installer would ask.</p>
+        <p v-if="file" class="form-text">
+          It answers what the installer would ask.
+          <RouterLink class="nb-link" :to="{ name: 'template', params: { id: file.value } }">
+            Open {{ file.name }}
+          </RouterLink>
+        </p>
       </div>
       <template v-if="windows">
         <BaseField

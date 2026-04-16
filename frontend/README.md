@@ -79,10 +79,16 @@ for in one place.
 | `_frame.scss`, `_door.scss` | What is around a page, with a menu and without |
 | `_tiles.scss`, `_forms.scss`, `_pictures.scss`, `_windows.scss` | What is on one |
 | `_addresses.scss` | The map of a network's addresses |
+| `_workbench.scss` | Where answer files are written: the editor, and what helps beside it |
 
 What a phone has otherwise stands beside what it changes. A window is the browser's
 own `<dialog>`: it keeps the keyboard in it, closes with Escape, and gives the focus
 back. A menu that opens is Bootstrap's dropdown.
+
+Answer files are written in CodeMirror, which only their pages load. It makes a
+`<style>` for itself. The policy of the page allows that to nobody but who has the pass
+that the server puts into `index.html` each time it sends it (`csp-nonce`). The colours
+of a file are worked out in `utils/paint.ts`, for the editor and for `CodeLines`.
 
 What pages are made of is in `components/`:
 
@@ -98,15 +104,16 @@ What pages are made of is in `components/`:
 | `BaseField`, `AreaField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
 | `PictureChoice`, `NamesAndValues`, `DiskField` | One of several by its picture, names with a value each (such as the variables of an answer file), and the two variables that say which disk |
 | `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
+| `SaveBar`, `AskBeforeLeaving` | These two by themselves, for a page that is no form |
 | `BasePills`, `FindField` with `useAsked` | Which of a list are shown, and what is looked for in it. Both are in the address |
-| `BaseSegments` | Ways to look at the same thing |
+| `BaseSegments` | Ways to look at the same thing, each with how much there is to see (`count`) if that matters |
 | `BaseMenu` with `MenuItem` | What is seldom wanted, behind a ⋯ |
 | `MachineApp`, `BaseApp` in `.nb-apps` | A machine as it is met everywhere, with its name and a word under it, and the same for something else |
 | `MachinePicture`, `SystemPicture`, `FolderPicture`, `SheetPicture` | A machine as it is doing, what machines boot, a group of machines, and an answer file |
 | `BasePicture`, `PersonPicture`, `BaseChip`, `RoleChip` | Other pictures, and words beside a name |
 | `EventRow` | Something that happened to a machine, as one of a list. The words are in `content/events.ts` |
 | `AddressMap` | The addresses of a network, a square each, with a key. For a page about one machine it rings that machine's (`me`) |
-| `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script to read |
+| `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script or a file to read, in the colours of its `format` |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
 
 A page that shows what is going on reads it again every few seconds with `useKeepUp`.
