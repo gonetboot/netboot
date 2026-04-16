@@ -29,6 +29,9 @@ export function lookOf(system: string): Look & { name: string } {
 
 export const DRAWN = Object.keys(LOOKS);
 
+// Several systems read the same kind of answer file, and this is on its sheet. No boot entry has it.
+LOOKS.coreos = { icon: "box-seam" };
+
 // What each is called where somebody picks one. Those that are nobody's logo come first: whatever is made by hand is
 // mostly one of them.
 export const CALLED: Record<string, string> = {

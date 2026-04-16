@@ -85,6 +85,26 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Media" },
   },
   {
+    path: "/templates",
+    name: "templates",
+    component: () => import("@/features/templates/TemplatesView.vue"),
+    meta: { title: "Templates" },
+  },
+  {
+    path: "/templates/:id(\\d+)",
+    name: "template",
+    component: () => import("@/features/templates/TemplateView.vue"),
+    props: true,
+    meta: { title: "Template", part: "templates" },
+  },
+  {
+    path: "/snippets/:id(\\d+)",
+    name: "snippet",
+    component: () => import("@/features/templates/SnippetView.vue"),
+    props: true,
+    meta: { title: "Snippet", part: "templates" },
+  },
+  {
     path: "/settings/account",
     name: "settings-account",
     component: () => import("@/features/your-account/ProfileView.vue"),

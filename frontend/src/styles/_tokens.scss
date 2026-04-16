@@ -209,6 +209,7 @@ $systems: (
   disk: #0c7a8d,
   shell: #2a2d34,
   other: #5b6476,
+  coreos: #2c5f8a,
 );
 @each $system, $colour in $systems {
   .nb-of-#{$system} {

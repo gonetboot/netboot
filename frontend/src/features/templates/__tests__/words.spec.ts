@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from "vitest";
+
+import { formatName, forWhom, readBy, writtenIn } from "@/content/formats";
+import { byTemplate, KEYS, snippetOf } from "@/features/templates/__tests__/files";
+import { formatsOf, included, includesIn, paintedAs, uses, whoIncludes } from "@/features/templates/words";
+
+describe("who a file is for", () => {
+  it("is said by its format, and by its system where that says nothing", () => {
+    expect(readBy("preseed", "debian")).toBe("Preseed, for Debian");
+    expect(readBy("other", "proxmox")).toBe("For Proxmox VE’s installer");
+    expect([forWhom("cloud-init", "ubuntu"), forWhom("other", "alpine"), forWhom("other", "")]).toEqual([
+      "For Ubuntu’s server installer",
+      "For Alpine, run from memory",
+      "Plain text",
+    ]);
+  });
+
+  it("is what somebody chooses a format by, and a snippet can be for all of them", () => {
+    expect(formatsOf("template").map(({ name }) => name)).toEqual([
+      "Preseed",
+      "Kickstart",
+      "Cloud-init",
+      "AutoYaST",
+      "unattend.xml",
+      "Ignition",
+      "Other",
+    ]);
+    expect(formatsOf("snippet")[0]).toEqual({ value: "any", name: formatName("any") });
+  });
+
+  it("decides what it is written in", () => {
+    expect([writtenIn("autoyast"), writtenIn("other"), writtenIn("any")]).toEqual([
+      "AutoYaST with Jinja",
+      "Plain text with Jinja",
+      "Shell with Jinja",
+    ]);
+  });
+
+  it("decides its colours, but for a script that Windows runs", () => {
+    expect(paintedAs("snippet", "unattend", "wpeinit\r\n")).toBe("any");
+    expect(paintedAs("snippet", "unattend", "\n  <Path/>")).toBe("unattend");
+    expect(paintedAs("template", "unattend", "wpeinit")).toBe("unattend");
+  });
+});
+
+describe("who uses a file", () => {
+  const entries = (n: number): { id: number; name: string; icon: string }[] =>
+    Array.from({ length: n }, (_, id) => ({ id, name: `Debian ${13 - id}`, icon: "debian" }));
+
+  it("is said by name, and by number where there are many", () => {
+    expect([0, 1, 2, 6].map((n) => uses({ boot_entries: entries(n) }))).toEqual([
+      "Nothing uses it yet",
+      "Debian 13 uses it",
+      "Debian 13 and Debian 12 use it",
+      "Debian 13, Debian 12, Debian 11 and 3 more use it",
+    ]);
+  });
+
+  it("is counted for a snippet, which many kinds of things can include", () => {
+    const by = [byTemplate(1, "a"), { ...byTemplate(1, "b"), kind: "boot_entry" as const }, byTemplate(2, "c")];
+    expect(whoIncludes(by)).toBe("2 templates and 1 boot entry");
+    expect([included(KEYS), included(snippetOf(1, "a")), included(snippetOf(1, "a", { for_windows: true }))]).toEqual([
+      "1 template includes it",
+      "Nothing includes it yet",
+      "Windows PE runs it once it has started",
+    ]);
+  });
+
+  it("is read from its text, by any of the names that a snippet is found by", () => {
+    const text = [
+      "text",
+      "{% include \"ssh-authorized-keys\" %} {%- include 'Find disk' -%}",
+      '{%+ include "ssh authorized keys" %}',
+      '{% include name %} {# include "x" #}',
+    ];
+    expect([...includesIn(text.join("\n"))]).toEqual([
+      ["ssh-authorized-keys", 2],
+      ["find-disk", 2],
+    ]);
+  });
+});
