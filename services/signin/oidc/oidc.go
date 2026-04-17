@@ -158,7 +158,9 @@ func (i *Issuer) Finish(ctx context.Context, pending Pending, answer url.Values)
 	if err := i.complete(ctx, said, says.userinfo, access); err != nil {
 		return signin.Person{}, err
 	}
-	return i.person(said), nil
+	person := i.person(said)
+	person.Provider = says.issuer
+	return person, nil
 }
 
 // same compares what somebody could try to guess. Nothing at all is never the same.

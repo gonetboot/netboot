@@ -67,7 +67,7 @@ func (p *Provider) person(assertion *saml.Assertion) (signin.Person, error) {
 		Groups:   said.every(p.groups, groups),
 	}
 	if person.Username == "" {
-		person.Username = lasts
+		person.Username, person.StandIn = lasts, true
 	}
 	if person.Subject = lasts; lasts == "" {
 		person.Subject = person.Username

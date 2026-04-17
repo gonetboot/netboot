@@ -355,8 +355,8 @@ func TestAnAdminSaysWhichAttributesToRead(t *testing.T) {
 	check.Equal(t, "who they are", person, signin.Person{Username: "Farah Nasser", Email: "farah"})
 
 	s.Username, s.FullName = "nothing", "UID"
-	check.Equal(t, "without the attribute, what they typed",
-		check.Must[signin.Person](t)(open(t, s).SignIn(t.Context(), "17", farahPW)).Username, "17")
+	person = check.Must[signin.Person](t)(open(t, s).SignIn(t.Context(), "17", farahPW))
+	check.Equal(t, "without the attribute, what they typed", []any{person.Username, person.StandIn}, []any{"17", true})
 }
 
 func TestSettingsThatCannotWorkAreSaid(t *testing.T) {

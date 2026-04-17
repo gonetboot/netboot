@@ -28,7 +28,13 @@ type Person struct {
 	// An account belongs to this one and not to a name, which somebody else can be given.
 	Subject string
 
+	// Provider is what the provider calls itself: an issuer, or an entity ID. Somebody else can
+	// have the same Subject at the next one. A directory has no name.
+	Provider string
+
 	Username string
+	// StandIn is that the provider has no name for them, and Username is what there was instead.
+	StandIn  bool
 	FullName string
 
 	// Email is what the provider has written down. Not every provider makes sure that it is

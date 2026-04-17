@@ -184,7 +184,12 @@ func (p *Provider) Finish(ctx context.Context, pending Pending, form url.Values)
 	if err != nil {
 		return signin.Person{}, signin.Unproven(p.host, err)
 	}
-	return p.person(assertion)
+	person, err := p.person(assertion)
+	if err != nil {
+		return signin.Person{}, err
+	}
+	person.Provider = library.IDPMetadata.EntityID
+	return person, nil
 }
 
 // same compares what somebody could try to guess. Nothing at all is never the same.

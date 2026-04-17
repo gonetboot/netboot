@@ -51,7 +51,7 @@ func told(t testing.TB, answers ...string) (signin.Person, error) {
 func TestADirectoryIsUnderstoodToTheByte(t *testing.T) {
 	t.Parallel()
 	person := check.Must[signin.Person](t)(told(t, letLooker, foundOne+thatIsAll, letIn))
-	check.Equal(t, "who they are", person, signin.Person{Subject: "cn=a", Username: "farah", Groups: []string{}})
+	check.Equal(t, "who they are", person, signin.Person{Subject: "cn=a", Username: "farah", StandIn: true, Groups: []string{}})
 }
 
 func TestWhatNoDirectorySaysIsNotTaken(t *testing.T) {

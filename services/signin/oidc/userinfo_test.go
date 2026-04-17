@@ -298,7 +298,7 @@ func TestAnAddressIsProvenOnlyByWhoeverNamesIt(t *testing.T) {
 		config.Claims["sub"], config.UserInfo["sub"] = "7", "7"
 		issuer, asks := serve(t, config)
 		person := check.Must[signin.Person](t)(signIn(t, issuer, asks))
-		check.Equal(t, what, person, signin.Person{Subject: "7", Username: one.username, Email: one.email})
+		check.Equal(t, what, person, signin.Person{Subject: "7", Username: one.username, StandIn: true, Email: one.email})
 		check.True(t, "both were asked", askedForMore(issuer))
 	}
 }

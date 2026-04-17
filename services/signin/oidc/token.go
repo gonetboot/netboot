@@ -143,14 +143,15 @@ func (c claims) list(name string) (list []string) {
 // person is who the claims say somebody is. An email address stands in for a username only if
 // the issuer has made sure that it is theirs: otherwise anybody could write down another's.
 func (i *Issuer) person(said claims) signin.Person {
-	email := said.text("email")
+	username, email := said.text(i.username), said.text("email")
 	proven := ""
 	if so := said["email_verified"]; so == true || so == "true" {
 		proven = email
 	}
 	return signin.Person{
 		Subject:  said.text("sub"),
-		Username: cmp.Or(said.text(i.username), proven, said.text("sub")),
+		Username: cmp.Or(username, proven, said.text("sub")),
+		StandIn:  username == "",
 		FullName: said.text("name"),
 		Email:    email,
 		Groups:   said.list(i.groups),

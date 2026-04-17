@@ -86,7 +86,12 @@ func begin(t testing.TB, asks *oidc.Issuer) (string, oidc.Pending) {
 func signIn(t testing.TB, issuer *oidcissuer.Issuer, asks *oidc.Issuer) (signin.Person, error) {
 	t.Helper()
 	address, pending := begin(t, asks)
-	return asks.Finish(t.Context(), pending, issuer.Visit(t, address))
+	person, err := asks.Finish(t.Context(), pending, issuer.Visit(t, address))
+	if err == nil { // It is another each time, and the same for everybody.
+		check.Equal(t, "whose word it is", strings.TrimSuffix(person.Provider, "/"), issuer.URL)
+		person.Provider = ""
+	}
+	return person, err
 }
 
 func TestSomebodySignsInAtTheirIssuer(t *testing.T) {
@@ -370,21 +375,21 @@ func TestWhoSomebodyIsComesFromTheClaimsThereAre(t *testing.T) {
 	}{
 		"all but a username": {
 			claims: map[string]any{"email": "farah@example.net", "email_verified": true, "name": "Farah"},
-			want:   signin.Person{Username: "farah@example.net", FullName: "Farah", Email: "farah@example.net"},
+			want:   signin.Person{Username: "farah@example.net", StandIn: true, FullName: "Farah", Email: "farah@example.net"},
 		},
 		"an address proven in words": {
 			claims: map[string]any{"email": "farah@example.net", "email_verified": "true"},
-			want:   signin.Person{Username: "farah@example.net", Email: "farah@example.net"},
+			want:   signin.Person{Username: "farah@example.net", StandIn: true, Email: "farah@example.net"},
 		},
 		"an address that nobody has proven": {
 			claims: map[string]any{"email": "admin@example.net", "email_verified": false},
-			want:   signin.Person{Username: "7", Email: "admin@example.net"},
+			want:   signin.Person{Username: "7", StandIn: true, Email: "admin@example.net"},
 		},
 		"an address of which nothing is said": {
 			claims: map[string]any{"email": "admin@example.net"},
-			want:   signin.Person{Username: "7", Email: "admin@example.net"},
+			want:   signin.Person{Username: "7", StandIn: true, Email: "admin@example.net"},
 		},
-		"nothing": {claims: map[string]any{}, want: signin.Person{Username: "7"}},
+		"nothing": {claims: map[string]any{}, want: signin.Person{Username: "7", StandIn: true}},
 		"claims of one's own": {
 			claims:   map[string]any{"upn": "farah", "preferred_username": "no", "https://example.net/groups": "admins"},
 			username: " upn ", groups: "https://example.net/groups",
@@ -392,7 +397,7 @@ func TestWhoSomebodyIsComesFromTheClaimsThereAre(t *testing.T) {
 		},
 		"claims of another kind": {
 			claims: map[string]any{"preferred_username": 7, "name": []string{"Farah"}, "groups": []any{"staff", 7, "", nil, "admins"}},
-			want:   signin.Person{Username: "7", Groups: []string{"staff", "admins"}},
+			want:   signin.Person{Username: "7", StandIn: true, Groups: []string{"staff", "admins"}},
 		},
 	} {
 		config := company()
