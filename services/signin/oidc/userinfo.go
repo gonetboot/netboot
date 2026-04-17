@@ -43,7 +43,7 @@ func (i *Issuer) complete(ctx context.Context, said claims, address, access stri
 func (i *Issuer) more(ctx context.Context, said claims, address, access string) error {
 	answer, kind, err := ask.GetWith(ctx, i.client, address, access)
 	if err != nil {
-		return i.unavailable("ask what its token leaves out", err)
+		return i.unavailable("ask what its token leaves out", ask.Without(err, access))
 	}
 	if kind, _, _ := mime.ParseMediaType(kind); kind == "application/jwt" {
 		return apierr.Unavailable("%s signs or encrypts its UserInfo, and this server does not read that. "+

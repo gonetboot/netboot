@@ -252,6 +252,20 @@ func TestWhyIsWhatSomebodyCanRead(t *testing.T) {
 	check.True(t, "it is still the same error", errors.Is(long, context.Canceled))
 }
 
+func TestASecretIsTakenOutHoweverItIsWritten(t *testing.T) {
+	t.Parallel()
+	const secret = `a "b"&<ü>/c`
+	said := `it: a "b"&<ü>/c, a+%22b%22%26%3C%C3%BC%3E%2Fc, a%20%22b%22&%3C%C3%BC%3E%2Fc, a \"b\"\u0026\u003cü\u003e/c, a \"b\"&<ü>/c, a &#34;b&#34;&amp;&lt;ü&gt;/c.`
+	check.Equal(t, "what is left", ask.Clean(said, secret), "it: …, …, …, …, …, ….")
+	check.Equal(t, "without any", ask.Clean(said, "", ""), said)
+
+	cause := fmt.Errorf("the code hunter2 is not known: %w", io.EOF)
+	err := ask.Without(cause, "hunter2")
+	check.Equal(t, "what it says", err.Error(), "the code … is not known: EOF")
+	check.True(t, "it is known for what it is", errors.Is(err, io.EOF))
+	check.Equal(t, "nothing went wrong", ask.Without(nil, "hunter2"), nil)
+}
+
 func TestAnAddressIsOneThatABrowserCanBeSentTo(t *testing.T) {
 	t.Parallel()
 	for _, good := range []string{"https://id.example.net", " http://10.0.0.5:8080/realms/lab?app=1\n", "https://[fd00::1]/"} {

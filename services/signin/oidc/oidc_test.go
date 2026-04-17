@@ -309,6 +309,43 @@ func TestAnIssuerThatCannotBeAskedIsNobodysFault(t *testing.T) {
 	}
 }
 
+// Whoever reads the log could go on with any of them.
+func TestWhatAnIssuerRepeatsOfASecretIsNotInTheLog(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{"/token", "/userinfo"} {
+		config := brief()
+		var sent []string
+		config.Instead = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path != at {
+				return false
+			}
+			sent = []string{r.PostFormValue("code"), r.PostFormValue("code_verifier"), secret, strings.TrimPrefix(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), "Basic ")}
+			said := strings.Join(sent, " ") + " " + url.QueryEscape(secret)
+			if at == "/userinfo" { // A header can say it as well.
+				connection, buffer, err := http.NewResponseController(w).Hijack()
+				check.OK(t, err)
+				_, _ = buffer.WriteString("HTTP/1.1 401 I do not know " + said + "\r\nContent-Length: 0\r\n\r\n")
+				_ = buffer.Flush()
+				_ = connection.Close()
+				return true
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant", "error_description": "I do not know " + said})
+			return true
+		}
+		issuer, asks := serve(t, config)
+		_, err := signIn(t, issuer, asks)
+		check.Fails(t, err, "I do not know ")
+		for _, one := range append(sent, url.QueryEscape(secret)) {
+			if at == "/userinfo" && (one == secret || one == url.QueryEscape(secret)) {
+				continue // It is not sent there, so only this test knows it.
+			}
+			check.True(t, "the log has none of it: "+err.Error(), one == "" || !strings.Contains(err.Error(), one))
+		}
+	}
+}
+
 func TestSomebodyWhoLeavesSaysNothingAboutTheIssuer(t *testing.T) {
 	t.Parallel()
 	for _, at := range []string{"/.well-known/openid-configuration", "/token", "/keys", "/userinfo"} {

@@ -19,12 +19,15 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -224,6 +227,43 @@ func Cut(text string) string {
 		return string(letters[:longest]) + "…"
 	}
 	return string(letters)
+}
+
+// Without takes out of an error what is for nobody's log. Some servers repeat what they do not
+// take, and that can be a password or a code.
+func Without(err error, secrets ...string) error {
+	if err == nil {
+		return nil
+	}
+	return without{err, Clean(err.Error(), secrets...)}
+}
+
+type without struct {
+	error
+
+	text string
+}
+
+func (w without) Error() string { return w.text }
+func (w without) Unwrap() error { return w.error }
+
+// Clean is a text without some secrets, in any of the ways that they are mostly written.
+func Clean(text string, secrets ...string) string {
+	inJSON := func(secret string) string {
+		written, _ := json.Marshal(secret) // Any text can be.
+		return strings.Trim(string(written), `"`)
+	}
+	quoted := func(secret string) string { return strings.Trim(strconv.Quote(secret), `"`) }
+	for _, secret := range secrets {
+		if secret == "" {
+			continue
+		}
+		text = strings.ReplaceAll(text, secret, "…")
+		for _, write := range []func(string) string{url.QueryEscape, url.PathEscape, inJSON, quoted, html.EscapeString} {
+			text = strings.ReplaceAll(text, write(secret), "…")
+		}
+	}
+	return text
 }
 
 // Brief has an error say no more than that. Some libraries put all that they were sent in one.
