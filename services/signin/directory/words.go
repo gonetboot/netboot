@@ -46,8 +46,12 @@ func subCode(err error) string {
 	return code
 }
 
-// said is what the directory answered, or why it did not.
-func (d *Directory) said(err error) string {
+// said is what the directory answered, or why it did not, without the password that it was sent.
+func (d *Directory) said(err error, password string) string {
+	return ask.Clean(d.answered(err), password)
+}
+
+func (d *Directory) answered(err error) string {
 	answer, _ := errors.AsType[*ldap.Error](err)
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):

@@ -51,14 +51,14 @@ func (d *Directory) try(ctx context.Context, trial signin.Trial, name, password 
 
 	conn, err := d.reach(ctx)
 	if err != nil {
-		trial.Fail(ask.Unreached(d.host, err), d.said(err))
+		trial.Fail(ask.Unreached(d.host, err), d.answered(err))
 		return person
 	}
 	defer conn.end()
 	trial.Pass("Reached "+d.host, "")
 
 	if err := conn.introduce(); err != nil {
-		trial.Fail("It does not take the bind account", d.said(err))
+		trial.Fail("It does not take the bind account", d.said(err, d.password))
 		return person
 	}
 	if d.account == "" {
@@ -79,7 +79,7 @@ func (d *Directory) try(ctx context.Context, trial signin.Trial, name, password 
 		trial.Fail("More than one person there has that name", d.finds(name))
 		return person
 	case err != nil:
-		trial.Fail("It does not look for them", d.said(err))
+		trial.Fail("It does not look for them", d.answered(err))
 		return person
 	}
 	person = d.person(entry, name)
@@ -87,7 +87,7 @@ func (d *Directory) try(ctx context.Context, trial signin.Trial, name, password 
 
 	if password != "" {
 		if err := conn.bind(entry.DN, password); err != nil {
-			trial.Fail("It would not take that password", d.said(err))
+			trial.Fail("It would not take that password", d.said(err, password))
 			return person
 		}
 		trial.Pass("The password is right", "")

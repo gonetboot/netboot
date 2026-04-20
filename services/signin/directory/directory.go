@@ -19,6 +19,7 @@ package directory
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -121,7 +122,7 @@ func New(s Settings) (*Directory, error) {
 	if !strings.Contains(d.filter, anyName) {
 		wrong.Add("filter", "Somewhere in this has to be %s, for the name that somebody types.", anyName)
 	} else if _, err := ldap.CompileFilter(d.finds("somebody")); err != nil {
-		wrong.Add("filter", "This is not a filter that a directory understands: %s.", d.said(err))
+		wrong.Add("filter", "This is not a filter that a directory understands: %s.", d.answered(err))
 	}
 	if d.wait < shortest || d.wait > longest {
 		wrong.Add("wait", "This has to be between %.0f and %.0f seconds.", shortest.Seconds(), longest.Seconds())
@@ -148,6 +149,38 @@ func (d *Directory) SignIn(ctx context.Context, name, password string) (signin.P
 	if err := typed(name, password); err != nil {
 		return signin.Person{}, signin.WrongPassword(err)
 	}
+	return d.withEntry(ctx, name, func(conn *conversation, entry *ldap.Entry, err error) error {
+		if err != nil {
+			// The directory is asked to let in nobody at all, because with a name that somebody has it
+			// is asked once more. Without that, a quicker no would tell who is there.
+			_ = conn.bind("cn="+rand.Text()+","+d.base, rand.Text())
+			return signin.WrongPassword(err)
+		}
+		if err := conn.bind(entry.DN, password); err != nil {
+			return turnedAway(err, password)
+		}
+		return nil
+	})
+}
+
+// Find is whoever has a name in the directory, for somebody else than them.
+func (d *Directory) Find(ctx context.Context, name string) (signin.Person, error) {
+	nobody := func(err error) error {
+		return apierr.NotFound("The directory knows nobody by that name.").Because(err)
+	}
+	if err := typed(name, "none"); err != nil {
+		return signin.Person{}, nobody(err)
+	}
+	return d.withEntry(ctx, name, func(_ *conversation, _ *ldap.Entry, err error) error {
+		if err != nil {
+			return nobody(err)
+		}
+		return nil
+	})
+}
+
+// withEntry looks for the one person with a name, and has them or errNobody looked at further.
+func (d *Directory) withEntry(ctx context.Context, name string, look func(*conversation, *ldap.Entry, error) error) (signin.Person, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.wait)
 	defer cancel()
 
@@ -157,19 +190,17 @@ func (d *Directory) SignIn(ctx context.Context, name, password string) (signin.P
 	}
 	defer conn.end()
 	if err := conn.introduce(); err != nil {
-		return signin.Person{}, unavailable("sign in with the bind account", err)
+		return signin.Person{}, unavailable("sign in with the bind account", ask.Without(err, d.password))
 	}
 	entry, err := conn.find(name)
 	switch {
-	case errors.Is(err, errNobody):
-		return signin.Person{}, signin.WrongPassword(err)
 	case errors.Is(err, errSeveral):
 		return signin.Person{}, apierr.Unavailable("The directory knows more than one person by that name.").Because(err)
-	case err != nil:
-		return signin.Person{}, unavailable("look for them", err)
+	case err != nil && !errors.Is(err, errNobody):
+		return signin.Person{}, unavailable("look for them", ask.Without(err, name))
 	}
-	if err := conn.bind(entry.DN, password); err != nil {
-		return signin.Person{}, turnedAway(err)
+	if err := look(conn, entry, err); err != nil {
+		return signin.Person{}, err
 	}
 	return d.person(entry, name), nil
 }
@@ -187,15 +218,17 @@ func typed(name, password string) error {
 }
 
 // turnedAway is what somebody is told whom the directory did not let in.
-func turnedAway(err error) error {
-	if !ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
+func turnedAway(err error, password string) error {
+	why := activeDirectory[subCode(err)].toThem
+	switch cause := ask.Without(err, password); {
+	case !ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials):
 		// It is busy, or unwilling, or gone, which is not to say that the password is wrong.
-		return unavailable("sign them in", err)
+		return unavailable("sign them in", cause)
+	case why != "":
+		return signin.KeptOut(why, cause)
+	default:
+		return signin.WrongPassword(cause)
 	}
-	if why := activeDirectory[subCode(err)].toThem; why != "" {
-		return signin.KeptOut(why, err)
-	}
-	return signin.WrongPassword(err)
 }
 
 func unavailable(what string, err error) error {
