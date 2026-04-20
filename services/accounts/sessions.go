@@ -51,7 +51,7 @@ func (s *Service) whoseSession(ctx context.Context, given string) (*Caller, erro
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
 	}
-	if err != nil || session.User.Disabled {
+	if err != nil || shut(&session.User) {
 		return nil, apierr.Unauthorized("You are not signed in any more. Sign in again.")
 	}
 	if now.Sub(session.LastSeenAt) >= noteEvery {

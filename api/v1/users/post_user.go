@@ -28,6 +28,9 @@ type userRequest struct {
 	Role     models.Role `json:"role"`
 	// Password is for the first time they sign in, when they choose their own.
 	Password string `json:"password"`
+	// Source is where they have their password: local, which is here, or directory, which then
+	// says everything but the username.
+	Source models.Source `json:"source"`
 }
 
 // PostUser makes an account.

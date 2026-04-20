@@ -33,22 +33,31 @@ import (
 
 // Service is all of it.
 type Service struct {
-	db    *gorm.DB
-	log   *slog.Logger
-	now   func() time.Time
-	tries *tries
+	db        *gorm.DB
+	log       *slog.Logger
+	now       func() time.Time
+	directory Directory
+
+	// tries is how often each address can still try a password, names how often each name can be
+	// tried that has no account to count at, and unanswered how often an address can have the
+	// directory asked while that does not answer.
+	tries, names, unanswered *tries
 
 	// setupUntil is when the first account can no longer be made: see setup.go.
 	setupUntil time.Time
 }
 
-// New makes one. The first account can be made for a while from now on.
-func New(gdb *gorm.DB, log *slog.Logger) *Service {
+// New makes one, which asks the directory about whoever has no password here. The first account
+// can be made for a while from now on.
+func New(gdb *gorm.DB, log *slog.Logger, directory Directory) *Service {
 	return &Service{
 		db:         gdb,
 		log:        log,
 		now:        db.Now,
+		directory:  directory,
 		tries:      newTries(),
+		names:      newTries(),
+		unanswered: newTries(),
 		setupUntil: db.Now().Add(setupFor),
 	}
 }
@@ -96,6 +105,10 @@ func (s *Service) Who(ctx context.Context, given string) (*Caller, error) {
 	// Nothing is looked up for what cannot be one.
 	return nil, apierr.Unauthorized("What was sent is neither a session nor an API token.")
 }
+
+// shut reports whether an account lets nobody in: it was stopped here, or the groups that its
+// owner has elsewhere no longer give them a role.
+func shut(user *models.User) bool { return user.Disabled || !user.Role.Valid() }
 
 // byName finds an account by what somebody signs in as.
 func (s *Service) byName(ctx context.Context, username string) (*models.User, error) {

@@ -21,7 +21,7 @@ import (
 
 // How many passwords can be tried from one address: several at first, and then one each time
 // it has waited. It stops somebody who tries one password on many accounts, which locking an
-// account does not.
+// account does not. Names that have no account to lock are counted the same way.
 const (
 	triesAtFirst = 10
 	tryEvery     = 30 * time.Second
@@ -70,6 +70,15 @@ func (t *tries) giveBack(address string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.spent, neighbourhood(address))
+}
+
+// putBack returns a single one, which was of no use.
+func (t *tries) putBack(address string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if s, known := t.spent[neighbourhood(address)]; known {
+		s.until = s.until.Add(-tryEvery)
+	}
 }
 
 // tidy forgets addresses that have all of their tries, now and then.

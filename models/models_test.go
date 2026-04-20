@@ -261,3 +261,27 @@ func TestHowLongAnInstallTook(t *testing.T) {
 	check.Equal(t, "one that ended", models.Install{StartedAt: began, EndedAt: &ended}.Took(), 7*time.Minute)
 	check.Equal(t, "one that did not", models.Install{StartedAt: began}.Took(), time.Duration(0))
 }
+
+// Two accounts of one person would each let them do something else.
+func TestASourceKnowsNobodyTwice(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	one, other := strings.Repeat("0", 63)+"1", strings.Repeat("0", 63)+"2"
+	for _, u := range []struct {
+		name    string
+		source  models.Source
+		subject *string
+		twice   bool
+	}{
+		{"alice", models.SourceLocal, nil, false},
+		{"dmitri", models.SourceLocal, nil, false},
+		{"ben", models.SourceOIDC, &one, false},
+		{"carla", models.SourceOIDC, &other, false},
+		{"ben.o", models.SourceSAML, &one, false}, // Another source may call somebody else the same.
+		{"benjamin", models.SourceOIDC, &one, true},
+	} {
+		err := gdb.Create(&models.User{Username: u.name, Role: models.RoleViewer, Source: u.source, Subject: u.subject}).Error
+		check.Equal(t, u.name+" is there already", db.IsDuplicateKey(err), u.twice)
+		check.True(t, u.name+" was looked at", u.twice || err == nil)
+	}
+}

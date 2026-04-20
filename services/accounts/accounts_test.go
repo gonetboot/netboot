@@ -40,15 +40,16 @@ const password = "correct horse battery"
 // home is where everybody signs in from, unless a test is about where.
 var home = accounts.Client{Address: "192.0.2.10", Browser: "Firefox"}
 
-// here is a service with a clock that a test can move.
+// here is a service with a clock that a test can move, and a directory that a test fills.
 type here struct {
 	*accounts.Service
 
-	t   *testing.T
-	db  *gorm.DB
-	log *logbook.Book
-	mu  sync.Mutex
-	now time.Time
+	t         *testing.T
+	db        *gorm.DB
+	log       *logbook.Book
+	directory *directory
+	mu        sync.Mutex
+	now       time.Time
 }
 
 func start(t *testing.T) *here {
@@ -56,7 +57,8 @@ func start(t *testing.T) *here {
 	t.Parallel()
 	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
 	log := slog.New(book.Keep(slog.NewTextHandler(io.Discard, nil)))
-	h := &here{Service: accounts.New(gdb, log), t: t, db: gdb, log: book, now: db.Now()}
+	there := &directory{people: map[string]accounts.Outsider{}}
+	h := &here{Service: accounts.New(gdb, log, there), t: t, db: gdb, log: book, directory: there, now: db.Now()}
 	h.SetClock(func() time.Time {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -87,6 +89,15 @@ func (h *here) signIn(name, password string) (*accounts.Signed, error) {
 func (h *here) in(name string) *accounts.Signed {
 	h.t.Helper()
 	return check.Must[*accounts.Signed](h.t)(h.signIn(name, password))
+}
+
+// said is what has been written in the log that has this in it.
+func (h *here) said(about string) (said []string) {
+	lines, _ := h.log.Lines(logbook.Look{Search: about, Limit: 100})
+	for _, line := range lines {
+		said = append(said, line.Message+" "+line.Details)
+	}
+	return said
 }
 
 // out checks that a credential no longer lets anybody in.
@@ -140,10 +151,9 @@ func TestWhoIsRefusedIsWrittenDown(t *testing.T) {
 		_, err := h.signIn(name, tried)
 		check.True(t, name+" is refused", err != nil)
 	}
-	lines, _ := h.log.Lines(logbook.Look{Search: "refused", Limit: 10})
 	said := map[string]bool{}
-	for _, line := range lines {
-		said[line.Message+" "+line.Details] = true
+	for _, line := range h.said("refused") {
+		said[line] = true
 	}
 	check.Equal(t, "what is written", said, map[string]bool{
 		"a sign-in was refused user=alice from=192.0.2.10":                              true,

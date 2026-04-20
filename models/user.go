@@ -37,7 +37,12 @@ type User struct {
 	FullName string `gorm:"column:full_name;size:255;not null"`
 	Email    string `gorm:"column:email;size:255;not null"`
 	Role     Role   `gorm:"column:role;not null"`
-	Source   Source `gorm:"column:source;size:16;not null"`
+	Source   Source `gorm:"column:source;size:16;not null;uniqueIndex:uidx_users_subject,priority:1"`
+
+	// Subject is whom another source means by them, for good: a digest of what it knows them by,
+	// because that can be longer than an index holds. People of this server have none, and no two
+	// of those are the same to an index.
+	Subject *string `gorm:"column:subject;size:64;uniqueIndex:uidx_users_subject,priority:2"`
 
 	// PasswordHash is empty where another source looks after the password.
 	PasswordHash string `gorm:"column:password_hash;size:255;not null"`

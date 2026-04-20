@@ -135,7 +135,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		cfg:      cfg,
 		log:      log,
 		engine:   newEngine(set, log, counted, web),
-		accounts: accounts.New(gdb, log),
+		accounts: accounts.New(gdb, log, nil),
 		media: media.New(media.Deps{
 			DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
 			Entries: boots, Templates: answers, Machines: machines,
