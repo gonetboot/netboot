@@ -55,12 +55,12 @@ func TestWhatIsSetIsRead(t *testing.T) {
 	c := from(map[string]string{
 		"ADDR": " [::1]:9000 ", "DATA_DIR": " /srv/netboot ", "TRUSTED_PROXIES": " ", "METRICS_TOKEN": " kept as it is ",
 		"LOG_FORMAT": "JSON", "DB_DRIVER": "MariaDB", "DB_USER": "netboot", "DB_MAX_OPEN_CONNS": "7",
-		"MEDIA_IMPORT_DIR": "/mnt/images", "MEDIA_ALLOW_LOOPBACK": "True",
+		"MEDIA_IMPORT_DIR": "/mnt/images", "MEDIA_ALLOW_LOOPBACK": "True", "AUTH_ENCRYPTION_KEY": " a key ",
 	})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || c.ImageDir != "/mnt/images" || !c.FetchFromHere || !c.LogJSON {
+	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || c.ImageDir != "/mnt/images" || !c.FetchFromHere || !c.LogJSON || c.EncryptionKey != "a key" {
 		t.Errorf("%+v", c)
 	}
 	// What is on a page too is read elsewhere, and what says nothing is not set.

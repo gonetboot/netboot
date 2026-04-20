@@ -54,6 +54,11 @@ type Values struct {
 	// BootFrom is who can fetch what machines boot from. Without any, that is everybody.
 	BootFrom []netip.Prefix
 
+	// The ways to sign in with an account from elsewhere, one of each kind.
+	Directory DirectoryWay
+	OIDC      OIDCWay
+	SAML      SAMLWay
+
 	// metrics is the digest of the token that is asked for on /metrics, if one is.
 	metrics string
 }
@@ -73,6 +78,15 @@ type setting struct {
 
 // Section is the settings of one page.
 type Section []setting
+
+// Texts is what they say in some values, each by its name and as it would be written by hand.
+func (s Section) Texts(v Values) map[string]string {
+	texts := map[string]string{}
+	for _, one := range s {
+		texts[one.name] = one.write(v)
+	}
+	return texts
+}
 
 // General is how the server is reached and what it writes down.
 var General = Section{
@@ -94,7 +108,7 @@ var General = Section{
 }
 
 // all is every setting there is.
-var all = slices.Concat(General, NetworkBoot, Section{metricsToken})
+var all = slices.Concat(General, NetworkBoot, Directory, DirectoryPassword, OIDC, OIDCSecret, SAML, SAMLKey, Section{metricsToken})
 
 // readAddress takes what a web browser would be given to reach this server.
 func readAddress(text string) (string, error) {

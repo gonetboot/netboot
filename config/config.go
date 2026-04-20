@@ -48,6 +48,10 @@ type Config struct {
 	// set. What they say, and that they win, is services/settings' to know.
 	Settings map[string]string
 
+	// EncryptionKey is what the passwords and keys are sealed with that are in the database. Without
+	// one it is in a file in DataDir. What it has to look like is services/signin/secret's to know.
+	EncryptionKey string
+
 	// LogJSON writes the log for something that collects logs, and not for people.
 	LogJSON bool
 
@@ -78,6 +82,14 @@ type FirstAdmin struct {
 var onPages = []string{
 	"PUBLIC_URL", "TRUSTED_PROXIES", "LOG_LEVEL", "METRICS_TOKEN",
 	"TFTP_ENABLED", "TFTP_ADDR", "DHCP_MODE", "DHCP_ADDR", "DHCP_PROXY_ADDR", "DHCP_SERVER_IP", "MEDIA_ALLOWED_CIDRS",
+	"DIRECTORY_ENABLED", "DIRECTORY_URL", "DIRECTORY_START_TLS", "DIRECTORY_INSECURE_SKIP_VERIFY", "DIRECTORY_CA_CERTIFICATE",
+	"DIRECTORY_BIND_DN", "DIRECTORY_BIND_PASSWORD", "DIRECTORY_BASE_DN", "DIRECTORY_USER_FILTER", "DIRECTORY_ATTR_USERNAME",
+	"DIRECTORY_ATTR_EMAIL", "DIRECTORY_ATTR_FULL_NAME", "DIRECTORY_GROUP_ROLES", "DIRECTORY_DEFAULT_ROLE", "DIRECTORY_TIMEOUT",
+	"OIDC_ENABLED", "OIDC_NAME", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_REDIRECT_URL", "OIDC_SCOPES",
+	"OIDC_USERNAME_CLAIM", "OIDC_GROUPS_CLAIM", "OIDC_GROUP_ROLES", "OIDC_DEFAULT_ROLE",
+	"SAML_ENABLED", "SAML_NAME", "SAML_METADATA_URL", "SAML_METADATA_XML", "SAML_ROOT_URL", "SAML_ENTITY_ID", "SAML_CERTIFICATE",
+	"SAML_PRIVATE_KEY", "SAML_ATTR_USERNAME", "SAML_ATTR_EMAIL", "SAML_ATTR_FULL_NAME", "SAML_ATTR_GROUPS", "SAML_GROUP_ROLES",
+	"SAML_DEFAULT_ROLE",
 }
 
 // Load reads the environment. What is wrong with it, Validate says.
@@ -93,6 +105,7 @@ func read(lookup func(string) (string, bool)) Config {
 		Ports:         Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"},
 		Settings:      env.those(onPages),
 		LogJSON:       env.oneOf("LOG_FORMAT", "text", "json") == "json",
+		EncryptionKey: env.word("AUTH_ENCRYPTION_KEY", ""),
 		FirstAdmin: FirstAdmin{
 			Username: env.word("BOOTSTRAP_ADMIN_USERNAME", ""),
 			Password: env.text("BOOTSTRAP_ADMIN_PASSWORD"),
