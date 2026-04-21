@@ -315,11 +315,18 @@ func TestAPasswordThatIsTriedOutCountsAsAnyOther(t *testing.T) {
 	h.add("alice", models.RoleAdmin)
 	for range 9 {
 		check.OK(t, h.TakeTry(home))
+		h.EndTry(home, signin.Failed)
 	}
-	h.GiveTryBack(home)
-	for range 10 {
+	h.EndTry(home, signin.Passed)
+	for range 9 {
 		check.OK(t, h.TakeTry(home))
 	}
+	// Nobody can have more of them by asking where nobody answers in between.
+	for range 9 {
+		check.OK(t, h.TakeTry(home))
+		h.EndTry(home, signin.NotReached)
+	}
+	check.OK(t, h.TakeTry(home))
 	check.Code(t, h.TakeTry(home), apierr.CodeTooMany)
 	_, err := h.signIn("alice", password)
 	check.Code(t, err, apierr.CodeTooMany)

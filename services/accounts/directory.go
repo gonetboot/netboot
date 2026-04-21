@@ -26,6 +26,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/signin"
 )
 
 // Directory is where people can have their password in place of here. What its errors mean is
@@ -39,8 +40,6 @@ type Directory interface {
 	// Find is who has a name there. That nobody does is a NotFound.
 	Find(ctx context.Context, name string) (Outsider, error)
 }
-
-func (s *Service) attached() bool { return s.directory != nil && s.directory.Attached() }
 
 // signInThere asks the directory about a name that nobody has a password for here. The user is
 // whose name it is, if it is anybody's.
@@ -138,7 +137,7 @@ func (s *Service) addFromDirectory(ctx context.Context, name string) (*models.Us
 	if name = strings.TrimSpace(name); name == "" {
 		return nil, refuse("username", nameNeeded)
 	}
-	if !s.attached() {
+	if !s.directory.Attached() {
 		return nil, refuse("source", "There is no directory to have them from.")
 	}
 	who, err := s.directory.Find(ctx, name)
@@ -177,7 +176,7 @@ func (s *Service) addFromDirectory(ctx context.Context, name string) (*models.Us
 }
 
 // TakeTry is for whoever tries a password out where the directory is set up. It is counted as at
-// the door.
+// the door, and EndTry says how it went.
 func (s *Service) TakeTry(from Client) error {
 	if wait := s.tries.take(from.Address, s.now()); wait > 0 {
 		return tooMany(wait)
@@ -185,8 +184,17 @@ func (s *Service) TakeTry(from Client) error {
 	return nil
 }
 
-// GiveTryBack is for one that was right.
-func (s *Service) GiveTryBack(from Client) { s.tries.giveBack(from.Address) }
+// EndTry gives all of the tries back for a password that was right, as at the door, and only the
+// one for a password that nobody was asked about.
+func (s *Service) EndTry(from Client, went signin.State) {
+	switch went {
+	case signin.Passed:
+		s.tries.giveBack(from.Address)
+	case signin.NotReached:
+		s.tries.putBack(from.Address)
+	case signin.Failed:
+	}
+}
 
 // KeptHere reports whether a name is that of an account whose password is here. The directory is
 // never asked about such a name.

@@ -114,6 +114,9 @@ func (s *Service) Metadata() ([]byte, error) {
 // there are any: many providers want it first.
 func (s *Service) MetadataFor(address, entityID string) ([]byte, error) {
 	v := s.settings.Now()
+	if !v.SAML.Key.There() {
+		return nil, apierr.NotFound("This server has nothing to sign with yet, which is a part of that. Make a key first.")
+	}
 	private, err := s.reveal(kindOf(models.SourceSAML).secret, v)
 	if err != nil {
 		return nil, apierr.Unavailable("This server’s own key can’t be used. Make a new one first.").Because(err)

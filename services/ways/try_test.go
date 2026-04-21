@@ -85,7 +85,7 @@ func TestADirectoryIsTriedStepByStep(t *testing.T) {
 			"reach failed, bind not_reached, person not_reached", false, "Is the address right, and may this server reach port 1 there?",
 		},
 		"an account here": {
-			good, "farah", farahPW, somebody{here: "farah"}, found + ", password passed, groups passed", false,
+			good, "farah", farahPW, somebody{here: "farah"}, passed + ", person not_reached", false,
 			"farah has an account whose password is kept here, so the directory is never asked about that name.",
 		},
 		"somebody who is stopped": {
@@ -104,6 +104,9 @@ func TestADirectoryIsTriedStepByStep(t *testing.T) {
 	check.Equal(t, "what was saved", len(h.rows()), 0)
 	check.Equal(t, "what is in its folder", len(files(t, h.folder)), 0)
 	check.Equal(t, "nothing is on", h.Way(models.SourceDirectory).State, ways.Off)
+	before := len(there.Asked())
+	_ = check.Must[*ways.Tried](t)(h.TryDirectory(t.Context(), good, " Farah ", farahPW, &somebody{here: "Farah"}))
+	check.Equal(t, "what it was asked about a name that is kept here", there.Asked()[before:], []string{"bind " + account})
 	check.True(t, "the log has no password", !strings.Contains(h.said(), farahPW) && !strings.Contains(h.said(), bindPW))
 
 	broken := &somebody{wrong: testsupport.ErrDatabase}

@@ -61,7 +61,7 @@ func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (*S
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
 	}
-	if (user == nil || user.Source != models.SourceLocal) && s.attached() {
+	if (user == nil || user.Source != models.SourceLocal) && s.directory.Attached() {
 		return s.signInThere(ctx, user, with, from)
 	}
 	right, err := s.checkPassword(ctx, user, with.Password)

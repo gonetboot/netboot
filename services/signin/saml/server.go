@@ -33,6 +33,8 @@ const (
 	CallbackPath = "/api/v1/sso/saml/callback"
 	// MetadataPath is where this server's metadata is, for anybody to read.
 	MetadataPath = "/api/v1/sso/saml/metadata"
+	// MetadataType is what that is sent as.
+	MetadataType = "application/samlmetadata+xml"
 )
 
 // Server is this one, as a provider has to know it. It can be told to a provider before

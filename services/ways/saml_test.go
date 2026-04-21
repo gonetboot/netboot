@@ -187,6 +187,7 @@ func TestAServerThatIsSetUpInItsEnvironmentMakesItsKeyWhenItStarts(t *testing.T)
 func TestWhatThisServerIsCanBeToldBeforeAnythingIsKnownOfTheProvider(t *testing.T) {
 	h := start(t)
 	check.Code(t, second(h.Metadata()), apierr.CodeNotFound)
+	check.Code(t, second(h.MetadataFor(server, "")), apierr.CodeNotFound)
 	check.OK(t, h.MakeKey(t.Context(), server, ""))
 	is := string(check.Must[[]byte](t)(h.MetadataFor("https://boot.example.net/", "urn:netboot")))
 	check.Contains(t, is, `entityID="urn:netboot"`)

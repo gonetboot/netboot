@@ -164,6 +164,9 @@ func Sealed(text string) string { return sealed + text }
 // There reports whether there is one.
 func (s Secret) There() bool { return s.text != "" }
 
+// Saved reports whether there is one that was sealed and saved.
+func (s Secret) Saved() bool { return strings.HasPrefix(s.text, sealed) }
+
 // Open is the secret itself. One that was saved is opened by whoever has the key.
 func (s Secret) Open(open func(sealed string) (string, error)) (string, error) {
 	if text, is := strings.CutPrefix(s.text, sealed); is {

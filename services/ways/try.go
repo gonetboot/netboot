@@ -91,40 +91,42 @@ func (s *Service) TryDirectory(ctx context.Context, changes map[string]string, n
 		return nil, err
 	}
 	name = strings.TrimSpace(name)
-	trial, person := one.Try(ctx, name, password)
-	tried := &Tried{Steps: trial}
-	switch stoppedAt(trial) {
-	case "reach":
-		tried.Says = fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(to.after.Directory.Address))
-	case "bind":
-		tried.Says = "Are that account and its password right?"
-	case "person":
-		tried.Says = "Is that what they sign in with there, and is that where people are?"
-	case "password":
-		tried.Says = "Everything else is right. Type their password again."
-	default:
-		if name == "" {
-			tried.Good, tried.Says = true, "It works so far. With somebody’s name, it says whether they would get in."
-			return tried, nil
+	asks, here := name, false
+	if name != "" {
+		if here, err = people.KeptHere(ctx, name); err != nil {
+			return nil, err
 		}
+	}
+	if here { // Their password is nothing for a directory to see.
+		asks, password = "", ""
+	}
+	trial, person := one.Try(ctx, asks, password)
+	tried := &Tried{Steps: trial}
+	switch at := stoppedAt(trial); {
+	case at == "reach":
+		tried.Says = fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(to.after.Directory.Address))
+	case at == "bind":
+		tried.Says = "Are that account and its password right?"
+	case at == "person":
+		tried.Says = "Is that what they sign in with there, and is that where people are?"
+	case at == "password":
+		tried.Says = "Everything else is right. Type their password again."
+	case name == "":
+		tried.Good, tried.Says = true, "It works so far. With somebody’s name, it says whether they would get in."
+	case here:
+		tried.Says = fmt.Sprintf("%s has an account whose password is kept here, so the directory is never asked about that name.", name)
+	default:
 		with := ""
 		if password == "" {
 			with = ", with the right password"
 		}
-		tried.Good, tried.Says, err = wouldBe(ctx, people, name, with, s.outsider(models.SourceDirectory, person, to.after.Directory.Roles))
+		tried.Good, tried.Says, err = wouldBe(ctx, people, with, s.outsider(models.SourceDirectory, person, to.after.Directory.Roles))
 	}
 	return tried, err
 }
 
 // wouldBe is what would come of somebody whom the directory knows.
-func wouldBe(ctx context.Context, people People, name, with string, who accounts.Outsider) (good bool, says string, err error) {
-	here, err := people.KeptHere(ctx, name)
-	if err != nil {
-		return false, "", err
-	}
-	if here {
-		return false, fmt.Sprintf("%s has an account whose password is kept here, so the directory is never asked about that name.", name), nil
-	}
+func wouldBe(ctx context.Context, people People, with string, who accounts.Outsider) (good bool, says string, err error) {
 	user, err := people.WouldBe(ctx, who)
 	if apierr.CodeOf(err) != "" {
 		return false, fmt.Sprintf("They would not get in, but be told: “%s”", apierr.Message(err)), nil

@@ -29,6 +29,7 @@ import (
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/services/templates"
+	"github.com/gonetboot/netboot/services/ways"
 )
 
 // Deps is what the handlers need. It has a file of its own because a service is mostly called
@@ -48,5 +49,6 @@ type Deps struct {
 	Settings    *settings.Service
 	NetworkBoot *networkboot.Service
 	Log         *logbook.Book
+	Ways        *ways.Service
 	Server      general.Server
 }

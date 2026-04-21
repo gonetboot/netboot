@@ -251,6 +251,76 @@ func TestWhatTheEnvironmentSaysWinsAndIsNeverSaved(t *testing.T) {
 	check.Equal(t, "what counts without it", h.again("", nil).set.Now().OIDC.Issuer, "https://id.example.net")
 }
 
+func TestWhoeverSetsAWayUpIsToldWhatIsThereAndNoSecret(t *testing.T) {
+	h := start(t)
+	where, used := h.EncryptedWith()
+	check.Equal(t, "the key before there is anything to encrypt", []any{where, used}, []any{h.folder + "/auth-encryption.key", false})
+	h.save(models.SourceDirectory, directoryAt("ldaps://dc.example.net"))
+	_, used = h.EncryptedWith()
+	check.True(t, "there is a password", used)
+
+	texts, fixed, secrets := h.Settings(models.SourceDirectory)
+	check.Equal(t, "the address", texts["directory_url"], "ldaps://dc.example.net")
+	check.Equal(t, "what the environment says", len(fixed), 0)
+	check.Equal(t, "the secrets", secrets, map[string]bool{"directory_bind_password": true})
+	for name := range secrets {
+		_, there := texts[name]
+		check.True(t, "it is not among the settings", !there)
+	}
+	_, _, secrets = h.Settings(models.SourceSAML)
+	check.Equal(t, "the secrets that somebody types for SAML", len(secrets), 0)
+
+	set := h.again("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", map[string]string{"OIDC_ISSUER": "https://id.example.net", "OIDC_CLIENT_SECRET": clientSecret})
+	_, fixed, secrets = set.Settings(models.SourceOIDC)
+	check.Equal(t, "what the environment says then", fixed, map[string]string{"oidc_issuer": "OIDC_ISSUER", "oidc_client_secret": "OIDC_CLIENT_SECRET"})
+	check.True(t, "there is a secret", secrets["oidc_client_secret"])
+	where, _ = set.EncryptedWith()
+	check.Equal(t, "where the key is then", where, "AUTH_ENCRYPTION_KEY")
+}
+
+func TestAProviderSendsPeopleBackToWhereItWasSetUpFrom(t *testing.T) {
+	h := start(t)
+	const at, before = "http://10.20.0.5:8080", "https://netboot.example.net"
+	for _, one := range []struct {
+		source  models.Source
+		changes texts
+		want    texts
+	}{
+		{models.SourceOIDC, nil, texts{"oidc_redirect_url": at + "/api/v1/sso/oidc/callback"}},
+		{models.SourceOIDC, texts{"oidc_name": "Work", "oidc_redirect_url": " "}, texts{"oidc_name": "Work", "oidc_redirect_url": at + "/api/v1/sso/oidc/callback"}},
+		{models.SourceOIDC, texts{"oidc_redirect_url": before}, texts{"oidc_redirect_url": before}},
+		{models.SourceSAML, texts{"saml_name": "Work"}, texts{"saml_name": "Work", "saml_root_url": at}},
+		{models.SourceDirectory, texts{"directory_url": "ldaps://dc"}, texts{"directory_url": "ldaps://dc"}},
+	} {
+		check.Equal(t, "what is saved", h.Reached(one.source, one.changes, at), one.want)
+	}
+	h.save(models.SourceSAML, texts{"saml_root_url": before})
+	check.Equal(t, "once somebody has said it", h.Reached(models.SourceSAML, texts{"saml_name": "Work"}, at), texts{"saml_name": "Work"})
+	check.Equal(t, "until they take it back", h.Reached(models.SourceSAML, texts{"saml_root_url": ""}, at), texts{"saml_root_url": at})
+	set := h.again("", texts{"OIDC_REDIRECT_URL": before + "/api/v1/sso/oidc/callback", "SAML_ROOT_URL": before + "/"})
+	check.Equal(t, "or the environment does", set.Reached(models.SourceOIDC, texts{}, at), texts{})
+
+	for _, one := range []struct {
+		h        *here
+		source   models.Source
+		saved    texts
+		sentBack string
+	}{
+		{set, models.SourceOIDC, nil, before},
+		{set, models.SourceSAML, nil, before},
+		{h, models.SourceOIDC, nil, ""},
+		{h, models.SourceDirectory, nil, ""},
+		{h, models.SourceOIDC, texts{"oidc_redirect_url": at + "/api/v1/sso/oidc/callback/"}, at},
+		{h, models.SourceOIDC, texts{"oidc_redirect_url": before + "/netboot/api/v1/sso/oidc/callback"}, ""}, // Which this server cannot send anybody to.
+		{h, models.SourceSAML, texts{"saml_root_url": before + "/netboot"}, ""},
+	} {
+		if one.saved != nil {
+			one.h.save(one.source, one.saved)
+		}
+		check.Equal(t, "where people come back to", one.h.SentBackTo(one.source), one.sentBack)
+	}
+}
+
 func signIn(h *here, at *oidcissuer.Issuer) (who person) {
 	h.t.Helper()
 	who, _, err := goThere(h, at)

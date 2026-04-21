@@ -16,7 +16,9 @@ package ways
 import (
 	"context"
 	"maps"
+	"net/url"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/gonetboot/netboot/apierr"
@@ -59,6 +61,62 @@ func (s *Service) reveal(k secretKind, v settings.Values) (string, error) {
 		return "", wrong.Err()
 	}
 	return known, nil
+}
+
+// EncryptedWith is where the key is that saved secrets are sealed with, and whether there is any.
+func (s *Service) EncryptedWith() (where string, used bool) {
+	v := s.settings.Now()
+	for _, k := range kinds {
+		used = used || k.secret.is(v).Saved()
+	}
+	return s.box.Where(), used
+}
+
+// Settings is what a way is set up with, each by its name, and by which variable of the
+// environment it is said where that is so. Of a secret it only says whether there is one.
+func (s *Service) Settings(source models.Source) (texts, fixed map[string]string, secrets map[string]bool) {
+	k := kindOf(source)
+	texts, fixed = s.settings.Texts(k.section)
+	maps.Copy(fixed, s.settings.Fixed(k.secret.section))
+	secrets = map[string]bool{}
+	if len(k.secret.section) > 0 {
+		secrets[k.secret.name] = k.secret.is(s.settings.Now()).There()
+	}
+	return texts, fixed, secrets
+}
+
+// Reached adds to some changes where a provider sends people back to, when nobody has said so
+// yet: to this server at the address that whoever sets it up has reached it at. That is what a
+// provider is given then, so it has to stay the same from there on.
+func (s *Service) Reached(source models.Source, changes map[string]string, address string) map[string]string {
+	k := kindOf(source)
+	if k.back.name == "" || s.settings.Fixed(k.section)[k.back.name] != "" {
+		return changes
+	}
+	is, typed := changes[k.back.name]
+	if !typed {
+		is = k.section.Texts(s.settings.Now())[k.back.name]
+	}
+	if strings.TrimSpace(is) != "" {
+		return changes
+	}
+	changes = maps.Clone(changes)
+	if changes == nil {
+		changes = map[string]string{}
+	}
+	changes[k.back.name] = address + k.back.path
+	return changes
+}
+
+// SentBackTo is the address of this server that a provider sends people back to, such as
+// https://netboot.example.net, and nothing where it is one with more to it.
+func (s *Service) SentBackTo(source models.Source) string {
+	k := kindOf(source)
+	at, _ := strings.CutSuffix(strings.TrimSuffix(k.section.Texts(s.settings.Now())[k.back.name], "/"), k.back.path)
+	if is, err := url.Parse(at); err != nil || *is != (url.URL{Scheme: is.Scheme, Host: is.Host}) {
+		return ""
+	}
+	return at
 }
 
 // Save changes settings of a way, by their names. What is not among them stays as it is, and so

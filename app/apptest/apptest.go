@@ -21,10 +21,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"runtime/debug"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -66,6 +68,7 @@ type Server struct {
 	Faults *testsupport.Faults
 
 	t      testing.TB
+	said   *logbook.Book
 	people atomic.Int64
 }
 
@@ -76,11 +79,21 @@ func Start(t testing.TB, change ...func(*config.Config)) *Server {
 	for _, c := range change {
 		c(&cfg)
 	}
-	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
-	server, err := app.New(t.Context(), cfg, built, gdb, testsupport.Logger(), book)
+	gdb, book, said := testsupport.OpenDB(t), &logbook.Book{}, &logbook.Book{}
+	server, err := app.New(t.Context(), cfg, built, gdb, slog.New(said.Keep(slog.NewTextHandler(io.Discard, nil))), book)
 	check.OK(t, err)
 	refuseGinsContext(t, gdb)
-	return &Server{App: server, DB: gdb, Log: book, t: t, Faults: testsupport.FaultsIn(t, gdb)}
+	return &Server{App: server, DB: gdb, Log: book, said: said, t: t, Faults: testsupport.FaultsIn(t, gdb)}
+}
+
+// Said is what the server has written in its log, with all that is on each line.
+func (s *Server) Said() string {
+	var all strings.Builder
+	lines, _ := s.said.Lines(logbook.Look{Limit: 1000})
+	for _, line := range lines {
+		all.WriteString(line.Message + " " + line.Details + "\n")
+	}
+	return all.String()
 }
 
 // refuseGinsContext ends a test in which a handler hands the database what Gin gave it, in

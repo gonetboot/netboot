@@ -45,6 +45,16 @@ func NewTrial(steps ...Step) Trial {
 	return steps
 }
 
+// Of is how a step went. One that is not there was not reached.
+func (t Trial) Of(name string) State {
+	for _, step := range t {
+		if step.Name == name {
+			return step.State
+		}
+	}
+	return NotReached
+}
+
 // Pass says that the next step went well.
 func (t Trial) Pass(title, detail string) { t.next(Passed, title, detail) }
 

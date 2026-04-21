@@ -47,6 +47,10 @@ type kind struct {
 	open func(v settings.Values, known string, log *slog.Logger) (client, error)
 
 	secret secretKind
+
+	// back is the setting that says where a provider sends people back to, and what comes after
+	// the address of this server in it.
+	back struct{ name, path string }
 }
 
 // client is what a way is asked with.
@@ -69,6 +73,7 @@ var kinds = []kind{
 			is:   func(v settings.Values) settings.Secret { return v.OIDC.ClientSecret },
 			goes: func(v settings.Values) string { return fmt.Sprintf("%q", strings.TrimSuffix(v.OIDC.Issuer, "/")) },
 		},
+		back: struct{ name, path string }{"oidc_redirect_url", oidc.CallbackPath},
 	},
 	{
 		source: models.SourceDirectory, called: "The directory", section: settings.Directory,
@@ -101,6 +106,7 @@ var kinds = []kind{
 			is:   func(v settings.Values) settings.Secret { return v.SAML.Key },
 			goes: func(settings.Values) string { return "nobody" },
 		},
+		back: struct{ name, path string }{"saml_root_url", ""},
 	},
 }
 

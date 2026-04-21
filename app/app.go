@@ -62,9 +62,11 @@ import (
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/render"
 	"github.com/gonetboot/netboot/services/settings"
+	"github.com/gonetboot/netboot/services/signin/secret"
 	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/services/strangers"
 	"github.com/gonetboot/netboot/services/templates"
+	"github.com/gonetboot/netboot/services/ways"
 )
 
 // App is a server, put together and not yet listening.
@@ -74,6 +76,7 @@ type App struct {
 	engine *gin.Engine
 
 	accounts    *accounts.Service
+	ways        *ways.Service
 	media       *media.Service
 	settings    *settings.Service
 	templates   *templates.Service
@@ -98,6 +101,12 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		return nil, err
 	}
 	set.Tell(func(now settings.Values) { book.Level.Set(now.LogLevel) })
+
+	box, err := secret.New(cfg.EncryptionKey, cfg.DataDir, log)
+	if err != nil {
+		return nil, err
+	}
+	others := ways.New(set, box, log)
 
 	web, err := ui.New(built.Interface)
 	if err != nil {
@@ -135,7 +144,8 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		cfg:      cfg,
 		log:      log,
 		engine:   newEngine(set, log, counted, web),
-		accounts: accounts.New(gdb, log, nil),
+		accounts: accounts.New(gdb, log, others.Directory()),
+		ways:     others,
 		media: media.New(media.Deps{
 			DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
 			Entries: boots, Templates: answers, Machines: machines,
@@ -158,6 +168,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		Boot:    bootapi.NewHandler(installing, unknown, writer, set),
 		V1: v1.Deps{
 			Accounts:    a.accounts,
+			Ways:        others,
 			Defaults:    defaults.New(gdb, log),
 			Entries:     boots,
 			Formats:     formats.New(known, renderer, answers),
@@ -264,6 +275,10 @@ func (a *App) Run(ctx context.Context) error {
 	})
 	group.Go(func() error {
 		a.settings.Follow(stopping)
+		return nil
+	})
+	group.Go(func() error {
+		a.ways.Run(stopping)
 		return nil
 	})
 	group.Go(func() error {

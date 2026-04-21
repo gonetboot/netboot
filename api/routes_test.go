@@ -153,6 +153,14 @@ var addresses = map[string]access{
 	"POST /api/v1/settings/network-boot":    admin,
 	"GET /api/v1/logs":                      admin,
 
+	"GET /api/v1/settings/sign-in":               keeper,
+	"POST /api/v1/settings/sign-in":              keeper,
+	"GET /api/v1/settings/sign-in/:way":          keeper,
+	"PATCH /api/v1/settings/sign-in/:way":        keeper,
+	"POST /api/v1/settings/sign-in/:way/try":     keeper,
+	"POST /api/v1/settings/sign-in/saml/key":     keeper,
+	"GET /api/v1/settings/sign-in/saml/metadata": keeper,
+
 	"GET /api/v1/networks":                         known,
 	"POST /api/v1/networks":                        operator,
 	"GET /api/v1/networks/:id":                     known,
