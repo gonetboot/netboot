@@ -188,5 +188,15 @@ func (s *Service) TakeTry(from Client) error {
 // GiveTryBack is for one that was right.
 func (s *Service) GiveTryBack(from Client) { s.tries.giveBack(from.Address) }
 
+// KeptHere reports whether a name is that of an account whose password is here. The directory is
+// never asked about such a name.
+func (s *Service) KeptHere(ctx context.Context, name string) (bool, error) {
+	user, err := s.byName(ctx, name)
+	if db.IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil && user.Source == models.SourceLocal, err
+}
+
 // Neighbourhood is what counts as one address: see tries.
 func Neighbourhood(address string) string { return neighbourhood(address) }

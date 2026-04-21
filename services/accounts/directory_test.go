@@ -154,6 +154,19 @@ func TestTheDirectoryIsNeverAskedAboutWhoHasAPasswordHere(t *testing.T) {
 	check.Equal(t, "who ben is", h.everybody()["ben"], "oidc, operator, Ben Okafor, ben@example.net")
 }
 
+func TestItIsKnownWhoseNameTheDirectoryIsNotAskedAbout(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleAdmin)
+	h.comes(ben())
+	for name, want := range map[string]bool{"alice": true, " ALICE ": true, "ben": false, "nobody": false, "": false} {
+		check.Equal(t, name, check.Must[bool](t)(h.KeptHere(t.Context(), name)), want)
+	}
+	testsupport.FaultsIn(t, h.db).Each(t, func() error {
+		_, err := h.KeptHere(t.Context(), "alice")
+		return err
+	})
+}
+
 func TestADirectoryThatDoesNotAnswerKeepsNobodyOutWhoHasAPasswordHere(t *testing.T) {
 	h := start(t)
 	h.add("alice", models.RoleAdmin)
