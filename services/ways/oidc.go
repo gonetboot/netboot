@@ -15,7 +15,6 @@ package ways
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 
@@ -57,11 +56,7 @@ func (s *Service) BeginOIDC(ctx context.Context, back Back) (address, keeps stri
 		s.ways[models.SourceOIDC].heard(set, err)
 		return "", "", err
 	}
-	raw, err := json.Marshal(away{Pending: pending, Back: back})
-	if err != nil {
-		return "", "", fmt.Errorf("keep a sign-in: %w", err)
-	}
-	keeps, err = s.box.Seal(awayLabel(set.values), string(raw))
+	keeps, err = s.sealed(awayLabel(set.values), away{Pending: pending, Back: back})
 	if err != nil {
 		return "", "", apierr.Unavailable("Nothing can be encrypted here, which it takes to sign in like this. Ask whoever looks after Netboot.").Because(err)
 	}
@@ -75,9 +70,8 @@ func (s *Service) FinishOIDC(ctx context.Context, keeps, from string, answer url
 	if err != nil {
 		return who, back, err
 	}
-	var was away
-	raw, err := s.box.Open(awayLabel(set.values), keeps)
-	if err != nil || json.Unmarshal([]byte(raw), &was) != nil {
+	was, err := opened[away](s, awayLabel(set.values), keeps)
+	if err != nil {
 		return who, back, signin.NotOpen()
 	}
 	// An answer to another sign-in is no reason to end this one.

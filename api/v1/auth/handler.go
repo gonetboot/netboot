@@ -21,13 +21,19 @@ import (
 
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/accounts"
+	"github.com/gonetboot/netboot/services/ways"
 )
 
 // Handler answers for it.
-type Handler struct{ accounts *accounts.Service }
+type Handler struct {
+	accounts *accounts.Service
+	ways     *ways.Service
+}
 
 // NewHandler makes one.
-func NewHandler(service *accounts.Service) *Handler { return &Handler{accounts: service} }
+func NewHandler(service *accounts.Service, others *ways.Service) *Handler {
+	return &Handler{accounts: service, ways: others}
+}
 
 // me is who somebody is here.
 type me struct {

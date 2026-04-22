@@ -76,6 +76,13 @@ var addresses = map[string]access{
 	"POST /api/v1/auth/sign-out": known,
 	"POST /api/v1/auth/password": own,
 
+	"GET /api/v1/sso/oidc/sign-in":   anybody,
+	"GET /api/v1/sso/oidc/callback":  anybody,
+	"GET /api/v1/sso/saml/sign-in":   anybody,
+	"POST /api/v1/sso/saml/callback": anybody,
+	"GET /api/v1/sso/saml/finish":    anybody,
+	"GET /api/v1/sso/saml/metadata":  anybody,
+
 	"GET /api/v1/sessions":        own,
 	"DELETE /api/v1/sessions":     own,
 	"DELETE /api/v1/sessions/:id": own,

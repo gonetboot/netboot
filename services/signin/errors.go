@@ -59,7 +59,7 @@ func Unavailable(provider string, cause error) error {
 
 // NotOpen is an answer to a sign-in that nobody here is waiting to finish.
 func NotOpen() error {
-	return apierr.BadRequest("This sign-in was left for too long, or was begun in another browser. Start it again.")
+	return apierr.BadRequest("That took too long, or was started somewhere else. Try again.")
 }
 
 // because says why for the log, in no more words than anybody reads there.

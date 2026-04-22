@@ -37,7 +37,7 @@ func TestOnlyBeingTurnedAwayIsAWrongGuess(t *testing.T) {
 		{signin.Declined("id.example.net", why), apierr.CodeUnauthorized, "id.example.net did not sign you in."},
 		{signin.Unproven("id.example.net", why), apierr.CodeUnauthorized, "What came back from id.example.net does not prove who you are."},
 		{signin.Unavailable("The directory", why), apierr.CodeUnavailable, "The directory can’t be asked at the moment. Try again in a while."},
-		{signin.NotOpen(), apierr.CodeBadRequest, "This sign-in was left for too long, or was begun in another browser. Start it again."},
+		{signin.NotOpen(), apierr.CodeBadRequest, "That took too long, or was started somewhere else. Try again."},
 	} {
 		check.Code(t, one.err, one.code)
 		said, _ := errors.AsType[*apierr.Error](one.err)
