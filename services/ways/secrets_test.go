@@ -157,7 +157,7 @@ func TestASecretOpensInNoOtherPlaceAndWithNoOtherKey(t *testing.T) {
 	put("directory_url", theirs.Address())
 	is := h.Way(models.SourceDirectory)
 	check.Equal(t, "how it is", is.State, ways.Failing)
-	check.Contains(t, is.Step.Detail, "directory_bind_password: What was saved can’t be used.")
+	check.Contains(t, is.Steps.Stopped().Detail, "directory_bind_password: What was saved can’t be used.")
 	put("directory_url", was["directory_url"])
 	check.Equal(t, "how it is again", h.Way(models.SourceDirectory).State, ways.Waiting)
 	put("directory_bind_password", was["oidc_client_secret"])

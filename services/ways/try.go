@@ -70,14 +70,28 @@ func trying[C client](s *Service, source models.Source, changes map[string]strin
 	return one, to, wrong.Err()
 }
 
-// stoppedAt is the step that a trial did not get past.
-func stoppedAt(trial signin.Trial) string {
-	for _, step := range trial {
-		if step.State == signin.Failed {
-			return step.Name
-		}
-	}
-	return ""
+func hintDirectory(step string, v settings.Values) string {
+	return map[string]string{
+		"reach":    fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(v.Directory.Address)),
+		"bind":     "Are that account and its password right?",
+		"person":   "Is that what they sign in with there, and is that where people are?",
+		"password": "Everything else is right. Type their password again.",
+	}[step]
+}
+
+func hintIssuer(step string, v settings.Values) string {
+	return map[string]string{
+		"reach":    fmt.Sprintf("Is the issuer right, and may this server reach port %s there?", portOf(v.OIDC.Issuer)),
+		"discover": "Is that the address that its .well-known/openid-configuration is under?",
+	}[step]
+}
+
+func hintProvider(step string, v settings.Values) string {
+	return map[string]string{
+		"metadata":    fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(v.SAML.MetadataAddress)),
+		"provider":    "Is that the metadata of your identity provider?",
+		"certificate": "Your identity provider needs a certificate that is good today, and has to say so in its metadata.",
+	}[step]
 }
 
 // a is a role in a sentence about somebody.
@@ -102,15 +116,9 @@ func (s *Service) TryDirectory(ctx context.Context, changes map[string]string, n
 	}
 	trial, person := one.Try(ctx, asks, password)
 	tried := &Tried{Steps: trial}
-	switch at := stoppedAt(trial); {
-	case at == "reach":
-		tried.Says = fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(to.after.Directory.Address))
-	case at == "bind":
-		tried.Says = "Are that account and its password right?"
-	case at == "person":
-		tried.Says = "Is that what they sign in with there, and is that where people are?"
-	case at == "password":
-		tried.Says = "Everything else is right. Type their password again."
+	switch at := trial.Stopped().Name; {
+	case at != "":
+		tried.Says = hintDirectory(at, to.after)
 	case name == "":
 		tried.Good, tried.Says = true, "It works so far. With somebody’s name, it says whether they would get in."
 	case here:
@@ -145,16 +153,13 @@ func (s *Service) TryOIDC(ctx context.Context, changes map[string]string) (*Trie
 		return nil, err
 	}
 	tried := &Tried{Steps: one.Try(ctx)}
-	switch stoppedAt(tried.Steps) {
-	case "reach":
-		tried.Says = fmt.Sprintf("Is the issuer right, and may this server reach port %s there?", portOf(to.after.OIDC.Issuer))
-	case "discover":
-		tried.Says = "Is that the address that its .well-known/openid-configuration is under?"
-	default:
-		tried.Good, tried.Says = sentTo("there", to.after.OIDC.Roles)
-		if tried.Good && to.known != "" {
-			tried.Says += " The client secret is only tried when somebody does."
-		}
+	if at := tried.Steps.Stopped().Name; at != "" {
+		tried.Says = hintIssuer(at, to.after)
+		return tried, nil
+	}
+	tried.Good, tried.Says = sentTo("there", to.after.OIDC.Roles)
+	if tried.Good && to.known != "" {
+		tried.Says += " The client secret is only tried when somebody does."
 	}
 	return tried, nil
 }
@@ -167,17 +172,12 @@ func (s *Service) TrySAML(ctx context.Context, changes map[string]string) (*Trie
 	}
 	trial, found := one.Try(ctx)
 	tried := &Tried{Steps: trial}
-	switch stoppedAt(trial) {
-	case "metadata":
-		tried.Says = fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(to.after.SAML.MetadataAddress))
-	case "provider":
-		tried.Says = "Is that the metadata of your identity provider?"
-	case "certificate":
-		tried.Says = "Your identity provider needs a certificate that is good today, and has to say so in its metadata."
-	default:
-		_, there, _ := strings.Cut(found.SignIn, "://")
-		tried.Good, tried.Says = sentTo("to "+there, to.after.SAML.Roles)
+	if at := trial.Stopped().Name; at != "" {
+		tried.Says = hintProvider(at, to.after)
+		return tried, nil
 	}
+	_, there, _ := strings.Cut(found.SignIn, "://")
+	tried.Good, tried.Says = sentTo("to "+there, to.after.SAML.Roles)
 	return tried, nil
 }
 

@@ -27,6 +27,7 @@ import (
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/settings"
+	"github.com/gonetboot/netboot/services/signin"
 	service "github.com/gonetboot/netboot/services/ways"
 )
 
@@ -58,10 +59,25 @@ type health struct {
 	Since   *time.Time    `json:"since"` // it has been like that
 	Asking  bool          `json:"asking"`
 
-	// What does not work, while it does not: the step by its name, and in words.
-	Step   string `json:"step"`
-	Title  string `json:"title"`
-	Detail string `json:"detail"`
+	// How far one comes with it while it does not work, and what to look at then.
+	Steps []step `json:"steps"`
+	Says  string `json:"says"`
+}
+
+// step is one of the things that are gone through to see whether a way works.
+type step struct {
+	Name   string       `json:"name"`
+	State  signin.State `json:"state"`
+	Title  string       `json:"title"`
+	Detail string       `json:"detail"`
+}
+
+func newSteps(trial signin.Trial) []step {
+	steps := make([]step, len(trial))
+	for i, one := range trial {
+		steps[i] = step(one)
+	}
+	return steps
 }
 
 func newWay(is service.Way) way {
@@ -69,7 +85,7 @@ func newWay(is service.Way) way {
 		Kind: is.Source, On: is.On, SetUp: is.SetUp, Name: is.Button,
 		Health: health{
 			State: is.State, AskedAt: known(is.AskedAt), Since: known(is.Since), Asking: is.Asking,
-			Step: is.Step.Name, Title: is.Step.Title, Detail: is.Step.Detail,
+			Steps: newSteps(is.Steps), Says: is.Says,
 		},
 	}
 }
@@ -101,6 +117,7 @@ type certificate struct {
 	From   time.Time `json:"from"`
 	Until  time.Time `json:"until"`
 	SHA256 string    `json:"sha256"`
+	PEM    string    `json:"pem"`
 }
 
 // of is the way that an address is about. For what is none, it says so and answers false.
@@ -126,7 +143,7 @@ func (h *Handler) send(c *gin.Context, source models.Source) {
 	if source == models.SourceSAML {
 		// One that cannot be read is why the way does not work, which is said there.
 		if is, err := h.ways.Certificate(); err == nil && is != nil {
-			body.Certificate = &certificate{From: is.From, Until: is.Until, SHA256: is.SHA256}
+			body.Certificate = &certificate{From: is.From, Until: is.Until, SHA256: is.SHA256, PEM: is.PEM}
 		}
 	}
 	response.OK(c, body)

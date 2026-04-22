@@ -45,6 +45,8 @@ type kind struct {
 	// open makes a client of what is in the settings and of the secret, or says what is wrong with
 	// which of the settings.
 	open func(v settings.Values, known string, log *slog.Logger) (client, error)
+	// hint is what to look at when somebody tries it and does not get past a step.
+	hint func(step string, v settings.Values) string
 
 	secret secretKind
 
@@ -68,6 +70,7 @@ var kinds = []kind{
 		known:  func(v settings.Values) bool { return v.OIDC.Issuer != "" || v.OIDC.ClientID != "" },
 		button: func(v settings.Values) string { return cmp.Or(v.OIDC.Name, "Single sign-on") },
 		open:   openIssuer,
+		hint:   hintIssuer,
 		secret: secretKind{
 			name: "oidc_client_secret", section: settings.OIDCSecret,
 			is:   func(v settings.Values) settings.Secret { return v.OIDC.ClientSecret },
@@ -82,6 +85,7 @@ var kinds = []kind{
 		known:  func(v settings.Values) bool { return v.Directory.Address != "" || v.Directory.Base != "" },
 		button: func(settings.Values) string { return "" },
 		open:   openDirectory,
+		hint:   hintDirectory,
 		secret: secretKind{
 			name: "directory_bind_password", section: settings.DirectoryPassword,
 			is: func(v settings.Values) settings.Secret { return v.Directory.BindPassword },
@@ -101,6 +105,7 @@ var kinds = []kind{
 		known:  func(v settings.Values) bool { return v.SAML.MetadataAddress != "" || v.SAML.Metadata != "" },
 		button: func(v settings.Values) string { return cmp.Or(v.SAML.Name, "SAML") },
 		open:   openProvider,
+		hint:   hintProvider,
 		secret: secretKind{
 			name: "saml_private_key", // which nobody types, so it is in no section
 			is:   func(v settings.Values) settings.Secret { return v.SAML.Key },

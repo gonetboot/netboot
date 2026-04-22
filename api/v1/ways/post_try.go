@@ -38,13 +38,6 @@ type tried struct {
 	Says  string `json:"says"`
 }
 
-type step struct {
-	Name   string       `json:"name"`
-	State  signin.State `json:"state"`
-	Title  string       `json:"title"`
-	Detail string       `json:"detail"`
-}
-
 // PostTry tries a way as it would be with some settings, and changes nothing.
 func (h *Handler) PostTry(c *gin.Context) {
 	source, ok := h.of(c)
@@ -60,11 +53,7 @@ func (h *Handler) PostTry(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	body := tried{Steps: []step{}, Good: is.Good, Says: is.Says}
-	for _, one := range is.Steps {
-		body.Steps = append(body.Steps, step(one))
-	}
-	response.OK(c, body)
+	response.OK(c, tried{Steps: newSteps(is.Steps), Good: is.Good, Says: is.Says})
 }
 
 func (h *Handler) try(c *gin.Context, source models.Source, req tryRequest) (*service.Tried, error) {

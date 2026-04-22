@@ -17,7 +17,6 @@ import (
 	"context"
 	"log/slog"
 	"reflect"
-	"slices"
 	"sync"
 	"time"
 
@@ -42,8 +41,10 @@ const (
 type Health struct {
 	State   State
 	AskedAt time.Time
-	Since   time.Time   // it has been like that
-	Step    signin.Step // that it does not get past, when it fails
+	Since   time.Time // it has been like that
+	// Steps is how far one comes with it while it fails, and Says what to look at then.
+	Steps signin.Trial
+	Says  string
 	// Asking is that it is being asked, so that there will be news in a moment.
 	Asking bool
 }
@@ -103,8 +104,8 @@ func (w *way) take(values settings.Values, open func() (client, error)) {
 	made, err := open()
 	if err != nil {
 		w.set.wrong = err
-		w.health = Health{State: Failing, Since: time.Now(), Step: signin.Step{
-			Name: "settings", State: signin.Failed, Title: "It can’t be used as it is set up", Detail: apierr.Message(err),
+		w.health = Health{State: Failing, Since: time.Now(), Steps: signin.Trial{
+			{Name: "settings", State: signin.Failed, Title: "It can’t be used as it is set up", Detail: apierr.Message(err)},
 		}}
 		w.log.Warn("a way to sign in cannot be used as it is set up", "error", err)
 		return
@@ -164,16 +165,16 @@ func (w *way) found(set *setUp, trial signin.Trial) {
 	if w.set != set {
 		return
 	}
-	is := Health{State: Working, AskedAt: time.Now()}
-	if i := slices.IndexFunc(trial, func(step signin.Step) bool { return step.State == signin.Failed }); i >= 0 {
-		is.State, is.Step = Failing, trial[i]
+	is, at := Health{State: Working, AskedAt: time.Now()}, trial.Stopped()
+	if at.Name != "" {
+		is.State, is.Steps, is.Says = Failing, trial, w.kind.hint(at.Name, set.values)
 	}
 	was := w.health
 	switch is.Since = is.AskedAt; {
 	case is.State == was.State:
 		is.Since = was.Since
 	case is.State == Failing:
-		w.log.Warn("a way to sign in does not work", "why", is.Step.Title, "detail", is.Step.Detail)
+		w.log.Warn("a way to sign in does not work", "why", at.Title, "detail", at.Detail)
 	case was.State == Failing:
 		w.log.Info("a way to sign in works again")
 	}

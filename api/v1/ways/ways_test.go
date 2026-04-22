@@ -60,9 +60,8 @@ type way struct {
 		AskedAt *time.Time `json:"asked_at"`
 		Since   *time.Time
 		Asking  bool
-		Step    string
-		Title   string
-		Detail  string
+
+		tried
 	}
 
 	Settings, Fixed body
@@ -70,7 +69,7 @@ type way struct {
 	Address         string
 	Certificate     *struct {
 		From, Until time.Time
-		SHA256      string
+		SHA256, PEM string
 	}
 }
 
@@ -294,6 +293,7 @@ func TestAnAdminSetsSAMLUp(t *testing.T) {
 	is = apptest.Read[way](admin.Survive("POST", all+"/saml/key", body{}).Is(200))
 	first := is.Certificate
 	check.True(t, "what it says", time.Since(first.From) > 0 && time.Until(first.Until) > 9*365*24*time.Hour && len(first.SHA256) == 95)
+	check.True(t, "it can be copied", strings.HasPrefix(first.PEM, "-----BEGIN CERTIFICATE-----\n"))
 	check.True(t, "nothing else is set up", !is.SetUp && !is.On)
 	file := admin.Get(metadata).Is(200)
 	check.Equal(t, "what it is", []string{file.Header.Get("Content-Type"), file.Header.Get("Content-Disposition")},
@@ -324,7 +324,7 @@ func TestACertificateThatCannotBeReadIsSaid(t *testing.T) {
 		c.Settings = body{"SAML_ENABLED": "true", "SAML_PRIVATE_KEY": "none", "SAML_CERTIFICATE": "none", "SAML_METADATA_URL": "https://id.example.net", "SAML_ROOT_URL": "https://boot.example.net"}
 	})
 	is := apptest.Read[way](admin.Get(all + "/saml").Is(200))
-	check.Equal(t, "how it is", []any{is.Health.State, is.Health.Title, is.Certificate == nil}, []any{"failing", "It can’t be used as it is set up", true})
+	check.Equal(t, "how it is", []any{is.Health.State, is.Health.Steps[0].Title, is.Health.how(), is.Certificate == nil}, []any{"failing", "It can’t be used as it is set up", "settings failed", true})
 }
 
 // The server runs here, so that it looks after its ways by itself.
@@ -351,10 +351,12 @@ func TestAWayThatDoesNotWorkIsSeenWithoutAnybodyAsking(t *testing.T) {
 		check.True(t, "it is asked", time.Since(began) < 20*time.Second)
 		is = apptest.Read[way](admin.Get(all + "/oidc").Is(200))
 	}
-	check.Equal(t, "what does not work", []string{is.Health.Step, is.Health.Title}, []string{"discover", "It does not say how people sign in"})
-	check.Contains(t, is.Health.Detail, "502")
+	check.Equal(t, "how far one comes", is.Health.how(), "reach passed, discover failed")
+	check.Equal(t, "what does not work", is.Health.Steps[1].Title, "It does not say how people sign in")
+	check.Contains(t, is.Health.Steps[1].Detail, "502")
+	check.Equal(t, "what to look at", is.Health.Says, "Is that the address that its .well-known/openid-configuration is under?")
 	up.Store(true)
 	got := apptest.Read[overview](admin.Post(all, nil).Is(200))
 	check.Equal(t, "how it is when it is asked again", got.Ways[0].Health.State, "working")
-	check.Equal(t, "what is wrong then", got.Ways[0].Health.Title+got.Ways[0].Health.Detail, "")
+	check.Equal(t, "what is wrong then", got.Ways[0].Health.how()+got.Ways[0].Health.Says, "")
 }

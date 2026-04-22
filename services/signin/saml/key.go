@@ -76,6 +76,7 @@ type Certificate struct {
 	From   time.Time
 	Until  time.Time
 	SHA256 string // such as 7C:41:9A:E2, but all of it
+	PEM    string // the certificate itself, of this server's own
 }
 
 // About is what the certificate of a key says.
@@ -88,7 +89,10 @@ func (k Key) About() (Certificate, error) {
 	if err != nil {
 		return Certificate{}, fmt.Errorf("read this server's certificate: %w", err)
 	}
-	return about(certificate), nil
+	is := about(certificate)
+	// It is written anew: whoever set it where the server starts may have put the key beside it.
+	is.PEM = string(pem.EncodeToMemory(&pem.Block{Type: block.Type, Bytes: certificate.Raw}))
+	return is, nil
 }
 
 func about(one *x509.Certificate) Certificate {

@@ -55,6 +55,16 @@ func (t Trial) Of(name string) State {
 	return NotReached
 }
 
+// Stopped is the step that it did not get past, or none.
+func (t Trial) Stopped() (at Step) {
+	for _, step := range t {
+		if step.State == Failed {
+			return step
+		}
+	}
+	return at
+}
+
 // Pass says that the next step went well.
 func (t Trial) Pass(title, detail string) { t.next(Passed, title, detail) }
 
