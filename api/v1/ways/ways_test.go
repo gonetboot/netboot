@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -325,6 +326,40 @@ func TestACertificateThatCannotBeReadIsSaid(t *testing.T) {
 	})
 	is := apptest.Read[way](admin.Get(all + "/saml").Is(200))
 	check.Equal(t, "how it is", []any{is.Health.State, is.Health.Steps[0].Title, is.Health.how(), is.Certificate == nil}, []any{"failing", "It can’t be used as it is set up", "settings failed", true})
+}
+
+// The key that all of it is sealed with lies beside the folder that any machine can fetch from.
+func TestNobodyFetchesTheKeyThatSecretsAreSealedWith(t *testing.T) {
+	var data string
+	server, admin := start(t, func(c *config.Config) { data = c.DataDir })
+	admin.Patch(all+"/directory", directoryAt(company(t).Address())).Is(200)
+	key := strings.TrimSpace(string(check.Must[[]byte](t)(os.ReadFile(filepath.Join(data, "auth-encryption.key")))))
+	check.Equal(t, "how long it is", len(key), 44)
+
+	check.OK(t, os.WriteFile(filepath.Join(data, "media", "vmlinuz"), []byte("a kernel"), 0o600))
+	check.Equal(t, "what machines do fetch", string(server.Client().Get("/media/vmlinuz").Is(200).Body), "a kernel")
+
+	const file = "auth-encryption.key"
+	for _, path := range []string{
+		"/media/" + file, "/media/../" + file, "/media/%2e%2e/" + file, "/media/%2e%2e%2f" + file, "/media/..%5c" + file, "/media//" + filepath.Join(data, file),
+		"/media/debian/../../" + file, "/boot/../" + file, "/" + file, "/../" + file, "/data/" + file, "/assets/../../" + file,
+	} {
+		for _, who := range []*apptest.Client{server.Client(), admin} {
+			if answer := who.Get(path); strings.Contains(string(answer.Body), key) {
+				t.Errorf("%s has the key", path)
+			}
+		}
+	}
+	check.Lacks(t, string(admin.Get(all).Is(200).Body)+string(admin.Get(all+"/directory").Is(200).Body)+string(admin.Get("/api/v1/settings/general").Is(200).Body)+server.Said(), key)
+}
+
+// What a cloud keeps for its own computers is at such an address, and an answer that is no
+// metadata is shown to whoever tries it.
+func TestNoTrialReadsWhatOnlyThisServerCanReach(t *testing.T) {
+	_, admin := start(t)
+	is := apptest.Read[tried](admin.Post(all+"/saml/try", map[string]any{"settings": body{"saml_metadata_url": "http://169.254.169.254/latest/meta-data/iam/security-credentials/"}}).Is(200))
+	check.Equal(t, "how far it comes", is.how(), "metadata failed, provider not_reached, certificate not_reached")
+	check.Contains(t, is.Steps[0].Detail, "169.254.169.254 is not an address that anything is fetched from.")
 }
 
 // The server runs here, so that it looks after its ways by itself.

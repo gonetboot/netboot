@@ -51,7 +51,7 @@ type Client struct {
 // is there.
 func New(fromHere bool) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // it is one
-	transport.DialContext = (&net.Dialer{Timeout: connectFor, Control: guard(fromHere)}).DialContext
+	transport.DialContext = (&net.Dialer{Timeout: connectFor, Control: Guard(fromHere)}).DialContext
 	transport.ResponseHeaderTimeout = answerFor
 	// A file is wanted as it is. Packed on the way it has another size, and no place to go on
 	// from.
@@ -59,11 +59,11 @@ func New(fromHere bool) *Client {
 	return &Client{transport: transport, silence: silentFor}
 }
 
-// guard refuses to connect to what an address must not lead to. It is asked about each number
+// Guard refuses to connect to what an address must not lead to. It is asked about each number
 // at the moment of connecting to it, so neither a redirect gets around it nor a name that
 // stands for another number the second time. Private networks are where most mirrors of
 // somebody's own are, and stay open.
-func guard(fromHere bool) func(network, address string, _ syscall.RawConn) error {
+func Guard(fromHere bool) func(network, address string, _ syscall.RawConn) error {
 	return func(_, address string, _ syscall.RawConn) error {
 		at, err := netip.ParseAddrPort(address)
 		if err != nil {

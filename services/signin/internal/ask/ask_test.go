@@ -193,6 +193,28 @@ func TestAProviderCanSendOnToWhatIsToBeRead(t *testing.T) {
 	check.Fails(t, err, "not encrypted")
 }
 
+// A cloud hands out passwords of its own at an address that only its computers can reach. Neither
+// whoever sets a provider up gets to read what is at such a one, nor does a provider that sends
+// this server there.
+func TestNothingIsAskedThatOnlyThisServerCanReach(t *testing.T) {
+	t.Parallel()
+	var port string
+	server := serve(t, false, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/on" {
+			http.Redirect(w, r, "http://169.254.169.254/latest/meta-data", http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "here")
+	})
+	_, port, _ = net.SplitHostPort(server.Listener.Addr().String())
+	who := client(t)
+	check.Equal(t, "a provider on this computer", string(check.Must[[]byte](t)(ask.Get(t.Context(), who, server.URL))), "here")
+	for _, address := range []string{"http://0.0.0.0:" + port, "http://169.254.169.254/latest/meta-data", "http://[::ffff:169.254.169.254]/", "http://[fe80::1]/", server.URL + "/on"} {
+		_, err := ask.Get(t.Context(), who, address)
+		check.Fails(t, err, "is not an address that anything is fetched from")
+	}
+}
+
 func TestWhatIsSentAlongGoesToNobodyElse(t *testing.T) {
 	t.Parallel()
 	server := serve(t, false, func(w http.ResponseWriter, r *http.Request) {

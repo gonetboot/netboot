@@ -90,7 +90,7 @@ func New(s Settings) (*Directory, error) {
 		address = &url.URL{}
 	}
 	d := &Directory{
-		dial:      (&net.Dialer{}).DialContext,
+		dial:      ask.Dialer(0).DialContext,
 		host:      address.Hostname(),
 		port:      address.Port(),
 		encrypted: address.Scheme == "ldaps",

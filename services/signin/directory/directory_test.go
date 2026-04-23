@@ -251,6 +251,14 @@ func TestADirectoryThatDoesNotAnswerIsNotWaitedForWithoutEnd(t *testing.T) {
 	check.Equal(t, "the code", apierr.CodeOf(err), apierr.Code(""))
 }
 
+func TestADirectoryIsNotWhereOnlyThisServerCanReach(t *testing.T) {
+	t.Parallel()
+	d := open(t, directory.Settings{Address: "ldap://169.254.169.254:80", Base: people, BindAccount: account, BindPassword: bindPW})
+	_, err := d.SignIn(t.Context(), "farah", farahPW)
+	check.Code(t, err, apierr.CodeUnavailable)
+	check.Fails(t, err, "is not an address that anything is fetched from")
+}
+
 func TestTheDirectoryHasToShowWhoItIs(t *testing.T) {
 	t.Parallel()
 	for what, change := range map[string]func(*ldapserver.Config, *directory.Settings){

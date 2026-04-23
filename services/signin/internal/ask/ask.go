@@ -33,6 +33,7 @@ import (
 	"unicode"
 
 	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/services/fetch"
 )
 
 // What a provider gets, before it counts as one that does not answer.
@@ -84,11 +85,17 @@ func OnTheWeb(text string) (address *url.URL, ok bool) {
 	return address, (address.Scheme == "https" || address.Scheme == "http") && address.Hostname() != ""
 }
 
+// Dialer connects to providers. One can be on this computer itself, but not where a cloud keeps
+// what is only for its own computers.
+func Dialer(wait time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: wait, Control: fetch.Guard(true)}
+}
+
 // Client is for one provider. It keeps no connection open: people sign in too seldom for that.
 func Client(trust *tls.Config) *http.Client {
 	transport := &http.Transport{
 		Proxy:                  http.ProxyFromEnvironment,
-		DialContext:            (&net.Dialer{Timeout: toConnect}).DialContext,
+		DialContext:            Dialer(toConnect).DialContext,
 		TLSClientConfig:        trust,
 		DisableKeepAlives:      true,
 		MaxResponseHeaderBytes: largestHeader,
