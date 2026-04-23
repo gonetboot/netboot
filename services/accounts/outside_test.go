@@ -297,6 +297,23 @@ func TestWhoComesTwiceAtOnceGetsOneAccount(t *testing.T) {
 	check.True(t, "there was another", !first)
 	check.OK(t, h.db.Callback().Create().Remove("test:first"))
 
+	// Some engines show what others write while one is still looking, so here is one that comes
+	// between looking for the person and looking for their name.
+	between := false
+	check.OK(t, h.db.Callback().Query().After("gorm:query").Register("test:between", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*models.User); ok && !between && errors.Is(tx.Error, gorm.ErrRecordNotFound) {
+			between = true
+			subject, _ := tx.Statement.Vars[1].(string)
+			twin := models.User{Username: "dana", Source: models.SourceOIDC, Subject: &subject, Role: models.RoleOperator}
+			another := tx.Session(&gorm.Session{NewDB: true})
+			another.Error = nil // It has the one of what was looked for.
+			check.OK(t, another.Create(&twin).Error)
+		}
+	}))
+	h.comes(ben(func(o *accounts.Outsider) { o.Subject, o.Username = "8", "dana" }))
+	check.True(t, "there was another then too", between)
+	check.OK(t, h.db.Callback().Query().Remove("test:between"))
+
 	var group sync.WaitGroup
 	for range 6 {
 		group.Go(func() {
@@ -305,7 +322,7 @@ func TestWhoComesTwiceAtOnceGetsOneAccount(t *testing.T) {
 		})
 	}
 	group.Wait()
-	check.Equal(t, "how many accounts there are", len(h.everybody()), 3)
+	check.Equal(t, "how many accounts there are", len(h.everybody()), 4)
 }
 
 func TestWhatSomebodyWouldBeIsSaidWithoutAnythingComingOfIt(t *testing.T) {

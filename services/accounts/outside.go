@@ -101,11 +101,12 @@ func (s *Service) WouldBe(ctx context.Context, who Outsider) (*models.User, erro
 	return to.user, to.refused
 }
 
-// orAgain changes accounts, and does it all over when a name or a subject has just been taken:
-// somebody came twice at the same moment, or two people came with one name. Now that shows.
+// orAgain changes accounts, and does it all over when a name or a subject is taken: somebody may
+// have come twice at the same moment, and have that name themselves by now. Whoever does not is
+// refused the second time as well.
 func (s *Service) orAgain(ctx context.Context, do func(tx *gorm.DB) error) error {
 	err := db.InTx(ctx, s.db, do)
-	if db.IsDuplicateKey(err) {
+	if db.IsDuplicateKey(err) || errors.Is(err, errTaken) {
 		err = db.InTx(ctx, s.db, do)
 	}
 	return err
