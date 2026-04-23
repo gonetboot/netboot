@@ -46,7 +46,7 @@ func (p *Provider) Try(ctx context.Context) (signin.Trial, Found) {
 	}
 	doc, err := open(raw)
 	if err != nil {
-		trial.Fail("This is not metadata", ask.Why(err))
+		trial.Fail("It answers with something that is not metadata", ask.Why(err))
 		return trial, Found{}
 	}
 	trial.Pass("Read its metadata", p.from)
@@ -64,7 +64,7 @@ func (p *Provider) Try(ctx context.Context) (signin.Trial, Found) {
 	}
 	good, err := says.good()
 	if err != nil {
-		trial.Fail("Nothing that it signs can be checked", ask.Why(err))
+		trial.Fail("It shows no certificate that can be used", ask.Why(err))
 		return trial, found
 	}
 	last := good[0].NotAfter

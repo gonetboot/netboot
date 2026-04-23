@@ -76,9 +76,9 @@ func TestATrialSaysWhereItEndedAndWhy(t *testing.T) {
 		detail string
 	}{
 		"it is not there":           {samlidp.Config{Instead: answers(http.StatusNotFound, "")}, 0, "It does not give its metadata", "404 Not Found at HERE"},
-		"it is a page":              {samlidp.Config{Instead: answers(http.StatusOK, "<html></html>")}, 0, "This is not metadata", `it begins with "html", and metadata with an EntityDescriptor`},
-		"it is nothing":             {samlidp.Config{Instead: answers(http.StatusOK, "")}, 0, "This is not metadata", "it is not one XML document"},
-		"it is of a service":        {samlidp.Config{Says: swap(t, "IDPSSODescriptor", "SPSSODescriptor")}, 0, "This is not metadata", "IDPSSODescriptor ends where SPSSODescriptor should"},
+		"it is a page":              {samlidp.Config{Instead: answers(http.StatusOK, "<html></html>")}, 0, "It answers with something that is not metadata", `it begins with "html", and metadata with an EntityDescriptor`},
+		"it is nothing":             {samlidp.Config{Instead: answers(http.StatusOK, "")}, 0, "It answers with something that is not metadata", "it is not one XML document"},
+		"it is of a service":        {samlidp.Config{Says: swap(t, "IDPSSODescriptor", "SPSSODescriptor")}, 0, "It answers with something that is not metadata", "IDPSSODescriptor ends where SPSSODescriptor should"},
 		"it is of many":             {samlidp.Config{Says: group(wiki, second)}, 1, none, "it describes 2 identity providers, and only one can be used"},
 		"it is of nobody":           {samlidp.Config{Says: func(string) string { return string(this(t).Metadata()) }}, 1, none, "nobody can sign in at what it describes. The metadata of this server is for the provider, and here goes the provider’s"},
 		"it has no name":            {samlidp.Config{Says: swap(t, ` entityID="`, ` xmlns:x="urn:x" x:entityID="`)}, 1, none, "it does not say what the provider is called"},
@@ -87,13 +87,13 @@ func TestATrialSaysWhereItEndedAndWhy(t *testing.T) {
 		"it takes them too far":     {samlidp.Config{Says: swap(t, `/sso"`, `/sso?`+strings.Repeat("a", 2000)+`"`)}, 1, none, "it has no address that a browser can be sent to with a request (HTTP-Redirect)"},
 		"its certificate is cut":    {samlidp.Config{Says: only("<ds:X509Certificate>MIIC</ds:X509Certificate>")}, 1, none, "a certificate in it is not to be read: x509: malformed certificate"},
 		"its certificate is spoilt": {samlidp.Config{Says: only("<ds:X509Certificate>M…C</ds:X509Certificate>")}, 1, none, "a certificate in it is not to be read: illegal base64 data at input byte 1"},
-		"it has no certificate":     {samlidp.Config{Says: only("")}, 2, "Nothing that it signs can be checked", "it has no certificate to sign with"},
+		"it has no certificate":     {samlidp.Config{Says: only("")}, 2, "It shows no certificate that can be used", "it has no certificate to sign with"},
 		"its certificate is old": {samlidp.Config{Says: only(certificate(t, "old", now.AddDate(-2, 0, 0), time.Date(2000, time.March, 1, 0, 0, 0, 0, time.UTC)))}, 2,
-			"Nothing that it signs can be checked", "its certificate was good until March 1, 2000"},
+			"It shows no certificate that can be used", "its certificate was good until March 1, 2000"},
 		"its certificate is for later": {samlidp.Config{Says: only(certificate(t, "new", time.Date(2100, time.March, 1, 0, 0, 0, 0, time.UTC), time.Date(2101, time.March, 1, 0, 0, 0, 0, time.UTC)))}, 2,
-			"Nothing that it signs can be checked", "its certificate is good from March 1, 2100 on"},
+			"It shows no certificate that can be used", "its certificate is good from March 1, 2100 on"},
 		"its key is of another kind": {samlidp.Config{Says: only(certificate(t, "curves", now.AddDate(-1, 0, 0), now.AddDate(1, 0, 0)))}, 2,
-			"Nothing that it signs can be checked", "its key is one for ECDSA, and only what is signed with RSA can be checked"},
+			"It shows no certificate that can be used", "its key is one for ECDSA, and only what is signed with RSA can be checked"},
 	} {
 		provider, sends := serve(t, one.config)
 		trial, _ := sends.Try(t.Context())
