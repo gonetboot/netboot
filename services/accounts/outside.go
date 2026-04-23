@@ -277,19 +277,23 @@ func emailOf(who Outsider) string {
 	return email
 }
 
-// People is some of those who have an account, for a sentence about them.
+// People is some of those who can sign in, for a sentence about them.
 type People struct {
 	Names []string // the first few
 	Total int64
 }
 
-// BySource is who has their password where.
+// BySource is who can sign in with a password that is kept where. Whoever is stopped, or is in
+// none of the groups any more, cannot.
 func (s *Service) BySource(ctx context.Context) (map[models.Source]People, error) {
-	const few = 3
+	const few = 4
 	from := map[models.Source]People{}
 	for _, source := range []models.Source{models.SourceLocal, models.SourceDirectory, models.SourceOIDC, models.SourceSAML} {
 		var people People
-		theirs := func() *gorm.DB { return s.db.WithContext(ctx).Model(&models.User{}).Where("source = ?", source) }
+		theirs := func() *gorm.DB {
+			return s.db.WithContext(ctx).Model(&models.User{}).
+				Where("source = ? AND disabled = ? AND role <> ?", source, false, models.Role(0))
+		}
 		if err := theirs().Count(&people.Total).Error; err != nil {
 			return nil, err
 		}

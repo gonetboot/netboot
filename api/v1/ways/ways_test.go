@@ -144,7 +144,7 @@ func TestAnAdminSeesEveryWayAndWhoUsesIt(t *testing.T) {
 	is := got.Ways[1]
 	check.Equal(t, "how it is", []any{is.On, is.SetUp, is.Name, is.Health.State, is.Health.Asking}, []any{true, true, "", "working", false})
 	check.True(t, "by what", time.Since(*is.Health.AskedAt) < time.Minute && time.Since(*is.Health.Since) < time.Minute)
-	check.Equal(t, "who uses it", is.People.Names, []string{"ben", "carla", "dmitri"})
+	check.Equal(t, "who uses it", is.People.Names, []string{"ben", "carla", "dmitri", "erin"})
 	check.Equal(t, "how many do", is.People.Total, 4)
 	check.True(t, "where the key is", strings.HasSuffix(*got.EncryptedWith, "/auth-encryption.key"))
 	check.OK(t, second(os.Stat(*got.EncryptedWith)))

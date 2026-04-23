@@ -352,11 +352,22 @@ func TestItIsSaidWhoComesFromWhere(t *testing.T) {
 	}
 	h.comes(ben())
 	h.comes(ben(func(o *accounts.Outsider) { o.Source = models.SourceSAML; o.Username = "carla" }))
+
+	// Neither of these can sign in.
+	stopped := h.add("dana", models.RoleAdmin)
+	check.OK(t, h.db.Model(stopped).Update("disabled", true).Error)
+	left := func(role models.Role) accounts.Outsider {
+		return ben(func(o *accounts.Outsider) { o.Subject, o.Username, o.Role = "7", "abel", role })
+	}
+	h.comes(left(models.RoleViewer))
+	_, err := h.letIn(left(0))
+	check.Fails(t, err, "not in a group")
+
 	faults := testsupport.FaultsIn(t, h.db)
 	var from map[models.Source]accounts.People
 	faults.Each(t, func() (err error) { from, err = h.BySource(t.Context()); return err })
 	check.Equal(t, "who", from, map[models.Source]accounts.People{
-		models.SourceLocal: {Names: []string{"alice", "dmitri", "erin"}, Total: 5}, models.SourceDirectory: {},
+		models.SourceLocal: {Names: []string{"alice", "dmitri", "erin", "frank"}, Total: 5}, models.SourceDirectory: {},
 		models.SourceOIDC: {Names: []string{"ben"}, Total: 1}, models.SourceSAML: {Names: []string{"carla"}, Total: 1},
 	})
 }
