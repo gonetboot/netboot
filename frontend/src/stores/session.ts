@@ -28,11 +28,27 @@ export interface Setup {
   open: boolean;
 }
 
+// Way is a button for people who have an account at a provider. A directory has none: its people use the ordinary form.
+export interface Way {
+  kind: Extract<Source, "oidc" | "saml">;
+  name: string; // what the button says
+}
+
+interface Door {
+  setup: Setup;
+  ways: Way[];
+  refused: { message: string } | null; // why somebody is back from their provider and not signed in, which is said once
+  me: Me | null;
+}
+
 export const useSessionStore = defineStore("session", () => {
   const me = ref<Me | null>(null); // nobody
   const setup = ref<Setup>({ needed: false, open: false });
+  const ways = ref<Way[]>([]);
+  const refused = ref(""); // why, in words
   const trouble = ref(""); // why neither is known, in words
   let known = false;
+  let waysAreOld = false; // somebody was signed in since they were read, who may have changed them
   let asking: Promise<void> | null = null;
 
   // know asks the server both, the first time, and has them in memory from then on. Several who ask at once share one
@@ -55,9 +71,23 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   async function ask(): Promise<void> {
-    const door = await call<{ setup: Setup; me: Me | null }>("GET", "/auth");
+    const door = await call<Door>("GET", "/auth");
     setup.value = door.setup;
+    ways.value = door.ways;
+    refused.value = door.refused?.message ?? "";
     me.value = door.me;
+  }
+
+  // lookAgain is for the sign-in page, which may come after somebody who has changed the ways to sign in. When they cannot
+  // be read, those that are known have to do.
+  async function lookAgain(): Promise<void> {
+    if (!waysAreOld) return;
+    waysAreOld = false;
+    try {
+      ways.value = (await call<Door>("GET", "/auth")).ways;
+    } catch {
+      waysAreOld = true;
+    }
   }
 
   // again asks once more, for when something about them has changed.
@@ -72,6 +102,7 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   async function signIn(username: string, password: string, remember: boolean): Promise<void> {
+    refused.value = "";
     me.value = await call<Me>("POST", "/auth/sign-in", { username, password, remember });
   }
 
@@ -94,6 +125,7 @@ export const useSessionStore = defineStore("session", () => {
 
   function forget(): void {
     me.value = null;
+    waysAreOld = true;
   }
 
   // can says whether whoever is signed in may do what takes this role.
@@ -101,7 +133,21 @@ export const useSessionStore = defineStore("session", () => {
 
   onScopeDispose(onUnauthorized(forget));
 
-  return { me, setup, trouble, know, again, setUp, signIn, changePassword, signOut, can };
+  return {
+    me,
+    setup,
+    ways,
+    refused,
+    trouble,
+    know,
+    again,
+    lookAgain,
+    setUp,
+    signIn,
+    changePassword,
+    signOut,
+    can,
+  };
 });
 
 if (import.meta.hot) {

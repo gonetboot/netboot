@@ -27,7 +27,7 @@ async function leads(auth: Answer, ...addresses: string[]): Promise<Record<strin
 
 describe("where an address leads", () => {
   it("is to setting up, for as long as nobody has an account", async () => {
-    const auth = { setup: { needed: true, open: true }, me: null };
+    const auth = { ...NOBODY, setup: { needed: true, open: true } };
     expect(Object.values(await leads(auth, "/machines", "/login", "/setup"))).toEqual(["/setup", "/setup", "/setup"]);
   });
 

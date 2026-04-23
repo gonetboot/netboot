@@ -54,6 +54,27 @@ describe("the session", () => {
     expect(session.me).toBeNull();
   });
 
+  it("reads the ways to sign in again after somebody who may have changed them, and only then", async () => {
+    const way = { kind: "oidc", name: "Single sign-on" };
+    const server = serve({ "GET /auth": { ...signedIn(), ways: [way] }, "POST /auth/sign-out": undefined });
+    const session = useSessionStore();
+    await session.know();
+    await session.lookAgain();
+    expect(server.asked).toHaveBeenCalledOnce();
+    await session.signOut();
+
+    // Until they can be read, those that are known have to do.
+    delete server.answers["GET /auth"];
+    await session.lookAgain();
+    expect(session.ways).toEqual([way]);
+    server.answers["GET /auth"] = { ...signedIn({ username: "ben" }), ways: [] };
+    await session.lookAgain();
+    expect(session.ways).toEqual([]);
+    expect(session.me).toBeNull();
+    await session.lookAgain();
+    expect(server.asked).toHaveBeenCalledTimes(4);
+  });
+
   it("is over once any request is told so", async () => {
     serve({ "GET /auth": signedIn(), "GET /machines": refuse(401, "Sign in first.") });
     const session = useSessionStore();
