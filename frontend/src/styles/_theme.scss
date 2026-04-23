@@ -172,6 +172,7 @@ textarea.form-control:not([rows="1"]) {
   max-width: 66ch;
 }
 .invalid-feedback {
+  display: block; // it is only there when something is wrong, and that need not be the field right before it
   color: var(--nb-red-t);
   font-weight: 600;
 }
