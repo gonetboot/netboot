@@ -5,9 +5,17 @@ import { computed, useAttrs, useTemplateRef } from "vue";
 import BaseLabelled from "@/components/BaseLabelled.vue";
 
 // A field for more than one line. What else is said of it, such as rows, goes to the field itself, and a class to the
-// whole. Lines that mean something by themselves are not broken (lines).
+// whole. Lines that mean something by themselves are not broken (lines). As for a BaseField, a variable can set it (fixed).
 defineOptions({ inheritAttrs: false });
-defineProps<{ label: string; optional?: string; help?: string; wrong?: string; mono?: boolean; lines?: boolean }>();
+defineProps<{
+  label: string;
+  optional?: string;
+  help?: string;
+  wrong?: string;
+  fixed?: string;
+  mono?: boolean;
+  lines?: boolean;
+}>();
 const value = defineModel<string>({ required: true });
 
 const attrs = useAttrs();
@@ -24,6 +32,7 @@ defineExpose({ focus: () => field.value?.focus() });
     :optional="optional"
     :help="help"
     :wrong="wrong"
+    :fixed="fixed"
     :class="attrs.class"
   >
     <textarea
@@ -34,6 +43,7 @@ defineExpose({ focus: () => field.value?.focus() });
       autocapitalize="none"
       :spellcheck="!mono"
       :wrap="lines ? 'off' : undefined"
+      :disabled="!!fixed"
       v-bind="ofTheField"
       class="form-control"
       :class="{ 'is-invalid': wrong, 'nb-mono': mono }"

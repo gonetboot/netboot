@@ -8,6 +8,7 @@ import { same } from "@/utils/same";
 export interface Draft<T extends object> {
   draft: Ref<T>; // what the fields show
   changed: ComputedRef<number>; // how many of them are not as they are saved
+  changes: () => Partial<T>; // those, as they would be sent
   undo: () => void;
   save: () => Promise<boolean>; // says whether it worked, and never throws
   saving: Readonly<Ref<boolean>>;
@@ -37,9 +38,14 @@ export function useDraft<T extends object>(saved: () => T, send: (changes: Parti
   }
   watch(saved, (now) => take(now));
 
+  function changes(): Partial<T> {
+    const differ: Partial<T> = {};
+    for (const key of differing.value) differ[key] = copy(draft.value[key]);
+    return differ;
+  }
+
   const { run, busy, error, fields, clear } = useAction(async () => {
-    const sent: Partial<T> = {};
-    for (const key of differing.value) sent[key] = copy(draft.value[key]);
+    const sent = changes();
     take(await send(sent), sent);
   });
 
@@ -48,7 +54,8 @@ export function useDraft<T extends object>(saved: () => T, send: (changes: Parti
     draft.value = copy(base.value);
   }
 
-  return { draft, changed: computed(() => differing.value.length), undo, save: run, saving: busy, error, fields };
+  const changed = computed(() => differing.value.length);
+  return { draft, changed, changes, undo, save: run, saving: busy, error, fields };
 }
 
 // What is saved is what the server sends, so JSON holds all of it.

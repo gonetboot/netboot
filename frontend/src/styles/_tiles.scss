@@ -126,8 +126,11 @@
   .nb-need & {
     padding-top: px(16);
   }
-  :is(.nb-rows, .nb-apps) + & {
+  :is(.nb-rows, .nb-apps, .nb-given, .invalid-feedback) + & {
     padding-top: px(12);
+  }
+  .nb-facts + & {
+    padding-top: px(14);
   }
 }
 

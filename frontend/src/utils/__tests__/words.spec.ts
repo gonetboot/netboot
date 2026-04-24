@@ -32,6 +32,16 @@ describe("words", () => {
       "web1, web2, web3 and 2 more",
       "web1, web2, web3 and 1,200 more",
     ]);
+    expect(
+      [0, 1, 4, 5, 1203].map((all) => some(web(Math.min(all, 4)), all)),
+      "of those counted elsewhere",
+    ).toEqual([
+      "",
+      "web1",
+      "web1, web2, web3 and web4",
+      "web1, web2, web3 and 2 more",
+      "web1, web2, web3 and 1,200 more",
+    ]);
   });
 
   it("begin with a capital letter where they stand by themselves", () => {

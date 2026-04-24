@@ -34,6 +34,8 @@ describe("the routes", () => {
       "settings-logs",
       "settings-users",
       "settings-user",
+      "settings-sign-in",
+      "settings-way",
       "not-found",
     ]);
   });

@@ -160,6 +160,19 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "User", role: "admin", part: "settings-users" },
   },
   {
+    path: "/settings/sign-in",
+    name: "settings-sign-in",
+    component: () => import("@/features/ways/WaysView.vue"),
+    meta: { title: "Sign-in", role: "admin" },
+  },
+  {
+    path: "/settings/sign-in/:kind(directory|oidc|saml)",
+    name: "settings-way",
+    component: () => import("@/features/ways/WayView.vue"),
+    props: true,
+    meta: { title: "Sign-in", role: "admin", part: "settings-sign-in" },
+  },
+  {
     path: "/:pathMatch(.*)*",
     name: "not-found",
     component: () => import("@/views/NotFoundView.vue"),

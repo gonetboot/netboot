@@ -115,6 +115,7 @@ What pages are made of is in `components/`:
 | `AddressMap` | The addresses of a network, a square each, with a key. For a page about one machine it rings that machine's (`me`) |
 | `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script or a file to read, in the colours of its `format` |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
+| `DoorTile`, `SignInForm` | The tile of a page without a menu, and what somebody signs in with. The settings show both as people see them |
 
 A page that shows what is going on reads it again every few seconds with `useKeepUp`.
 

@@ -52,6 +52,7 @@ export const SETTINGS: Parts[] = [
       { to: "settings-install", name: "Install defaults", icon: "card-checklist", colour: "green" },
       { to: "settings-logs", name: "Logs", icon: "journal-text", colour: "brown" },
       { to: "settings-users", name: "Users", icon: "people", colour: "violet" },
+      { to: "settings-sign-in", name: "Sign-in", icon: "shield-lock", colour: "pink" },
     ],
   },
 ];

@@ -66,6 +66,10 @@ export function ends(at: Date, now: Date): string {
   return midnight(at) === midnight(now) ? `at ${clock(at)}` : when(at, now, true);
 }
 
+// since is when something began that has gone on, after that word: since 2:20 PM, and since yesterday, 2:20 PM.
+export const since = (at: Date, now: Date): string =>
+  midnight(at) === midnight(now) ? clock(at) : when(at, now, true);
+
 // exactly is when something was to the second, with its day once that is over: 2:31:47 PM, or Dec 22, 2:31:47 PM.
 export function exactly(at: Date, now: Date): string {
   const time = secondsFormat.format(at).replace(/\s/, "\u00a0");
