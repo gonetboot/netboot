@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { ALICE, refuse, signedIn, type Answer } from "@/__tests__/server";
 import type { NewUser, User } from "@/features/users/api";
+import type { Source } from "@/content/sources";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
 
@@ -35,10 +36,14 @@ const ERIN = user(5, "erin", { disabled: true, last_sign_in_at: null, email: "" 
 const CARLA = user(3, "carla", { source: "oidc", locked_until: at(12, 23, 14, 47) });
 
 const list = (...items: User[]): object => ({ items, total: items.length });
+const ways = (...on: Source[]): object => ({
+  ways: ["oidc", "directory", "saml"].map((kind) => ({ kind, on: on.includes(kind as Source) })),
+});
 const ALL = "GET /users?limit=500&offset=0";
 const open = (address: string, more: Record<string, Answer> = {}): Promise<Opened> =>
   openApp(address, {
     "GET /auth": signedIn(),
+    "GET /settings/sign-in": ways(),
     [ALL]: list(SELF, BEN, CARLA, DMITRI, ERIN),
     "GET /users/1": SELF,
     "GET /users/2": BEN,
@@ -107,6 +112,133 @@ describe("the users", () => {
     expect(page.app.get("dialog [role=alert]").text()).toBe("The database does not answer.");
     await page.press("Cancel");
     expect(page.app.find("dialog").exists()).toBe(false);
+  });
+});
+
+describe("people from outside", () => {
+  const note = (page: Opened): string =>
+    plain(
+      page.app
+        .findAll("main .alert")
+        .map((one) => one.text())
+        .join(),
+    );
+
+  it.each<[Source[], string]>([
+    [[], ""],
+    [["oidc"], "People who come from OpenID Connect are added the first time they sign in. Sign-in says who may."],
+    [
+      ["oidc", "directory", "saml"],
+      "People who come from OpenID Connect, the directory and SAML are added the first time they sign in. Sign-in says who may.",
+    ],
+  ])("are said to come by themselves, where there are such: %j", async (on, words) => {
+    const page = await open("/settings/users", { "GET /settings/sign-in": ways(...on) });
+    expect(note(page)).toBe(words);
+    expect(page.app.findAll("main .alert a").map((one) => one.attributes("href"))).toEqual(
+      words ? ["/settings/sign-in"] : [],
+    );
+  });
+
+  it("are not spoken of when it is not known whether there are any, and the others are there", async () => {
+    const page = await open("/settings/users", {
+      "GET /settings/sign-in": refuse(500, "The database does not answer."),
+    });
+    expect([note(page), page.app.findAll("main .nb-row").length]).toEqual(["", 5]);
+    await page.press("Add user");
+    expect(page.app.findAll("dialog label.form-label").map((one) => one.text())).toEqual([
+      "Username",
+      "First password",
+    ]);
+  });
+
+  it("are added from the directory by their name, and nothing else is asked", async () => {
+    const page = await open("/settings/users", {
+      "GET /settings/sign-in": ways("directory"),
+      "POST /users": refuse(422, "username: Nobody there is called fara.", {
+        fields: { username: "Nobody there is called fara." },
+      }),
+    });
+    await page.press("Add user");
+    expect(page.app.get(".nb-look").text()).toBe("Somebody newMachines, groups, networks and what they boot.");
+    const kept = page.app.get("dialog select");
+    expect(kept.findAll("option").map((one) => one.text())).toEqual(["Here", "In the directory"]);
+    await page.fill("Username", "fara");
+    await kept.setValue("directory");
+    expect(page.app.findAll("dialog .nb-cards, dialog .nb-copy"), "a role and a password are none of ours").toEqual([]);
+    expect(page.app.get(".nb-look").text()).toBe("faraTheir groups say what they can do.");
+    expect(page.app.get(`[id="${kept.attributes("aria-describedby")}"]`).text()).toBe(
+      "Their name, email and groups are looked up there.",
+    );
+    await page.app.get("dialog form").trigger("submit");
+    await settled();
+    expect(page.server.asked).toHaveBeenLastCalledWith("POST /users", { username: "fara", source: "directory" });
+    expect(page.app.get("dialog .invalid-feedback").text()).toBe("Nobody there is called fara.");
+    expect(document.activeElement).toBe(page.field("Username"));
+
+    page.server.answers["POST /users"] = refuse(422, "source: There is no directory.", {
+      fields: { source: "There is no directory." },
+    });
+    await page.app.get("dialog form").trigger("submit");
+    await settled();
+    expect([kept.classes("is-invalid"), page.app.get("dialog .invalid-feedback").text()]).toEqual([
+      true,
+      "There is no directory.",
+    ]);
+
+    page.server.answers["POST /users"] = refuse(503, "The directory does not answer.");
+    await page.app.get("dialog form").trigger("submit");
+    await settled();
+    expect(page.app.get("dialog [role=alert]").text()).toBe("The directory does not answer.");
+
+    page.server.answers["POST /users"] = user(7, "farah", { source: "directory" });
+    await page.fill("Username", "farah");
+    await page.app.get("dialog form").trigger("submit");
+    await settled();
+    expect(useToastsStore().items.at(-1)).toMatchObject({
+      words: "farah is added.",
+      more: "They sign in with the password they have in the directory.",
+    });
+    expect(page.app.find("dialog").exists()).toBe(false);
+  });
+
+  it("are given a password here as before when that is wanted", async () => {
+    const page = await open("/settings/users", {
+      "GET /settings/sign-in": ways("directory"),
+      "POST /users": user(6, "frank"),
+    });
+    await page.press("Add user");
+    await page.fill("Username", "frank");
+    await page.app.get("dialog select").setValue("directory");
+    await page.app.get("dialog select").setValue("local");
+    const password = page.field("First password").value;
+    await page.app.get("dialog form").trigger("submit");
+    await settled();
+    expect(page.server.asked).toHaveBeenCalledWith("POST /users", { username: "frank", password, role: "operator" });
+  });
+
+  it("are out once they are in no group any more, which is said and not taken for a role", async () => {
+    const GINA = user(6, "gina", { source: "directory", role: "" });
+    const page = await open("/settings/users", { [ALL]: list(SELF, GINA), "GET /users/6": GINA });
+    const row = page.app.findAll("main .nb-row")[1]!;
+    expect(plain(row.text())).toBe("ginaCan’t sign in gina@example.net No roleLast signed in: 1 hour ago");
+    await row.trigger("click");
+    await settled();
+    expect(page.app.get("h1").text()).toBe("ginaNo role");
+    expect(note(page)).toBe(
+      "They are in none of the groups that have a role here, so they can’t sign in. Sign-in says which groups do.",
+    );
+    expect(page.app.get("main .alert a").attributes("href")).toBe("/settings/sign-in");
+    expect(page.app.findAll("main input[type=radio]:checked")).toEqual([]);
+    expect(page.app.get(".nb-facts dd").text()).toBe("The directory");
+    await page.press("Delete…");
+    expect(page.app.get("dialog p").text()).toContain("If the directory still lets them in, they are added again");
+    await page.press("Cancel");
+
+    page.server.answers["GET /users/6"] = { ...GINA, disabled: true };
+    page.server.answers["PATCH /users/6"] = { ...GINA, disabled: true };
+    await page.press("Stop them signing in…");
+    await page.press("Stop them");
+    expect([page.app.get("h1").text(), note(page)], "that is why they can’t now").toEqual(["ginaCan’t sign in", ""]);
   });
 });
 

@@ -115,6 +115,10 @@ async function letThemIn(): Promise<void> {
       <button type="button" class="btn btn-sm btn-tile" @click="asked = 'reset'">Reset it…</button>
     </template>
   </BaseNote>
+  <BaseNote v-if="!user.role && !user.disabled" icon="info-circle">
+    They are in none of the groups that have a role here, so they can’t sign in.
+    <RouterLink class="nb-link" :to="{ name: 'settings-sign-in' }">Sign-in</RouterLink> says which groups do.
+  </BaseNote>
   <DraftForm :of="form" :what="user.username">
     <div class="grid">
       <div class="nb-stack g-col-12 g-col-lg-7">
@@ -140,7 +144,7 @@ async function letThemIn(): Promise<void> {
       <BaseTile title="How they sign in" class="g-col-12 g-col-lg-5 align-self-start">
         <dl class="nb-facts">
           <dt>With</dt>
-          <dd>{{ SOURCES[user.source] }}</dd>
+          <dd>{{ capital(SOURCES[user.source]) }}</dd>
           <dt>Last time</dt>
           <dd>{{ capital(lastTime) }}</dd>
           <dt>Added</dt>

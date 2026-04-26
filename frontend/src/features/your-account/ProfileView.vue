@@ -18,7 +18,7 @@ import ChangePassword from "@/features/your-account/components/ChangePassword.vu
 import { useSessionStore } from "@/stores/session";
 import { browserOf } from "@/utils/browser";
 import { date } from "@/utils/time";
-import { count, listed } from "@/utils/words";
+import { capital, count, listed } from "@/utils/words";
 
 const session = useSessionStore();
 const me = computed(() => session.me!); // the router lets nobody else come here
@@ -72,7 +72,7 @@ const changing = ref(false);
   <div class="grid">
     <BaseTile title="How you sign in" class="g-col-12 g-col-lg-7 align-self-start">
       <ul class="nb-rows nb-rows-tight">
-        <BaseRow v-if="me.source === 'local'" :name="SOURCES.local" under>
+        <BaseRow v-if="me.source === 'local'" :name="capital(SOURCES.local)" under>
           <template #picture><BasePicture icon="key" size="sm" /></template>
           Changing it signs you out everywhere else
           <template #end>
