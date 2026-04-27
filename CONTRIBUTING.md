@@ -52,6 +52,11 @@ A change to anything in `models/`, `migrations/` or `db/`, and any query, can pa
 on one engine and fail on another. `make up` starts the three that are servers, on
 ports of their own and only for your machine, and `make down` stops them.
 
+To sign in from outside without a provider of your own, run
+`go run ./testsupport/providers http://127.0.0.1:8080`, with the address at which your
+browser has the server. It is a directory, an OpenID Connect issuer and a SAML
+identity provider, and says what to fill in for them under Settings, Sign-in.
+
 ## How the server is arranged
 
 Everything it consists of is put together in `app/`, in order, and handed what it

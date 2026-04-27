@@ -127,7 +127,9 @@ that. What takes a real browser or the real server is in `e2e/`. Each browser ha
 of its own there. Its tests share that and begin signed in as alice, so one that ends
 sessions or changes a password becomes somebody else first (`people` in `e2e/test.ts`).
 A setting of the server is changed by one test only. It gets its systems from a mirror that
-is started with it (`e2e/mirror.mjs`), and nothing from the internet.
+is started with it (`e2e/mirror.mjs`), and nothing from the internet. Whoever has no
+password of its own is vouched for by a directory and two providers that are started with
+it as well (`testsupport/providers`).
 
 ## Held back
 

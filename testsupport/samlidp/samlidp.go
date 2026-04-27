@@ -18,6 +18,7 @@ package samlidp
 
 import (
 	"bytes"
+	"cmp"
 	"compress/flate"
 	"encoding/base64"
 	"encoding/pem"
@@ -37,6 +38,7 @@ import (
 type Config struct {
 	Encrypted bool   // whether it shows its metadata only to whoever talks TLS to it
 	Query     string // that the address has which people are sent to, such as ?for=netboot
+	Host      string // what it calls itself in place of 127.0.0.1
 
 	// Says changes its metadata.
 	Says func(document string) string
@@ -97,6 +99,7 @@ func Start(t testing.TB, config Config) *Provider {
 		p.server.Start()
 	}
 	t.Cleanup(p.server.Close)
+	p.server.URL = strings.Replace(p.server.URL, "127.0.0.1", cmp.Or(config.Host, "127.0.0.1"), 1)
 	p.URL = p.server.URL + "/metadata"
 	return p
 }
