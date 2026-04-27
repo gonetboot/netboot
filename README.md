@@ -122,6 +122,22 @@ if exists user-class and option user-class = "iPXE" {
 }
 ```
 
+## How people sign in
+
+With an account that is kept here, which works whatever else is on. Under Settings, Sign-in,
+an admin lets in whoever has an account somewhere else already, and says which of their
+groups may do what:
+
+| | | |
+|---|---|---|
+| LDAP or Active Directory | `DIRECTORY_ENABLED` | They use their directory password on the ordinary form |
+| OpenID Connect | `OIDC_ENABLED` | A button sends them to their provider, which has to know the redirect URI that is on the page |
+| SAML | `SAML_ENABLED` | A button too. What the provider has to know can be downloaded on the page |
+
+Passwords and keys that are saved there are encrypted with `auth-encryption.key` in
+`DATA_DIR`, or with `AUTH_ENCRYPTION_KEY`, which several servers on one database have to
+share. Back it up apart from the database: without it they have to be typed in again.
+
 ## What it answers
 
 | | |
