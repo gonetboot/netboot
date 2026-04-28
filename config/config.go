@@ -20,9 +20,13 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/gonetboot/netboot/db"
 )
 
 // Config is all of it.
@@ -125,9 +129,35 @@ func read(lookup func(string) (string, bool)) Config {
 // A value that cannot be read is one of them. The default in its place would be a server
 // that does something other than it was told, and says nothing about it.
 func (c Config) Validate() error {
-	problems := slices.Concat(c.problems, c.Database.problems())
+	problems := slices.Concat(c.problems, c.Database.problems(), c.imageProblems())
 	if len(problems) == 0 {
 		return nil
 	}
 	return errors.New(strings.Join(problems, "\n"))
+}
+
+// imageProblems refuses to take images from a folder that the server keeps a file of its own
+// in, such as the key in DataDir. Any file that lies there can be had for an image, and is sent
+// to every machine then.
+func (c Config) imageProblems() []string {
+	own := []string{c.DataDir}
+	if c.Database.Engine == db.SQLite {
+		own = append(own, filepath.Dir(c.Database.Name))
+	}
+	if c.ImageDir == "" || !slices.ContainsFunc(own, func(folder string) bool { return sameFolder(folder, c.ImageDir) }) {
+		return nil
+	}
+	return []string{fmt.Sprintf("MEDIA_IMPORT_DIR is %q, where the server keeps files of its own: give the images a folder that has nothing else in it", c.ImageDir)}
+}
+
+// sameFolder goes by where two paths lead. Of one that is still to be made there are only the words.
+func sameFolder(one, other string) bool {
+	a, errA := os.Stat(one)
+	b, errB := os.Stat(other)
+	if errA == nil && errB == nil {
+		return os.SameFile(a, b)
+	}
+	one, errA = filepath.Abs(one)
+	other, errB = filepath.Abs(other)
+	return errA == nil && errB == nil && one == other
 }
