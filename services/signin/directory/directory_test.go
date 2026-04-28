@@ -16,6 +16,7 @@ package directory_test
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -241,7 +242,8 @@ func TestADirectoryThatDoesNotAnswerIsNotWaitedForWithoutEnd(t *testing.T) {
 	defer cancel()
 	_, err := d.SignIn(ctx, "farah", farahPW)
 	check.Code(t, err, apierr.CodeUnavailable)
-	check.Fails(t, err, "deadline exceeded")
+	late, ok := errors.AsType[net.Error](err)
+	check.True(t, "it was the wait that ended", ok && late.Timeout())
 
 	// Somebody who closes the page says nothing about the directory.
 	ctx, leave := context.WithCancel(t.Context())
