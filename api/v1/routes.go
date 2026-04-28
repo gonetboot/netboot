@@ -30,10 +30,12 @@ import (
 	"github.com/gonetboot/netboot/api/v1/networks"
 	"github.com/gonetboot/netboot/api/v1/sessions"
 	"github.com/gonetboot/netboot/api/v1/snippets"
+	"github.com/gonetboot/netboot/api/v1/sso"
 	"github.com/gonetboot/netboot/api/v1/starters"
 	"github.com/gonetboot/netboot/api/v1/templates"
 	"github.com/gonetboot/netboot/api/v1/tokens"
 	"github.com/gonetboot/netboot/api/v1/users"
+	"github.com/gonetboot/netboot/api/v1/ways"
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/models"
 )
@@ -56,10 +58,12 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	operator := viewer.Group("", middlewares.AtLeast(models.RoleOperator))
 	admin := viewer.Group("", middlewares.AtLeast(models.RoleAdmin))
 
-	auth.RegisterRoutes(public, known, auth.NewHandler(d.Accounts))
+	auth.RegisterRoutes(public, known, auth.NewHandler(d.Accounts, d.Ways))
+	sso.RegisterRoutes(public, v1, sso.NewHandler(d.Ways, d.Accounts))
 	sessions.RegisterRoutes(viewer.Group("", middlewares.InPerson()), sessions.NewHandler(d.Accounts))
 	tokens.RegisterRoutes(viewer.Group("", middlewares.InPerson()), tokens.NewHandler(d.Accounts))
 	users.RegisterRoutes(admin.Group("", middlewares.InPerson()), users.NewHandler(d.Accounts))
+	ways.RegisterRoutes(admin.Group("", middlewares.InPerson()), ways.NewHandler(d.Ways, d.Settings, d.Accounts))
 	general.RegisterRoutes(admin, general.NewHandler(d.Settings, d.Media, d.Server))
 	networkboot.RegisterRoutes(admin, networkboot.NewHandler(d.Settings, d.NetworkBoot))
 	defaults.RegisterRoutes(operator, defaults.NewHandler(d.Defaults))

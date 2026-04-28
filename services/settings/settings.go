@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,7 +48,7 @@ const pace = 15 * time.Second
 type Service struct {
 	db    *gorm.DB
 	log   *slog.Logger
-	fixed map[string]string // what the environment says, by the name of the setting
+	fixed map[string]said // by the name of the setting
 	pace  time.Duration
 
 	values atomic.Pointer[Values]
@@ -59,15 +60,32 @@ type Service struct {
 	told  []func(Values)
 }
 
+// said is what the environment says of a setting, and the variable that does.
+type said struct{ text, variable string }
+
 // Check says what is wrong with the variables that were set, all of it at once.
 func Check(environment map[string]string) error {
 	var wrong []error
+	fixed := fixedBy(environment)
 	for _, s := range all {
 		if text, set := environment[s.variable]; set {
-			if err := s.read(&Values{}, text); err != nil {
-				wrong = append(wrong, fmt.Errorf("%s is %q. %w", s.variable, text, err))
+			is := fmt.Sprintf("is %q", text)
+			if len(text) > longestLine { // or nobody would read what is wrong with it
+				is = "is not to be read"
+			}
+			if err := s.read(&Values{}, fixed[s.name].text); err != nil {
+				wrong = append(wrong, fmt.Errorf("%s %s. %w", s.variable, is, err))
 			}
 		}
+	}
+	for _, one := range together {
+		missing := slices.DeleteFunc(slices.Clone(one.needs), func(name string) bool { return environment[name] != "" })
+		if environment[one.variable] != "" && len(missing) > 0 {
+			wrong = append(wrong, fmt.Errorf("%s is only good together with what it is for: set %s as well", one.variable, strings.Join(missing, " and ")))
+		}
+	}
+	if environment["SAML_METADATA_URL"] != "" && environment["SAML_METADATA_XML"] != "" {
+		wrong = append(wrong, errors.New("SAML_METADATA_URL and SAML_METADATA_XML are two places for the same thing: set one of them"))
 	}
 	return errors.Join(wrong...)
 }
@@ -77,11 +95,27 @@ func Before(environment map[string]string) Values {
 	return valuesOf(fixedBy(environment), nil, func(string, error) {})
 }
 
-func fixedBy(environment map[string]string) map[string]string {
-	fixed := map[string]string{}
+func fixedBy(environment map[string]string) map[string]said {
+	fixed := map[string]said{}
 	for _, s := range all {
 		if text, set := environment[s.variable]; set {
-			fixed[s.name] = text
+			fixed[s.name] = said{text, s.variable}
+		}
+	}
+	for _, name := range []string{"directory_bind_password", "oidc_client_secret", "saml_private_key"} {
+		if one, set := fixed[name]; set {
+			fixed[name] = said{given + unfolded(one.text), one.variable}
+		}
+	}
+	for name, others := range settles {
+		one, set := fixed[name]
+		if !set {
+			continue
+		}
+		for _, other := range others {
+			if _, set := fixed[other]; !set {
+				fixed[other] = said{"", one.variable}
+			}
 		}
 	}
 	return fixed
@@ -89,12 +123,12 @@ func fixedBy(environment map[string]string) map[string]string {
 
 // valuesOf puts what the environment says over what was saved. What was saved was checked, but
 // maybe by another version of this server: what this one cannot read counts as not set.
-func valuesOf(fixed map[string]string, saved map[string]models.Setting, unread func(name string, err error)) Values {
+func valuesOf(fixed map[string]said, saved map[string]models.Setting, unread func(name string, err error)) Values {
 	var values Values
 	for _, s := range all {
-		text, set := fixed[s.name]
-		if !set {
-			text = saved[s.name].Value
+		text := saved[s.name].Value
+		if one, set := fixed[s.name]; set {
+			text = one.text
 		}
 		if err := s.read(&values, text); err != nil {
 			unread(s.name, err)
@@ -182,30 +216,35 @@ func (s *Service) Follow(ctx context.Context) {
 // Texts is what the settings of a section say, each as it would be written by hand, and by
 // which variable of the environment it is said where that is so.
 func (s *Service) Texts(section Section) (texts, fixed map[string]string) {
-	values := s.Now()
-	texts, fixed = map[string]string{}, map[string]string{}
-	for _, one := range section {
-		texts[one.name] = one.write(values)
-		if _, set := s.fixed[one.name]; set {
-			fixed[one.name] = one.variable
-		}
-	}
-	return texts, fixed
+	return section.Texts(s.Now()), s.Fixed(section)
 }
 
-// Save changes settings of a section, by their names. What is not among them stays. Whoever goes
-// by several of them together says in fits what would not work of the values that come of this.
-// That is refused as well, but for what was no better before and for what cannot be changed here.
-func (s *Service) Save(ctx context.Context, section Section, changes map[string]string, fits ...func(Values) apierr.Fields) error {
+// Fixed is by which variable of the environment the settings of a section are said, for those
+// that are.
+func (s *Service) Fixed(section Section) map[string]string {
+	fixed := map[string]string{}
+	for _, one := range section {
+		if by, set := s.fixed[one.name]; set {
+			fixed[one.name] = by.variable
+		}
+	}
+	return fixed
+}
+
+// With is what the server would go by if settings of a section were changed, by their names, and
+// everything else stayed. Whoever goes by several of them together says in fits what would not
+// work of that. It is refused as well, but for what was no better before and for what cannot be
+// changed here.
+func (s *Service) With(section Section, changes map[string]string, fits ...func(Values) apierr.Fields) (Values, error) {
 	wrong := apierr.Fields{}
 	values := s.Now()
 	for name, text := range changes {
 		i := slices.IndexFunc(section, func(one setting) bool { return one.name == name })
 		if i < 0 {
-			return apierr.BadRequest("There is no setting called %s here.", name)
+			return Values{}, apierr.BadRequest("There is no setting called %s here.", name)
 		}
-		if _, set := s.fixed[name]; set {
-			wrong.Add(name, "%s says this where the server starts.", section[i].variable)
+		if by, set := s.fixed[name]; set {
+			wrong.Add(name, "%s says this where the server starts.", by.variable)
 		} else if err := section[i].read(&values, text); err != nil {
 			wrong.Add(name, "%s", err)
 		}
@@ -218,8 +257,26 @@ func (s *Service) Save(ctx context.Context, section Section, changes map[string]
 			}
 		}
 	}
-	if err := wrong.Err(); err != nil {
+	return values, wrong.Err()
+}
+
+// Save makes a change that With has nothing against.
+func (s *Service) Save(ctx context.Context, section Section, changes map[string]string, fits ...func(Values) apierr.Fields) error {
+	rows, err := s.rows(section, changes, fits...)
+	if err != nil {
 		return err
+	}
+	if err := s.keep(ctx, rows...); err != nil {
+		return err
+	}
+	s.log.InfoContext(ctx, "settings were changed", "settings", slices.Sorted(maps.Keys(changes)))
+	return nil
+}
+
+func (s *Service) rows(section Section, changes map[string]string, fits ...func(Values) apierr.Fields) ([]models.Setting, error) {
+	values, err := s.With(section, changes, fits...)
+	if err != nil {
+		return nil, err
 	}
 	rows := make([]models.Setting, 0, len(changes))
 	for _, one := range section {
@@ -227,11 +284,21 @@ func (s *Service) Save(ctx context.Context, section Section, changes map[string]
 			rows = append(rows, models.Setting{Name: one.name, Value: one.write(values), UpdatedAt: db.Now()})
 		}
 	}
-	if err := s.keep(ctx, rows...); err != nil {
+	return rows, nil
+}
+
+// SaveFirst is for what a server makes for itself. Another one on the same database may have
+// done so at the same moment, and then both go by that.
+func (s *Service) SaveFirst(ctx context.Context, section Section, texts map[string]string) error {
+	rows, err := s.rows(section, texts)
+	if err != nil {
 		return err
 	}
-	s.log.InfoContext(ctx, "settings were changed", "settings", slices.Sorted(maps.Keys(changes)))
-	return nil
+	err = db.InTx(ctx, s.db, func(tx *gorm.DB) error { return tx.Create(&rows).Error })
+	if err != nil && !db.IsDuplicateKey(err) {
+		return err
+	}
+	return s.Refresh(ctx)
 }
 
 // keep writes settings down, and goes by them. One with nothing in it is not kept.

@@ -19,17 +19,21 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/services/fetch"
 )
 
 // What a provider gets, before it counts as one that does not answer.
@@ -81,11 +85,17 @@ func OnTheWeb(text string) (address *url.URL, ok bool) {
 	return address, (address.Scheme == "https" || address.Scheme == "http") && address.Hostname() != ""
 }
 
+// Dialer connects to providers. One can be on this computer itself, but not where a cloud keeps
+// what is only for its own computers.
+func Dialer(wait time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: wait, Control: fetch.Guard(true)}
+}
+
 // Client is for one provider. It keeps no connection open: people sign in too seldom for that.
 func Client(trust *tls.Config) *http.Client {
 	transport := &http.Transport{
 		Proxy:                  http.ProxyFromEnvironment,
-		DialContext:            (&net.Dialer{Timeout: toConnect}).DialContext,
+		DialContext:            Dialer(toConnect).DialContext,
 		TLSClientConfig:        trust,
 		DisableKeepAlives:      true,
 		MaxResponseHeaderBytes: largestHeader,
@@ -224,6 +234,43 @@ func Cut(text string) string {
 		return string(letters[:longest]) + "…"
 	}
 	return string(letters)
+}
+
+// Without takes out of an error what is for nobody's log. Some servers repeat what they do not
+// take, and that can be a password or a code.
+func Without(err error, secrets ...string) error {
+	if err == nil {
+		return nil
+	}
+	return without{err, Clean(err.Error(), secrets...)}
+}
+
+type without struct {
+	error
+
+	text string
+}
+
+func (w without) Error() string { return w.text }
+func (w without) Unwrap() error { return w.error }
+
+// Clean is a text without some secrets, in any of the ways that they are mostly written.
+func Clean(text string, secrets ...string) string {
+	inJSON := func(secret string) string {
+		written, _ := json.Marshal(secret) // Any text can be.
+		return strings.Trim(string(written), `"`)
+	}
+	quoted := func(secret string) string { return strings.Trim(strconv.Quote(secret), `"`) }
+	for _, secret := range secrets {
+		if secret == "" {
+			continue
+		}
+		text = strings.ReplaceAll(text, secret, "…")
+		for _, write := range []func(string) string{url.QueryEscape, url.PathEscape, inJSON, quoted, html.EscapeString} {
+			text = strings.ReplaceAll(text, write(secret), "…")
+		}
+	}
+	return text
 }
 
 // Brief has an error say no more than that. Some libraries put all that they were sent in one.

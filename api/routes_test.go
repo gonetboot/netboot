@@ -76,6 +76,13 @@ var addresses = map[string]access{
 	"POST /api/v1/auth/sign-out": known,
 	"POST /api/v1/auth/password": own,
 
+	"GET /api/v1/sso/oidc/sign-in":   anybody,
+	"GET /api/v1/sso/oidc/callback":  anybody,
+	"GET /api/v1/sso/saml/sign-in":   anybody,
+	"POST /api/v1/sso/saml/callback": anybody,
+	"GET /api/v1/sso/saml/finish":    anybody,
+	"GET /api/v1/sso/saml/metadata":  anybody,
+
 	"GET /api/v1/sessions":        own,
 	"DELETE /api/v1/sessions":     own,
 	"DELETE /api/v1/sessions/:id": own,
@@ -152,6 +159,14 @@ var addresses = map[string]access{
 	"PATCH /api/v1/settings/network-boot":   admin,
 	"POST /api/v1/settings/network-boot":    admin,
 	"GET /api/v1/logs":                      admin,
+
+	"GET /api/v1/settings/sign-in":               keeper,
+	"POST /api/v1/settings/sign-in":              keeper,
+	"GET /api/v1/settings/sign-in/:way":          keeper,
+	"PATCH /api/v1/settings/sign-in/:way":        keeper,
+	"POST /api/v1/settings/sign-in/:way/try":     keeper,
+	"POST /api/v1/settings/sign-in/saml/key":     keeper,
+	"GET /api/v1/settings/sign-in/saml/metadata": keeper,
 
 	"GET /api/v1/networks":                         known,
 	"POST /api/v1/networks":                        operator,

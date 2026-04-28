@@ -185,6 +185,12 @@
 .nb-pink {
   --c: #c23a73;
 }
+.nb-navy {
+  --c: #2c5f8a;
+}
+.nb-own {
+  --c: var(--nb-now); // of this server itself
+}
 .nb-grey {
   --c: #98a1b5; // somebody who cannot sign in
 }

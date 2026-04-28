@@ -31,7 +31,14 @@ type NewUser struct {
 	Email    string
 	Role     models.Role
 	Password string
+
+	// Source is this server when it is nothing. Of somebody from the directory, only the name is
+	// wanted: it knows the rest.
+	Source models.Source
 }
+
+// nameNeeded is said of an account without one.
+const nameNeeded = "A name to sign in with is needed."
 
 // newUser checks what an account is to be made of, and makes it without keeping it.
 func newUser(ctx context.Context, want NewUser) (*models.User, error) {
@@ -46,7 +53,7 @@ func newUser(ctx context.Context, want NewUser) (*models.User, error) {
 		MustChangePassword: true,
 	}
 	if user.Username == "" {
-		wrong.Add("username", "A name to sign in with is needed.")
+		wrong.Add("username", nameNeeded)
 	}
 	checkRole(wrong, want.Role)
 	checkNewPassword(wrong, "password", want.Password)
@@ -60,6 +67,15 @@ func newUser(ctx context.Context, want NewUser) (*models.User, error) {
 
 // AddUser makes an account.
 func (s *Service) AddUser(ctx context.Context, want NewUser) (*models.User, error) {
+	switch want.Source {
+	case "", models.SourceLocal:
+	case models.SourceDirectory:
+		return s.addFromDirectory(ctx, want.Username)
+	default:
+		wrong := apierr.Fields{}
+		wrong.Add("source", "Only people of this server and of the directory can be added. Others are when they first sign in.")
+		return nil, wrong.Err()
+	}
 	user, err := newUser(ctx, want)
 	if err != nil {
 		return nil, err
@@ -166,22 +182,27 @@ func (s *Service) ChangeUser(ctx context.Context, by *Caller, id uint64, change 
 }
 
 // leaveAnAdmin refuses what would leave nobody who can look after this server: there is no
-// way back from that. The rows are held until the change is made, so that two admins cannot
-// remove each other at the same time.
+// way back from that. An admin whose password is kept here is not made up for by one from
+// outside, who gets in only as long as somebody else answers for them. The rows are held until
+// the change is made, so that two admins cannot remove each other at the same time.
 func leaveAnAdmin(tx *gorm.DB, user *models.User) error {
 	if user.Role != models.RoleAdmin || user.Disabled {
 		return nil
 	}
-	var admins []uint64
-	err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("role = ? AND disabled = ?", models.RoleAdmin, false).Order("id").Pluck("id", &admins).Error
+	var admins []models.User
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("role = ? AND disabled = ?", models.RoleAdmin, false).Order("id").Find(&admins).Error
 	if err != nil {
 		return err
 	}
-	for _, id := range admins {
-		if id != user.ID {
+	for _, other := range admins {
+		if other.ID != user.ID && (other.Source == models.SourceLocal || user.Source != models.SourceLocal) {
 			return nil
 		}
+	}
+	if len(admins) > 1 {
+		return apierr.Conflict("%s is the only admin whose password is kept here, which works when nothing else does. "+
+			"Make somebody else like that an admin first.", user.Username)
 	}
 	return apierr.Conflict("%s is the only admin. Make somebody else one first.", user.Username)
 }

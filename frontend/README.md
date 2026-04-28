@@ -115,6 +115,7 @@ What pages are made of is in `components/`:
 | `AddressMap` | The addresses of a network, a square each, with a key. For a page about one machine it rings that machine's (`me`) |
 | `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script or a file to read, in the colours of its `format` |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
+| `DoorTile`, `SignInForm` | The tile of a page without a menu, and what somebody signs in with. The settings show both as people see them |
 
 A page that shows what is going on reads it again every few seconds with `useKeepUp`.
 
@@ -126,7 +127,9 @@ that. What takes a real browser or the real server is in `e2e/`. Each browser ha
 of its own there. Its tests share that and begin signed in as alice, so one that ends
 sessions or changes a password becomes somebody else first (`people` in `e2e/test.ts`).
 A setting of the server is changed by one test only. It gets its systems from a mirror that
-is started with it (`e2e/mirror.mjs`), and nothing from the internet.
+is started with it (`e2e/mirror.mjs`), and nothing from the internet. Whoever has no
+password of its own is vouched for by a directory and two providers that are started with
+it as well (`testsupport/providers`).
 
 ## Held back
 

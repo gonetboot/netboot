@@ -86,7 +86,12 @@ func begin(t testing.TB, asks *oidc.Issuer) (string, oidc.Pending) {
 func signIn(t testing.TB, issuer *oidcissuer.Issuer, asks *oidc.Issuer) (signin.Person, error) {
 	t.Helper()
 	address, pending := begin(t, asks)
-	return asks.Finish(t.Context(), pending, issuer.Visit(t, address))
+	person, err := asks.Finish(t.Context(), pending, issuer.Visit(t, address))
+	if err == nil { // It is another each time, and the same for everybody.
+		check.Equal(t, "whose word it is", strings.TrimSuffix(person.Provider, "/"), issuer.URL)
+		person.Provider = ""
+	}
+	return person, err
 }
 
 func TestSomebodySignsInAtTheirIssuer(t *testing.T) {
@@ -304,6 +309,43 @@ func TestAnIssuerThatCannotBeAskedIsNobodysFault(t *testing.T) {
 	}
 }
 
+// Whoever reads the log could go on with any of them.
+func TestWhatAnIssuerRepeatsOfASecretIsNotInTheLog(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{"/token", "/userinfo"} {
+		config := brief()
+		var sent []string
+		config.Instead = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path != at {
+				return false
+			}
+			sent = []string{r.PostFormValue("code"), r.PostFormValue("code_verifier"), secret, strings.TrimPrefix(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), "Basic ")}
+			said := strings.Join(sent, " ") + " " + url.QueryEscape(secret)
+			if at == "/userinfo" { // A header can say it as well.
+				connection, buffer, err := http.NewResponseController(w).Hijack()
+				check.OK(t, err)
+				_, _ = buffer.WriteString("HTTP/1.1 401 I do not know " + said + "\r\nContent-Length: 0\r\n\r\n")
+				_ = buffer.Flush()
+				_ = connection.Close()
+				return true
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant", "error_description": "I do not know " + said})
+			return true
+		}
+		issuer, asks := serve(t, config)
+		_, err := signIn(t, issuer, asks)
+		check.Fails(t, err, "I do not know ")
+		for _, one := range append(sent, url.QueryEscape(secret)) {
+			if at == "/userinfo" && (one == secret || one == url.QueryEscape(secret)) {
+				continue // It is not sent there, so only this test knows it.
+			}
+			check.True(t, "the log has none of it: "+err.Error(), one == "" || !strings.Contains(err.Error(), one))
+		}
+	}
+}
+
 func TestSomebodyWhoLeavesSaysNothingAboutTheIssuer(t *testing.T) {
 	t.Parallel()
 	for _, at := range []string{"/.well-known/openid-configuration", "/token", "/keys", "/userinfo"} {
@@ -370,21 +412,21 @@ func TestWhoSomebodyIsComesFromTheClaimsThereAre(t *testing.T) {
 	}{
 		"all but a username": {
 			claims: map[string]any{"email": "farah@example.net", "email_verified": true, "name": "Farah"},
-			want:   signin.Person{Username: "farah@example.net", FullName: "Farah", Email: "farah@example.net"},
+			want:   signin.Person{Username: "farah@example.net", StandIn: true, FullName: "Farah", Email: "farah@example.net"},
 		},
 		"an address proven in words": {
 			claims: map[string]any{"email": "farah@example.net", "email_verified": "true"},
-			want:   signin.Person{Username: "farah@example.net", Email: "farah@example.net"},
+			want:   signin.Person{Username: "farah@example.net", StandIn: true, Email: "farah@example.net"},
 		},
 		"an address that nobody has proven": {
 			claims: map[string]any{"email": "admin@example.net", "email_verified": false},
-			want:   signin.Person{Username: "7", Email: "admin@example.net"},
+			want:   signin.Person{Username: "7", StandIn: true, Email: "admin@example.net"},
 		},
 		"an address of which nothing is said": {
 			claims: map[string]any{"email": "admin@example.net"},
-			want:   signin.Person{Username: "7", Email: "admin@example.net"},
+			want:   signin.Person{Username: "7", StandIn: true, Email: "admin@example.net"},
 		},
-		"nothing": {claims: map[string]any{}, want: signin.Person{Username: "7"}},
+		"nothing": {claims: map[string]any{}, want: signin.Person{Username: "7", StandIn: true}},
 		"claims of one's own": {
 			claims:   map[string]any{"upn": "farah", "preferred_username": "no", "https://example.net/groups": "admins"},
 			username: " upn ", groups: "https://example.net/groups",
@@ -392,7 +434,7 @@ func TestWhoSomebodyIsComesFromTheClaimsThereAre(t *testing.T) {
 		},
 		"claims of another kind": {
 			claims: map[string]any{"preferred_username": 7, "name": []string{"Farah"}, "groups": []any{"staff", 7, "", nil, "admins"}},
-			want:   signin.Person{Username: "7", Groups: []string{"staff", "admins"}},
+			want:   signin.Person{Username: "7", StandIn: true, Groups: []string{"staff", "admins"}},
 		},
 	} {
 		config := company()

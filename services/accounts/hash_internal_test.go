@@ -15,6 +15,7 @@ package accounts
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/gonetboot/netboot/models"
@@ -51,7 +52,7 @@ func TestAHashThatCannotBeReadIsNobodysPassword(t *testing.T) {
 // what it costs now.
 func TestAnOldHashIsRenewedWhenItsPasswordIsUsed(t *testing.T) {
 	t.Parallel()
-	s := New(testsupport.OpenDB(t), testsupport.Logger())
+	s := New(testsupport.OpenDB(t), testsupport.Logger(), nil)
 	const old = "$argon2id$v=19$m=32,t=1,p=1$" // half of what it costs now
 	salt := []byte("0123456789abcdef")
 	hash := check.Must[[]byte](t)(cost{memory: 32, passes: 1, threads: 1}.hash(t.Context(), "correct horse battery", salt))
@@ -75,4 +76,32 @@ func TestNobodyWaitsForAPasswordTheyGaveUpOn(t *testing.T) {
 		}
 	}
 	t.Error("it went on for somebody who had gone")
+}
+
+// saysNo is a directory that does so at once, and does something else first.
+type saysNo func()
+
+func (saysNo) Attached() bool { return true }
+
+func (do saysNo) SignIn(context.Context, string, string) (Outsider, error) {
+	do()
+	return Outsider{}, dontGoTogether()
+}
+
+func (saysNo) Find(context.Context, string) (Outsider, error) { return Outsider{}, nil }
+
+// How long a no takes would otherwise tell which names have a password here.
+func TestAHashIsMadeForWhoeverTheDirectoryTurnsAway(t *testing.T) {
+	t.Parallel()
+	ctx, leave := context.WithCancel(t.Context())
+	s := New(testsupport.OpenDB(t), testsupport.Logger(), saysNo(leave))
+	nobodysHash()
+	for range cap(hashing) {
+		hashing <- struct{}{}
+	}
+	_, err := s.SignIn(ctx, Credentials{Username: "nobody", Password: "a guess at it"}, Client{})
+	for range cap(hashing) {
+		<-hashing
+	}
+	check.True(t, "they went while it waited for its turn to be made", errors.Is(err, context.Canceled))
 }

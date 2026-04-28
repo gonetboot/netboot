@@ -40,7 +40,7 @@ func (s *Service) whoseToken(ctx context.Context, given string) (*Caller, error)
 		return nil, err
 	}
 	now := s.now()
-	if err != nil || !token.Works(now) || token.User.Disabled {
+	if err != nil || !token.Works(now) || shut(&token.User) {
 		return nil, apierr.Unauthorized("This API token is not valid.")
 	}
 	if token.LastUsedAt == nil || now.Sub(*token.LastUsedAt) >= noteEvery {

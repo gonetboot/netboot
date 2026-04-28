@@ -2,11 +2,11 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 
-import AppLogo from "@/components/AppLogo.vue";
+import DoorTile from "@/components/DoorTile.vue";
 import { APP_NAME } from "@/content/app";
 import { useConnectionStore } from "@/stores/connection";
 
-// A page before somebody is signed in: the logo, a title, and one tile with what there is to do.
+// A page before somebody is signed in: what there is to do, and beneath it which Netboot this is, or something else (foot).
 const props = defineProps<{ title: string; lead?: string; foot?: string }>();
 
 const connection = useConnectionStore();
@@ -17,14 +17,7 @@ onMounted(() => {
 
 <template>
   <main id="main" tabindex="-1" class="nb-door">
-    <div class="nb-door-in">
-      <AppLogo large />
-      <h1>{{ title }}</h1>
-      <p v-if="lead">{{ lead }}</p>
-      <div class="card">
-        <div class="card-body"><slot /></div>
-      </div>
-    </div>
+    <DoorTile :title="title" :lead="lead"><slot /></DoorTile>
     <p class="nb-door-foot">{{ foot ?? (connection.version && `${APP_NAME} ${connection.version}`) }}</p>
   </main>
 </template>

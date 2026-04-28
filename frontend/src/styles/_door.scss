@@ -33,8 +33,53 @@
     margin-top: px(26);
     text-align: left;
   }
+}
+// A button there is as wide as the form, and can have the name of a company on it.
+.nb-door-in .btn,
+.nb-seen-one .btn {
+  width: 100%;
+  padding-block: px(8);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+// Between the ordinary form and the buttons that lead to a provider.
+.nb-or {
+  display: flex;
+  align-items: center;
+  gap: px(12);
+  margin: px(18) 0;
+  color: var(--nb-mut);
+  font-size: px(14);
+  &::before,
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--nb-line-2);
+  }
+}
+// The same as whoever sets it up is shown it: small, and with nothing to press. Or only a button of it (nb-seen-one).
+.nb-seen {
+  zoom: 0.62;
+  margin: 0 auto;
+  padding: px(38) px(34) px(34);
+  border-radius: px(34);
+  background: var(--nb-ground);
+  pointer-events: none;
+  .nb-door-in {
+    max-width: none;
+  }
+  @include media-breakpoint-down(lg) {
+    max-width: px(660);
+  }
+}
+.nb-seen-one {
+  zoom: 1;
+  max-width: none;
+  padding: px(22);
+  border-radius: px(20);
   .btn {
-    width: 100%;
+    --bs-btn-bg: var(--nb-tile);
   }
 }
 .nb-door-foot {

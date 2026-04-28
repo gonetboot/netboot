@@ -40,7 +40,7 @@ func TestWhoSomebodyIsComesFromTheAttributesThereAre(t *testing.T) {
 		attributes []samlidp.Attribute
 		want       signin.Person
 	}{
-		"nothing but a name": {want: signin.Person{Subject: "7", Username: "7"}},
+		"nothing but a name": {want: signin.Person{Subject: "7", Username: "7", StandIn: true}},
 		"by their numbers": {
 			attributes: []samlidp.Attribute{
 				said("urn:oid:0.9.2342.19200300.100.1.1", "farah"), said("urn:oid:0.9.2342.19200300.100.1.3", "farah@example.net"),
@@ -58,7 +58,7 @@ func TestWhoSomebodyIsComesFromTheAttributesThereAre(t *testing.T) {
 		},
 		"by both of their names": {
 			attributes: []samlidp.Attribute{{Name: "urn:oid:1.3.6.1.4.1.5923.1.5.1.1", Friendly: "isMemberOf", Values: []string{"b", "a", "b"}}},
-			want:       signin.Person{Subject: "7", Username: "7", Groups: []string{"a", "b"}},
+			want:       signin.Person{Subject: "7", Username: "7", StandIn: true, Groups: []string{"a", "b"}},
 		},
 		"by their short names only": {
 			settings:   saml.Settings{Username: "login"},
@@ -67,7 +67,7 @@ func TestWhoSomebodyIsComesFromTheAttributesThereAre(t *testing.T) {
 		},
 		"groups by several names": {
 			attributes: []samlidp.Attribute{said("groups", "a"), said("memberOf", "b"), said("groups", "c")},
-			want:       signin.Person{Subject: "7", Username: "7", Groups: []string{"a", "b", "c"}},
+			want:       signin.Person{Subject: "7", Username: "7", StandIn: true, Groups: []string{"a", "b", "c"}},
 		},
 		"blanks": {
 			attributes: []samlidp.Attribute{said("uid", "", " \n"), said("username", " farah "), said("groups", "", "a")},
@@ -81,7 +81,7 @@ func TestWhoSomebodyIsComesFromTheAttributesThereAre(t *testing.T) {
 		"attributes of one's own that are not there": {
 			settings:   saml.Settings{Username: "login", Email: "contact", FullName: "called", Groups: "roles"},
 			attributes: []samlidp.Attribute{said("uid", "no"), said("mail", "no"), said("displayName", "no"), said("groups", "no")},
-			want:       signin.Person{Subject: "7", Username: "7"},
+			want:       signin.Person{Subject: "7", Username: "7", StandIn: true},
 		},
 		"another name each time": {
 			format:     transient,

@@ -3,6 +3,9 @@
 // What the roles are called, and what each may do, for people to read. The server sees to it with every request.
 export type Role = "viewer" | "operator" | "admin";
 
+// Somebody from outside has none once they are in none of the groups that have one here, and can't sign in.
+export type AnyRole = Role | "";
+
 export interface RoleWords {
   name: string;
   one: string; // of them, in a sentence

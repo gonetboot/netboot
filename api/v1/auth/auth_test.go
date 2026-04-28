@@ -41,7 +41,7 @@ func TestTheFirstMinuteOfAServer(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t)
 	browser := server.Client()
-	check.Equal(t, "it is to be set up", string(browser.Survive("GET", "/api/v1/auth", nil).Is(200).Body), `{"setup":{"needed":true,"open":true},"me":null}`)
+	check.Equal(t, "it is to be set up", string(browser.Survive("GET", "/api/v1/auth", nil).Is(200).Body), `{"setup":{"needed":true,"open":true},"ways":[],"refused":null,"me":null}`)
 
 	wrong := apptest.Read[response.ErrorBody](browser.Post("/api/v1/auth/setup", body{"username": "alice", "password": "short"}).Is(422))
 	check.Contains(t, wrong.Fields["password"], "It has 5 characters")
@@ -50,7 +50,7 @@ func TestTheFirstMinuteOfAServer(t *testing.T) {
 
 	alice := made.Browser()
 	check.Equal(t, "and they are in", apptest.Read[me](alice.Get("/api/v1/auth/me").Is(200)).Username, "alice")
-	check.Equal(t, "it is set up", string(browser.Get("/api/v1/auth").Is(200).Body), `{"setup":{"needed":false,"open":false},"me":null}`)
+	check.Equal(t, "it is set up", string(browser.Get("/api/v1/auth").Is(200).Body), `{"setup":{"needed":false,"open":false},"ways":[],"refused":null,"me":null}`)
 	check.Equal(t, "and knows her", apptest.Read[struct{ Me me }](alice.Survive("GET", "/api/v1/auth", nil).Is(200)).Me.Username, "alice")
 	browser.Post("/api/v1/auth/setup", body{"username": "mallory", "password": password}).Is(404)
 

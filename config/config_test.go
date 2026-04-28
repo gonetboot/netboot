@@ -16,6 +16,7 @@ package config
 import (
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -55,12 +56,12 @@ func TestWhatIsSetIsRead(t *testing.T) {
 	c := from(map[string]string{
 		"ADDR": " [::1]:9000 ", "DATA_DIR": " /srv/netboot ", "TRUSTED_PROXIES": " ", "METRICS_TOKEN": " kept as it is ",
 		"LOG_FORMAT": "JSON", "DB_DRIVER": "MariaDB", "DB_USER": "netboot", "DB_MAX_OPEN_CONNS": "7",
-		"MEDIA_IMPORT_DIR": "/mnt/images", "MEDIA_ALLOW_LOOPBACK": "True",
+		"MEDIA_IMPORT_DIR": "/mnt/images", "MEDIA_ALLOW_LOOPBACK": "True", "AUTH_ENCRYPTION_KEY": " a key ",
 	})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || c.ImageDir != "/mnt/images" || !c.FetchFromHere || !c.LogJSON {
+	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || c.ImageDir != "/mnt/images" || !c.FetchFromHere || !c.LogJSON || c.EncryptionKey != "a key" {
 		t.Errorf("%+v", c)
 	}
 	// What is on a page too is read elsewhere, and what says nothing is not set.
@@ -126,6 +127,44 @@ func TestADatabaseThatCannotWorkIsRefused(t *testing.T) {
 	}
 	if err := from(map[string]string{"DB_NAME": "/data/netboot.db", "DB_MAX_OPEN_CONNS": "1"}).Validate(); err != nil {
 		t.Errorf("a file by its whole path, on one connection: %v", err)
+	}
+}
+
+func TestImagesAreNotTakenFromWhereTheServerKeepsItsOwnFiles(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	link := filepath.Join(t.TempDir(), "images")
+	if err := os.Symlink(folder, link); err != nil {
+		t.Fatal(err)
+	}
+	database := map[string]string{"DATA_DIR": t.TempDir(), "DB_NAME": filepath.Join(folder, "netboot.db")}
+	for name, c := range map[string]struct {
+		set  map[string]string
+		from string
+	}{
+		"the folder with the key":                  {map[string]string{"DATA_DIR": folder}, folder},
+		"written another way":                      {map[string]string{"DATA_DIR": folder}, folder + "/iso/../"},
+		"behind a link":                            {map[string]string{"DATA_DIR": folder}, link},
+		"a folder that is still to be made":        {map[string]string{"DATA_DIR": "./still/to/come"}, "still/to/come/"},
+		"the folder of the database":               {database, folder},
+		"the folder of the database, by a link":    {database, link},
+		"the folder that the server is started in": {nil, "."},
+	} {
+		set := map[string]string{"MEDIA_IMPORT_DIR": c.from}
+		maps.Copy(set, c.set)
+		if err := from(set).Validate(); err == nil || !strings.Contains(err.Error(), "MEDIA_IMPORT_DIR is ") {
+			t.Errorf("%s should have been refused, and gave %v", name, err)
+		}
+	}
+	for name, set := range map[string]map[string]string{
+		"a folder in that":              {"DATA_DIR": folder, "MEDIA_IMPORT_DIR": filepath.Join(folder, "iso")},
+		"the folder around it":          {"DATA_DIR": folder, "MEDIA_IMPORT_DIR": filepath.Dir(folder)},
+		"where there is no such file":   {"DATA_DIR": folder, "MEDIA_IMPORT_DIR": ".", "DB_DRIVER": "postgres", "DB_USER": "netboot"},
+		"the usual one, said by nobody": {"DATA_DIR": folder},
+	} {
+		if err := from(set).Validate(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

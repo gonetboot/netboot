@@ -45,6 +45,7 @@ describe("the menu", () => {
       "Install defaults",
       "Logs",
       "Users",
+      "Sign-in",
     ]);
     expect(menu.get("[aria-current=page]").text()).toBe("Profile");
     await menu.get("a.nb-entry").trigger("click");

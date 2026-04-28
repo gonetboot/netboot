@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { openApp } from "@/__tests__/app";
+import { openApp, settled, type Opened } from "@/__tests__/app";
 import { ALICE, NOBODY, refuse, signedIn } from "@/__tests__/server";
 import { NOT_REACHED } from "@/api/http";
 
@@ -62,9 +62,69 @@ describe("signing in", () => {
   });
 });
 
+describe("signing in at a provider", () => {
+  const WAYS = [
+    { kind: "oidc", name: "Sign in with Example ID" },
+    { kind: "saml", name: "SAML" },
+  ];
+  const links = (page: Opened): [string, string | undefined][] =>
+    page.app.findAll(".card a").map((one) => [one.text(), one.attributes("href")]);
+
+  it("has a button for each, which leads back to the page that was asked for", async () => {
+    const page = await openApp("/machines?q=web 07&up=1#3", { ...HEALTH, "GET /auth": { ...NOBODY, ways: WAYS } });
+    const back = "next=%2Fmachines%3Fq%3Dweb%252007%26up%3D1%233";
+    expect(links(page)).toEqual([
+      ["Sign in with Example ID", `/api/v1/sso/oidc/sign-in?${back}`],
+      ["SAML", `/api/v1/sso/saml/sign-in?${back}`],
+    ]);
+    page.field("Stay signed in").click();
+    await settled();
+    expect(links(page)[0]![1]).toBe(`/api/v1/sso/oidc/sign-in?${back}&remember=true`);
+  });
+
+  it("has none where there is no provider, and no word between it and the form", async () => {
+    const page = await openApp("/login", { ...HEALTH, "GET /auth": NOBODY });
+    expect(links(page)).toEqual([]);
+    expect(page.app.find(".nb-or").exists()).toBe(false);
+  });
+
+  it("goes to no address of somebody else’s that a link to it has asked for", async () => {
+    for (const next of [
+      "https://elsewhere.example/",
+      "//elsewhere.example",
+      "/\\elsewhere.example",
+      "javascript:alert(1)",
+    ]) {
+      const page = await openApp(`/login?next=${encodeURIComponent(next)}`, {
+        ...HEALTH,
+        "GET /auth": { ...NOBODY, ways: WAYS },
+      });
+      expect(links(page)[0]![1]).toBe("/api/v1/sso/oidc/sign-in");
+      page.app.unmount();
+    }
+  });
+
+  it("says why somebody is back from there, until they try something else", async () => {
+    const why = "Your account is not in a group that can use Netboot. Ask whoever looks after it.";
+    const page = await openApp("/login", {
+      ...HEALTH,
+      "GET /auth": { ...NOBODY, ways: WAYS, refused: { code: "forbidden", message: why } },
+      "POST /auth/sign-in": refuse(401, "That name and that password don’t go together."),
+    });
+    expect(page.app.get("[role=alert]").text()).toBe(why);
+    expect(page.app.get("[role=alert]").classes()).toContain("alert-warning");
+    await page.fill("Username", "alice");
+    await page.fill("Password", "a guess at it");
+    await page.press("Sign in");
+    expect(page.app.findAll("[role=alert]").map((one) => one.text())).toEqual([
+      "That name and that password don’t go together.",
+    ]);
+  });
+});
+
 describe("setting up", () => {
-  const OPEN = { setup: { needed: true, open: true }, me: null };
-  const CLOSED = { setup: { needed: true, open: false }, me: null };
+  const OPEN = { ...NOBODY, setup: { needed: true, open: true } };
+  const CLOSED = { ...NOBODY, setup: { needed: true, open: false } };
 
   it("makes the first account, and has them in", async () => {
     const page = await openApp("/", { ...HEALTH, "GET /auth": OPEN, "POST /auth/setup": ALICE });
@@ -196,6 +256,13 @@ describe("a password of one's own", () => {
 });
 
 describe("signing out", () => {
+  it("shows the buttons that there are by now", async () => {
+    const page = await openApp("/", { ...HEALTH, "GET /auth": signedIn(), "POST /auth/sign-out": undefined });
+    page.server.answers["GET /auth"] = { ...NOBODY, ways: [{ kind: "oidc", name: "Single sign-on" }] };
+    await page.press("Sign out");
+    expect(page.app.get(".card a").text()).toBe("Single sign-on");
+  });
+
   it("is in the menu under one's name, and leads to the door", async () => {
     const page = await openApp("/", { ...HEALTH, "GET /auth": signedIn(), "POST /auth/sign-out": undefined });
     expect(page.app.get(".nb-side .dropdown-header").text()).toBe("Signed in as alice, an admin");

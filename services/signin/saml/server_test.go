@@ -67,6 +67,8 @@ func TestAKeyIsMadeWithACertificateThatFits(t *testing.T) {
 	sum := strings.ToUpper(fmt.Sprintf("%x", sha256.Sum256(pair.Certificate[0])))
 	check.Equal(t, "its sum", strings.ReplaceAll(about.SHA256, ":", ""), sum)
 	check.Equal(t, "how that is written", about.SHA256[:6], sum[:2]+":"+sum[2:4]+":")
+	both := saml.Key{Certificate: made.Certificate + made.Private}
+	check.Equal(t, "all that is shown of a file with both in it", check.Must[saml.Certificate](t)(both.About()).PEM, made.Certificate)
 
 	another := check.Must[saml.Key](t)(saml.NewKey("netboot.example.net"))
 	check.True(t, "a new one is another", another.Private != made.Private && another.Certificate != made.Certificate)

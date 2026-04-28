@@ -3,6 +3,7 @@
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 
 import { signedInWith } from "./e2e/alice";
+import { companyOf } from "./e2e/company";
 
 // The interface in real browsers, served by the real server. Each browser has one of its own, so that both can be tested
 // at the same time and may change whatever they like. Their ports are used by nothing else, so it does not matter whether
@@ -27,8 +28,8 @@ export default defineConfig({
       { name, dependencies: [`${name}-setup`], use: { ...use, storageState: signedInWith(name) } },
     ];
   }),
-  webServer: BROWSERS.map(({ addr }) => ({
-    command: `node e2e/server.mjs ${addr}`,
+  webServer: BROWSERS.map(({ name, addr }) => ({
+    command: `node e2e/server.mjs ${addr} ${companyOf(name)}`,
     url: `http://${addr}/health`,
     gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5000 },
   })),

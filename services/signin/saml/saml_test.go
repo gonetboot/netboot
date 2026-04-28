@@ -61,7 +61,12 @@ func begin(t testing.TB, sends *saml.Provider) (string, saml.Pending) {
 func signIn(t testing.TB, provider *samlidp.Provider, sends *saml.Provider, changes ...func(*samlidp.Answer)) (signin.Person, error) {
 	t.Helper()
 	address, pending := begin(t, sends)
-	return sends.Finish(t.Context(), pending, provider.Visit(t, address, changes...))
+	person, err := sends.Finish(t.Context(), pending, provider.Visit(t, address, changes...))
+	if err == nil { // It is another each time, and the same for everybody.
+		check.Equal(t, "whose word it is", person.Provider, provider.URL)
+		person.Provider = ""
+	}
+	return person, err
 }
 
 func TestSomebodySignsInAtTheirProvider(t *testing.T) {

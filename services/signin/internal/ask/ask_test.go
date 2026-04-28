@@ -193,6 +193,28 @@ func TestAProviderCanSendOnToWhatIsToBeRead(t *testing.T) {
 	check.Fails(t, err, "not encrypted")
 }
 
+// A cloud hands out passwords of its own at an address that only its computers can reach. Neither
+// whoever sets a provider up gets to read what is at such a one, nor does a provider that sends
+// this server there.
+func TestNothingIsAskedThatOnlyThisServerCanReach(t *testing.T) {
+	t.Parallel()
+	var port string
+	server := serve(t, false, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/on" {
+			http.Redirect(w, r, "http://169.254.169.254/latest/meta-data", http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "here")
+	})
+	_, port, _ = net.SplitHostPort(server.Listener.Addr().String())
+	who := client(t)
+	check.Equal(t, "a provider on this computer", string(check.Must[[]byte](t)(ask.Get(t.Context(), who, server.URL))), "here")
+	for _, address := range []string{"http://0.0.0.0:" + port, "http://169.254.169.254/latest/meta-data", "http://[::ffff:169.254.169.254]/", "http://[fe80::1]/", server.URL + "/on"} {
+		_, err := ask.Get(t.Context(), who, address)
+		check.Fails(t, err, "is not an address that anything is fetched from")
+	}
+}
+
 func TestWhatIsSentAlongGoesToNobodyElse(t *testing.T) {
 	t.Parallel()
 	server := serve(t, false, func(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +272,20 @@ func TestWhyIsWhatSomebodyCanRead(t *testing.T) {
 	long := ask.Brief(fmt.Errorf("%s: %w", strings.Repeat("ä", 1000), context.Canceled))
 	check.Equal(t, "cut", long.Error(), strings.Repeat("ä", 500)+"…")
 	check.True(t, "it is still the same error", errors.Is(long, context.Canceled))
+}
+
+func TestASecretIsTakenOutHoweverItIsWritten(t *testing.T) {
+	t.Parallel()
+	const secret = `a "b"&<ü>/c`
+	said := `it: a "b"&<ü>/c, a+%22b%22%26%3C%C3%BC%3E%2Fc, a%20%22b%22&%3C%C3%BC%3E%2Fc, a \"b\"\u0026\u003cü\u003e/c, a \"b\"&<ü>/c, a &#34;b&#34;&amp;&lt;ü&gt;/c.`
+	check.Equal(t, "what is left", ask.Clean(said, secret), "it: …, …, …, …, …, ….")
+	check.Equal(t, "without any", ask.Clean(said, "", ""), said)
+
+	cause := fmt.Errorf("the code hunter2 is not known: %w", io.EOF)
+	err := ask.Without(cause, "hunter2")
+	check.Equal(t, "what it says", err.Error(), "the code … is not known: EOF")
+	check.True(t, "it is known for what it is", errors.Is(err, io.EOF))
+	check.Equal(t, "nothing went wrong", ask.Without(nil, "hunter2"), nil)
 }
 
 func TestAnAddressIsOneThatABrowserCanBeSentTo(t *testing.T) {

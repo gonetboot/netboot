@@ -8,9 +8,9 @@ export interface Step {
 }
 </script>
 
-<script setup lang="ts">
-// What comes after what, and how far it has come.
-defineProps<{ steps: Step[] }>();
+<script setup lang="ts" generic="S extends Step">
+// What comes after what, and how far it has come. The slot is for words that have more in them than text.
+defineProps<{ steps: S[] }>();
 
 const PICTURES = {
   done: { icon: "check-lg", disc: "ok", says: "Done:" },
@@ -28,7 +28,8 @@ const PICTURES = {
       </span>
       <span>
         <span class="visually-hidden">{{ PICTURES[step.state].says }}</span>
-        {{ step.words }}
+        {{ " " }}
+        <slot :step="step">{{ step.words }}</slot>
       </span>
       <time v-if="step.when">{{ step.when }}</time>
       <small v-if="step.more">{{ step.more }}</small>

@@ -141,6 +141,7 @@ func (i *Issuer) Finish(ctx context.Context, pending Pending, answer url.Values)
 		return signin.Person{}, i.unavailable("ask how people sign in", err)
 	}
 	token, access, err := i.exchange(ctx, says.oauth, answer.Get("code"), pending.Verifier)
+	err = ask.Without(err, answer.Get("code"), pending.Verifier, i.oauth.ClientSecret, i.inHeader())
 	if refused, _ := errors.AsType[*oauth2.RetrieveError](err); refused != nil && refused.ErrorCode == "invalid_grant" {
 		// The code is made up, or used, or was for another browser.
 		return signin.Person{}, signin.Unproven(i.address.Host, err)
@@ -158,7 +159,9 @@ func (i *Issuer) Finish(ctx context.Context, pending Pending, answer url.Values)
 	if err := i.complete(ctx, said, says.userinfo, access); err != nil {
 		return signin.Person{}, err
 	}
-	return i.person(said), nil
+	person := i.person(said)
+	person.Provider = says.issuer
+	return person, nil
 }
 
 // same compares what somebody could try to guess. Nothing at all is never the same.

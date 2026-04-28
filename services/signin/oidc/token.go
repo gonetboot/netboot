@@ -16,9 +16,11 @@ package oidc
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -59,6 +61,13 @@ func (i *Issuer) exchange(ctx context.Context, oauth oauth2.Config, code, verifi
 func secretRefused(err error) bool {
 	said, _ := errors.AsType[*oauth2.RetrieveError](err)
 	return said != nil && (said.ErrorCode == "invalid_client" || said.Response.StatusCode == http.StatusUnauthorized)
+}
+
+// inHeader is the client secret as it is sent to the issuer in a header, which anybody can read
+// it from.
+func (i *Issuer) inHeader() string {
+	pair := url.QueryEscape(i.oauth.ClientID) + ":" + url.QueryEscape(i.oauth.ClientSecret)
+	return base64.StdEncoding.EncodeToString([]byte(pair))
 }
 
 // errNoKeys is a token that could not be checked, which is not the fault of whoever signs in.
@@ -143,14 +152,15 @@ func (c claims) list(name string) (list []string) {
 // person is who the claims say somebody is. An email address stands in for a username only if
 // the issuer has made sure that it is theirs: otherwise anybody could write down another's.
 func (i *Issuer) person(said claims) signin.Person {
-	email := said.text("email")
+	username, email := said.text(i.username), said.text("email")
 	proven := ""
 	if so := said["email_verified"]; so == true || so == "true" {
 		proven = email
 	}
 	return signin.Person{
 		Subject:  said.text("sub"),
-		Username: cmp.Or(said.text(i.username), proven, said.text("sub")),
+		Username: cmp.Or(username, proven, said.text("sub")),
+		StandIn:  username == "",
 		FullName: said.text("name"),
 		Email:    email,
 		Groups:   said.list(i.groups),

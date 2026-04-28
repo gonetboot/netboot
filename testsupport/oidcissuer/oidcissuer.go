@@ -17,6 +17,7 @@
 package oidcissuer
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -44,6 +45,7 @@ type Config struct {
 	RSA      bool   // whether it signs with an RSA key, which takes a while to make
 
 	Encrypted bool
+	Host      string // what it calls itself in place of 127.0.0.1
 
 	// Claims are what it says of whoever signs in, on top of what every token has.
 	Claims map[string]any
@@ -100,7 +102,7 @@ func Start(t testing.TB, config Config) *Issuer {
 		i.server.Start()
 	}
 	t.Cleanup(i.server.Close)
-	i.URL = i.server.URL
+	i.URL = strings.Replace(i.server.URL, "127.0.0.1", cmp.Or(config.Host, "127.0.0.1"), 1)
 	return i
 }
 

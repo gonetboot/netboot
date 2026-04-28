@@ -37,9 +37,11 @@ const objectGUID = "objectGUID"
 
 // person is who an entry says somebody is.
 func (d *Directory) person(entry *ldap.Entry, typed string) signin.Person {
+	username := first(entry, d.username)
 	return signin.Person{
 		Subject:  subject(entry),
-		Username: cmp.Or(first(entry, d.username), typed),
+		Username: cmp.Or(username, typed),
+		StandIn:  username == "",
 		FullName: first(entry, d.fullName),
 		Email:    first(entry, d.email),
 		Groups:   entry.GetEqualFoldAttributeValues(memberOf),

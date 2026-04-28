@@ -16,6 +16,7 @@ package directory_test
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,35 @@ func TestAWrongPasswordAndANameThatNobodyHasLookTheSame(t *testing.T) {
 		check.Equal(t, "what they read", said.Message, "That name and that password don’t go together.")
 	}
 	check.Fails(t, nobody, "nobody has that name")
+
+	// Nor does it take less to say so, which would tell them apart from far away.
+	server, d := serve(t, company())
+	_, err := d.SignIn(t.Context(), "nobody", farahPW)
+	check.Code(t, err, apierr.CodeUnauthorized)
+	asked := server.Asked()
+	check.Equal(t, "how often it was asked", len(asked), 3)
+	made := strings.TrimSuffix(strings.TrimPrefix(asked[2], "bind cn="), ","+people)
+	check.True(t, "whom it was asked to let in then, who is nobody: "+asked[2], len(made) == 26)
+}
+
+func TestSomebodyIsFoundWithoutTheirPassword(t *testing.T) {
+	t.Parallel()
+	server, d := serve(t, company())
+	farah := check.Must[signin.Person](t)(d.Find(t.Context(), "farah"))
+	check.Equal(t, "who they are", farah, signin.Person{
+		Subject: "5f0c2b1a-6e6b-103f-9d3c-c5b2d4a1e0f7", Username: "farah", FullName: "Farah N.",
+		Email: "farah@example.net", Groups: []string{operators},
+	})
+	check.Equal(t, "what was asked", server.Asked(), []string{"bind " + account, "search " + people})
+
+	for _, name := range []string{"nobody", "", "f\x00", "*", strings.Repeat("a", 1025)} {
+		_, err := d.Find(t.Context(), name)
+		check.Code(t, err, apierr.CodeNotFound)
+		check.Equal(t, "what is said", apierr.Message(err), "The directory knows nobody by that name.")
+	}
+	gone := open(t, directory.Settings{Address: "ldap://127.0.0.1:1", Base: people})
+	_, err := gone.Find(t.Context(), "farah")
+	check.Code(t, err, apierr.CodeUnavailable)
 }
 
 func TestADirectoryThatTakesAnEmptyPasswordIsNotAsked(t *testing.T) {
@@ -212,7 +242,8 @@ func TestADirectoryThatDoesNotAnswerIsNotWaitedForWithoutEnd(t *testing.T) {
 	defer cancel()
 	_, err := d.SignIn(ctx, "farah", farahPW)
 	check.Code(t, err, apierr.CodeUnavailable)
-	check.Fails(t, err, "deadline exceeded")
+	late, ok := errors.AsType[net.Error](err)
+	check.True(t, "it was the wait that ended", ok && late.Timeout())
 
 	// Somebody who closes the page says nothing about the directory.
 	ctx, leave := context.WithCancel(t.Context())
@@ -220,6 +251,14 @@ func TestADirectoryThatDoesNotAnswerIsNotWaitedForWithoutEnd(t *testing.T) {
 	_, err = d.SignIn(ctx, "farah", farahPW)
 	check.True(t, "it was given up on", errors.Is(err, context.Canceled))
 	check.Equal(t, "the code", apierr.CodeOf(err), apierr.Code(""))
+}
+
+func TestADirectoryIsNotWhereOnlyThisServerCanReach(t *testing.T) {
+	t.Parallel()
+	d := open(t, directory.Settings{Address: "ldap://169.254.169.254:80", Base: people, BindAccount: account, BindPassword: bindPW})
+	_, err := d.SignIn(t.Context(), "farah", farahPW)
+	check.Code(t, err, apierr.CodeUnavailable)
+	check.Fails(t, err, "is not an address that anything is fetched from")
 }
 
 func TestTheDirectoryHasToShowWhoItIs(t *testing.T) {
@@ -321,6 +360,34 @@ func TestActiveDirectorySaysWhyToWhoeverKnowsThePassword(t *testing.T) {
 	}
 }
 
+func TestWhatADirectoryRepeatsOfAPasswordIsNotInTheLogNorOnThePage(t *testing.T) {
+	t.Parallel()
+	for _, who := range []string{account, farahDN} {
+		config := company()
+		config.Instead = func(request string) (ldapserver.Result, bool) {
+			return ldapserver.Result{Code: 49, Message: "no such pair: " + bindPW + ", " + farahPW + ", farah"}, request == "bind "+who
+		}
+		_, d := serve(t, config)
+		_, err := d.SignIn(t.Context(), "farah", farahPW)
+		check.Fails(t, err, "no such pair: ")
+		trial, _ := d.Try(t.Context(), "farah", farahPW)
+		said := ""
+		for _, step := range trial {
+			said += step.Detail
+		}
+		check.Contains(t, said, "no such pair: ")
+		sent := map[string]string{account: bindPW, farahDN: farahPW}[who]
+		check.Lacks(t, err.Error()+said, sent)
+	}
+	config := company()
+	config.Instead = func(request string) (ldapserver.Result, bool) {
+		return ldapserver.Result{Code: 1, Message: "I can’t look for (uid=hunter2)"}, strings.HasPrefix(request, "search")
+	}
+	_, d := serve(t, config)
+	_, err := d.SignIn(t.Context(), "hunter2", "farah") // the one in the field of the other
+	check.Fails(t, err, "I can’t look for (uid=…)")
+}
+
 func TestSomebodyStaysWhoTheyAreWhenTheirNameChanges(t *testing.T) {
 	t.Parallel()
 	const uuid = "5f0c2b1a-6e6b-103f-9d3c-c5b2d4a1e0f7"
@@ -355,8 +422,8 @@ func TestAnAdminSaysWhichAttributesToRead(t *testing.T) {
 	check.Equal(t, "who they are", person, signin.Person{Username: "Farah Nasser", Email: "farah"})
 
 	s.Username, s.FullName = "nothing", "UID"
-	check.Equal(t, "without the attribute, what they typed",
-		check.Must[signin.Person](t)(open(t, s).SignIn(t.Context(), "17", farahPW)).Username, "17")
+	person = check.Must[signin.Person](t)(open(t, s).SignIn(t.Context(), "17", farahPW))
+	check.Equal(t, "without the attribute, what they typed", []any{person.Username, person.StandIn}, []any{"17", true})
 }
 
 func TestSettingsThatCannotWorkAreSaid(t *testing.T) {

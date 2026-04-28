@@ -331,6 +331,7 @@
     padding-top: px(6);
     color: var(--nb-mut);
     font-size: px(16);
+    text-wrap: pretty;
   }
   @include media-breakpoint-down(sm) {
     flex-basis: px(200);

@@ -17,7 +17,7 @@ export const ALICE: Me = {
   created_at: "2000-09-14T09:00:00Z",
 };
 
-export const NOBODY = { setup: { needed: false, open: false }, me: null };
+export const NOBODY = { setup: { needed: false, open: false }, ways: [], refused: null, me: null };
 export const signedIn = (me: Partial<Me> = {}): object => ({ ...NOBODY, me: { ...ALICE, ...me } });
 
 export type Answer = unknown | Response | ((body: unknown) => unknown);

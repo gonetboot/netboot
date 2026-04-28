@@ -277,6 +277,13 @@ func answers(t *testing.T, addr string) error {
 	return last
 }
 
+func TestAKeyToEncryptWithThatIsNoneIsSaidAtTheStart(t *testing.T) {
+	t.Parallel()
+	cfg := config.Config{DataDir: t.TempDir(), EncryptionKey: "short"}
+	_, err := app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
+	check.Fails(t, err, "AUTH_ENCRYPTION_KEY")
+}
+
 func TestRunSaysWhenItsAddressIsTaken(t *testing.T) {
 	t.Parallel()
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")

@@ -43,6 +43,16 @@ describe("what is changed until it is saved", () => {
     expect([changed.value, draft.value.name]).toEqual([0, "web-02"]);
   });
 
+  it("can be had without saving it, and is a copy then", () => {
+    const { draft, changes } = useDraft(() => WEB, vi.fn());
+    expect(changes()).toEqual({});
+    draft.value.tags.push("new");
+    const now = changes();
+    expect(now).toEqual({ tags: ["web", "new"] });
+    now.tags!.push("other");
+    expect(draft.value.tags).toEqual(["web", "new"]);
+  });
+
   it("stays when it could not be saved, with what is wrong with it", async () => {
     const wrong = new ApiError(422, "name: Another machine has it.", "invalid", { name: "Another machine has it." });
     const { draft, changed, save, error, fields, undo } = useDraft(

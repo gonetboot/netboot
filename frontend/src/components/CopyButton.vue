@@ -3,7 +3,7 @@
 import { useCopy } from "@/composables/useCopy";
 
 // Copies something, and says for a moment that it has. Beside a field it is round, and elsewhere it has its name on it.
-defineProps<{ value: string; named?: boolean }>();
+defineProps<{ value: string; named?: boolean; small?: boolean }>();
 const { copy, copied } = useCopy();
 </script>
 
@@ -11,7 +11,7 @@ const { copy, copied } = useCopy();
   <button
     type="button"
     class="btn btn-soft"
-    :class="{ 'btn-round': !named }"
+    :class="{ 'btn-round': !named, 'btn-sm': small }"
     :aria-label="named ? undefined : 'Copy'"
     :title="named ? undefined : 'Copy'"
     @click="copy(value)"
