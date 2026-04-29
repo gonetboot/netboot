@@ -16,6 +16,7 @@ package groups
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/gonetboot/netboot/api/v1/asked"
 	"github.com/gonetboot/netboot/middlewares/response"
 )
 
@@ -30,5 +31,5 @@ func (h *Handler) PostStart(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	response.OK(c, toAsked(count, not))
+	asked.Show(c, count, not)
 }

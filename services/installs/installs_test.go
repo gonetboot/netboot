@@ -14,7 +14,10 @@
 package installs_test
 
 import (
+	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -342,32 +345,74 @@ func TestSomebodyAsksForAnInstall(t *testing.T) {
 	l.answers(l.web01)
 	token := l.row(l.web01).Token
 
-	check.OK(t, l.Ask(alice, l.bench01.ID, l.web01.ID, l.web01.ID))
+	asked, not, err := l.Install(alice, l.bench01.ID, l.web01.ID, l.web01.ID)
+	check.OK(t, err)
+	check.Equal(t, "how many were asked", asked, 1)
+	check.Equal(t, "which not, and why", not, []installs.NotAsked{{ID: l.bench01.ID, Name: "bench01", Why: "Memtest86+ 7 only starts, and installs nothing."}})
 	l.is(l.web01, states.Ready)
-	l.is(l.bench01, states.Ready)
 	check.True(t, "its address is another one", l.row(l.web01).Token != token)
 	check.Equal(t, "the one that went on is given up", l.installs(l.web01)[0].Outcome, models.OutcomeReplaced)
 	check.Equal(t, "what happened", l.history(l.web01), []string{"booted Debian 13", "started Debian 13", "to_install Debian 13 alice"})
-	check.Equal(t, "what happened to the other", l.history(l.bench01), []string{"to_start Memtest86+ 7 alice"})
+	check.Equal(t, "what happened to the other", l.history(l.bench01), []string{})
 
 	check.Equal(t, "it begins anew", l.boots(l.web01).Script, script)
 	check.Equal(t, "how many installs", len(l.installs(l.web01)), 2)
 }
 
-func TestAllAreAskedOrNone(t *testing.T) {
+func TestWhatInstallsNothingIsStartedAndNoDiskIsLost(t *testing.T) {
 	t.Parallel()
 	l := open(t)
-	kiosk := seed.Machine(t, l.db, "kiosk")
-	lobby := seed.Machine(t, l.db, "lobby")
-	check.OK(t, l.OwnDisk(t.Context(), l.web01.ID))
+	alice := actor.With(t.Context(), actor.Actor{User: "alice"})
+	check.OK(t, l.OwnDisk(t.Context(), l.web01.ID, l.bench01.ID))
+	asked, not, err := l.Start(alice, l.bench01.ID, l.web01.ID)
+	check.OK(t, err)
+	check.Equal(t, "how many were asked", asked, 1)
+	check.Equal(t, "which not, and why", not, []installs.NotAsked{{ID: l.web01.ID, Name: "web01", Why: "Debian 13 would install, over all that is on its disk."}})
+	l.is(l.bench01, states.Ready)
+	l.is(l.web01, states.OwnDisk)
+	check.Equal(t, "what happened", l.history(l.bench01), []string{"own_disk", "to_start Memtest86+ 7 alice"})
+}
 
-	err := l.Ask(t.Context(), l.web01.ID, kiosk.ID)
-	check.Code(t, err, apierr.CodeConflict)
-	check.Contains(t, err.Error(), "kiosk has nothing to boot yet. Choose what it boots first.")
-	check.Contains(t, l.Ask(t.Context(), l.web01.ID, kiosk.ID, lobby.ID).Error(), "kiosk and lobby have nothing to boot yet.")
-	err = l.Ask(t.Context(), l.web01.ID, 4711)
-	check.Code(t, err, apierr.CodeNotFound)
-	check.Contains(t, err.Error(), "1 of these machines are not here any more.")
+func TestThoseThatCannotBeAskedAreNamedWithWhy(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	rescue := seed.Entry(t, l.db, "Rescue shell", func(e *models.BootEntry) { e.Kernel = "" })
+	off := seed.Group(t, l.db, "Databases", func(g *models.Group) { g.BootEntryID, g.Paused = &l.debian.ID, true })
+	why := map[uint64]string{
+		seed.Machine(t, l.db, "web10").ID: "web10: It has nothing to boot.",
+		seed.Machine(t, l.db, "web2", func(m *models.Machine) { m.BootEntryID = &rescue.ID }).ID: "web2: Rescue shell is not finished, and cannot be started.",
+		seed.Machine(t, l.db, "db01", func(m *models.Machine) { m.GroupID = &off.ID }).ID:        "db01: Network boot is off for Databases.",
+	}
+	for _, ask := range []func(context.Context, ...uint64) (int, []installs.NotAsked, error){l.Install, l.Start} {
+		asked, not, err := ask(t.Context(), slices.Collect(maps.Keys(why))...)
+		check.OK(t, err)
+		check.Equal(t, "how many were asked", asked, 0)
+		var said, called []string
+		for _, one := range not {
+			said, called = append(said, one.Name+": "+one.Why), append(called, one.Name)
+		}
+		check.Equal(t, "in which order", called, []string{"db01", "web2", "web10"})
+		check.Equal(t, "why", slices.Sorted(slices.Values(said)), slices.Sorted(maps.Values(why)))
+	}
+}
+
+func TestAllThatAreNamedHaveToBeThere(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	check.OK(t, l.OwnDisk(t.Context(), l.web01.ID))
+	for _, c := range []struct {
+		ids  []uint64
+		said string
+	}{
+		{[]uint64{4711}, "This machine is not here any more."},
+		{[]uint64{l.web01.ID, 4711}, "One of these machines is not here any more."},
+		{[]uint64{l.web01.ID, 4711, 4712}, "2 of these machines are not here any more."},
+	} {
+		_, _, err := l.Install(t.Context(), c.ids...)
+		check.Code(t, err, apierr.CodeNotFound)
+		check.Equal(t, "what is said", err.Error(), c.said)
+		check.Code(t, l.OwnDisk(t.Context(), c.ids...), apierr.CodeNotFound)
+	}
 	l.is(l.web01, states.OwnDisk)
 }
 
@@ -395,7 +440,9 @@ func TestWithoutAnyMachineNamedNoneIsTold(t *testing.T) {
 	l := open(t)
 	check.OK(t, l.OwnDisk(t.Context()))
 	l.is(l.web01, states.Ready)
-	check.OK(t, l.Ask(t.Context()))
+	asked, not, err := l.Install(t.Context())
+	check.OK(t, err)
+	check.Equal(t, "who was asked", []any{asked, len(not)}, []any{0, 0})
 	check.Equal(t, "what happened", l.history(l.web01), []string{})
 }
 
@@ -466,6 +513,7 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 		return func() error { _, err := l.Boot(t.Context(), by(m), written); return err }
 	}
 	answer := func() error { _, err := l.Answer(t.Context(), by(l.web01), written); return err }
+	ask := func(_ int, _ []installs.NotAsked, err error) error { return err }
 
 	faults.Each(t, func() error { return l.Bootloader(t.Context(), l.web01.ID) })
 	faults.Each(t, boot(l.bench01))
@@ -473,14 +521,15 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	faults.Each(t, boot(l.web01))
 	faults.Each(t, answer)
 	faults.Each(t, boot(l.web01)) // came back
-	faults.Each(t, func() error { return l.Ask(t.Context(), l.web01.ID, l.bench01.ID) })
+	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID, l.bench01.ID)) })
 	faults.Each(t, answer)
 	faults.Each(t, func() error { return l.Stopped(t.Context(), by(l.web01), "No disk.") })
 	faults.Each(t, func() error { return l.DidFinish(t.Context(), l.web01.ID) })
 	faults.Each(t, boot(l.web01)) // from its own disk
-	faults.Each(t, func() error { return l.Ask(t.Context(), l.web01.ID) })
+	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID)) })
 	faults.Each(t, func() error { return l.OwnDisk(t.Context(), l.web01.ID) })
-	faults.Each(t, func() error { return l.Ask(t.Context(), l.web01.ID) })
+	faults.Each(t, func() error { return ask(l.Start(t.Context(), l.bench01.ID)) })
+	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID)) })
 	faults.Each(t, func() error {
 		_, err := l.Answer(t.Context(), by(l.web01), func() (string, error) { return "", apierr.Invalid("No.") })
 		if apierr.CodeOf(err) == apierr.CodeInvalid {
