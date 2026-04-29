@@ -187,10 +187,10 @@ func TestAllThatIsWrongIsSaidAtOnce(t *testing.T) {
 func TestTheSmallestAndTheLargestNetwork(t *testing.T) {
 	h := start(t)
 	small := h.add(networks.NewNetwork{Name: "small", Subnet: "10.99.0.4/30", Gateway: "10.99.0.5", RangeFrom: "10.99.0.6", RangeTo: "10.99.0.6"})
-	check.Equal(t, "what is left of it", check.Must[[]netip.Addr](t)(h.Free(t.Context(), small.ID, 9)), []netip.Addr{netip.MustParseAddr("10.99.0.6")})
+	check.Equal(t, "what is left of it", check.Must[[]netip.Addr](t)(h.Free(t.Context(), small.ID, networks.Near{}, 9)), []netip.Addr{netip.MustParseAddr("10.99.0.6")})
 	large := h.add(networks.NewNetwork{Name: "large", Subnet: "255.0.0.0/8", RangeFrom: "255.0.0.1", RangeTo: "255.255.255.252"})
 	last := []netip.Addr{netip.MustParseAddr("255.255.255.253"), netip.MustParseAddr("255.255.255.254"), netip.MustParseAddr("255.0.0.1")}
-	check.Equal(t, "what is free of it", check.Must[[]netip.Addr](t)(h.Free(t.Context(), large.ID, 3)), last)
+	check.Equal(t, "what is free of it", check.Must[[]netip.Addr](t)(h.Free(t.Context(), large.ID, networks.Near{}, 3)), last)
 }
 
 func TestOnlyWhatIsSentIsChanged(t *testing.T) {
@@ -360,8 +360,7 @@ func TestTheNextFreeAddresses(t *testing.T) {
 	row := h.add(want)
 	next := func(n int) string {
 		t.Helper()
-		free := check.Must[[]netip.Addr](t)(h.Free(t.Context(), row.ID, n))
-		return strings.Trim(strings.ReplaceAll(fmt.Sprint(free), "10.20.0", ""), "[]")
+		return short(check.Must[[]netip.Addr](t)(h.Free(t.Context(), row.ID, networks.Near{}, n)))
 	}
 	check.Equal(t, "beside the gateway, and around the range", next(1), ".2")
 	check.Equal(t, "and no more", next(0), "")
@@ -374,21 +373,77 @@ func TestTheNextFreeAddresses(t *testing.T) {
 	check.Equal(t, "out of the range once nothing else is left, but not this server", next(4), ".13 .4 .7 .8")
 	check.Equal(t, "all there are", next(256), ".13 .4 .7 .8 .9 .10 .11 .12")
 
-	_, err := h.Free(t.Context(), 404, 1)
+	_, err := h.Free(t.Context(), 404, networks.Near{}, 1)
 	check.Code(t, err, apierr.CodeNotFound)
 }
 
-func TestWhichNetworkAnAddressIsOn(t *testing.T) {
+// short is addresses of 10.20.0.0/24 by their last number.
+func short(all []netip.Addr) string {
+	return strings.Trim(strings.ReplaceAll(fmt.Sprint(all), "10.20.0", ""), "[]")
+}
+
+// A rack is mostly numbered one after another, and a gap further down is one for a reason.
+func TestAFreeAddressIsNearToOthers(t *testing.T) {
+	h := start(t)
+	row := h.add(networks.NewNetwork{Name: "Servers", Subnet: "10.20.0.0/28", Gateway: "10.20.0.1", RangeFrom: "10.20.0.11", RangeTo: "10.20.0.12"})
+	h.add(networks.NewNetwork{Name: "Storage", Subnet: "10.20.8.0/24"})
+	web, storage, empty := seed.Group(t, h.db, "Web servers"), seed.Group(t, h.db, "Storage"), seed.Group(t, h.db, "Databases")
+	in := func(group *models.Group) func(*models.Machine) {
+		return func(m *models.Machine) { m.GroupID = &group.ID }
+	}
+	seed.Machine(t, h.db, "web01", in(web), seed.On("eno1", "02:00:00:00:00:01", "10.20.0.3"), seed.On("eno2", "02:00:00:00:00:02", "10.20.8.40"))
+	seed.Machine(t, h.db, "web02", in(web), seed.On("eno1", "02:00:00:00:00:03", "10.20.0.8"))
+	seed.Machine(t, h.db, "ceph01", in(storage), seed.On("eno1", "02:00:00:00:00:04", "10.20.8.20"))
+	seed.Machine(t, h.db, "bench01", seed.On("eno1", "02:00:00:00:00:05", "10.20.0.9"))
+
+	for _, c := range []struct {
+		what string
+		near networks.Near
+		want string
+	}{
+		{"near to nobody", networks.Near{}, ".2 .4 .6 .7 .10 .13 .14 .11 .12"},
+		{"after the last of a group", networks.Near{GroupID: web.ID}, ".10 .13 .14 .2 .4 .6 .7 .11 .12"},
+		{"a group that has none here", networks.Near{GroupID: storage.ID}, ".2 .4 .6 .7 .10 .13 .14 .11 .12"},
+		{"a group that nobody is in", networks.Near{GroupID: empty.ID}, ".2 .4 .6 .7 .10 .13 .14 .11 .12"},
+		{"after another one", networks.Near{After: netip.MustParseAddr("10.20.0.3")}, ".4 .6 .7 .10 .13 .14 .2 .11 .12"},
+		{"after one that is given out", networks.Near{After: netip.MustParseAddr("10.20.0.11")}, ".13 .14 .2 .4 .6 .7 .10 .11 .12"},
+		{"after the last there is", networks.Near{After: netip.MustParseAddr("10.20.0.14")}, ".2 .4 .6 .7 .10 .13 .14 .11 .12"},
+	} {
+		check.Equal(t, c.what, short(check.Must[[]netip.Addr](t)(h.Free(t.Context(), row.ID, c.near, 99))), c.want)
+	}
+}
+
+func TestWhoeverGivesOutAddressesSeesWhatIsInUse(t *testing.T) {
 	h := start(t)
 	row := h.add(servers())
 	h.add(networks.NewNetwork{Name: "Lab", Subnet: "10.40.0.0/24"})
-	on := func(address string) *models.Network {
-		return check.Must[*models.Network](t)(h.Holding(t.Context(), netip.MustParseAddr(address)))
+	web01 := seed.Machine(t, h.db, "web01", seed.On("eno1", "02:00:00:00:00:01", "10.20.0.2"), seed.On("eno2", "02:00:00:00:00:02", "10.30.0.2"))
+	book := check.Must[*networks.Book](t)(h.Read(h.db.WithContext(t.Context())))
+
+	on := func(address string) *models.Network { return book.Holding(netip.MustParseAddr(address)) }
+	check.Equal(t, "the network of an address", on("10.20.0.200").ID, row.ID)
+	check.True(t, "also of one that nobody can have", on("10.20.0.0") != nil && on("10.20.0.255") != nil)
+	check.True(t, "none has this one", on("10.21.0.1") == nil && on("2001:db8::1") == nil && book.Holding(netip.Addr{}) == nil)
+	check.Equal(t, "where it would be no machine's", networks.Misplaced(row.Subnet, netip.MustParseAddr("10.20.0.255")),
+		"On 10.20.0.0/24 this can be an address from 10.20.0.1 to 10.20.0.254.")
+	check.Equal(t, "and where it would", networks.Misplaced(row.Subnet, netip.MustParseAddr("10.20.0.254")), "")
+
+	kinds := map[string]networks.Kind{}
+	for _, address := range []string{"10.20.0.1", "10.20.0.2", "10.20.0.3", "10.20.0.5", "10.30.0.2"} {
+		at, _ := book.At(netip.MustParseAddr(address))
+		kinds[address] = at.Kind
 	}
-	check.Equal(t, "one that is on it", on("10.20.0.200").ID, row.ID)
-	check.True(t, "also one that nobody can have", on("10.20.0.0") != nil && on("10.20.0.255") != nil)
-	check.True(t, "one that is on none", on("10.21.0.1") == nil && on("2001:db8::1") == nil)
-	check.True(t, "none at all", check.Must[*models.Network](t)(h.Holding(t.Context(), netip.Addr{})) == nil)
+	check.Equal(t, "what each is in use for, on no network as well", kinds, map[string]networks.Kind{
+		"10.20.0.1": networks.Gateway, "10.20.0.2": networks.Machine, "10.20.0.3": "", "10.20.0.5": networks.Server, "10.30.0.2": networks.Machine,
+	})
+	at, _ := book.At(netip.MustParseAddr("10.20.0.2"))
+	check.Equal(t, "whose it is", at.MachineID, web01.ID)
+
+	for _, want := range []string{".3", ".4", ".6"} {
+		next := book.Free(row, networks.Near{}, 1)
+		check.Equal(t, "the next one", short(next), want)
+		book.Take(next[0])
+	}
 }
 
 func TestAnAddressThatWasSetAsideCanBePutBack(t *testing.T) {
@@ -434,8 +489,7 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	for _, read := range []func() error{
 		func() error { _, err := h.All(t.Context()); return err },
 		func() error { _, err := h.One(t.Context(), row.ID); return err },
-		func() error { _, err := h.Free(t.Context(), row.ID, 1); return err },
-		func() error { _, err := h.Holding(t.Context(), row.Gateway.Addr); return err },
+		func() error { _, err := h.Free(t.Context(), row.ID, networks.Near{}, 1); return err },
 	} {
 		faults.Each(t, read)
 	}

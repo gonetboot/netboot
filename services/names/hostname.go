@@ -15,13 +15,25 @@ package names
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/gonetboot/netboot/models"
 )
 
-// longestLabel is how long a part of a hostname may be, between two dots.
-const longestLabel = 63
+const (
+	// longestLabel is how long a part of a hostname may be, between two dots.
+	longestLabel    = 63
+	longestHostname = 253
+)
+
+var hostnameShape = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
+
+// IsHostname reports whether a machine and whoever it asks both take a text for a hostname, or
+// for the domain of some.
+func IsHostname(text string) bool {
+	return len(text) <= longestHostname && hostnameShape.MatchString(text)
+}
 
 // Hostname is what a machine calls itself: what it was told to, and otherwise what its name
 // comes to. That can say what a hostname cannot, and for one that says nothing else there is

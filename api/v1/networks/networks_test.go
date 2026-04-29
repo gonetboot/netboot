@@ -88,6 +88,12 @@ func TestAnOperatorKeepsTheNetworks(t *testing.T) {
 	check.Equal(t, "the next free one", free("").Items, []string{"198.51.100.2"})
 	check.Equal(t, "three of them", free("?count=3").Items, []string{"198.51.100.2", "198.51.100.3", "198.51.100.4"})
 	check.Equal(t, "all of them", len(free("?count=1000").Items), 254-5)
+	check.Equal(t, "after another one", free("?after=198.51.100.20").Items, []string{"198.51.100.22"})
+	web.GroupID = &seed.Group(t, server.DB, "Web servers").ID
+	check.OK(t, server.DB.Omit("Interfaces").Save(web).Error)
+	check.Equal(t, "beside those of a group", free(fmt.Sprint("?group_id=", *web.GroupID)).Items, []string{"198.51.100.22"})
+	viewer.Get(at + "/free?after=x").Is(400)
+	viewer.Get(at + "/free?group_id=x").Is(400)
 
 	operator.Survive("DELETE", fmt.Sprint(at, "/leases/", aside.ID), nil).Is(204)
 	operator.Delete(fmt.Sprint(at, "/leases/", given.ID)).Is(404)
