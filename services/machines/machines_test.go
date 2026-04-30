@@ -568,7 +568,7 @@ func TestADeletedMachineIsForgottenButHowLongItTookIsNot(t *testing.T) {
 	check.Equal(t, "what is written down of it", h.logged(), "machines were deleted: machines=web01")
 	check.Equal(t, "who is left", slices.Collect(maps.Keys(h.are())), []string{"web02"})
 	check.Equal(t, "what happened to it", h.history(web.ID), []string{})
-	check.Equal(t, "how long the next one takes", h.got(other.ID).Usual, 7*time.Minute)
+	check.Equal(t, "how long the next one takes", *h.got(other.ID).UsualMinutes, 7)
 	h.added("web01", change{Cards: one(card{MAC: "52:54:00:4a:10:0b", Address: "10.20.0.21"})}) // all of it is free again
 	_, err := h.Get(t.Context(), web.ID)
 	check.Code(t, err, apierr.CodeNotFound)

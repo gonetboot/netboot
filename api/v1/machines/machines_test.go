@@ -85,7 +85,8 @@ func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 
 	is := body{
 		"name": "web01", "group_id": float64(l.web.ID), "boot_entry_id": float64(l.debian.ID), "icon": "debian", "system": "Debian 13", "installs": true,
-		"state": "ready", "at": nil, "percent": 0.0, "minutes_left": nil, "lacks": list{}, "reason": "", "installed_at": nil,
+		"usual_minutes": nil, "state": "ready", "at": nil, "percent": 0.0, "minutes_left": nil, "lacks": list{}, "reason": "",
+		"last_install": "", "installed_at": nil,
 		"mac": "52:54:00:4a:10:0b", "address": "198.51.100.2",
 	}
 	card := body{
@@ -103,7 +104,7 @@ func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 			"id": float64(l.web.ID), "name": "Web servers", "paused": false, "cmdline": "console=ttyS0,115200", "others": 0.0, "others_installed": 0.0,
 		},
 		"boot_entry": body{
-			"id": float64(l.debian.ID), "name": "Debian 13", "method": "linux", "lacks": list{}, "usual_minutes": nil,
+			"id": float64(l.debian.ID), "name": "Debian 13", "method": "linux", "lacks": list{},
 			"template": body{"id": float64(*l.debian.TemplateID), "name": "debian-preseed"},
 		},
 		"cmdline": "quiet", "variables": body{"packages": "htop"}, "hidden_variables": list{},
@@ -146,8 +147,8 @@ func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 		i.StartedAt, i.EndedAt, i.Outcome = began, new(began.Add(7*time.Minute)), models.OutcomeFinished
 	})
 	got = apptest.Read[body](l.operator.Get(at).Is(200))
-	group, entry := got["group"].(body), got["boot_entry"].(body)
-	check.Equal(t, "how they are doing", []any{group["others"], group["others_installed"], entry["usual_minutes"]}, []any{1.0, 1.0, 7.0})
+	group := got["group"].(body)
+	check.Equal(t, "how they are doing", []any{group["others"], group["others_installed"], got["usual_minutes"]}, []any{1.0, 1.0, 7.0})
 
 	changed := apptest.Read[body](l.operator.Survive("PATCH", at, body{
 		"group_id": nil, "comment": "", "interfaces": list{body{"name": "eno1", "mac": "52:54:00:4a:10:0b"}},

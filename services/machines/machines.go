@@ -18,7 +18,6 @@ package machines
 import (
 	"context"
 	"log/slog"
-	"time"
 
 	"gorm.io/gorm"
 
@@ -80,8 +79,6 @@ type One struct {
 	Machine
 	// Plan is what it gets: what it is set to, and what its answer file is told.
 	Plan *plan.Plan
-	// Usual is how long an install of what it boots takes here, and nothing before one has ended.
-	Usual time.Duration
 	// Last is its last install, if it had one.
 	Last *models.Install
 	// Others is those that are in its group besides it.
@@ -102,8 +99,6 @@ func (s *Service) Get(ctx context.Context, id uint64) (*One, error) {
 	what := plan.For{Machine: id}
 	if one.BootEntryID == nil {
 		what.Entry = &models.BootEntry{} // The rest of what it gets can still be said.
-	} else {
-		one.Usual, _ = fleet.Usual(*one.BootEntryID)
 	}
 	if one.Plan, err = s.plans.Make(ctx, what); err != nil {
 		return nil, err

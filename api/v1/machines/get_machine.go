@@ -15,7 +15,6 @@ package machines
 
 import (
 	"maps"
-	"math"
 	"slices"
 	"time"
 
@@ -121,8 +120,6 @@ type bootEntry struct {
 	// Lacks is what it is not finished without, whether or not the machine is to boot it.
 	Lacks    []string `json:"lacks"`
 	Template *named   `json:"template"`
-	// UsualMinutes is about how long an install takes here, and nothing before one has ended.
-	UsualMinutes *int `json:"usual_minutes"`
 }
 
 func toBootEntry(m *machines.One) *bootEntry {
@@ -133,9 +130,6 @@ func toBootEntry(m *machines.One) *bootEntry {
 	e := &bootEntry{ID: row.ID, Name: row.Name, Method: row.Method, Lacks: append([]string{}, row.Lacks()...)}
 	if answers := m.Plan.Answers; answers != nil {
 		e.Template = &named{ID: answers.ID, Name: answers.Name}
-	}
-	if m.Usual > 0 {
-		e.UsualMinutes = new(max(1, int(math.Round(m.Usual.Minutes()))))
 	}
 	return e
 }
