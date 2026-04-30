@@ -16,8 +16,9 @@ import { useLoad } from "@/composables/useLoad";
 import { METHODS } from "@/content/methods";
 import { getEntries } from "@/features/entries/api";
 import AddEntry from "@/features/entries/components/AddEntry.vue";
-import { boots, lacking } from "@/features/entries/words";
+import { boots } from "@/features/entries/words";
 import { useSessionStore } from "@/stores/session";
+import { lacking } from "@/utils/machines";
 import { count } from "@/utils/words";
 
 const session = useSessionStore();
@@ -28,7 +29,7 @@ onMounted(entries.load);
 useKeepUp(entries.load, 10);
 
 function about(entry: BootEntry): string {
-  if (entry.lacks.length) return `${lacking(entry)}, so no machine can start it`;
+  if (entry.lacks.length) return `It ${lacking(entry.lacks)}, so no machine can start it`;
   return [METHODS[entry.method].name, entry.template && `answered by ${entry.template.name}`]
     .filter(Boolean)
     .join(", ");

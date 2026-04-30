@@ -49,6 +49,16 @@ export function ago(at: Date, now: Date, inASentence = false): string {
   return inASentence ? `on ${date(at, now)}` : shortDate(at, now);
 }
 
+// began is when something was, after such a word: began at 2:28 PM, began yesterday, and began on December 17.
+export const began = (at: Date, now: Date): string =>
+  midnight(at) === midnight(now) ? `at ${clock(at)}` : ago(at, now, true);
+
+// lasting is for how long something has gone on that takes hours: 3 hours, or 2 days.
+export function lasting(from: Date, now: Date): string {
+  const hours = Math.floor((now.getTime() - from.getTime()) / 3_600_000);
+  return hours < 48 ? count(hours, "hour") : count(Math.floor(hours / 24), "day");
+}
+
 // when is the day and the time of something: Today, 9:00 AM, and in a sentence as in "until tomorrow, 9:00 AM".
 export function when(at: Date, now: Date, inASentence = false): string {
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);

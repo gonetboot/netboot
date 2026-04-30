@@ -28,8 +28,9 @@ import LoadFields from "@/features/entries/components/LoadFields.vue";
 import UnattendedInstall from "@/features/entries/components/UnattendedInstall.vue";
 import WhoBootsIt from "@/features/entries/components/WhoBootsIt.vue";
 import { draftOf, requestOf } from "@/features/entries/draft";
-import { boots, lacking } from "@/features/entries/words";
+import { boots } from "@/features/entries/words";
 import { useSessionStore } from "@/stores/session";
+import { lacking } from "@/utils/machines";
 
 const props = defineProps<{ entry: EntryInFull }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -106,7 +107,7 @@ function deleted(): void {
     </template>
   </PageHero>
   <BaseNote v-if="entry.lacks.length" tone="warning">
-    {{ lacking(entry) }}. A machine that boots into it is sent to its own disk until it has
+    It {{ lacking(entry.lacks) }}. A machine that boots into it is sent to its own disk until it has
     {{ entry.method === "wimboot" ? "all four" : "one" }}.
   </BaseNote>
   <DraftForm v-if="may" ref="fieldset" :of="form" :what="entry.name">

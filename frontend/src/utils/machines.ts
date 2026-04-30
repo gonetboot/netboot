@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { RouteLocationRaw } from "vue-router";
+
 import type { Machine } from "@/api/types";
-import { STATES } from "@/content/states";
+import { STATES, type State } from "@/content/states";
+import { ago, began, lasting } from "@/utils/time";
+import { count, listed, sentence } from "@/utils/words";
 
 // timeLeft is how long an install will take still, and nothing where nobody can say.
 export const timeLeft = (machine: Pick<Machine, "minutes_left">): string =>
@@ -11,4 +15,107 @@ export const timeLeft = (machine: Pick<Machine, "minutes_left">): string =>
 export function wordFor(machine: Pick<Machine, "state" | "minutes_left">): string {
   if (machine.state === "installed") return "";
   return (machine.state === "installing" && timeLeft(machine)) || STATES[machine.state].word;
+}
+
+// lacking says what keeps a boot entry from being booted, after its name: "has no kernel yet".
+export const lacking = (lacks: string[]): string =>
+  lacks.length === 1 ? `has no ${lacks[0]} yet` : `still needs ${listed(lacks)}`;
+
+// Story is how a machine is doing, in words.
+export interface Story {
+  line: string; // in short, beside its name: Installed yesterday
+  said: string; // in a sentence or two
+  trouble?: Trouble; // where it needs somebody
+  deed?: Deed; // what there is to do
+}
+
+// Trouble is what went wrong, in words that go on after the name of the machine: "web01 found no disk to install on". And
+// what more there is to say of it, if anything.
+export interface Trouble {
+  what: string;
+  more: string;
+}
+
+// Deed is something to do about a machine, for whoever may. There is a page to do it on, or the server is asked at once.
+export interface Deed {
+  words: string; // on its button
+  to?: RouteLocationRaw;
+  does?: "start" | "own_disk";
+}
+
+export const storyOf = (machine: Machine, now: Date): Story =>
+  STORIES[machine.state](machine, machine.at ? new Date(machine.at) : now, now);
+
+const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> = {
+  nothing: ({ id }) => ({
+    line: "Nothing to boot yet",
+    said: "Neither it nor a group of its own says what it boots. Until then it goes to its own disk.",
+    deed: { words: "Choose what it boots", to: { name: "machine-edit", params: { id } } },
+  }),
+  ready: ({ system, installs }) => ({
+    line: `${installs ? "Installs" : "Starts"} at its next boot`,
+    said: `Restart it, and it ${installs ? "installs" : "starts"} ${system}. Nothing happens until then.`,
+    deed: { words: "Keep its own disk", does: "own_disk" },
+  }),
+  cannot_boot: ({ system, lacks, boot_entry_id }) => ({
+    line: "Can’t boot",
+    said: `It would not start ${system} as it is set up: the entry ${lacking(lacks)}.`,
+    trouble: { what: "can’t boot", more: `${system} ${lacking(lacks)}.` },
+    deed: { words: "Open the boot entry", to: { name: "boot-entry", params: { id: boot_entry_id! } } },
+  }),
+  booting: ({ last_install }, at, now) => ({
+    line: "Just booted",
+    said: `Starting the installer of ${last_install}. It began ${began(at, now)}.`,
+  }),
+  installing: (machine, at, now) => ({
+    line: machine.minutes_left ? `${count(machine.minutes_left, "minute")} left` : "Installing now",
+    said: `Installing ${machine.last_install}. It began ${began(at, now)}${usually(machine)}.`,
+  }),
+  silent: (machine, at, now) => ({
+    line: `No word for ${lasting(at, now)}`,
+    said: `It began installing ${machine.last_install} ${began(at, now)}, and has not reported back. ${SILENT}`,
+    trouble: { what: "has not reported back", more: SILENT },
+    deed: again(machine),
+  }),
+  stopped(machine, at, now) {
+    const trouble = whyStopped(machine.reason);
+    return {
+      line: `Stopped ${ago(at, now, true)}`,
+      said: `${trouble.more || `It ${trouble.what}.`} Until it is installed again it boots from its own disk.`,
+      trouble,
+      deed: again(machine),
+    };
+  },
+  installed: (machine, at, now) => ({
+    line: `Installed ${ago(at, now, true)}`,
+    said: `${machine.last_install} was installed on it ${began(at, now)}, and it boots from its own disk.`,
+    deed: again(machine),
+  }),
+  own_disk: (machine) => ({
+    line: "Boots from its own disk",
+    said: `Netboot sends it to its own disk each time. It can be given ${machine.system} whenever you want.`,
+    deed: again(machine),
+  }),
+};
+
+const SILENT = "It may have lost its power, or be waiting at a question on its screen.";
+
+// An installer can say anything. What it says of the machine, in one sentence, goes on after its name.
+function whyStopped(reason: string): Trouble {
+  const what = /^It ([^.]+)\.?$/.exec(reason)?.[1];
+  if (what) return { what, more: "" };
+  const more = reason
+    ? `The installer said: ${sentence(reason)}`
+    : "The installer did not say why. The screen of the machine may.";
+  return { what: "stopped installing", more };
+}
+
+// It may be installing something else than what it is set to boot now, and how long that takes is not known.
+const usually = ({ last_install, system, usual_minutes }: Machine): string =>
+  usual_minutes && last_install === system ? `, and it usually takes ${count(usual_minutes, "minute")} here` : "";
+
+function again({ id, system, installs, last_install }: Machine): Deed {
+  if (!installs) return { words: `Boot ${system} once`, does: "start" };
+  const words = last_install === system ? "Install again…" : `Install ${system}…`;
+  return { words, to: { name: "machine", params: { id }, query: { again: null } } };
 }
