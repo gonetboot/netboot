@@ -3,14 +3,16 @@
 import { computed, onMounted, ref } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
+import BootChoice from "@/components/BootChoice.vue";
 import FolderPicture from "@/components/FolderPicture.vue";
 import MakeWindow from "@/components/MakeWindow.vue";
 import { useAction } from "@/composables/useAction";
 import { useLoad } from "@/composables/useLoad";
 import type { State } from "@/content/states";
-import { addGroup, getEntries } from "@/features/groups/api";
-import BootChoice from "@/features/groups/components/BootChoice.vue";
+import { getEntries } from "@/features/entries/api";
+import { addGroup } from "@/features/groups/api";
 import { requestOf } from "@/features/groups/draft";
+import { EACH_DECIDES } from "@/features/groups/words";
 import { useToastsStore } from "@/stores/toasts";
 
 const emit = defineEmits<{ close: []; added: [] }>();
@@ -78,6 +80,12 @@ const says = computed(() => {
         :wrong="fields.description"
       />
     </div>
-    <BootChoice v-model="draft.boot_entry_id" :entries="entries" :wrong="fields.boot_entry_id" />
+    <BootChoice
+      v-model="draft.boot_entry_id"
+      label="What they boot"
+      :none="EACH_DECIDES"
+      :entries="entries"
+      :wrong="fields.boot_entry_id"
+    />
   </MakeWindow>
 </template>

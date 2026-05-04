@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import type { MachineEvent } from "@/api/types";
@@ -9,6 +9,7 @@ import BaseField from "@/components/BaseField.vue";
 import BaseMenu from "@/components/BaseMenu.vue";
 import BaseSwitch from "@/components/BaseSwitch.vue";
 import BaseTile from "@/components/BaseTile.vue";
+import BootChoice from "@/components/BootChoice.vue";
 import CannotDelete from "@/components/CannotDelete.vue";
 import DiskField from "@/components/DiskField.vue";
 import DraftForm from "@/components/DraftForm.vue";
@@ -19,17 +20,18 @@ import PageHero from "@/components/PageHero.vue";
 import { useAction } from "@/composables/useAction";
 import { useDraft } from "@/composables/useDraft";
 import { useLoad, type Load } from "@/composables/useLoad";
-import { changeGroup, getEntries, sendToOwnDisks, type GroupInFull } from "@/features/groups/api";
-import { askingOf } from "@/features/groups/asking";
-import AskAll from "@/features/groups/components/AskAll.vue";
-import BootChoice from "@/features/groups/components/BootChoice.vue";
+import { getEntries } from "@/features/entries/api";
+import { changeGroup, installAll, sendToOwnDisks, startAll, type GroupInFull } from "@/features/groups/api";
 import DeleteGroup from "@/features/groups/components/DeleteGroup.vue";
 import GroupFacts from "@/features/groups/components/GroupFacts.vue";
 import GroupMachines from "@/features/groups/components/GroupMachines.vue";
 import LatelyTile from "@/features/groups/components/LatelyTile.vue";
 import { draftOf, requestOf } from "@/features/groups/draft";
-import { planOf } from "@/features/groups/plan";
-import { about } from "@/features/groups/words";
+import { about, EACH_DECIDES } from "@/features/groups/words";
+import { askingOf } from "@/features/machines/asking";
+import AskToBoot from "@/features/machines/components/AskToBoot.vue";
+import { useAskToBoot } from "@/features/machines/composables/useAskToBoot";
+import { planOf } from "@/features/machines/plan";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
 import { diskNames } from "@/utils/values";
@@ -62,14 +64,9 @@ const windows = computed(() => chosen.value?.method === "wimboot"); // which nam
 
 // ---- having all of them install, or start what they boot
 
-const asked = ref<"install" | "start" | "delete" | null>(null);
 const plan = computed(() => planOf(props.group.machines, entries.data.value));
-const kind = computed(() => plan.value && (plan.value.installs ? "install" : "start"));
-
-// What was asked about one of the two must never become the other under somebody's finger.
-watch(kind, (_, before) => {
-  if (asked.value === before) asked.value = null;
-});
+const { does, asking } = useAskToBoot(() => plan.value);
+const button = computed(() => does.value && askingOf(props.group.machines, plan.value, props.group.name).button);
 
 function ask(): void {
   if (props.group.paused) {
@@ -77,7 +74,7 @@ function ask(): void {
     return;
   }
   void entries.load();
-  asked.value = kind.value;
+  asking.value = true;
 }
 
 const { run, error } = useAction(async () => {
@@ -91,6 +88,7 @@ async function toOwnDisks(): Promise<void> {
 
 // ---- deleting it, which waits for its machines
 
+const deleting = ref(false);
 const why = computed(() =>
   props.group.machines.length === 1
     ? "One machine is still in it. Move it to another group, or take it out."
@@ -110,13 +108,13 @@ function deleted(): void {
     </template>
     {{ about(group) }}
     <template v-if="may" #acts>
-      <button v-if="plan" type="button" class="btn btn-tile" @click="ask">{{ askingOf(group, plan).button }}</button>
+      <button v-if="button" type="button" class="btn btn-tile" @click="ask">{{ button }}</button>
       <BaseMenu>
         <template v-if="group.machines.length">
           <MenuItem icon="hdd" @click="toOwnDisks">Send all to their own disks</MenuItem>
           <hr class="dropdown-divider" />
         </template>
-        <MenuItem icon="trash3" bad @click="asked = 'delete'">Delete…</MenuItem>
+        <MenuItem icon="trash3" bad @click="deleting = true">Delete…</MenuItem>
       </BaseMenu>
     </template>
   </PageHero>
@@ -127,9 +125,11 @@ function deleted(): void {
         <BaseTile title="What they boot" note="A machine that names its own still has its own">
           <BootChoice
             v-model="draft.boot_entry_id"
+            label="What they boot"
+            bare
+            :none="EACH_DECIDES"
             :entries="entries"
             :saved="group.boot_entry"
-            bare
             :wrong="fields.boot_entry_id"
           />
         </BaseTile>
@@ -207,20 +207,23 @@ function deleted(): void {
       <LatelyTile :of="lately" />
     </div>
   </div>
-  <AskAll
-    v-if="plan && asked === kind"
-    :group="group"
+  <AskToBoot
+    v-if="asking"
+    :machines="group.machines"
     :plan="plan"
+    :group="{ name: group.name, ask: (installs) => (installs ? installAll : startAll)(group.id) }"
     :unsaved="form.changed.value > 0"
-    @close="asked = null"
+    @close="asking = false"
     @asked="emit('changed')"
-  />
+  >
+    <template #picture><FolderPicture :machines="group.machines" /></template>
+  </AskToBoot>
   <CannotDelete
-    v-else-if="asked === 'delete' && group.machines.length"
+    v-if="deleting && group.machines.length"
     :title="`${group.name} can’t be deleted yet`"
     :lead="why"
     :machines="group.machines"
-    @close="asked = null"
+    @close="deleting = false"
   />
-  <DeleteGroup v-else-if="asked === 'delete'" :group="group" @close="asked = null" @deleted="deleted" />
+  <DeleteGroup v-else-if="deleting" :group="group" @close="deleting = false" @deleted="deleted" />
 </template>

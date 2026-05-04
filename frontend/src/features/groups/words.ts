@@ -8,3 +8,6 @@ export const about = ({ machines, description }: Pick<Group, "machines" | "descr
   [machines.length ? `${count(machines.length, "machine")}.` : "No machines yet.", description && sentence(description)]
     .filter(Boolean)
     .join(" ");
+
+// EACH_DECIDES is what there is to choose for a group that does not say what its machines boot.
+export const EACH_DECIDES = { name: "Each decides", says: "for itself" };

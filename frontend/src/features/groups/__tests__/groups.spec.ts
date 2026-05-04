@@ -7,7 +7,8 @@ import { machineOf } from "@/__tests__/fleet";
 import { refuse, signedIn, type Answer } from "@/__tests__/server";
 import type { BootEntry, Machine, MachineEvent } from "@/api/types";
 import type { State } from "@/content/states";
-import type { Asked, GroupInFull } from "@/features/groups/api";
+import type { GroupInFull } from "@/features/groups/api";
+import type { Asked } from "@/features/machines/api";
 import { useToastsStore } from "@/stores/toasts";
 
 afterEach(() => vi.useRealTimers());
@@ -50,6 +51,7 @@ const boots = (name: string, what: BootEntry, state: State = "installed", more: 
     icon: what.icon,
     system: what.name,
     installs: what.installs,
+    usual_minutes: what.usual_minutes,
     lacks: what.lacks,
     ...more,
   });

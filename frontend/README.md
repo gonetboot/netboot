@@ -103,6 +103,7 @@ What pages are made of is in `components/`:
 | `SentWindow` | The window with what a machine would be sent: its boot script, and its answer file |
 | `BaseField`, `AreaField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
 | `PictureChoice`, `NamesAndValues`, `DiskField` | One of several by its picture, names with a value each (such as the variables of an answer file), and the two variables that say which disk |
+| `BootChoice` | What a machine boots, or all of a group, by the icons of the boot entries |
 | `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
 | `SaveBar`, `AskBeforeLeaving` | These two by themselves, for a page that is no form |
 | `BasePills`, `FindField` with `useAsked` | Which of a list are shown, and what is looked for in it. Both are in the address |
