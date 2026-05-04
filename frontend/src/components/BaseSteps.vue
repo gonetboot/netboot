@@ -2,7 +2,7 @@
 <script lang="ts">
 export interface Step {
   words: string;
-  state: "done" | "bad" | "now" | "todo";
+  state: "done" | "bad" | "unknown" | "now" | "todo";
   when?: string;
   more?: string; // smaller, beneath
 }
@@ -15,6 +15,7 @@ defineProps<{ steps: S[] }>();
 const PICTURES = {
   done: { icon: "check-lg", disc: "ok", says: "Done:" },
   bad: { icon: "x-lg", disc: "bad", says: "Failed:" },
+  unknown: { icon: "question-lg", disc: "warn", says: "" },
   now: { icon: "arrow-down-short", disc: "now", says: "Now:" },
   todo: { icon: "dot", disc: "todo", says: "" },
 };

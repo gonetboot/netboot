@@ -1,0 +1,142 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import { computed, onMounted, useTemplateRef, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import BaseEmptyState from "@/components/BaseEmptyState.vue";
+import BaseLoaded from "@/components/BaseLoaded.vue";
+import BasePills from "@/components/BasePills.vue";
+import BaseSegments from "@/components/BaseSegments.vue";
+import PageHeader from "@/components/PageHeader.vue";
+import { useAsked } from "@/composables/useAsked";
+import { useKeepUp } from "@/composables/useKeepUp";
+import { useLoad } from "@/composables/useLoad";
+import { getFleet, getStrangers } from "@/features/machines/api";
+import AskedToBoot from "@/features/machines/components/AskedToBoot.vue";
+import MachineIcons from "@/features/machines/components/MachineIcons.vue";
+import MachineList from "@/features/machines/components/MachineList.vue";
+import PickedBar from "@/features/machines/components/PickedBar.vue";
+import { useLook, type Look } from "@/features/machines/composables/useLook";
+import { usePicks } from "@/features/machines/composables/usePicks";
+import { isPart, LARGE, needFirst, partOf, steady, together, type Part } from "@/features/machines/fleet";
+import { useSessionStore } from "@/stores/session";
+
+const route = useRoute();
+const router = useRouter();
+const session = useSessionStore();
+const may = computed(() => session.can("operator"));
+
+const fleet = useLoad(getFleet);
+const strangers = useLoad(getStrangers);
+const read = async (): Promise<void> => void (await Promise.all([fleet.load(), strangers.load()]));
+onMounted(read);
+useKeepUp(read, 10);
+
+// ---- which of them are shown, which is in the address
+
+const shows = useAsked("show");
+const part = computed(() => (isPart(shows.value) ? shows.value : undefined));
+const asked = computed(() => "asked" in route.query);
+
+const all = computed(() => fleet.data.value?.items ?? []);
+const some = computed(() => partOf(all.value, part.value));
+
+const PILLS: { part?: Part; name: string }[] = [
+  { name: "All" },
+  { part: "installing", name: "Installing" },
+  { part: "need", name: "Needs you" },
+  { part: "next", name: "Next boot" },
+  { part: "installed", name: "Installed" },
+];
+const pills = computed(() => [
+  ...PILLS.map((one) => ({
+    to: { query: { show: one.part } },
+    name: one.name,
+    count: fleet.data.value && partOf(all.value, one.part).length,
+    on: !asked.value && part.value === one.part,
+  })),
+  { to: { query: { asked: null } }, name: "Asked to boot", count: strangers.data.value?.length, on: asked.value },
+]);
+
+const NOTHING: Record<Part, { icon: string; title: string; about: string }> = {
+  installing: {
+    icon: "arrow-down-short",
+    title: "Nothing is installing",
+    about: "A machine is here from its boot script until it has started from its own disk.",
+  },
+  need: {
+    icon: "check-lg",
+    title: "Nothing needs you",
+    about: "A machine is here when its installer stopped or has gone quiet, and when it can’t boot what it is set to.",
+  },
+  next: {
+    icon: "arrow-down-short",
+    title: "Nothing is waiting for its next boot",
+    about: "A machine is here once it was asked to install, until somebody restarts it.",
+  },
+  installed: {
+    icon: "hdd",
+    title: "Nothing is installed yet",
+    about: "A machine is here once something was installed on it from Netboot.",
+  },
+};
+
+// ---- how they are shown
+
+const LOOKS: { value: Look; name: string; icon: string }[] = [
+  { value: "icons", name: "Icons", icon: "grid-3x3-gap-fill" },
+  { value: "list", name: "List", icon: "list-ul" },
+];
+const look = useLook();
+// Whoever chooses how to see the machines wants to see them, and not those that asked to boot.
+watch(look, () => {
+  if (asked.value) void router.push({ query: {} });
+});
+const cut = computed(() => all.value.length >= LARGE);
+const inList = steady(() => needFirst(some.value));
+const inGroups = steady(() => (cut.value ? needFirst(some.value) : some.value));
+const tiles = steady(() => together(inGroups.value, fleet.data.value?.groups ?? []));
+
+// ---- picking several
+
+const picks = usePicks(() => (look.value === "list" ? inList.value : tiles.value.flatMap(({ machines }) => machines)));
+const select = useTemplateRef<HTMLButtonElement>("select");
+function pick(): void {
+  if (picks.on.value) picks.end();
+  else picks.on.value = true;
+  select.value?.focus(); // the bar goes, and what was pressed in it
+}
+watch(asked, picks.end);
+</script>
+
+<template>
+  <PageHeader title="Machines">
+    <BaseSegments v-model="look" label="How to show them" :segments="LOOKS" />
+  </PageHeader>
+  <div v-if="all.length || strangers.data.value?.length || asked" class="nb-over-list nb-over-list-row">
+    <BasePills label="Which machines" :pills="pills" />
+    <button
+      v-if="may && !asked && (some.length || picks.on.value)"
+      ref="select"
+      type="button"
+      class="btn btn-sm btn-tile"
+      @click="pick"
+    >
+      {{ picks.on.value ? "Done" : "Select" }}
+    </button>
+  </div>
+  <BaseLoaded v-if="asked" v-slot="{ data }" :of="strangers" what="the machines that asked to boot">
+    <AskedToBoot :strangers="data" @changed="strangers.load" />
+  </BaseLoaded>
+  <BaseLoaded v-else v-slot="{ data }" :of="fleet" what="the machines">
+    <BaseEmptyState v-if="!data.items.length" icon="hdd-stack" title="No machines yet">
+      Add one by its name and its MAC, or let it ask: a machine that boots from the network shows up here by itself.
+    </BaseEmptyState>
+    <BaseEmptyState v-else-if="part && !some.length" :icon="NOTHING[part].icon" :title="NOTHING[part].title">
+      {{ NOTHING[part].about }}
+    </BaseEmptyState>
+    <MachineList v-else-if="look === 'list'" :machines="inList" :groups="data.groups" :cut="cut" :picks="picks" />
+    <MachineIcons v-else :tiles="tiles" :cut="cut" :picks="picks" @changed="read" />
+    <PickedBar v-if="picks.on.value" :machines="picks.machines.value" :fleet="data" @end="pick" @changed="read" />
+  </BaseLoaded>
+</template>

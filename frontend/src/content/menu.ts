@@ -20,6 +20,7 @@ export const MENU: Parts[] = [
   {
     title: "Fleet",
     parts: [
+      { to: "machines", name: "Machines", icon: "hdd-stack", colour: "slate" },
       { to: "groups", name: "Groups", icon: "collection", colour: "violet" },
       { to: "networks", name: "Networks", icon: "diagram-3", colour: "teal" },
     ],

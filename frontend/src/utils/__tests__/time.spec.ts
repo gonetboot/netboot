@@ -13,9 +13,11 @@ import {
   exactly,
   greeting,
   lasting,
+  onDay,
   roughly,
   shortDate,
   since,
+  toTheSecond,
   when,
 } from "@/utils/time";
 
@@ -103,10 +105,12 @@ describe("times", () => {
       `yesterday, ${time}`,
       time,
     ]);
+    expect(days.slice(0, 4).map((then) => onDay(then, now))).toEqual(["Dec\u00a017", "Yesterday", "Today", "Tomorrow"]);
     expect(days.slice(0, 3).map((then) => briefly(then, now))).toEqual(["Dec\u00a017", "Dec\u00a022", time]);
     const seconds = exactly(new Date(2000, 11, 23, 9, 0, 7), now);
     expect(seconds).toMatch(/^0?9:00:07(\u00a0AM)?$/);
     expect(exactly(new Date(2000, 11, 22, 9, 0, 7), now)).toBe(`Dec\u00a022, ${seconds}`);
+    expect(toTheSecond(new Date(2000, 11, 22, 9, 0, 7))).toMatch(/^0?9:00:07$/);
   });
 
   it("say about how long something will take", () => {

@@ -79,6 +79,7 @@ for in one place.
 | `_frame.scss`, `_door.scss` | What is around a page, with a menu and without |
 | `_tiles.scss`, `_forms.scss`, `_pictures.scss`, `_windows.scss` | What is on one |
 | `_addresses.scss` | The map of a network's addresses |
+| `_machines.scss` | Machines in their groups with one of them open, and as a list |
 | `_workbench.scss` | Where answer files are written: the editor, and what helps beside it |
 
 What a phone has otherwise stands beside what it changes. A window is the browser's

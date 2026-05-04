@@ -4,3 +4,4 @@
 export const APP_NAME = "Netboot";
 export const THEME_STORAGE_KEY = "netboot-theme"; // light or dark, which index.html reads as well
 export const WRAPS_STORAGE_KEY = "netboot-wraps-files"; // whether a long line of a file goes on in the next
+export const LOOK_STORAGE_KEY = "netboot-machines"; // how each person looks at the machines, by their number

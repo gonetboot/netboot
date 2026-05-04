@@ -36,6 +36,10 @@
 .nb-window-md {
   --wide: #{px(640)};
 }
+// For pictures of all that can be booted.
+.nb-window-wide {
+  --wide: #{px(760)};
+}
 // For rows with something to press at their end.
 .nb-window-xl {
   --wide: #{px(820)};

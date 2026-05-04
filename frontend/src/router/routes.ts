@@ -40,6 +40,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Overview" },
   },
   {
+    path: "/machines",
+    name: "machines",
+    component: () => import("@/features/machines/MachinesView.vue"),
+    meta: { title: "Machines" },
+  },
+  {
     path: "/groups",
     name: "groups",
     component: () => import("@/features/groups/GroupsView.vue"),
