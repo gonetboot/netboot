@@ -111,7 +111,7 @@ func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 		"told": list{
 			body{"name": "disk", "value": "/dev/sda", "hidden": false, "from": "boot_entry"},
 			body{"name": "packages", "value": "htop", "hidden": false, "from": "machine"},
-			body{"name": "root_password", "value": "correct horse battery", "hidden": false, "from": "boot_entry"},
+			body{"name": "root_password", "value": "", "hidden": true, "from": "boot_entry"},
 		},
 		"interfaces": list{card, other}, "install": nil, "bootloader_at": nil, "last_boot_at": nil,
 	}
@@ -239,7 +239,6 @@ func TestWhoeverMayOnlyLookIsToldNoSecrets(t *testing.T) {
 		answer := client.Get(at).Is(200)
 		got := apptest.Read[body](answer)
 		check.Equal(t, "what they read", []any{got["variables"], got["hidden_variables"]}, []any{body{"packages": "htop"}, list{"wifi_psk"}})
-		check.Equal(t, "one that they do not", got["told"].(list)[2], any(body{"name": "root_password", "value": "", "hidden": true, "from": "boot_entry"}))
 		for _, word := range []string{"battery staple", "correct horse battery"} {
 			check.Lacks(t, string(answer.Body)+string(client.Get(path).Is(200).Body), word)
 		}

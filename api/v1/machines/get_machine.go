@@ -84,7 +84,7 @@ func toMachine(m *machines.One, secrets bool) machine {
 	return machine{
 		listed: listed(m.Machine), Comment: row.Comment, Stage: row.Stage, Hostname: row.Hostname, FQDN: fqdn,
 		Group: toGroup(m), BootEntry: toBootEntry(m), OwnChoice: row.BootEntryID != nil, NextBoot: row.NextBoot,
-		Cmdline: row.Cmdline, Variables: shown, HiddenVariables: hidden, Told: toTold(m.Plan.Variables, secrets),
+		Cmdline: row.Cmdline, Variables: shown, HiddenVariables: hidden, Told: toTold(m.Plan.Variables),
 		Interfaces: toCards(m.Plan), Install: toInstall(m.Last), BootloaderAt: row.BootloaderAt, LastBootAt: row.LastBootAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
@@ -134,7 +134,8 @@ func toBootEntry(m *machines.One) *bootEntry {
 	return e
 }
 
-// told is a variable, and who says so. One that whoever asks may not read has no value here.
+// told is a variable, and who says so. A secret has no value here for anybody: this is for a
+// page that shows how a machine is doing, on whatever screen that is.
 type told struct {
 	Name   string           `json:"name"`
 	Value  string           `json:"value"`
@@ -142,11 +143,11 @@ type told struct {
 	From   variables.Source `json:"from"`
 }
 
-func toTold(all map[string]variables.Value, secrets bool) []told {
+func toTold(all map[string]variables.Value) []told {
 	list := make([]told, 0, len(all))
 	for _, name := range slices.Sorted(maps.Keys(all)) {
 		one := told{Name: name, Value: all[name].Value, From: all[name].From}
-		if variables.Secret(name) && !secrets {
+		if variables.Secret(name) {
 			one.Value, one.Hidden = "", true
 		}
 		list = append(list, one)
