@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { call } from "@/api/http";
-import type { Machine, Named } from "@/api/types";
+import type { Machine, MachineEvent, Named, Sent } from "@/api/types";
+import type { Method } from "@/content/methods";
 
 // Everybody may look at the machines, and operators say what they do.
 
@@ -56,7 +57,7 @@ export interface GroupItIsIn extends Named {
 }
 
 export interface WhatItBoots extends Named {
-  method: string;
+  method: Method;
   lacks: string[]; // what is still to be said before a machine can boot it
   template: Named | null;
 }
@@ -65,7 +66,7 @@ export interface WhatItBoots extends Named {
 export interface Told {
   name: string;
   value: string;
-  hidden: boolean; // whoever asks may not read it
+  hidden: boolean; // it is a secret, and has no value here
   from: "server" | "boot_entry" | "group" | "machine";
 }
 
@@ -99,6 +100,22 @@ export interface Install {
 }
 
 export const getMachine = (id: number | string): Promise<MachineInFull> => call("GET", `/machines/${id}`);
+
+// getHappened is the last that happened to a machine.
+export const getHappened = (id: string): Promise<MachineEvent[]> =>
+  call<{ items: MachineEvent[] }>("GET", `/events?machine_id=${id}&limit=8`).then(({ items }) => items);
+
+export const previewMachine = (id: number): Promise<Sent> => call("GET", `/machines/${id}/preview`);
+
+export interface MachineRequest {
+  boot_entry_id?: number | null; // nothing where it boots what its group does
+}
+// What is left out stays as it is.
+export const changeMachine = (id: number, changes: MachineRequest): Promise<MachineInFull> =>
+  call("PATCH", `/machines/${id}`, changes);
+
+// didFinish is for an install of which nothing was heard, or which came back before it had said that it was done.
+export const didFinish = (id: number): Promise<void> => call("POST", `/machines/${id}/did-finish`);
 
 // ---- what can be done with several, all of them or none
 

@@ -16,6 +16,7 @@ describe("the routes", () => {
       "first-password",
       "overview",
       "machines",
+      "machine",
       "groups",
       "group",
       "networks",

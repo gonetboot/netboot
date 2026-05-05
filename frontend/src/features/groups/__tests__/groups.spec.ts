@@ -104,9 +104,8 @@ const event = (id: number, more: Partial<MachineEvent>): MachineEvent => ({
 const ALL = "GET /groups";
 const lately = (id: number): string => `GET /events?group_id=${id}&limit=5`;
 
-// The page of a machine belongs to another feature, and is only led to from here.
-async function open(address: string, more: Record<string, Answer> = {}): Promise<Opened> {
-  const page = await openApp("/", {
+const open = (address: string, more: Record<string, Answer> = {}): Promise<Opened> =>
+  openApp(address, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /boot-entries": { items: ENTRIES },
     [ALL]: { items: [WEB, EMPTY] },
@@ -114,11 +113,6 @@ async function open(address: string, more: Record<string, Answer> = {}): Promise
     ...Object.fromEntries([3, 6].map((id) => [lately(id), { items: [] }])),
     ...more,
   });
-  page.router.addRoute({ path: "/machines/:id", name: "machine", component: { render: () => null } });
-  await page.router.push(address);
-  await settled();
-  return page;
-}
 const openWeb = (of: Partial<GroupInFull>, more: Record<string, Answer> = {}): Promise<Opened> =>
   open("/groups/3", { [`${ALL}/3`]: { ...WEB, ...of }, ...more });
 

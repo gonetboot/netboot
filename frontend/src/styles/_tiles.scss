@@ -24,11 +24,16 @@
     outline: none;
   }
 }
+// Whatever is in a dark one has the colours for a dark ground.
 .nb-now {
   --bs-card-bg: var(--nb-now);
   --bs-card-color: var(--nb-now-t);
   --bs-secondary-color: var(--nb-now-m);
+  --nb-ink: var(--nb-now-t);
+  --nb-mut: var(--nb-now-m);
+  --nb-soft: var(--nb-now-2);
   --nb-under: var(--nb-now-under);
+  --nb-ring: var(--nb-now);
   .progress {
     --bs-progress-bg: var(--nb-now-2);
     --bs-progress-bar-bg: var(--nb-now-t);
@@ -111,6 +116,10 @@
       margin-left: auto;
     }
   }
+}
+// What it is about, in a sentence, before the rest.
+.nb-tile-head + p:not(:last-child) {
+  margin: px(-8) 0 px(16);
 }
 // One that is folded away until somebody opens it.
 .nb-fold {
@@ -660,6 +669,10 @@ a.nb-row {
   + .form-text {
     margin-top: px(16);
   }
+}
+// What somebody wrote, in the lines that they wrote it in.
+.nb-lines {
+  white-space: pre-line;
 }
 
 // When something was, at the end of its row, one under the other.

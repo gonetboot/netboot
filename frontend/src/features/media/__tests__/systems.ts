@@ -154,10 +154,9 @@ export const IMAGES: Images = {
 
 export const ALL = "GET /media";
 
-// open opens the page of a server that has these systems. The page of a machine belongs to another feature, and is only led
-// to from here.
-export async function open(systems: SystemInFull[], more: Record<string, Answer> = {}): Promise<Opened> {
-  const page = await openApp("/", {
+// open opens the page of a server that has these systems.
+export const open = (systems: SystemInFull[], more: Record<string, Answer> = {}): Promise<Opened> =>
+  openApp("/media", {
     "GET /auth": signedIn({ role: "operator" }),
     [ALL]: { items: systems },
     ...Object.fromEntries(systems.map((one) => [`${ALL}/${one.id}`, one])),
@@ -166,11 +165,6 @@ export async function open(systems: SystemInFull[], more: Record<string, Answer>
     "GET /media/images": IMAGES,
     ...more,
   });
-  page.router.addRoute({ path: "/machines/:id", name: "machine", component: { render: () => null } });
-  await page.router.push("/media");
-  await settled();
-  return page;
-}
 
 // read is what is written there, with a space between what stands beside or under each other.
 export const read = (part: Pick<DOMWrapper<Element>, "html">): string =>

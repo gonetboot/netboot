@@ -38,7 +38,8 @@ export const EVENTS: Record<EventKind, (what: Happened) => string> = {
 
 const by = (person: string): string => (person ? ` by ${person}` : "");
 
-function taken(seconds: number): string {
+// taken is how long an install took.
+export function taken(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   if (minutes < 1) return "less than a minute";
   return minutes === 1 ? "1 minute" : `${minutes.toLocaleString("en-US")} minutes`;

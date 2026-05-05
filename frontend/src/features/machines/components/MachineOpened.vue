@@ -10,7 +10,7 @@ import type { State } from "@/content/states";
 import { getMachine, type GroupOfThem, type Listed } from "@/features/machines/api";
 import DeedButton from "@/features/machines/components/DeedButton.vue";
 import { stepsOf } from "@/features/machines/steps";
-import { storyIn } from "@/features/machines/words";
+import { nextOf, storyIn } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
 import { ago } from "@/utils/time";
 
@@ -47,7 +47,8 @@ const NEXT: Partial<Record<State, string>> = {
 };
 const next = computed(() => {
   const { state, installs } = props.machine;
-  if (state === "ready") return installs ? "Installs" : "Starts it once";
+  const system = state === "ready" || (whole.data.value && nextOf(whole.data.value) === "system");
+  if (system) return installs ? "Installs" : "Starts it once";
   return NEXT[state] ?? "Its own disk";
 });
 

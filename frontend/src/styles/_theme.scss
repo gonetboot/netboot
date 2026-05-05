@@ -56,8 +56,9 @@ code {
   outline: 3px solid var(--nb-on);
   outline-offset: 2px;
 }
-main:focus-visible {
-  outline: none; // the router puts the focus here, and nobody pressed anything
+main:focus-visible,
+dialog:focus-visible {
+  outline: none; // a new page or window gets the focus by itself, and nobody pressed anything
 }
 
 // A link in a sentence. Elsewhere it is plain enough what can be pressed.

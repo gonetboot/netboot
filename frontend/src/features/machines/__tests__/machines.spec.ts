@@ -5,128 +5,68 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
-import { machineOf } from "@/__tests__/fleet";
 import { refuse, signedIn, type Answer } from "@/__tests__/server";
-import type { BootEntry } from "@/api/types";
+import {
+  answersFor,
+  at,
+  BENCH01,
+  CEPH01,
+  CEPH02,
+  DEBIAN,
+  EMPTY,
+  ENTRIES,
+  FLEET,
+  group,
+  inFull,
+  install,
+  KIOSK,
+  machine,
+  MACHINES,
+  NO_DISK,
+  plain,
+  RESCUE,
+  ROCKY,
+  said,
+  second,
+  STRANGERS,
+  texts,
+  WEB,
+  WEB01,
+  WEB02,
+  WEB03,
+  WEB04,
+  WEB05,
+} from "@/features/machines/__tests__/fleet";
 import type { State } from "@/content/states";
-import type { Asked, Fleet, GroupOfThem, Install, Listed, MachineInFull, Stranger } from "@/features/machines/api";
-import { useToastsStore } from "@/stores/toasts";
-import { clock, toTheSecond } from "@/utils/time";
+import type { Asked, Listed, MachineInFull } from "@/features/machines/api";
+import { clock } from "@/utils/time";
 
-const at = (hour: number, minute = 0, second = 0): string => new Date(2000, 11, 23, hour, minute, second).toISOString();
 beforeEach(() => void vi.useFakeTimers({ now: new Date(at(14, 32)), toFake: ["Date", "setTimeout", "clearTimeout"] }));
 afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
 });
 
-// ---- what there is on this server
-
-const entry = (id: number, name: string, icon: string, more: Partial<BootEntry> = {}): BootEntry => ({
-  id,
-  name,
-  slug: icon,
-  description: "",
-  icon,
-  arch: "x86_64",
-  method: "linux",
-  lacks: [],
-  installs: true,
-  template: { id, name: `${icon}-answers` },
-  usual_minutes: 7,
-  machines: [],
-  ...more,
-});
-const ONLY_STARTS = { installs: false, template: null, usual_minutes: null };
-const DEBIAN = entry(1, "Debian 13", "debian");
-const ROCKY = entry(2, "Rocky Linux 9", "rocky", { usual_minutes: 9 });
-const MEMTEST = entry(3, "Memtest86+ 7", "memory", ONLY_STARTS);
-const RESCUE = entry(4, "Rescue shell", "rescue", { ...ONLY_STARTS, lacks: ["kernel"] });
-
-const group = (id: number, name: string, boots: BootEntry | null, more: Partial<GroupOfThem> = {}): GroupOfThem => ({
-  id,
-  name,
-  boot_entry: boots && { id: boots.id, name: boots.name, icon: boots.icon },
-  paused: false,
-  ...more,
-});
-const STORAGE = group(1, "Storage", ROCKY);
-const WEB = group(3, "Web servers", DEBIAN);
-const EMPTY = group(6, "Databases", null);
-
-let made = 0;
-// A machine that boots one of them, by its own choice or its group's.
-function machine(
-  name: string,
-  of: GroupOfThem | null,
-  boots: BootEntry | null,
-  state: State = "installed",
-  more: Partial<Listed> = {},
-): Listed {
-  const id = ++made;
-  const installed = !!boots?.installs && state !== "ready";
-  return {
-    ...machineOf(name, state, {
-      id,
-      group_id: of?.id ?? null,
-      boot_entry_id: boots?.id ?? null,
-      icon: boots?.icon ?? "",
-      system: boots?.name ?? "",
-      installs: !!boots?.installs,
-      usual_minutes: boots?.usual_minutes ?? null,
-      lacks: state === "cannot_boot" ? boots!.lacks : [],
-      last_install: installed ? boots.name : "",
-    }),
-    installed_at: installed ? "2000-11-30T20:12:00Z" : null,
-    mac: `52:54:00:4a:10:${String(id).padStart(2, "0")}`,
-    address: `10.20.0.${id}`,
-    ...more,
-  };
-}
-const BENCH01 = machine("bench01", null, MEMTEST, "own_disk", { address: "" });
-const CEPH01 = machine("ceph01", STORAGE, ROCKY);
-const NO_DISK = "It found no disk to install on.";
-const CEPH02 = machine("ceph02", STORAGE, ROCKY, "stopped", { at: at(14, 6), reason: NO_DISK });
-const KIOSK = machine("kiosk-lobby", null, null, "nothing", { address: "" });
-const WEB01 = machine("web01", WEB, DEBIAN);
-const WEB02 = machine("web02", WEB, DEBIAN, "ready");
-const WEB03 = machine("web03", WEB, DEBIAN, "installing", { at: at(14, 28), percent: 57, minutes_left: 3 });
-const WEB04 = machine("web04", WEB, DEBIAN, "installed", { installed_at: at(9) });
-const WEB05 = machine("web05", WEB, MEMTEST, "own_disk");
-const MACHINES = [BENCH01, CEPH01, CEPH02, KIOSK, WEB01, WEB02, WEB03, WEB04, WEB05];
-const FLEET: Fleet = { items: MACHINES, groups: [EMPTY, STORAGE, WEB] };
-
-const STRANGERS: Stranger[] = [
-  { mac: "9c:6b:00:1e:42:a7", address: "10.20.0.151", times: 3, first_at: at(14, 11), last_at: at(14, 30) },
-  { mac: "9c:6b:00:1e:42:b1", address: "", times: 1, first_at: at(14, 26), last_at: at(14, 26) },
-];
-
 // ---- how it is opened and read
 
 const ALL = "GET /machines";
 const ASKED = "GET /strangers";
 
-// The pages of one machine are only led to from here.
+// The page that a machine is changed on is only led to from here.
 async function open(address = "/machines", more: Record<string, Answer> = {}): Promise<Opened> {
   const page = await openApp("/", {
     "GET /auth": signedIn({ role: "operator" }),
     [ALL]: FLEET,
     [ASKED]: { items: STRANGERS },
-    "GET /boot-entries": { items: [DEBIAN, MEMTEST, RESCUE, ROCKY] },
-    ...Object.fromEntries(MACHINES.map((one) => [`${ALL}/${one.id}`, inFull(one)])),
+    "GET /boot-entries": { items: ENTRIES },
+    ...answersFor(MACHINES.map((one) => inFull(one))),
     ...more,
   });
-  page.router.addRoute({ path: "/machines/:id", name: "machine", component: { render: () => null } });
   page.router.addRoute({ path: "/machines/:id/edit", name: "machine-edit", component: { render: () => null } });
   await page.router.push(address);
   await settled();
   return page;
 }
-const plain = (words: string): string => words.replace(/\s+/g, " ").trim();
-const texts = (within: Opened | DOMWrapper<Element>, of: string): string[] =>
-  ("app" in within ? within.app : within).findAll(of).map((one) => plain(one.text()));
-const said = (): [string, string?][] =>
-  useToastsStore().items.map(({ words, more }) => (more ? [words, more] : [words]));
 
 const tiles = (page: Opened): DOMWrapper<Element>[] => page.app.findAll("main .nb-fleet .card");
 // The icons of each group, by its name.
@@ -333,31 +273,8 @@ describe("the machines as a list", () => {
   });
 });
 
-// What is asked for once a machine is opened.
-function inFull(of: Listed, more: Partial<MachineInFull> = {}): Partial<MachineInFull> {
-  const template = of.installs ? { id: 1, name: `${of.icon}-answers` } : null;
-  return {
-    ...of,
-    boot_entry: { id: 1, name: of.system, method: "linux", lacks: of.lacks, template },
-    install: null,
-    last_boot_at: null,
-    ...more,
-  };
-}
-
-const second = (...time: [number, number, number?]): string => toTheSecond(new Date(at(...time)));
-const INSTALL: Install = {
-  system: "Rocky Linux 9",
-  outcome: "stopped",
-  reason: NO_DISK,
-  bootloader_at: at(14, 3, 2),
-  started_at: at(14, 3, 15),
-  answered_at: at(14, 3, 29),
-  ended_at: at(14, 6, 41),
-  restarted_at: null,
-};
-
 describe("a machine that is pressed", () => {
+  const INSTALL = install({ system: "Rocky Linux 9", outcome: "stopped", reason: NO_DISK });
   const panel = (page: Opened): DOMWrapper<Element> => page.app.find(".nb-open");
   const name = (page: Opened): string => (page.app.find(".nb-open").exists() ? panel(page).get("h3").text() : "");
   const did = (page: Opened): string[] => texts(panel(page), ".nb-open > div:nth-of-type(2) :is(li, p)");
@@ -428,6 +345,12 @@ describe("a machine that is pressed", () => {
       "Its own disk",
     ],
     [
+      { ...WEB03, state: "silent" },
+      { install: { ...INSTALL, bootloader_at: null, started_at: at(11, 20), answered_at: null, ended_at: null } },
+      [`Done: Fetched its boot script${second(11, 20)}`, "Nothing since3 hours"],
+      "Installs",
+    ],
+    [
       WEB01,
       { install: { ...INSTALL, outcome: "finished", restarted_at: at(14, 7, 12) } },
       [
@@ -455,7 +378,7 @@ describe("a machine that is pressed", () => {
       [`Done: Got its bootloader${second(14, 3, 2)}`, `Failed: Stopped installing${second(14, 3, 15)}`],
       "Its own disk",
     ],
-    [CEPH02, {}, [], "Its own disk"],
+    [CEPH02, { install: null }, [], "Its own disk"],
     [WEB02, {}, ["It has not booted from here yet."], "Installs"],
     [{ ...WEB05, state: "ready" }, {}, ["It has not booted from here yet."], "Starts it once"],
     [BENCH01, { last_boot_at: at(14, 2) }, ["It last booted from here 30 minutes ago."], "Its own disk"],

@@ -10,8 +10,8 @@ import { spokenOf } from "@/features/machines/words";
 import { useToastsStore } from "@/stores/toasts";
 import { some } from "@/utils/words";
 
-// Asks before machines are forgotten.
-const props = defineProps<{ machines: Listed[] }>();
+// Asks before machines are forgotten. Of one it can say on which network its address is.
+const props = defineProps<{ machines: Listed[]; network?: string }>();
 const emit = defineEmits<{ close: []; changed: []; deleted: [] }>(); // changed: one of them may be gone, and none is deleted
 
 const toasts = useToastsStore();
@@ -33,7 +33,7 @@ const will = computed((): Change[] => {
           {
             icon: "geo-alt",
             what: addresses.length === 1 ? "Its address is free again" : "Their addresses are free again",
-            more: `${some(addresses)}.`,
+            more: `${some(addresses)}${props.network ? `, on ${props.network}` : ""}.`,
           },
         ]
       : []),

@@ -225,3 +225,72 @@
 .nb-list-picture {
   position: relative;
 }
+
+// ---- the page of one
+
+// Three stacks of tiles, which have one order at every width, for the eye and the keyboard: how it is doing, what it boots,
+// and the rest. Where there are two columns the one on the right is for the second.
+.nb-beside {
+  @include media-breakpoint-up(lg) {
+    grid-template-rows: auto 1fr;
+    > :nth-child(2) {
+      grid-row: span 2;
+    }
+  }
+}
+
+// How it is doing in words, and beside that in steps.
+.nb-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: px(20) px(28);
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nb-acts {
+    padding-top: px(16);
+  }
+  .nb-now & .nb-disc-todo {
+    --nb-line-2: var(--nb-now-line);
+  }
+}
+.nb-big {
+  font-size: px(40);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-weight: 750;
+  small {
+    font-size: px(22);
+    letter-spacing: -0.02em;
+    font-weight: 650;
+  }
+  + p {
+    max-width: 24ch;
+    padding-top: px(10);
+  }
+}
+
+// What an answer file is told: its name, what it is, and who says so. A few are not stretched over all of the tile.
+.nb-told {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(px(176), 1fr));
+  gap: px(10);
+  &:has(> :nth-child(5)) {
+    grid-template-columns: repeat(auto-fit, minmax(px(176), 1fr));
+  }
+  li {
+    padding: px(12) px(15);
+    border-radius: px(16);
+    background: var(--nb-soft);
+    color: var(--nb-mut);
+    font-size: px(13);
+  }
+  b {
+    display: block;
+    padding: px(3) 0 px(1);
+    color: var(--nb-ink);
+    font-size: px(15);
+    overflow-wrap: anywhere;
+  }
+}

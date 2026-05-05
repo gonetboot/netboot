@@ -60,13 +60,14 @@ export function lasting(from: Date, now: Date): string {
 }
 
 // A day that is near has a word, and any other its date.
-function dayOf(at: Date, now: Date): string {
+function dayOf(at: Date, now: Date, written = shortDate): string {
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
-  return ["tomorrow", "today", "yesterday"][days + 1] ?? shortDate(at, now);
+  return ["tomorrow", "today", "yesterday"][days + 1] ?? written(at, now);
 }
 
-// onDay is the day of something: Today, or Dec 17.
-export const onDay = (at: Date, now: Date): string => capital(dayOf(at, now));
+// onDay is the day of something: Today, or Dec 17, or with room for it December 17.
+export const onDay = (at: Date, now: Date, inFull = false): string =>
+  capital(dayOf(at, now, inFull ? date : shortDate));
 
 // when is the day and the time of something: Today, 9:00 AM, and in a sentence as in "until tomorrow, 9:00 AM".
 export const when = (at: Date, now: Date, inASentence = false): string =>

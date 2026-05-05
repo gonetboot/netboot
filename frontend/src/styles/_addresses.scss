@@ -18,6 +18,9 @@
 .nb-map-sm {
   grid-template-columns: repeat(16, minmax(0, 1fr));
 }
+.nb-rows + .nb-addresses {
+  margin-top: px(14);
+}
 .nb-look > .nb-addresses {
   width: 100%;
   @include media-breakpoint-down(sm) {

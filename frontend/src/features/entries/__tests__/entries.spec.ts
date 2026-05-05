@@ -76,21 +76,14 @@ const TEMPLATES = [
   { id: 2, name: "windows-unattend" },
 ];
 
-// The pages of machines and groups belong to other features, and are only led to from here.
-async function open(address: string, more: Record<string, Answer> = {}): Promise<Opened> {
-  const page = await openApp("/", {
+const open = (address: string, more: Record<string, Answer> = {}): Promise<Opened> =>
+  openApp(address, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /templates": { items: TEMPLATES },
     [ALL]: { items: [DEBIAN, MEMTEST, RESCUE, WINDOWS] },
     ...Object.fromEntries([DEBIAN, MEMTEST, RESCUE, WINDOWS, FIRMWARE].map((one) => [`${ALL}/${one.id}`, one])),
     ...more,
   });
-  for (const name of ["machine", "group"])
-    page.router.addRoute({ path: `/${name}s/:id`, name, component: { render: () => null } });
-  await page.router.push(address);
-  await settled();
-  return page;
-}
 
 const plain = (words: string): string => words.replace(/\s+/g, " ").trim();
 const said = (): [string, string?][] =>

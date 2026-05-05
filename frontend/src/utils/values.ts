@@ -12,6 +12,15 @@ export function withValue(all: Values, name: string, value: string): Values {
 // diskNames is the variables that say which disk is installed onto. They have a field of their own (DiskField).
 export const diskNames = (windows = false): string[] => [windows ? "windows_disk" : "disk", "disk_type"];
 
+// DISKS is what disk_type can say: of which kind the only disk is that is meant.
+export const DISKS: Record<string, string> = {
+  nvme: "Its only NVMe disk",
+  scsi: "Its only SCSI or SATA disk",
+  virtio: "Its only VirtIO disk",
+  xen: "Its only Xen disk",
+  emmc: "Its only eMMC",
+};
+
 // toRead is them for whoever only reads them, by name. Of those that are secret there is nothing but the name (hidden).
 export const toRead = (all: Values, hidden: string[]): [string, string][] =>
   [...Object.entries(all), ...hidden.map((name): [string, string] => [name, "Not shown"])].sort(([a], [b]) =>
