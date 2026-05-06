@@ -4,7 +4,7 @@ import type { Machine, Named } from "@/api/types";
 import type { Card, GroupOfThem, MachineInFull, Stranger, Told } from "@/features/machines/api";
 import { lacking, storyOf, type Story } from "@/utils/machines";
 import { ago, began, briefly } from "@/utils/time";
-import { count, some } from "@/utils/words";
+import { count, inWords, some } from "@/utils/words";
 
 type ItsGroup = Pick<GroupOfThem, "name" | "paused"> | null;
 
@@ -81,12 +81,8 @@ export function adviceOn(reason: string): { says: string; disk: boolean } {
 // othersOf says of the rest of its group that nothing went wrong there, where that is so.
 export function othersOf(group: MachineInFull["group"]): string {
   if (!group?.others || group.others !== group.others_installed) return "";
-  const many = NUMBERS[group.others - 2] ?? group.others.toLocaleString("en-US");
-  return group.others === 1
-    ? `The other one in ${group.name} installed fine.`
-    : `The other ${many} in ${group.name} installed fine.`;
+  return `The other ${inWords(group.others)} in ${group.name} installed fine.`;
 }
-const NUMBERS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
 // ---- what it is, and what it is told
 

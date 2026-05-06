@@ -38,6 +38,13 @@ export interface BootEntry {
   machines: Machine[]; // that boot it, by their own choice or their group's
 }
 
+// One of the systems that an image of Windows can install.
+export interface Edition {
+  number: number; // its place in the image
+  key: string; // what a choice is kept as
+  title: string;
+}
+
 // A machine as every page shows it: what it boots, and how it is doing.
 export interface Machine {
   id: number;

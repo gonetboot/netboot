@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted, type WritableComputedRef } from "vue";
+import { computed, onMounted, watch, type WritableComputedRef } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
 import BasePicture from "@/components/BasePicture.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import DiskField from "@/components/DiskField.vue";
+import EditionField from "@/components/EditionField.vue";
 import NamesAndValues from "@/components/NamesAndValues.vue";
 import SelectField from "@/components/SelectField.vue";
 import SheetPicture from "@/components/SheetPicture.vue";
 import { useLoad } from "@/composables/useLoad";
-import { getAnswerFiles, type EntryInFull } from "@/features/entries/api";
+import { getAnswerFiles, getEditions, type EntryInFull } from "@/features/entries/api";
 import type { EntryDraft } from "@/features/entries/draft";
 import { diskNames, withValue, wrongWith } from "@/utils/values";
 
@@ -46,6 +47,8 @@ const variable = (name: string): WritableComputedRef<string> =>
     set: (value) => (draft.value.variables = withValue(draft.value.variables, name, value)),
   });
 const edition = variable("windows_image");
+const editions = useLoad(() => getEditions(props.entry.id));
+watch([windows, () => props.entry.files["boot.wim"]], ([is]) => is && void editions.load(), { immediate: true });
 const key = variable("windows_product_key");
 const password = variable("windows_admin_password");
 const elsewhere = computed(() => [
@@ -76,13 +79,7 @@ const elsewhere = computed(() => [
         </p>
       </div>
       <template v-if="windows">
-        <BaseField
-          v-model="edition"
-          label="Edition to install"
-          placeholder="1"
-          help="Its number in the image. Without one it is the first."
-          :wrong="wrongWith('windows_image', wrong.variables)"
-        />
+        <EditionField v-model="edition" :of="editions" :wrong="wrongWith('windows_image', wrong.variables)" />
         <BaseField
           v-model="key"
           label="Product key"

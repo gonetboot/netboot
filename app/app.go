@@ -171,6 +171,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Accounts:    a.accounts,
 			Ways:        others,
 			Defaults:    defaults.New(gdb, log),
+			Editions:    store.Editions,
 			Entries:     boots,
 			Formats:     formats.New(known, renderer, answers),
 			Groups:      groups.New(gdb, log, doing, installing),

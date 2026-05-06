@@ -74,7 +74,7 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	strangers.RegisterRoutes(viewer, operator, strangers.NewHandler(d.Strangers))
 	groups.RegisterRoutes(viewer, operator, groups.NewHandler(d.Groups))
 	networks.RegisterRoutes(viewer, operator, networks.NewHandler(d.Networks))
-	entries.RegisterRoutes(viewer, operator, entries.NewHandler(d.Entries, d.Preview))
+	entries.RegisterRoutes(viewer, operator, entries.NewHandler(d.Entries, d.Preview, d.Editions))
 	templates.RegisterRoutes(viewer, operator, templates.NewHandler(d.Templates, d.Formats, d.States, d.Preview))
 	snippets.RegisterRoutes(viewer, operator, snippets.NewHandler(d.Templates))
 	starters.RegisterRoutes(viewer, operator, starters.NewHandler(d.Templates))

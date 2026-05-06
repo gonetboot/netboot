@@ -82,6 +82,7 @@ const open = (address: string, more: Record<string, Answer> = {}): Promise<Opene
     "GET /templates": { items: TEMPLATES },
     [ALL]: { items: [DEBIAN, MEMTEST, RESCUE, WINDOWS] },
     ...Object.fromEntries([DEBIAN, MEMTEST, RESCUE, WINDOWS, FIRMWARE].map((one) => [`${ALL}/${one.id}`, one])),
+    ...Object.fromEntries([DEBIAN, WINDOWS].map((one) => [`${ALL}/${one.id}/editions`, { items: [] }])),
     ...more,
   });
 
@@ -356,6 +357,64 @@ describe("one boot entry", () => {
     await page.press("Save");
     expect(wrong(page)).toEqual(["This is five times five letters and digits, with a hyphen between them."]);
     expect(document.activeElement).toBe(page.field("Product key"));
+  });
+
+  describe("that installs Windows", () => {
+    const EDITIONS = [
+      { number: 1, key: "ServerStandardCore", title: "Windows Server 2025 Standard (Server Core)" },
+      { number: 2, key: "ServerStandard", title: "Windows Server 2025 Standard (Desktop Experience)" },
+    ];
+    const files = { bcd: "/w/bcd", bootmgr: "/w/bootmgr", "boot.sdi": "/w/boot.sdi", "boot.wim": "/w/boot.wim" };
+    const COMPLETE = { ...WINDOWS, files, lacks: [] };
+    const editions = async (items: unknown, windows_image = ""): Promise<Opened> =>
+      open("/boot-entries/7", {
+        [`${ALL}/7`]: { ...COMPLETE, variables: windows_image ? { windows_image } : {} },
+        "GET /boot-entries/7/editions": items,
+      });
+    const chosen = (page: Opened): string | undefined =>
+      (page.field("Edition to install") as unknown as HTMLSelectElement).selectedOptions[0]?.text;
+    const told = (page: Opened): string =>
+      page.field("Edition to install").parentElement!.lastElementChild!.textContent;
+
+    it("offers what is in its image by name, and installs the first when nobody chooses", async () => {
+      const page = await editions({ items: EDITIONS });
+      expect([chosen(page), told(page)]).toEqual([
+        "Windows Server 2025 Standard (Server Core)",
+        "These two are in the image. Server Core has no desktop.",
+      ]);
+      const saved = { ...COMPLETE, variables: { windows_image: "ServerStandard" } };
+      page.server.answers["PATCH /boot-entries/7"] = saved;
+      page.server.answers[`${ALL}/7`] = saved;
+      await choose(page, "Edition to install", "Windows Server 2025 Standard (Desktop Experience)");
+      await page.press("Save");
+      expect(page.server.asked).toHaveBeenCalledWith("PATCH /boot-entries/7", { variables: saved.variables });
+      expect(chosen(page)).toBe("Windows Server 2025 Standard (Desktop Experience)");
+    });
+
+    it("finds the one that was chosen, by its number too, and says when the image has none such", async () => {
+      const server = await editions({ items: EDITIONS }, "2");
+      expect(chosen(server)).toBe("Windows Server 2025 Standard (Desktop Experience)");
+      server.app.unmount();
+      const page = await editions(
+        { items: [{ number: 1, key: "Professional", title: "Windows 11 Pro" }] },
+        "Education",
+      );
+      expect(chosen(page)).toBe("Education");
+      expect(wrong(page)).toEqual(["The image has no such edition. Nothing is installed until you choose another."]);
+      await choose(page, "Edition to install", "Windows 11 Pro");
+      expect([wrong(page), told(page)]).toEqual([[], "It is the only one in the image."]);
+    });
+
+    it("asks for a number where nobody can look into its image", async () => {
+      const page = await editions(refuse(500, "Something went wrong."), "3");
+      expect(page.field("Edition to install").value).toBe("3");
+      expect(told(page)).toBe("Its number in the image. Without one it is the first.");
+    });
+
+    it("moves nothing while its image is being read", async () => {
+      const page = await editions(() => new Promise(() => undefined));
+      expect([chosen(page), told(page)]).toEqual(["The first in the image", "One of those in the image."]);
+    });
   });
 
   it("has nothing to tell an answer file while there is none", async () => {

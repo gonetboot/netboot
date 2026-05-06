@@ -17,6 +17,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/services/accounts"
+	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/formats"
@@ -40,6 +41,7 @@ import (
 type Deps struct {
 	Accounts    *accounts.Service
 	Defaults    *defaults.Service
+	Editions    boot.Editions
 	Entries     *entries.Service
 	Formats     *formats.Service
 	Groups      *groups.Service

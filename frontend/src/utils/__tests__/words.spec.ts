@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { capital, count, listed, sentence, some } from "@/utils/words";
+import { capital, count, inWords, listed, sentence, some } from "@/utils/words";
 
 describe("words", () => {
   it("say how many there are of something", () => {
@@ -13,6 +13,10 @@ describe("words", () => {
       "12,000 machines",
     ]);
     expect(count(2, "boot entry", "boot entries")).toBe("2 boot entries");
+  });
+
+  it("say a small number in words, and any other in figures", () => {
+    expect([1, 4, 10, 11, 1200].map(inWords)).toEqual(["one", "four", "ten", "11", "1,200"]);
   });
 
   it("are put one after another as in a sentence", () => {

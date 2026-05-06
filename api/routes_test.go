@@ -104,6 +104,7 @@ var addresses = map[string]access{
 	"PATCH /api/v1/boot-entries/:id":        operator,
 	"DELETE /api/v1/boot-entries/:id":       operator,
 	"POST /api/v1/boot-entries/:id/preview": operator,
+	"GET /api/v1/boot-entries/:id/editions": known,
 
 	"GET /api/v1/machines":                 known,
 	"POST /api/v1/machines":                operator,

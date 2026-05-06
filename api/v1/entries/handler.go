@@ -21,6 +21,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/services/variables"
@@ -28,13 +29,14 @@ import (
 
 // Handler answers for them.
 type Handler struct {
-	entries *entries.Service
-	preview *preview.Preview
+	entries  *entries.Service
+	preview  *preview.Preview
+	editions boot.Editions
 }
 
 // NewHandler makes one.
-func NewHandler(service *entries.Service, p *preview.Preview) *Handler {
-	return &Handler{entries: service, preview: p}
+func NewHandler(service *entries.Service, p *preview.Preview, editions boot.Editions) *Handler {
+	return &Handler{entries: service, preview: p, editions: editions}
 }
 
 // named is something else that an entry goes with.

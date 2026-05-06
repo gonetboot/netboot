@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { call } from "@/api/http";
-import type { BootEntry, Named, Sent } from "@/api/types";
+import type { BootEntry, Edition, Named, Sent } from "@/api/types";
 import type { Arch, Method } from "@/content/methods";
 import type { Values } from "@/utils/values";
 
@@ -29,6 +29,10 @@ export interface EntryInFull extends BootEntry, Loads {
 export const getEntries = (): Promise<BootEntry[]> =>
   call<{ items: BootEntry[] }>("GET", "/boot-entries").then(({ items }) => items);
 export const getEntry = (id: string): Promise<EntryInFull> => call("GET", `/boot-entries/${id}`);
+
+// getEditions is what an entry of Windows can install. There are none to choose from where its image is not on this server.
+export const getEditions = (id: number): Promise<Edition[]> =>
+  call<{ items: Edition[] }>("GET", `/boot-entries/${id}/editions`).then(({ items }) => items);
 
 // What is left out stays as it is, and is empty in a new one.
 export interface EntryRequest extends Partial<Loads> {

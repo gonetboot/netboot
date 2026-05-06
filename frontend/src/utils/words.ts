@@ -5,6 +5,10 @@ export function count(n: number, one: string, several = `${one}s`): string {
   return `${n.toLocaleString("en-US")} ${n === 1 ? one : several}`;
 }
 
+// inWords is a small number in words, for a sentence, and any other in figures.
+export const inWords = (n: number): string => SMALL[n] ?? n.toLocaleString("en-US");
+const SMALL = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
 // listed puts words one after another as in a sentence: a phone, a tablet and a computer.
 export function listed(words: string[]): string {
   return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;

@@ -19,6 +19,7 @@ import "github.com/gin-gonic/gin"
 func RegisterRoutes(viewer, operator *gin.RouterGroup, h *Handler) {
 	viewer.GET("/boot-entries", h.GetEntries)
 	viewer.GET("/boot-entries/:id", h.GetEntry)
+	viewer.GET("/boot-entries/:id/editions", h.GetEditions)
 	operator.POST("/boot-entries", h.PostEntry)
 	operator.PATCH("/boot-entries/:id", h.PatchEntry)
 	operator.DELETE("/boot-entries/:id", h.DeleteEntry)
