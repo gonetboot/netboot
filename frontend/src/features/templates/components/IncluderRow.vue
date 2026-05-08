@@ -13,16 +13,14 @@ import type { Includer } from "@/features/templates/api";
 // One of what includes a snippet: another file, or something whose script or command line does.
 const props = defineProps<{ by: Includer }>();
 
-const ROUTES: Partial<Record<Includer["kind"], string>> = {
+const ROUTES: Record<Includer["kind"], string> = {
   template: "template",
   snippet: "snippet",
   boot_entry: "boot-entry",
   group: "group",
+  machine: "machine",
 };
-const to = computed((): RouteLocationRaw | undefined => {
-  const name = ROUTES[props.by.kind];
-  return name && { name, params: { id: props.by.id } };
-});
+const to = computed((): RouteLocationRaw => ({ name: ROUTES[props.by.kind], params: { id: props.by.id } }));
 const says = computed(() => {
   const { kind, format, system } = props.by;
   if (kind === "template") return forWhom(format as Format, system);

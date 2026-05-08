@@ -47,7 +47,7 @@ describe("a snippet", () => {
     expect(page.at()).toBe("/templates/1");
   });
 
-  it("can be in all sorts of things, and leads to those that have a page", async () => {
+  it("can be in all sorts of things, and leads to each of them", async () => {
     const by = (kind: string, id: number, name: string): object => ({
       ...byTemplate(id, name),
       kind,
@@ -79,6 +79,7 @@ describe("a snippet", () => {
       "/snippets/7",
       "/boot-entries/2",
       "/groups/4",
+      "/machines/9",
     ]);
   });
 
