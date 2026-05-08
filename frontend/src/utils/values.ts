@@ -12,6 +12,9 @@ export function withValue(all: Values, name: string, value: string): Values {
 // diskNames is the variables that say which disk is installed onto. They have a field of their own (DiskField).
 export const diskNames = (windows = false): string[] => [windows ? "windows_disk" : "disk", "disk_type"];
 
+// WINDOWS_NAMES is the variables that only Windows is told. They have fields of their own too.
+export const WINDOWS_NAMES = ["windows_image", "windows_product_key", "windows_admin_password"];
+
 // DISKS is what disk_type can say: of which kind the only disk is that is meant.
 export const DISKS: Record<string, string> = {
   nvme: "Its only NVMe disk",

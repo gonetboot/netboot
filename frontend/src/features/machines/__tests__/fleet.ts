@@ -132,6 +132,15 @@ export const SERVERS: NetworkInFull = {
     until: null,
   })),
 };
+export const UPLINK: NetworkInFull = {
+  ...SERVERS,
+  id: 2,
+  name: "Uplink",
+  subnet: "192.0.2.0/30",
+  gateway: "192.0.2.1",
+  domain: "",
+  addresses: [],
+};
 export const ON_SERVERS = { id: 1, name: "Servers", subnet: "10.20.0.0/24" };
 export const card = (more: Partial<Card> = {}): Card => ({
   name: "eno1",
@@ -217,6 +226,7 @@ export const event = (kind: EventKind, when: string, more: Partial<MachineEvent>
 
 // answersFor is what the pages of some machines ask for.
 export const answersFor = (machines: MachineInFull[], events: MachineEvent[] = []): Record<string, Answer> => ({
+  "GET /networks": { items: [SERVERS, UPLINK] },
   "GET /networks/1": SERVERS,
   ...Object.fromEntries(
     machines.flatMap((one) => [

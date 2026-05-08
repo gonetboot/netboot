@@ -3,6 +3,7 @@
 import { call } from "@/api/http";
 import type { Machine, MachineEvent, Named, Sent } from "@/api/types";
 import type { Method } from "@/content/methods";
+import type { Values } from "@/utils/values";
 
 // Everybody may look at the machines, and operators say what they do.
 
@@ -36,7 +37,7 @@ export interface MachineInFull extends Listed {
   own_choice: boolean; // it names that itself, and does not go by its group
   next_boot: "system" | "own_disk";
   cmdline: string;
-  variables: Record<string, string>;
+  variables: Values;
   hidden_variables: string[]; // the names of those that are secret, for whoever may not read them
   told: Told[];
   interfaces: Card[]; // the one that it boots over is among them
@@ -47,7 +48,8 @@ export interface MachineInFull extends Listed {
   updated_at: string;
 }
 
-export type Stage = "development" | "testing" | "staging" | "production" | "retired";
+export const STAGES = ["development", "testing", "staging", "production", "retired"] as const;
+export type Stage = (typeof STAGES)[number];
 
 export interface GroupItIsIn extends Named {
   paused: boolean;
@@ -107,10 +109,21 @@ export const getHappened = (id: string): Promise<MachineEvent[]> =>
 
 export const previewMachine = (id: number): Promise<Sent> => call("GET", `/machines/${id}/preview`);
 
-export interface MachineRequest {
-  boot_entry_id?: number | null; // nothing where it boots what its group does
-}
 // What is left out stays as it is.
+export interface MachineRequest {
+  name?: string;
+  comment?: string;
+  stage?: Stage;
+  hostname?: string;
+  group_id?: number | null; // null for none
+  boot_entry_id?: number | null; // null where it boots what its group does
+  cmdline?: string;
+  variables?: Values;
+  interfaces?: CardRequest[]; // in place of all that it has
+}
+// In place of an address one can be given the next of a network that nobody has: beside those of its group, or after
+// another one.
+export type CardRequest = Partial<Omit<Card, "network">> & { next_free_on?: number; next_free_after?: string };
 export const changeMachine = (id: number, changes: MachineRequest): Promise<MachineInFull> =>
   call("PATCH", `/machines/${id}`, changes);
 

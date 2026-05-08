@@ -48,9 +48,8 @@ interface Shown {
   events?: MachineEvent[];
   query?: string;
 }
-// The page that it is changed on is only led to from here.
 async function open(one: MachineInFull, { more, events, query = "" }: Shown = {}): Promise<Opened> {
-  const page = await openApp("/", {
+  return openApp(`/machines/${one.id}${query}`, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /machines": FLEET,
     "GET /strangers": { items: [] },
@@ -58,10 +57,6 @@ async function open(one: MachineInFull, { more, events, query = "" }: Shown = {}
     ...answersFor([one], events),
     ...more,
   });
-  page.router.addRoute({ path: "/machines/:id/edit", name: "machine-edit", component: { render: () => null } });
-  await page.router.push(`/machines/${one.id}${query}`);
-  await settled();
-  return page;
 }
 
 // become is what the server says of it from now on.

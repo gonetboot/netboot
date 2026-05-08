@@ -13,7 +13,7 @@ import SheetPicture from "@/components/SheetPicture.vue";
 import { useLoad } from "@/composables/useLoad";
 import { getAnswerFiles, getEditions, type EntryInFull } from "@/features/entries/api";
 import type { EntryDraft } from "@/features/entries/draft";
-import { diskNames, withValue, wrongWith } from "@/utils/values";
+import { diskNames, WINDOWS_NAMES, withValue, wrongWith } from "@/utils/values";
 
 // The answer file, and what it is told. An image or a script is rarely an installer, so these are only asked for a disk once
 // there is an answer file. But a script is filled in with variables itself.
@@ -51,10 +51,7 @@ const editions = useLoad(() => getEditions(props.entry.id));
 watch([windows, () => props.entry.files["boot.wim"]], ([is]) => is && void editions.load(), { immediate: true });
 const key = variable("windows_product_key");
 const password = variable("windows_admin_password");
-const elsewhere = computed(() => [
-  ...(windows.value ? ["windows_image", "windows_product_key", "windows_admin_password"] : []),
-  ...diskNames(windows.value),
-]);
+const elsewhere = computed(() => [...(windows.value ? WINDOWS_NAMES : []), ...diskNames(windows.value)]);
 </script>
 
 <template>

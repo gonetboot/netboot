@@ -4,6 +4,7 @@ import { ApiError } from "@/api/http";
 import type { NetworkSettings } from "@/api/types";
 import type { NetworkRequest } from "@/features/networks/api";
 import { addressOf, blockOf } from "@/utils/addresses";
+import { numberIn } from "@/utils/numbers";
 
 // Range is the addresses that are given out, both of them included.
 export interface Range {
@@ -41,7 +42,7 @@ export function draftOf({ mtu, name_servers, range_from, range_to, ...network }:
 export function requestOf({ mtu, name_servers, range, ...words }: Partial<NetworkDraft>): NetworkRequest {
   const request: NetworkRequest = { ...words };
   if (name_servers !== undefined) request.name_servers = name_servers.split(/[\s,]+/).filter(Boolean);
-  if (mtu !== undefined) request.mtu = mtuOf(mtu.trim());
+  if (mtu !== undefined) request.mtu = numberIn(mtu);
   if (range !== undefined) {
     request.range_from = range?.from ?? "";
     request.range_to = range?.to ?? "";
@@ -54,12 +55,6 @@ export function requestOf({ mtu, name_servers, range, ...words }: Partial<Networ
     }
   }
   return request;
-}
-
-// mtuOf is 0 for none. Words are sent as a number that no MTU is, so that the server says so with all else that is wrong.
-function mtuOf(written: string): number {
-  if (!written) return 0;
-  return /^\d{1,9}$/.test(written) ? Number(written) : -1;
 }
 
 // suggested is a range to begin with: from .100 to .199 in a network of 256 addresses, and as large a part of any other.

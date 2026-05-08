@@ -17,6 +17,7 @@ describe("the routes", () => {
       "overview",
       "machines",
       "machine",
+      "machine-edit",
       "groups",
       "group",
       "networks",

@@ -52,9 +52,8 @@ afterEach(() => {
 const ALL = "GET /machines";
 const ASKED = "GET /strangers";
 
-// The page that a machine is changed on is only led to from here.
 async function open(address = "/machines", more: Record<string, Answer> = {}): Promise<Opened> {
-  const page = await openApp("/", {
+  return openApp(address, {
     "GET /auth": signedIn({ role: "operator" }),
     [ALL]: FLEET,
     [ASKED]: { items: STRANGERS },
@@ -62,10 +61,6 @@ async function open(address = "/machines", more: Record<string, Answer> = {}): P
     ...answersFor(MACHINES.map((one) => inFull(one))),
     ...more,
   });
-  page.router.addRoute({ path: "/machines/:id/edit", name: "machine-edit", component: { render: () => null } });
-  await page.router.push(address);
-  await settled();
-  return page;
 }
 
 const tiles = (page: Opened): DOMWrapper<Element>[] => page.app.findAll("main .nb-fleet .card");
