@@ -135,7 +135,10 @@ describe("the page of a machine", () => {
 
     expect(note(page, "What it boots")).toBe("As its group says");
     expect(rows(page, "What it boots")).toEqual(["Debian 13 Kernel and initrd", "debian-answers Its answer file"]);
-    expect(tile(page, "What it boots").get("a").attributes("href")).toBe("/boot-entries/1");
+    const leads = tile(page, "What it boots")
+      .findAll("a")
+      .map((row) => row.attributes("href"));
+    expect(leads).toEqual(["/boot-entries/1", "/templates/1"]);
 
     expect(facts(page)).toEqual({
       Group: "Web servers",
@@ -249,7 +252,13 @@ describe("the page of a machine", () => {
     const page = await open(inFull(WEB01), { more: VIEWER, query: "?again" });
     expect(dialog(page).exists()).toBe(false);
     expect(texts(page, "main button")).toEqual([]);
-    expect(texts(page, "main a")).toEqual(["Machines", "Debian 13 Kernel and initrd", "Web servers", "Open Servers"]);
+    expect(texts(page, "main a")).toEqual([
+      "Machines",
+      "Debian 13 Kernel and initrd",
+      "debian-answers Its answer file",
+      "Web servers",
+      "Open Servers",
+    ]);
     expect(rows(page, "Next time it boots")).toEqual(["Starts from its own disk As it does now."]);
   });
 });

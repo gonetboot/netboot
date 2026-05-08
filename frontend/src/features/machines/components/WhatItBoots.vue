@@ -25,7 +25,11 @@ const entry = computed(() => props.machine.boot_entry);
         <template #picture><SystemPicture :system="machine.icon" size="sm" /></template>
         {{ METHODS[entry.method].name }}
       </BaseRow>
-      <BaseRow v-if="entry.template" :name="entry.template.name">
+      <BaseRow
+        v-if="entry.template"
+        :name="entry.template.name"
+        :to="{ name: 'template', params: { id: entry.template.id } }"
+      >
         <template #picture><SheetPicture :system="machine.icon" size="sm" /></template>
         Its answer file
       </BaseRow>
