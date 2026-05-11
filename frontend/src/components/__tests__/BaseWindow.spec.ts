@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import BaseWindow from "@/components/BaseWindow.vue";
@@ -56,12 +56,14 @@ describe("a window", () => {
     await window.get("dialog").trigger("click");
     const dialog = window.get("dialog").element as HTMLDialogElement;
     dialog.close(); // as browsers do when Escape is pressed often enough
+    await flushPromises();
     expect(dialog.open).toBe(true);
     expect(window.emitted("close")).toBeUndefined();
     await window.get(".nb-close").trigger("click");
     expect(window.emitted("close")).toHaveLength(1);
     await window.setProps({ stay: false });
     dialog.close();
+    await flushPromises();
     expect(window.emitted("close")).toHaveLength(2);
   });
 
