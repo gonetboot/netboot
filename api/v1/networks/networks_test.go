@@ -119,7 +119,7 @@ func TestHowManyFreeAddressesAreTold(t *testing.T) {
 	network := seed.Network(t, server.DB, "Campus", "198.18.0.0/22")
 	viewer := server.As(models.RoleViewer)
 	for query, count := range map[string]int{
-		"": 1, "?count=1": 1, "?count=7": 7, "?count=256": 256, "?count=257": 256,
+		"": 1, "?count=1": 1, "?count=7": 7, "?count=1000": 1000, "?count=1001": 1000,
 		"?count=0": 1, "?count=-7": 1, "?count=all": 1,
 	} {
 		free := apptest.Read[response.List[string]](viewer.Get(fmt.Sprintf("%s/%d/free%s", path, network.ID, query)).Is(200))

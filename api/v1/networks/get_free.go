@@ -24,8 +24,9 @@ import (
 	"github.com/gonetboot/netboot/services/networks"
 )
 
-// mostFree is how many addresses are told at once, which is a network of the usual size.
-const mostFree = 256
+// mostFree is how many addresses are told at once, which is one for each machine that can be
+// added at a time.
+const mostFree = 1000
 
 // GetFree is the next address that nobody has, or as many of them as ?count= says: with
 // ?group_id= beside those of the machines in a group, and with ?after= beyond another one.
