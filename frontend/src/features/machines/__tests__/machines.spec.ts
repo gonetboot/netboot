@@ -809,6 +809,8 @@ describe("picking several machines", () => {
     expect(texts(window, "[role=alert]")).toEqual(["The database is busy."]);
     await page.press("Cancel");
     expect(page.app.find("dialog").exists()).toBe(false);
+    await (await ask(page, "Boots into…")).get(".nb-close").trigger("click");
+    expect(page.app.find("dialog").exists()).toBe(false);
   });
 
   it("leaves it to their groups what they boot, or to nobody", async () => {
@@ -885,6 +887,8 @@ describe("picking several machines", () => {
     await select(page, "web01");
     await page.press("Move…");
     await page.press("Cancel");
+    expect([page.app.find("dialog").exists(), bar(page)]).toEqual([false, "1 picked"]);
+    await (await ask(page, "Move…")).get(".nb-close").trigger("click");
     expect([page.app.find("dialog").exists(), bar(page)]).toEqual([false, "1 picked"]);
   });
 

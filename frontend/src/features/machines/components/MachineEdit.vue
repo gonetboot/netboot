@@ -21,6 +21,7 @@ import type { Load } from "@/composables/useLoad";
 import { changeMachine, STAGES, type Fleet, type MachineInFull } from "@/features/machines/api";
 import EditCards from "@/features/machines/components/EditCards.vue";
 import ForWindows from "@/features/machines/components/ForWindows.vue";
+import GroupField from "@/features/machines/components/GroupField.vue";
 import { draftOf, filledIn, requestOf, stillWrong, type MachineDraft } from "@/features/machines/draft";
 import { nameTaken } from "@/features/machines/taken";
 import { asTheirGroups } from "@/features/machines/words";
@@ -62,10 +63,6 @@ function first(): Promise<boolean> {
 
 const group = computed(() => props.of.fleet.groups.find(({ id }) => id === draft.value.group_id));
 const inIt = computed(() => props.of.fleet.items.filter(({ group_id }) => group_id === group.value?.id));
-const groups = computed(() => [
-  { value: 0, name: "No group" },
-  ...props.of.fleet.groups.map(({ id, name }) => ({ value: id, name })),
-]);
 const chosen = computed(() => {
   const { own_choice, boot_entry, icon } = machine.value;
   return own_choice && boot_entry ? { ...boot_entry, icon } : null;
@@ -161,11 +158,10 @@ const called = computed(() => {
               help="Empty: its name, on its network’s domain."
               :wrong="wrong.hostname"
             />
-            <SelectField
+            <GroupField
               v-model="draft.group_id"
               class="g-col-12 g-col-sm-6"
-              label="Group"
-              :options="groups"
+              :groups="of.fleet.groups"
               :wrong="wrong.group_id"
             />
             <SelectField

@@ -1,5 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+
 import BaseEmptyState from "@/components/BaseEmptyState.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import BasePicture from "@/components/BasePicture.vue";
@@ -16,7 +19,9 @@ import { useToastsStore } from "@/stores/toasts";
 defineProps<{ strangers: Stranger[] }>();
 const emit = defineEmits<{ changed: [] }>();
 
+const route = useRoute();
 const session = useSessionStore();
+const may = computed(() => session.can("operator"));
 const toasts = useToastsStore();
 const now = useNow();
 
@@ -33,12 +38,20 @@ async function drop(mac: string): Promise<void> {
 <template>
   <template v-if="strangers.length">
     <BaseTile title="Asked to boot" note="Nobody has added these yet, so they were sent to their own disks">
+      <template v-if="may && strangers.length > 1" #end>
+        <RouterLink :to="{ query: { ...route.query, add: 'asked' } }">
+          {{ strangers.length === 2 ? "Add both…" : `Add all ${strangers.length}…` }}
+        </RouterLink>
+      </template>
       <ul class="nb-rows">
         <BaseRow v-for="one in strangers" :key="one.mac" :name="one.mac" under>
           <template #picture><BasePicture icon="plus-lg" none /></template>
           {{ askedToBoot(one, now) }}
-          <template v-if="session.can('operator')" #end>
+          <template v-if="may" #end>
             <button type="button" class="btn btn-sm btn-soft" :disabled="busy" @click="drop(one.mac)">Forget it</button>
+            <RouterLink class="btn btn-sm btn-primary" :to="{ query: { ...route.query, add: one.mac } }">
+              Add it…
+            </RouterLink>
           </template>
         </BaseRow>
       </ul>

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { computed, onMounted, useTemplateRef, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 
 import BaseEmptyState from "@/components/BaseEmptyState.vue";
 import BaseLoaded from "@/components/BaseLoaded.vue";
@@ -12,6 +12,7 @@ import { useAsked } from "@/composables/useAsked";
 import { useKeepUp } from "@/composables/useKeepUp";
 import { useLoad } from "@/composables/useLoad";
 import { getFleet, getStrangers } from "@/features/machines/api";
+import AddWindow from "@/features/machines/components/AddWindow.vue";
 import AskedToBoot from "@/features/machines/components/AskedToBoot.vue";
 import MachineIcons from "@/features/machines/components/MachineIcons.vue";
 import MachineList from "@/features/machines/components/MachineList.vue";
@@ -81,6 +82,8 @@ const NOTHING: Record<Part, { icon: string; title: string; about: string }> = {
   },
 };
 
+const adding = (how: string): RouteLocationRaw => ({ query: { ...route.query, add: how || null } });
+
 // ---- how they are shown
 
 const LOOKS: { value: Look; name: string; icon: string }[] = [
@@ -112,6 +115,7 @@ watch(asked, picks.end);
 <template>
   <PageHeader title="Machines">
     <BaseSegments v-model="look" label="How to show them" :segments="LOOKS" />
+    <RouterLink v-if="may" class="btn btn-primary" :to="adding('')">Add machine</RouterLink>
   </PageHeader>
   <div v-if="all.length || strangers.data.value?.length || asked" class="nb-over-list nb-over-list-row">
     <BasePills label="Which machines" :pills="pills" />
@@ -131,6 +135,10 @@ watch(asked, picks.end);
   <BaseLoaded v-else v-slot="{ data }" :of="fleet" what="the machines">
     <BaseEmptyState v-if="!data.items.length" icon="hdd-stack" title="No machines yet">
       Add one by its name and its MAC, or let it ask: a machine that boots from the network shows up here by itself.
+      <template v-if="may" #acts>
+        <RouterLink class="btn btn-primary" :to="adding('')">Add machine</RouterLink>
+        <RouterLink class="btn btn-soft" :to="adding('several')">Add several at once</RouterLink>
+      </template>
     </BaseEmptyState>
     <BaseEmptyState v-else-if="part && !some.length" :icon="NOTHING[part].icon" :title="NOTHING[part].title">
       {{ NOTHING[part].about }}
@@ -139,4 +147,10 @@ watch(asked, picks.end);
     <MachineIcons v-else :tiles="tiles" :cut="cut" :picks="picks" @changed="read" />
     <PickedBar v-if="picks.on.value" :machines="picks.machines.value" :fleet="data" @end="pick" @changed="read" />
   </BaseLoaded>
+  <AddWindow
+    v-if="may && 'add' in route.query && fleet.data.value && (strangers.data.value || strangers.error.value)"
+    :fleet="fleet.data.value"
+    :strangers="strangers.data.value ?? []"
+    @added="read"
+  />
 </template>

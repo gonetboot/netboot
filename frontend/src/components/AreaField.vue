@@ -22,7 +22,14 @@ const attrs = useAttrs();
 const ofTheField = computed(() => ({ ...attrs, class: undefined }));
 
 const field = useTemplateRef<HTMLTextAreaElement>("field");
-defineExpose({ focus: () => field.value?.focus() });
+// select goes to a part of it, from one character to another. A browser scrolls to where the keyboard comes, and not to what
+// is selected while it is there already.
+function select(from: number, to: number): void {
+  field.value?.blur();
+  field.value?.setSelectionRange(from, to);
+  field.value?.focus();
+}
+defineExpose({ focus: () => field.value?.focus(), select });
 </script>
 
 <template>

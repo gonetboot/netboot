@@ -8,9 +8,9 @@ import BaseTile from "@/components/BaseTile.vue";
 import SelectField from "@/components/SelectField.vue";
 import type { Listed } from "@/features/machines/api";
 import MacField from "@/features/machines/components/MacField.vue";
-import { useFree } from "@/features/machines/composables/useFree";
+import { useAddress } from "@/features/machines/composables/useAddress";
 import { takesNext, type CardDraft, type How } from "@/features/machines/draft";
-import { addressTaken, holding, usualFor } from "@/features/machines/taken";
+import { holding, usualFor } from "@/features/machines/taken";
 import { numberOf } from "@/utils/addresses";
 
 // One of the interfaces of a machine. What it takes from its network stands in its empty fields.
@@ -82,18 +82,16 @@ const address = computed({
   },
 });
 
-const taken = computed(() => addressTaken(card.value.address, on.value, props.machines, props.me));
-const free = useFree(() => {
-  if (!on.value) return undefined;
-  if (taken.value) return { on: on.value.id, after: card.value.address.trim() };
-  return takesNext(card.value) ? { on: on.value.id, group_id: props.group, count: props.ahead + 1 } : undefined;
-});
-const next = computed(() => free.value?.[taken.value ? 0 : props.ahead]);
-const wrongAddress = computed(() => {
-  if (taken.value) return next.value ? `${taken.value} The next free one is ${next.value}.` : taken.value;
-  if (free.value && !next.value) return `${on.value!.name} has no address left that is free.`;
-  return props.wrong.address;
-});
+const { given, wrong: wrongAddress } = useAddress(
+  () => ({
+    on: on.value,
+    written: card.value.address,
+    next: takesNext(card.value) ? { group_id: props.group, count: props.ahead + 1 } : undefined,
+  }),
+  () => props.machines,
+  props.me,
+);
+const next = computed(() => given.value?.[props.ahead]);
 
 // ---- what few machines need. It is opened by whoever wants it, or because some of it is set, and stays open.
 
@@ -142,7 +140,7 @@ async function more(): Promise<void> {
           label="IP address"
           :placeholder="next"
           :help="next && !address ? 'Empty: the next free one.' : ''"
-          :wrong="wrongAddress"
+          :wrong="wrongAddress || wrong.address"
         />
       </template>
       <BaseField

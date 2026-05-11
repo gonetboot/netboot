@@ -15,6 +15,7 @@ import { useNow } from "@/composables/useNow";
 import { STATES } from "@/content/states";
 import { previewMachine, type MachineInFull } from "@/features/machines/api";
 import AskToBoot from "@/features/machines/components/AskToBoot.vue";
+import CopyMachine from "@/features/machines/components/CopyMachine.vue";
 import DeedButton from "@/features/machines/components/DeedButton.vue";
 import DeleteMachines from "@/features/machines/components/DeleteMachines.vue";
 import ItsNetwork from "@/features/machines/components/ItsNetwork.vue";
@@ -84,7 +85,7 @@ const close = (): void => void (asking.value && router.replace({ query: {} }));
 // What was asked about one of the two, or about one system, must never become another under somebody's finger.
 watch(() => [plan.value.installs, machine.value.boot_entry_id].join(), close);
 
-const open = ref<"sent" | "delete" | null>(null);
+const open = ref<"copy" | "sent" | "delete" | null>(null);
 </script>
 
 <template>
@@ -103,6 +104,7 @@ const open = ref<"sent" | "delete" | null>(null);
         >Edit</RouterLink
       >
       <BaseMenu>
+        <MenuItem icon="copy" @click="open = 'copy'">Make a copy…</MenuItem>
         <MenuItem icon="eye" @click="open = 'sent'">See what it is sent</MenuItem>
         <hr class="dropdown-divider" />
         <MenuItem icon="trash3" bad @click="open = 'delete'">Delete…</MenuItem>
@@ -130,8 +132,9 @@ const open = ref<"sent" | "delete" | null>(null);
     <template #foot><button type="button" class="btn btn-primary" @click="close">Close</button></template>
   </BaseWindow>
   <AskToBoot v-else-if="asking" :machines="[machine]" :plan="plan" @close="close" @asked="changed" />
+  <CopyMachine v-if="open === 'copy'" :machine="machine" @close="open = null" />
   <SentWindow
-    v-if="open === 'sent'"
+    v-else-if="open === 'sent'"
     :title="`What ${machine.name} is sent`"
     :read="() => previewMachine(machine.id)"
     @close="open = null"

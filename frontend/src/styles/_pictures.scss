@@ -52,7 +52,7 @@
   background: var(--nb-soft);
   color: var(--nb-ink);
   font-weight: 700;
-  .nb-soft & {
+  :is(.nb-soft, .nb-look) & {
     background: var(--nb-tile);
   }
 }

@@ -443,6 +443,50 @@
   }
 }
 
+// Names to be given, each beside what it is for.
+.nb-pairs-named .nb-pair {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) px(36);
+  align-items: center;
+  .form-control {
+    font-family: inherit;
+    font-size: px(15);
+  }
+  > p {
+    color: var(--nb-mut);
+    font-size: px(14);
+    line-height: 1.35;
+  }
+  b {
+    display: block;
+    color: var(--nb-ink);
+  }
+  .btn {
+    margin-top: 0;
+  }
+  .invalid-feedback {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  @include media-breakpoint-down(sm) {
+    .form-control {
+      font-size: px(16);
+    }
+  }
+}
+
+// What is wrong with some lines of a list, and which.
+.nb-lines {
+  display: grid;
+  gap: px(6);
+  padding-top: px(10);
+  color: var(--nb-mut);
+  font-size: px(14);
+  .nb-to-line {
+    margin-right: px(8);
+    color: var(--nb-ink);
+  }
+}
+
 // Something to take along, and the button that copies it.
 .nb-copy {
   display: flex;

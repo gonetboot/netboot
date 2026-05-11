@@ -833,8 +833,8 @@ describe("what a machine is sent", () => {
     expect(dialog(page).text()).toContain("#!ipxe");
     await close(page);
     expect(dialog(page).exists()).toBe(false);
-    const [sent] = page.app.findAll("main .dropdown-item");
-    await sent!.trigger("click");
+    expect(texts(page, "main .dropdown-item")).toEqual(["Make a copy…", "See what it is sent", "Delete…"]);
+    await page.app.findAll("main .dropdown-item")[1]!.trigger("click");
     await settled();
     expect(dialog(page).get("h2").text()).toBe("What web01 is sent");
   });

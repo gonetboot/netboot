@@ -127,6 +127,16 @@ export type CardRequest = Partial<Omit<Card, "network">> & { next_free_on?: numb
 export const changeMachine = (id: number, changes: MachineRequest): Promise<MachineInFull> =>
   call("PATCH", `/machines/${id}`, changes);
 
+// Added is a machine that has just been added, with the address that it was given, if any.
+export interface Added extends Named {
+  mac: string;
+  address: string;
+}
+export const addMachine = (wanted: MachineRequest): Promise<Added> => call("POST", "/machines", wanted);
+// addMachines adds all of them or none. What is wrong with one is said by its place: machines.2.name.
+export const addMachines = (machines: MachineRequest[]): Promise<Added[]> =>
+  call<{ items: Added[] }>("POST", "/machines/several", { machines }).then(({ items }) => items);
+
 // didFinish is for an install of which nothing was heard, or which came back before it had said that it was done.
 export const didFinish = (id: number): Promise<void> => call("POST", `/machines/${id}/did-finish`);
 

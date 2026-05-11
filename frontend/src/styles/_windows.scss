@@ -241,6 +241,12 @@
     font-size: px(14);
     text-wrap: balance;
   }
+  .nb-pictures {
+    justify-content: center;
+  }
+  .nb-apps {
+    grid-template-columns: repeat(2, px(84));
+  }
   @include media-breakpoint-down(sm) {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;

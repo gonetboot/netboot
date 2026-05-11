@@ -116,13 +116,18 @@ export function valueOf({ name, value, hidden }: Told): string {
 }
 
 // askedToBoot is how often a machine that nobody has added wanted to boot, and since when.
-export function askedToBoot({ times, first_at, last_at, address }: Stranger, now: Date): string {
+export function askedToBoot(stranger: Stranger, now: Date): string {
+  const { times, first_at } = stranger;
+  const last = fromWhere(stranger, now);
+  if (times === 1) return `Asked once, ${last}`;
+  return `Asked ${count(times, "time")} since ${briefly(new Date(first_at), now)}, last ${last}`;
+}
+// lastAsked is the same in short.
+export const lastAsked = (stranger: Stranger, now: Date): string => `Asked ${fromWhere(stranger, now)}`;
+
+function fromWhere({ last_at, address }: Stranger, now: Date): string {
   const last = ago(new Date(last_at), now);
-  const asked =
-    times === 1
-      ? `Asked once, ${last}`
-      : `Asked ${count(times, "time")} since ${briefly(new Date(first_at), now)}, last ${last}`;
-  return address ? `${asked}, from ${address}` : asked;
+  return address ? `${last}, from ${address}` : last;
 }
 
 // spokenOf is what a window calls the machines that it is about: one by its name, and several by how many they are.
