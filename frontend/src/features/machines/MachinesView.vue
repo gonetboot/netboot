@@ -103,10 +103,11 @@ const tiles = steady(() => together(inGroups.value, fleet.data.value?.groups ?? 
 
 const picks = usePicks(() => (look.value === "list" ? inList.value : tiles.value.flatMap(({ machines }) => machines)));
 const select = useTemplateRef<HTMLButtonElement>("select");
-function pick(): void {
+async function pick(): Promise<void> {
   if (picks.on.value) picks.end();
   else picks.on.value = true;
-  select.value?.focus(); // the bar goes, and what was pressed in it
+  await nextTick();
+  select.value?.focus(); // the bar is gone, and what was pressed in it, or the window over it
 }
 watch(asked, picks.end);
 
