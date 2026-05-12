@@ -26,6 +26,7 @@ window.matchMedia = (query: string): MediaQueryList =>
     dispatchEvent: () => false,
   }) as MediaQueryList;
 window.scrollTo = () => undefined;
+Element.prototype.scrollIntoView = () => undefined;
 
 // It has windows, and does not know how one opens.
 HTMLDialogElement.prototype.showModal = function () {

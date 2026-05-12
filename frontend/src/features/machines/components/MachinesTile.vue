@@ -47,7 +47,7 @@ const picksAll = computed(() => !props.of.machines.every(({ id }) => props.picks
 </script>
 
 <template>
-  <BaseTile :title="title" :note="note">
+  <BaseTile :id="`group-${of.id}`" :title="title" :note="note">
     <template #end>
       <button
         v-if="picks.on.value"

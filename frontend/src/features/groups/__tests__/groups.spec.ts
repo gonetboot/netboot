@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { DOMWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
@@ -8,7 +9,7 @@ import { refuse, signedIn, type Answer } from "@/__tests__/server";
 import type { BootEntry, Machine, MachineEvent } from "@/api/types";
 import type { State } from "@/content/states";
 import type { GroupInFull } from "@/features/groups/api";
-import type { Asked } from "@/features/machines/api";
+import type { Asked, Fleet } from "@/features/machines/api";
 import { useToastsStore } from "@/stores/toasts";
 
 afterEach(() => vi.useRealTimers());
@@ -122,6 +123,10 @@ const said = (): [string, string?][] =>
   useToastsStore().items.map(({ words, more }) => (more ? [words, more] : [words]));
 const bar = (page: Opened): string => (page.app.find(".nb-save").exists() ? page.app.get(".nb-save p").text() : "");
 const wrong = (page: Opened, within = "main"): string[] => texts(page, `${within} .invalid-feedback`);
+// The machines on the page of a group, without what adds another one.
+const inIt = (page: Opened): DOMWrapper<Element>[] =>
+  page.app.findAll("main .nb-app").filter((one) => one.text() !== "Add one");
+const names = (page: Opened): string[] => inIt(page).map((one) => plain(one.text()));
 // What stands in a tile, beneath its title.
 function tile(page: Opened, title: string): string {
   const card = page.app.findAll("main .card").find((one) => one.get("h2").text() === title)!;
@@ -296,10 +301,8 @@ describe("one group", () => {
     });
     expect(document.title).toBe("Web servers · Netboot");
     expect(texts(page, ".nb-hero-words")).toEqual(["Web servers 3 machines. The public front ends."]);
-    expect(texts(page, "main .nb-app")).toEqual(["web01", "web02", "web033 min left"]);
-    expect(page.app.findAll("main .nb-app").map((one) => one.attributes("href"))).toEqual(
-      WEB.machines.map(({ id }) => `/machines/${id}`),
-    );
+    expect(names(page)).toEqual(["web01", "web02", "web033 min left"]);
+    expect(inIt(page).map((one) => one.attributes("href"))).toEqual(WEB.machines.map(({ id }) => `/machines/${id}`));
     expect(page.app.get<HTMLInputElement>("main .nb-pick input:checked").element.value).toBe("1");
     expect(page.field("Which disk").value).toBe("/dev/sda");
     expect(page.field("Extra kernel options").value).toBe("console=ttyS0,115200");
@@ -423,7 +426,7 @@ describe("one group", () => {
     page.server.answers[lately(3)] = { items: [event(1, {})] };
     vi.advanceTimersByTime(10_000);
     await settled();
-    expect(texts(page, "main .nb-app")).toEqual(["web01"]);
+    expect(names(page)).toEqual(["web01"]);
     expect(texts(page, "main .nb-row-words")).toHaveLength(1);
     expect(page.field("Name").value).toBe("Front ends");
   });
@@ -431,8 +434,19 @@ describe("one group", () => {
   it("has nobody in it at first, and nothing that happened", async () => {
     const page = await open("/groups/6");
     expect(texts(page, ".nb-hero-words")).toEqual(["Databases No machines yet."]);
-    expect(tile(page, "Its machines")).toBe("Nobody yet. Choose this group for a machine, and its icon is here.");
+    expect(tile(page, "Its machines")).toBe(
+      "Nobody yet. Choose this group for a machine, and its icon is here. Add one",
+    );
     expect(tile(page, "Lately")).toBe("Nothing yet. What its machines do is written down here.");
+  });
+
+  it.each([
+    ["/groups/3", { "Move some out": "/machines?pick=3", "Add one": "/machines?add&group=3" }],
+    ["/groups/6", { "Choose this group for a machine": "/machines?pick", "Add one": "/machines?add&group=6" }],
+  ])("leads to where machines are added to it, and where they are picked to go or to come (%s)", async (at, where) => {
+    const page = await open(at);
+    const links = page.app.findAll("main a[href^='/machines?']");
+    expect(Object.fromEntries(links.map((one) => [plain(one.text()), one.attributes("href")]))).toEqual(where);
   });
 
   it("says that it can’t tell what happened, and shows the rest", async () => {
@@ -449,12 +463,12 @@ describe("one group", () => {
 
   it("does not show all its machines at first when there are very many", async () => {
     const few = await openWeb({ machines: web(60) });
-    expect(few.app.findAll("main .nb-app")).toHaveLength(60);
+    expect(names(few)).toHaveLength(60);
 
     const page = await openWeb({ machines: web(1200) });
-    expect(texts(page, "main .nb-app").slice(-2)).toEqual(["web24", "+1,176and more"]);
+    expect(names(page).slice(-2)).toEqual(["web24", "+1,176and more"]);
     await page.press("+1,176and more");
-    expect(page.app.findAll("main .nb-app")).toHaveLength(1200);
+    expect(names(page)).toHaveLength(1200);
     expect(document.activeElement!.textContent, "the first that was not there").toBe("web25");
   });
 
@@ -472,7 +486,7 @@ describe("one group", () => {
       { hidden_variables: ["root_password"], paused: true },
       { "GET /auth": signedIn({ role: "viewer" }) },
     );
-    expect(page.app.findAll("main :is(button, input, select, textarea)")).toEqual([]);
+    expect(page.app.findAll("main :is(button, input, select, textarea, a[href*='?'])")).toEqual([]);
     expect(tile(page, "What they boot")).toBe("Debian 13");
     expect(page.app.get("main a.nb-row").attributes("href")).toBe("/boot-entries/1");
     expect(texts(page, "main .nb-facts > *")).toEqual([
@@ -510,10 +524,7 @@ describe("a group whose network boot is off", () => {
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { paused: true });
     expect(texts(page, ".nb-hero .badge")).toEqual(["Network boot is off"]);
-    expect(texts(page, "main .nb-app"), "what goes on is not stopped by it").toEqual([
-      "web01Own disk",
-      "web033 min left",
-    ]);
+    expect(names(page), "what goes on is not stopped by it").toEqual(["web01Own disk", "web033 min left"]);
   });
 
   it("does not have its machines install, and says why", async () => {
@@ -704,7 +715,7 @@ describe("having all machines of a group install", () => {
     await page.press("Install all again");
     expect(said()).toEqual([words]);
     expect(page.app.find("dialog").exists()).toBe(false);
-    expect(texts(page, "main .nb-app")).toEqual(["web01Next boot"]);
+    expect(names(page)).toEqual(["web01Next boot"]);
   });
 
   it("says in the window what goes wrong", async () => {
@@ -734,7 +745,7 @@ describe("what else can be done with a group", () => {
     await more(page, "Send all to their own disks");
     expect(page.server.asked).toHaveBeenCalledWith("POST /groups/3/own-disk");
     expect(said()).toEqual([["They boot from their own disks.", "None of them installs until you ask again."]]);
-    expect(texts(page, "main .nb-app")).toEqual(["web01"]);
+    expect(names(page)).toEqual(["web01"]);
 
     page.server.answers["POST /groups/3/own-disk"] = refuse(500, "The database is busy.");
     await more(page, "Send all to their own disks");
@@ -742,15 +753,56 @@ describe("what else can be done with a group", () => {
   });
 
   it.each([
-    [WEB.machines, "3 machines are still in it. Move them to another group, or take them out."],
-    [[WEB01], "One machine is still in it. Move it to another group, or take it out."],
-  ])("is not deleting it while it has machines (%#)", async (machines, why) => {
+    [WEB.machines, "3 machines are still in it. Move them to another group, or take them out.", "Move them…"],
+    [[WEB01], "One machine is still in it. Move it to another group, or take it out.", "Move it…"],
+  ])("is not deleting it while it has machines (%#)", async (machines, why, move) => {
     const page = await openWeb({ machines });
     await more(page, "Delete…");
     expect(texts(page, "dialog h2, dialog p")).toEqual(["Web servers can’t be deleted yet", why]);
     expect(texts(page, "dialog .nb-app")).toEqual(machines.map(({ name }) => name));
+    expect(texts(page, "dialog footer button")).toEqual(["Close", move]);
     await page.press("Close");
     expect(page.app.find("dialog").exists()).toBe(false);
+  });
+
+  const GROUPS = [WEB, EMPTY].map(({ id, name, boot_entry, paused }) => ({ id, name, boot_entry, paused }));
+  const fleet = (items: Machine[]): Fleet => ({
+    items: items.map((one) => ({ ...one, at: null, mac: "", address: "" })),
+    groups: GROUPS,
+  });
+
+  it("is moving all its machines to another one, so that it can be deleted", async () => {
+    const page = await open("/groups/3", {
+      "GET /machines": fleet([...WEB.machines, boots("bench01", MEMTEST, "ready", { group_id: null })]),
+      "POST /machines/group": undefined,
+    });
+    await more(page, "Delete…");
+    await page.press("Move them…");
+    expect(texts(page, "dialog h2")).toEqual(["Move 3 machines to a group"]);
+    expect(texts(page, "dialog .nb-pick").slice(0, 2)).toEqual(["Web servers3 machines", "Databases0 machines"]);
+    await pick(page, "Databases", "dialog");
+    page.server.answers[`${ALL}/3`] = { ...WEB, machines: [] };
+    await page.press("Move them");
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/group", {
+      ids: WEB.machines.map(({ id }) => id),
+      group_id: 6,
+    });
+    expect([said(), page.app.find("dialog").exists()]).toEqual([[["3 machines are in Databases."]], false]);
+    await more(page, "Delete…");
+    expect(texts(page, "dialog h2")).toEqual(["Delete Web servers?"]);
+  });
+
+  it("is not moving them when nobody knows where to, or when they are gone", async () => {
+    const page = await open("/groups/3", { "GET /machines": refuse(500, "The database is busy.") });
+    await more(page, "Delete…");
+    await page.press("Move them…");
+    expect(said()).toEqual([["That did not work.", "The database is busy."]]);
+    expect(texts(page, "dialog h2")).toEqual(["Web servers can’t be deleted yet"]);
+
+    page.server.answers["GET /machines"] = fleet([]);
+    page.server.answers[`${ALL}/3`] = { ...WEB, machines: [] };
+    await page.press("Move them…");
+    expect(texts(page, "dialog h2"), "somebody else has moved them").toEqual(["Delete Web servers?"]);
   });
 
   it("is deleting it, with whatever was not saved", async () => {

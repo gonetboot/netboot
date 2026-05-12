@@ -10,7 +10,6 @@ import BaseMenu from "@/components/BaseMenu.vue";
 import BaseSwitch from "@/components/BaseSwitch.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import BootChoice from "@/components/BootChoice.vue";
-import CannotDelete from "@/components/CannotDelete.vue";
 import DiskField from "@/components/DiskField.vue";
 import DraftForm from "@/components/DraftForm.vue";
 import FolderPicture from "@/components/FolderPicture.vue";
@@ -35,7 +34,6 @@ import { planOf } from "@/features/machines/plan";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
 import { diskNames } from "@/utils/values";
-import { count } from "@/utils/words";
 
 const props = defineProps<{ group: GroupInFull; lately: Load<MachineEvent[]> }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -86,14 +84,7 @@ async function toOwnDisks(): Promise<void> {
   if (!(await run()) && error.value) toasts.failed("That did not work.", error.value);
 }
 
-// ---- deleting it, which waits for its machines
-
 const deleting = ref(false);
-const why = computed(() =>
-  props.group.machines.length === 1
-    ? "One machine is still in it. Move it to another group, or take it out."
-    : `${count(props.group.machines.length, "machine")} are still in it. Move them to another group, or take them out.`,
-);
 function deleted(): void {
   form.undo(); // there is nothing left to save it to
   void router.push({ name: "groups" });
@@ -121,7 +112,7 @@ function deleted(): void {
   <DraftForm v-if="may" :of="form" :what="group.name">
     <div class="grid">
       <div class="nb-stack g-col-12 g-col-lg-7">
-        <GroupMachines :machines="group.machines" :paused="group.paused" />
+        <GroupMachines :group="group" />
         <BaseTile title="What they boot" note="A machine that names its own still has its own">
           <BootChoice
             v-model="draft.boot_entry_id"
@@ -193,7 +184,7 @@ function deleted(): void {
   </DraftForm>
   <div v-else class="grid">
     <div class="nb-stack g-col-12 g-col-lg-7">
-      <GroupMachines :machines="group.machines" :paused="group.paused" />
+      <GroupMachines :group="group" />
       <GroupFacts :group="group" />
     </div>
     <div class="nb-stack g-col-12 g-col-lg-5">
@@ -218,12 +209,5 @@ function deleted(): void {
   >
     <template #picture><FolderPicture :machines="group.machines" /></template>
   </AskToBoot>
-  <CannotDelete
-    v-if="deleting && group.machines.length"
-    :title="`${group.name} can’t be deleted yet`"
-    :lead="why"
-    :machines="group.machines"
-    @close="deleting = false"
-  />
-  <DeleteGroup v-else-if="deleting" :group="group" @close="deleting = false" @deleted="deleted" />
+  <DeleteGroup v-if="deleting" :group="group" @close="deleting = false" @changed="emit('changed')" @deleted="deleted" />
 </template>

@@ -658,6 +658,28 @@ describe("picking several machines", () => {
       .map((one) => plain(one.text()));
   const ids = (...of: Listed[]): { ids: number[] } => ({ ids: of.map(({ id }) => id) });
 
+  it("can begin with coming to the page, and with a group in sight", async () => {
+    const seen = vi.spyOn(Element.prototype, "scrollIntoView");
+    const page = await open(`/machines?pick=${WEB.id}&show=installed`);
+    expect([page.at(), bar(page)], "it is not begun again by whoever comes back").toEqual([
+      "/machines?show=installed",
+      "Pick some machines",
+    ]);
+    expect(seen.mock.contexts.map((one) => (one as Element).querySelector("h2")!.textContent)).toEqual(["Web servers"]);
+    await page.press("Done");
+    expect(bar(page)).toBe("");
+  });
+
+  it("can begin so with all of them", async () => {
+    const page = await open("/machines?pick");
+    expect([page.at(), bar(page)]).toEqual(["/machines", "Pick some machines"]);
+  });
+
+  it("is not for a viewer, however they come", async () => {
+    const page = await open("/machines?pick", { "GET /auth": signedIn({ role: "viewer" }) });
+    expect([page.at(), bar(page)]).toEqual(["/machines", ""]);
+  });
+
   it("lets them install again, once somebody has read what that does", async () => {
     const page = await open("/machines", { "POST /machines/install": { asked: 2, not_asked: [] } satisfies Asked });
     await select(page, "web01", "ceph01");

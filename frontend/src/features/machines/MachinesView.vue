@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 
 import BaseEmptyState from "@/components/BaseEmptyState.vue";
@@ -30,7 +30,6 @@ const may = computed(() => session.can("operator"));
 const fleet = useLoad(getFleet);
 const strangers = useLoad(getStrangers);
 const read = async (): Promise<void> => void (await Promise.all([fleet.load(), strangers.load()]));
-onMounted(read);
 useKeepUp(read, 10);
 
 // ---- which of them are shown, which is in the address
@@ -110,6 +109,20 @@ function pick(): void {
   select.value?.focus(); // the bar goes, and what was pressed in it
 }
 watch(asked, picks.end);
+
+// Another page can lead here to pick some, those of a group (pick) before all. That is said once, and the group is put in
+// sight.
+const wanted = useAsked("pick");
+const { value: from } = wanted;
+if ("pick" in route.query) {
+  picks.on.value = may.value;
+  wanted.value = "";
+}
+onMounted(async () => {
+  await read();
+  await nextTick();
+  if (from) document.getElementById(`group-${from}`)?.scrollIntoView({ block: "center" });
+});
 </script>
 
 <template>
