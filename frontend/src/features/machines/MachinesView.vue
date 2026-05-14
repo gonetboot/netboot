@@ -102,6 +102,7 @@ const tiles = steady(() => together(inGroups.value, fleet.data.value?.groups ?? 
 // ---- picking several
 
 const picks = usePicks(() => (look.value === "list" ? inList.value : tiles.value.flatMap(({ machines }) => machines)));
+const selects = computed(() => may.value && !asked.value && (some.value.length > 0 || picks.on.value));
 const select = useTemplateRef<HTMLButtonElement>("select");
 async function pick(): Promise<void> {
   if (picks.on.value) picks.end();
@@ -109,6 +110,10 @@ async function pick(): Promise<void> {
   await nextTick();
   select.value?.focus(); // the bar is gone, and what was pressed in it, or the window over it
 }
+// It goes when the last of them were deleted.
+watch(selects, () => {
+  if (document.activeElement === select.value) document.getElementById("main")?.focus({ preventScroll: true });
+});
 watch(asked, picks.end);
 
 // Another page can lead here to pick some, those of a group (pick) before all. That is said once, and the group is put in
@@ -133,13 +138,7 @@ onMounted(async () => {
   </PageHeader>
   <div v-if="all.length || strangers.data.value?.length || asked" class="nb-over-list nb-over-list-row">
     <BasePills label="Which machines" :pills="pills" />
-    <button
-      v-if="may && !asked && (some.length || picks.on.value)"
-      ref="select"
-      type="button"
-      class="btn btn-sm btn-tile"
-      @click="pick"
-    >
+    <button v-if="selects" ref="select" type="button" class="btn btn-sm btn-tile" @click="pick">
       {{ picks.on.value ? "Done" : "Select" }}
     </button>
   </div>

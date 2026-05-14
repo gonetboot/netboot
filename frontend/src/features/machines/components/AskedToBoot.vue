@@ -30,7 +30,9 @@ const { run, busy, error } = useAction(async (mac: string) => {
   toasts.done(`${mac} is forgotten.`, "It is listed here again when it asks to boot again.");
 });
 async function drop(mac: string): Promise<void> {
-  if (!(await run(mac)) && error.value) toasts.failed("That did not work.", error.value);
+  if (await run(mac))
+    document.getElementById("main")?.focus({ preventScroll: true }); // its row goes, with the button
+  else if (error.value) toasts.failed("That did not work.", error.value);
   emit("changed");
 }
 </script>

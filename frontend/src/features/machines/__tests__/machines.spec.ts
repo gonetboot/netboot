@@ -968,6 +968,7 @@ describe("picking several machines", () => {
     expect(page.server.asked).toHaveBeenCalledWith("POST /machines/delete", ids(WEB01, WEB03, BENCH01));
     expect(said()).toEqual([["3 machines are deleted."]]);
     expect([bar(page), icons(page)]).toEqual(["", { "Web servers": ["web04"] }]);
+    expect(document.activeElement!.textContent.trim(), "where the keyboard goes on from").toBe("Select");
   });
 
   it("says of one what goes with it", async () => {
@@ -981,8 +982,10 @@ describe("picking several machines", () => {
       "It keeps running | It boots from its own disk.",
       "If it asks to boot again | It is listed under Asked to boot, as a machine nobody has added.",
     ]);
+    page.server.answers[ALL] = { ...FLEET, items: [] };
     await page.press("Delete");
     expect(said()).toEqual([["web01 is deleted."]]);
+    expect(document.activeElement!.id, "as there is nobody left to select").toBe("main");
   });
 
   it("says of several what goes on without Netboot", async () => {
@@ -1027,6 +1030,7 @@ describe("machines that asked to boot, and that nobody has added", () => {
       ["9c:6b:00:1e:42:a7 is forgotten.", "It is listed here again when it asks to boot again."],
     ]);
     expect(page.app.get(".nb-empty h2").text()).toBe("Nobody is asking to boot");
+    expect(document.activeElement!.id, "as the button is gone").toBe("main");
   });
 
   it("stay when that does not work", async () => {
