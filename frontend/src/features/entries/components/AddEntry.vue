@@ -13,8 +13,8 @@ import { addEntry, type EntryInFull } from "@/features/entries/api";
 import IconChoice from "@/features/entries/components/IconChoice.vue";
 import LoadFields from "@/features/entries/components/LoadFields.vue";
 import { draftOf, newDraft, requestOf } from "@/features/entries/draft";
-import { lacking } from "@/features/entries/words";
 import { useToastsStore } from "@/stores/toasts";
+import { lacking } from "@/utils/machines";
 
 // Adds an entry, or a copy of another one (of) with everything that this has.
 const props = defineProps<{ of?: EntryInFull }>();
@@ -26,7 +26,10 @@ const draft = ref(props.of ? { ...draftOf(props.of), name: `${props.of.name} cop
 
 const { run, busy, error, fields } = useAction(async () => {
   const entry = await addEntry(requestOf(draft.value));
-  toasts.done(`${entry.name} is added.`, entry.lacks.length ? `${lacking(entry)}.` : "A machine can boot into it now.");
+  toasts.done(
+    `${entry.name} is added.`,
+    entry.lacks.length ? `It ${lacking(entry.lacks)}.` : "A machine can boot into it now.",
+  );
   emit("added", entry.id);
   emit("close");
 });

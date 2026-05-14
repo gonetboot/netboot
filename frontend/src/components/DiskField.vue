@@ -4,7 +4,7 @@ import { computed, ref } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
 import SelectField from "@/components/SelectField.vue";
-import { diskNames, withValue, wrongWith, type Values } from "@/utils/values";
+import { diskNames, DISKS, withValue, wrongWith, type Values } from "@/utils/values";
 
 // Which disk is installed onto. That is two of the variables: one names the disk, and disk_type says where to look for the
 // only one. What has something above it that says so too can leave it to that (above). It is told what is wrong with any of
@@ -17,15 +17,7 @@ const names = computed(() => diskNames(props.windows)[0]!);
 const options = computed(() => [
   ...(props.above ? [{ value: "", name: props.above }] : []),
   { value: props.above ? "auto" : "", name: "Automatic" },
-  ...(props.windows
-    ? []
-    : [
-        { value: "nvme", name: "Its only NVMe disk" },
-        { value: "scsi", name: "Its only SCSI or SATA disk" },
-        { value: "virtio", name: "Its only VirtIO disk" },
-        { value: "xen", name: "Its only Xen disk" },
-        { value: "emmc", name: "Its only eMMC" },
-      ]),
+  ...(props.windows ? [] : Object.entries(DISKS).map(([value, name]) => ({ value, name }))),
   { value: NAMED, name: "One I name" },
 ]);
 

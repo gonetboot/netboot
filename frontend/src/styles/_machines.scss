@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The page with all machines: icons in rows of a length that is known, what opens under one, and the same as a list.
+
+// How many stand in a row goes by how wide their tile is, on a computer and on a tablet. On a phone there are as many as fit.
+.nb-fleet {
+  @include media-breakpoint-down(sm) {
+    gap: px(12);
+  }
+}
+.nb-wide-12 {
+  --nb-lg: 8;
+  --nb-sm: 6;
+}
+.nb-wide-7,
+.nb-wide-6 {
+  --nb-lg: 4;
+  --nb-sm: 3;
+}
+.nb-wide-5 {
+  --nb-lg: 3;
+  --nb-sm: 2;
+}
+.nb-apps-rows {
+  container-type: inline-size;
+  // What opens has a row for itself, and those after its icon come up into the row of that.
+  grid-auto-flow: dense;
+  @include media-breakpoint-up(sm) {
+    --nb-n: var(--nb-sm);
+    grid-template-columns: repeat(var(--nb-n), minmax(0, 1fr));
+  }
+  @include media-breakpoint-up(lg) {
+    --nb-n: var(--nb-lg);
+  }
+}
+
+// What opens under a machine, with an arrow that points at it. --nb-i is the place of its icon among all of them. It goes by
+// the room in its tile, which two groups may share.
+.nb-open {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: px(28);
+  margin-top: px(2);
+  padding: px(22) px(24);
+  border-radius: px(22);
+  background: var(--nb-soft);
+  --nb-ring: var(--nb-soft);
+  &::before {
+    content: "";
+    position: absolute;
+    top: px(-9);
+    left: calc((mod(var(--nb-i), var(--nb-n)) + 0.5) / var(--nb-n) * 100% - #{px(10)});
+    width: px(20);
+    height: px(20);
+    border-radius: px(5);
+    background: inherit;
+    transform: rotate(45deg);
+  }
+  h4 {
+    margin-bottom: px(14);
+    font-size: $h2-font-size;
+    letter-spacing: -0.01em;
+  }
+  .nb-ico-waiting {
+    background: var(--nb-tile);
+  }
+  @container (width < #{px(760)}) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @container (width < #{px(500)}) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: px(22);
+    padding: px(18);
+  }
+  @include media-breakpoint-down(sm) {
+    &::before {
+      display: none;
+    }
+  }
+}
+.nb-open-who {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: px(4) px(16);
+  h3 {
+    font-size: px(26);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  > p,
+  > .nb-acts {
+    grid-column: 1 / -1;
+    padding-top: px(12);
+  }
+  @container (width < #{px(760)}) {
+    grid-column: 1 / -1;
+  }
+  @container (width < #{px(300)}) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// ---- the list
+
+.nb-list {
+  display: grid;
+}
+.nb-list-head,
+.nb-list-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.55fr) minmax(0, 0.95fr) minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 0.95fr)
+    px(88);
+  align-items: center;
+  gap: px(14);
+  > * {
+    min-width: 0;
+  }
+  > :last-child {
+    text-align: right;
+  }
+  @include media-breakpoint-down(lg) {
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 0.8fr);
+    > :nth-child(n + 5) {
+      display: none;
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    display: flex;
+    justify-content: space-between;
+    > :first-child {
+      flex: 1;
+    }
+    > :nth-child(n + 3) {
+      display: none;
+    }
+  }
+}
+.nb-list-head {
+  min-height: px(28);
+  padding-bottom: px(10);
+  color: var(--nb-mut);
+  font-size: px(13);
+  font-weight: 600;
+  .btn {
+    margin-left: px(10);
+  }
+  @include media-breakpoint-down(sm) {
+    > :nth-child(2),
+    &:not(:has(.btn)) {
+      display: none;
+    }
+  }
+}
+.nb-list-row {
+  position: relative;
+  min-height: px(58);
+  margin: 0 px(-12);
+  padding: px(7) px(12);
+  border-radius: px(16);
+  font-size: px(14.5);
+  // The line over it goes while it is pointed at, and that over the next.
+  + .nb-list-row::before {
+    content: "";
+    position: absolute;
+    inset: 0 px(12) auto;
+    height: 1px;
+    background: var(--nb-line);
+  }
+  &:hover {
+    background: var(--nb-soft);
+    --nb-ring: var(--nb-soft);
+  }
+  &:hover::before,
+  &:hover + .nb-list-row::before {
+    opacity: 0;
+  }
+  &.active {
+    background: var(--nb-on-g);
+    --nb-ring: var(--nb-on-g);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: -1px;
+  }
+  .stretched-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: 700;
+    text-align: left;
+    &:focus-visible {
+      outline: none;
+    }
+  }
+  small {
+    display: block;
+    color: var(--nb-mut);
+    font-size: px(13);
+  }
+  > :first-child {
+    display: flex;
+    align-items: center;
+    gap: px(13);
+    overflow-wrap: anywhere;
+    > :last-child {
+      min-width: 0;
+    }
+  }
+  > :last-child {
+    color: var(--nb-mut);
+  }
+  @include media-breakpoint-down(sm) {
+    > :nth-child(2) {
+      flex: none;
+      text-align: right;
+    }
+  }
+}
+.nb-list-picture {
+  position: relative;
+}
+
+// ---- the page of one
+
+// Three stacks of tiles, which have one order at every width, for the eye and the keyboard: how it is doing, what it boots,
+// and the rest. Where there are two columns the one on the right is for the second.
+.nb-stacks {
+  @include media-breakpoint-up(lg) {
+    grid-template-rows: auto 1fr;
+    > :nth-child(2) {
+      grid-row: span 2;
+    }
+  }
+}
+
+// How it is doing in words, and beside that in steps.
+.nb-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: px(20) px(28);
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nb-acts {
+    padding-top: px(16);
+  }
+  .nb-now & .nb-disc-todo {
+    --nb-line-2: var(--nb-now-line);
+  }
+}
+.nb-big {
+  font-size: px(40);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-weight: 750;
+  small {
+    font-size: px(22);
+    letter-spacing: -0.02em;
+    font-weight: 650;
+  }
+  + p {
+    max-width: 24ch;
+    padding-top: px(10);
+  }
+}
+
+// What an answer file is told: its name, what it is, and who says so. A few are not stretched over all of the tile.
+.nb-told {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(px(176), 1fr));
+  gap: px(10);
+  &:has(> :nth-child(5)) {
+    grid-template-columns: repeat(auto-fit, minmax(px(176), 1fr));
+  }
+  li {
+    padding: px(12) px(15);
+    border-radius: px(16);
+    background: var(--nb-soft);
+    color: var(--nb-mut);
+    font-size: px(13);
+  }
+  b {
+    display: block;
+    padding: px(3) 0 px(1);
+    color: var(--nb-ink);
+    font-size: px(15);
+    overflow-wrap: anywhere;
+  }
+}

@@ -24,11 +24,16 @@
     outline: none;
   }
 }
+// Whatever is in a dark one has the colours for a dark ground.
 .nb-now {
   --bs-card-bg: var(--nb-now);
   --bs-card-color: var(--nb-now-t);
   --bs-secondary-color: var(--nb-now-m);
+  --nb-ink: var(--nb-now-t);
+  --nb-mut: var(--nb-now-m);
+  --nb-soft: var(--nb-now-2);
   --nb-under: var(--nb-now-under);
+  --nb-ring: var(--nb-now);
   .progress {
     --bs-progress-bg: var(--nb-now-2);
     --bs-progress-bar-bg: var(--nb-now-t);
@@ -79,12 +84,42 @@
     color: var(--nb-mut);
     font-size: px(14);
   }
-  // What comes last stands at the other end, where there is room for that.
+  > :is(a, button) {
+    position: relative;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: px(14);
+    font-weight: 650;
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: px(3);
+    }
+    // For a finger there is more of it than one sees.
+    @include media-breakpoint-down(sm) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 50% px(-4) auto;
+        height: max(100%, #{px(44)});
+        transform: translateY(-50%);
+      }
+    }
+  }
+  // What comes last stands at the other end. On a phone words stay beside the title, and only what can be pressed does.
+  > :is(a, button):last-child {
+    margin-left: auto;
+  }
   @include media-breakpoint-up(sm) {
     > :last-child:not(h2) {
       margin-left: auto;
     }
   }
+}
+// What it is about, in a sentence, before the rest.
+.nb-tile-head + p:not(:last-child) {
+  margin: px(-8) 0 px(16);
 }
 // One that is folded away until somebody opens it.
 .nb-fold {
@@ -126,7 +161,7 @@
   .nb-need & {
     padding-top: px(16);
   }
-  :is(.nb-rows, .nb-apps, .nb-given, .invalid-feedback) + & {
+  :is(.nb-rows, .nb-apps, .nb-list, .nb-given, .invalid-feedback) + & {
     padding-top: px(12);
   }
   .nb-facts + & {
@@ -434,6 +469,31 @@ a.nb-row {
     }
   }
 }
+// With many of them beside a button there is one row all the same. They stand closer where there is little room, and what
+// has none is pulled into sight.
+.nb-over-list-row {
+  container-type: inline-size;
+  flex-wrap: nowrap;
+  > .nb-pills {
+    flex: 1 1 0;
+    margin-right: 0;
+    padding-right: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    @container (width < #{px(860)}) {
+      gap: px(2);
+      > a {
+        padding: 0 px(9);
+      }
+      > [aria-current="true"] {
+        padding: 0 px(13);
+      }
+    }
+  }
+  > .btn {
+    flex: none;
+  }
+}
 .nb-pills {
   display: flex;
   gap: px(6);
@@ -609,6 +669,10 @@ a.nb-row {
   + .form-text {
     margin-top: px(16);
   }
+}
+// What somebody wrote, in the lines that they wrote it in.
+.nb-lines {
+  white-space: pre-line;
 }
 
 // When something was, at the end of its row, one under the other.

@@ -30,59 +30,108 @@ import (
 // NewToken is one for the address of an answer file, that nobody can guess.
 func NewToken() string { return rand.Text() }
 
-// Ask has machines boot what they are set to when they next ask: install it, over all that is
-// on their disks, or start it. An install that goes on is given up for it. All of them are
-// asked, or none.
-func (s *Service) Ask(ctx context.Context, ids ...uint64) error {
-	return s.tell(ctx, ids, "machines were asked to boot what they are set to", func(tx *gorm.DB, all []models.Machine) error {
-		var without []string
-		for _, machine := range all {
-			if machine.Boots() == nil {
-				without = append(without, machine.Name)
-			}
-		}
-		if len(without) == 1 {
-			return apierr.Conflict("%s has nothing to boot yet. Choose what it boots first.", without[0])
-		}
-		if len(without) > 1 {
-			return apierr.Conflict("%s have nothing to boot yet. Choose what they boot first.", names.Some(without))
-		}
+// NotAsked is a machine that was left as it is, and why.
+type NotAsked struct {
+	ID   uint64
+	Name string
+	Why  string
+}
 
+// Install has those among machines that install something do so when they next boot, over all
+// that is on their disks. An install that goes on is given up for it. It says how many it
+// asked, and which ones not.
+func (s *Service) Install(ctx context.Context, ids ...uint64) (asked int, not []NotAsked, err error) {
+	return s.ask(ctx, ids, true)
+}
+
+// Start has the others start what they boot, once. It leaves those alone that would install,
+// so that no disk is lost when somebody has changed what they boot in the meantime.
+func (s *Service) Start(ctx context.Context, ids ...uint64) (asked int, not []NotAsked, err error) {
+	return s.ask(ctx, ids, false)
+}
+
+func (s *Service) ask(ctx context.Context, ids []uint64, install bool) (asked int, not []NotAsked, err error) {
+	err = s.tell(ctx, ids, "machines were asked to boot what they are set to", func(tx *gorm.DB, all []models.Machine) ([]models.Machine, error) {
+		var some []models.Machine
+		not = nil
 		for _, machine := range all {
-			// Whatever still installs with the old address does not count any more.
-			err := tx.Model(&machine).UpdateColumns(map[string]any{"next_boot": models.BootSystem, "token": NewToken()}).Error
-			if err != nil {
-				return err
+			if why := whyNot(&machine, install); why != "" {
+				not = append(not, NotAsked{ID: machine.ID, Name: machine.Name, Why: why})
+				continue
 			}
-			event := models.Event{Kind: models.EventToInstall, MachineID: &machine.ID, System: machine.Boots().Name}
-			if !machine.Boots().Installs() {
-				event.Kind = models.EventToStart
-			}
-			if err := history.Write(tx, event); err != nil {
-				return err
-			}
+			some = append(some, machine)
 		}
-		return giveUp(tx.Where("machine_id IN ?", idsOf(all)))
+		asked = len(some)
+		return some, Ask(tx, some...)
 	})
+	if err != nil {
+		return 0, nil, err
+	}
+	slices.SortFunc(not, func(a, b NotAsked) int { return names.Compare(a.Name, b.Name) })
+	return asked, not, nil
+}
+
+// whyNot says why a machine is not asked to install what it boots, or to start it.
+func whyNot(machine *models.Machine, install bool) string {
+	entry := machine.Boots()
+	switch {
+	case entry == nil:
+		return "It has nothing to boot."
+	case entry.Lacks() != nil:
+		return entry.Name + " is not finished, and cannot be started."
+	case machine.Group != nil && machine.Group.Paused:
+		return "Network boot is off for " + machine.Group.Name + "."
+	case install && !entry.Installs():
+		return entry.Name + " only starts, and installs nothing."
+	case !install && entry.Installs():
+		return entry.Name + " would install, over all that is on its disk."
+	}
+	return ""
+}
+
+// Ask has machines boot what they are set to when they next ask. It is for whoever gives them
+// something to boot, in the transaction that does so, and that has to have been read with them.
+func Ask(tx *gorm.DB, machines ...models.Machine) error {
+	for _, machine := range machines {
+		// Whatever still installs with the old address does not count any more.
+		err := tx.Model(&models.Machine{}).Where("id = ?", machine.ID).
+			UpdateColumns(map[string]any{"next_boot": models.BootSystem, "token": NewToken()}).Error
+		if err != nil {
+			return err
+		}
+		event := models.Event{Kind: models.EventToInstall, MachineID: &machine.ID, System: machine.Boots().Name}
+		if !machine.Boots().Installs() {
+			event.Kind = models.EventToStart
+		}
+		if err := history.Write(tx, event); err != nil {
+			return err
+		}
+	}
+	return giveUp(tx.Where("machine_id IN ?", idsOf(machines)))
 }
 
 // OwnDisk has machines start from their own disks. One that installs already goes on: its
 // disk is being written to, and it is best left to finish.
 func (s *Service) OwnDisk(ctx context.Context, ids ...uint64) error {
-	return s.tell(ctx, ids, "machines were asked to boot from their own disks", func(tx *gorm.DB, all []models.Machine) error {
-		for _, machine := range all {
-			if machine.NextBoot == models.BootOwnDisk {
-				continue
-			}
-			if err := tx.Model(&machine).UpdateColumn("next_boot", models.BootOwnDisk).Error; err != nil {
-				return err
-			}
-			if err := history.Write(tx, models.Event{Kind: models.EventOwnDisk, MachineID: &machine.ID}); err != nil {
-				return err
-			}
-		}
-		return giveUp(tx.Where("machine_id IN ? AND answered_at IS NULL", idsOf(all)))
+	return s.tell(ctx, ids, "machines were asked to boot from their own disks", func(tx *gorm.DB, all []models.Machine) ([]models.Machine, error) {
+		return all, ToOwnDisk(tx, all...)
 	})
+}
+
+// ToOwnDisk is OwnDisk for whoever is in a transaction already.
+func ToOwnDisk(tx *gorm.DB, machines ...models.Machine) error {
+	for _, machine := range machines {
+		if machine.NextBoot == models.BootOwnDisk {
+			continue
+		}
+		if err := tx.Model(&models.Machine{}).Where("id = ?", machine.ID).UpdateColumn("next_boot", models.BootOwnDisk).Error; err != nil {
+			return err
+		}
+		if err := history.Write(tx, models.Event{Kind: models.EventOwnDisk, MachineID: &machine.ID}); err != nil {
+			return err
+		}
+	}
+	return giveUp(tx.Where("machine_id IN ? AND answered_at IS NULL", idsOf(machines)))
 }
 
 // giveUp ends the installs that go on among those that a query is for.
@@ -91,38 +140,61 @@ func giveUp(of *gorm.DB) error {
 		UpdateColumns(map[string]any{"outcome": models.OutcomeReplaced, "ended_at": db.Now()}).Error
 }
 
-// tell changes machines, all of them or none, and says so once.
-func (s *Service) tell(ctx context.Context, ids []uint64, said string, change func(*gorm.DB, []models.Machine) error) error {
+// tell changes machines, all of them or none, and says once which ones it did change.
+func (s *Service) tell(
+	ctx context.Context, ids []uint64, said string, change func(*gorm.DB, []models.Machine) ([]models.Machine, error),
+) error {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	if len(ids) == 0 {
 		return nil // Asked for none of them, the database would find all there are.
 	}
-	var all []models.Machine
+	var told []models.Machine
 	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
 		// Their rows are written to first, in one order, as with a machine that asks.
 		held := tx.Model(&models.Machine{}).Where("id IN ?", ids).UpdateColumn("next_boot", gorm.Expr("next_boot"))
 		if held.Error != nil {
 			return held.Error
 		}
-		all = nil
-		if err := tx.Preload("Group.BootEntry").Preload("BootEntry").Order("id").Find(&all, ids).Error; err != nil {
+		all, err := Several(tx, ids)
+		if err != nil {
 			return err
 		}
-		if len(all) < len(ids) {
-			return apierr.NotFound("%d of these machines are not here any more.", len(ids)-len(all))
-		}
-		return change(tx, all)
+		told, err = change(tx, all)
+		return err
 	})
-	if err != nil {
+	if err != nil || len(told) == 0 {
 		return err
 	}
-	called := make([]string, len(all))
-	for i, machine := range all {
-		called[i] = machine.Name
-	}
-	slices.SortFunc(called, names.Compare)
-	s.log.InfoContext(ctx, said, "machines", names.Some(called))
+	s.log.InfoContext(ctx, said, "machines", names.Some(Called(told)))
 	return nil
+}
+
+// Several is machines with what they boot, and an error when one of them is not here.
+func Several(tx *gorm.DB, ids []uint64) ([]models.Machine, error) {
+	var all []models.Machine
+	if err := tx.Preload("Group.BootEntry").Preload("BootEntry").Order("id").Find(&all, "id IN ?", ids).Error; err != nil {
+		return nil, err
+	}
+	switch gone := len(ids) - len(all); {
+	case gone == 0:
+		return all, nil
+	case len(ids) == 1:
+		return nil, apierr.NotFound("This machine is not here any more.")
+	case gone == 1:
+		return nil, apierr.NotFound("One of these machines is not here any more.")
+	default:
+		return nil, apierr.NotFound("%d of these machines are not here any more.", gone)
+	}
+}
+
+// Called is what machines are called, in the order that people have.
+func Called(machines []models.Machine) []string {
+	all := make([]string, len(machines))
+	for i, machine := range machines {
+		all[i] = machine.Name
+	}
+	slices.SortFunc(all, names.Compare)
+	return all
 }
 
 func idsOf(all []models.Machine) []uint64 {

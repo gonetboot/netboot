@@ -75,9 +75,8 @@ const LAB = inFull(settings(3, "Lab", "10.40.0.0/24", { comment: "Not used yet" 
 
 const list = (...networks: NetworkInFull[]): object => ({ items: networks.map(inShort) });
 
-// open opens the whole of it. The page of a machine is another part's, so here it is empty.
-async function open(address: string, more: Record<string, Answer> = {}): Promise<Opened> {
-  const page = await openApp("/no-such-page", {
+const open = (address: string, more: Record<string, Answer> = {}): Promise<Opened> =>
+  openApp(address, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /networks": list(SERVERS, STORAGE, LAB),
     "GET /networks/1": SERVERS,
@@ -85,11 +84,6 @@ async function open(address: string, more: Record<string, Answer> = {}): Promise
     "GET /networks/3": LAB,
     ...more,
   });
-  page.router.addRoute({ path: "/machines/:id", name: "machine", component: { render: () => null } });
-  await page.router.push(address);
-  await settled();
-  return page;
-}
 const viewer = { "GET /auth": signedIn({ role: "viewer" }) };
 
 const said = (): [string, string][] => useToastsStore().items.map(({ words, more }) => [words, more ?? ""]);

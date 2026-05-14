@@ -49,13 +49,29 @@ export function ago(at: Date, now: Date, inASentence = false): string {
   return inASentence ? `on ${date(at, now)}` : shortDate(at, now);
 }
 
-// when is the day and the time of something: Today, 9:00 AM, and in a sentence as in "until tomorrow, 9:00 AM".
-export function when(at: Date, now: Date, inASentence = false): string {
-  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
-  const near = ["tomorrow", "today", "yesterday"][days + 1];
-  const day = near ? (inASentence ? near : capital(near)) : shortDate(at, now);
-  return `${day}, ${clock(at)}`;
+// began is when something was, after such a word: began at 2:28 PM, began yesterday, and began on December 17.
+export const began = (at: Date, now: Date): string =>
+  midnight(at) === midnight(now) ? `at ${clock(at)}` : ago(at, now, true);
+
+// lasting is for how long something has gone on that takes hours: 3 hours, or 2 days.
+export function lasting(from: Date, now: Date): string {
+  const hours = Math.floor((now.getTime() - from.getTime()) / 3_600_000);
+  return hours < 48 ? count(hours, "hour") : count(Math.floor(hours / 24), "day");
 }
+
+// A day that is near has a word, and any other its date.
+function dayOf(at: Date, now: Date, written = shortDate): string {
+  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
+  return ["tomorrow", "today", "yesterday"][days + 1] ?? written(at, now);
+}
+
+// onDay is the day of something: Today, or Dec 17, or with room for it December 17.
+export const onDay = (at: Date, now: Date, inFull = false): string =>
+  capital(dayOf(at, now, inFull ? date : shortDate));
+
+// when is the day and the time of something: Today, 9:00 AM, and in a sentence as in "until tomorrow, 9:00 AM".
+export const when = (at: Date, now: Date, inASentence = false): string =>
+  `${inASentence ? dayOf(at, now) : onDay(at, now)}, ${clock(at)}`;
 
 // briefly is when something was, in as little room as there is: the time of day, and the day once that is over.
 export const briefly = (at: Date, now: Date): string =>
@@ -75,6 +91,15 @@ export function exactly(at: Date, now: Date): string {
   const time = secondsFormat.format(at).replace(/\s/, "\u00a0");
   return midnight(at) === midnight(now) ? time : `${shortDate(at, now)}, ${time}`;
 }
+
+// toTheSecond is only the time of day, for steps that come within minutes of each other: 2:31:47.
+export const toTheSecond = (at: Date): string =>
+  secondsFormat
+    .formatToParts(at)
+    .filter(({ type }) => type !== "dayPeriod")
+    .map(({ value }) => value)
+    .join("")
+    .trim();
 
 // roughly is how long something will take, for as long as nobody can say it better: about 4 minutes, and about an hour.
 export function roughly(seconds: number): string {

@@ -61,6 +61,8 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	seed.Machine(t, gdb, "cannot", inWeb, next, func(m *machine) { m.BootEntryID = &rescue.ID })
 	seed.Machine(t, gdb, "cannot, and need not", func(m *machine) { m.BootEntryID = &rescue.ID })
 	seed.Install(t, gdb, seed.Machine(t, gdb, "installed", inWeb), debian, ended(models.OutcomeFinished, ago(time.Hour)))
+	seed.Install(t, gdb, seed.Machine(t, gdb, "set to something else", func(m *machine) { m.BootEntryID = &rescue.ID }), debian,
+		ended(models.OutcomeFinished, ago(time.Hour)))
 	seed.Install(t, gdb, seed.Machine(t, gdb, "booting", inWeb, next), debian, began(0, false))
 	seed.Install(t, gdb, seed.Machine(t, gdb, "installing", inWeb, next), debian, began(4*time.Minute-time.Second, true))
 	seed.Install(t, gdb, seed.Machine(t, gdb, "taking long", inWeb, next), debian, began(time.Hour, true))
@@ -78,8 +80,8 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	}
 	for name, want := range map[string]states.State{
 		"nothing": states.Nothing, "own disk": states.OwnDisk, "ready": states.Ready, "of a paused group": states.OwnDisk,
-		"cannot": states.CannotBoot, "cannot, and need not": states.OwnDisk, "installed": states.Installed, "booting": states.Booting,
-		"installing": states.Installing, "taking long": states.Installing, "silent": states.Silent, "stopped": states.Stopped,
+		"cannot": states.CannotBoot, "cannot, and need not": states.OwnDisk, "installed": states.Installed,
+		"set to something else": states.Installed, "booting": states.Booting, "installing": states.Installing, "taking long": states.Installing, "silent": states.Silent, "stopped": states.Stopped,
 		"asked again": states.Ready,
 	} {
 		check.Equal(t, name, is[name].State, want)
@@ -102,8 +104,14 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	check.Equal(t, "what it boots by its group", []any{is["ready"].System, is["ready"].Icon, is["ready"].Installs}, []any{"Debian 13", "debian", true})
 	check.Equal(t, "and by itself", []any{is["cannot"].System, *is["cannot"].BootEntryID, is["cannot"].Installs}, []any{"Rescue shell", rescue.ID, false})
 
+	check.Equal(t, "what is on it, and what it boots now", []string{is["set to something else"].LastInstall, is["set to something else"].System},
+		[]string{"Debian 13", "Rescue shell"})
+	check.Equal(t, "what was installed on one where nothing was", is["ready"].LastInstall, "")
+
 	takes, known := fleet.Usual(debian.ID)
 	check.True(t, "how long Debian takes", known && takes == 7*time.Minute)
+	check.Equal(t, "which goes for whoever boots it", *is["ready"].UsualMinutes, 7)
+	check.True(t, "and for nobody who boots something else, or nothing", is["cannot"].UsualMinutes == nil && is["nothing"].UsualMinutes == nil)
 	_, known = fleet.Usual(rescue.ID)
 	check.True(t, "nobody knows how long the other one takes", !known)
 	check.Equal(t, "those of a group", len(fleet.Of(func(m *states.Machine) bool { return m.GroupID != nil && *m.GroupID == web.ID })), 10)

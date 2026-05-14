@@ -97,23 +97,3 @@ func (r *groupRequest) change() groups.Change {
 		Name: r.Name, Description: r.Description, BootEntryID: r.BootEntryID.To, Cmdline: r.Cmdline, Variables: r.Variables, Paused: r.Paused,
 	}
 }
-
-// asked is how many machines will do what somebody wants of a group, and which will not.
-type asked struct {
-	Asked    int        `json:"asked"`
-	NotAsked []notAsked `json:"not_asked"`
-}
-
-type notAsked struct {
-	ID   uint64 `json:"id"`
-	Name string `json:"name"`
-	Why  string `json:"why"`
-}
-
-func toAsked(count int, not []groups.NotAsked) asked {
-	a := asked{Asked: count, NotAsked: make([]notAsked, len(not))}
-	for i, machine := range not {
-		a.NotAsked[i] = notAsked(machine)
-	}
-	return a
-}

@@ -15,13 +15,17 @@ package entries_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/gonetboot/netboot/app/apptest"
+	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/disc"
 	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
@@ -113,6 +117,38 @@ func TestWhoeverMayOnlyLookIsToldNoSecrets(t *testing.T) {
 		got := apptest.Read[body](answer.Is(200))
 		check.Equal(t, "all of them, and none is hidden", []any{got["variables"], got["hidden_variables"]}, []any{all, list{}})
 	}
+}
+
+func TestAnEntryOfWindowsSaysWhatItCanInstall(t *testing.T) {
+	t.Parallel()
+	var media string
+	server := apptest.Start(t, func(cfg *config.Config) { media = filepath.Join(cfg.DataDir, "media") })
+	for name, content := range map[string]string{
+		"server/sources/boot.wim": "PE", "server/sources/install.wim": disc.WIM(disc.WindowsServer),
+		"broken/sources/boot.wim": "PE", "broken/sources/install.wim": "no image",
+	} {
+		check.OK(t, os.MkdirAll(filepath.Dir(filepath.Join(media, name)), 0o750))
+		check.OK(t, os.WriteFile(filepath.Join(media, name), []byte(content), 0o600))
+	}
+	of := func(wim string) string {
+		entry := seed.Entry(t, server.DB, "Windows of "+wim, func(e *models.BootEntry) {
+			e.Method, e.Files = models.MethodWindows, map[string]string{"boot.wim": wim}
+		})
+		return fmt.Sprintf("/api/v1/boot-entries/%d/editions", entry.ID)
+	}
+
+	viewer := server.As(models.RoleViewer)
+	got := apptest.Read[response.List[body]](viewer.Survive("GET", of("/media/server/sources/boot.wim"), nil).Is(200)).Items
+	check.Equal(t, "how many there are", len(got), 4)
+	check.Equal(t, "one with a desktop", got[1], body{
+		"number": 2.0, "key": "ServerStandard", "title": "Windows Server 2025 Standard (Desktop Experience)",
+	})
+	for _, elsewhere := range []string{"", "http://10.20.0.5/sources/boot.wim"} {
+		check.Equal(t, "of "+elsewhere, string(viewer.Get(of(elsewhere)).Is(200).Body), `{"items":[]}`)
+	}
+	viewer.Get(of("/media/broken/sources/boot.wim")).Is(500)
+	viewer.Get("/api/v1/boot-entries/999/editions").Is(404)
+	viewer.Get("/api/v1/boot-entries/none/editions").Is(400)
 }
 
 func TestAnEntrySaysHowLongItUsuallyTakes(t *testing.T) {

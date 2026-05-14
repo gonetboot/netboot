@@ -38,6 +38,13 @@ export interface BootEntry {
   machines: Machine[]; // that boot it, by their own choice or their group's
 }
 
+// One of the systems that an image of Windows can install.
+export interface Edition {
+  number: number; // its place in the image
+  key: string; // what a choice is kept as
+  title: string;
+}
+
 // A machine as every page shows it: what it boots, and how it is doing.
 export interface Machine {
   id: number;
@@ -48,12 +55,14 @@ export interface Machine {
   icon: string;
   system: string;
   installs: boolean; // that installs by itself, and does not only start
+  usual_minutes: number | null; // that it takes to install here, if any install of it has ended
   state: State;
   at: string | null; // when it began to install, or when that ended
   percent: number; // how far an install has come
   minutes_left: number | null; // if anybody can say
   lacks: string[]; // what its boot entry has not, when it cannot boot
   reason: string; // why its installer stopped
+  last_install: string; // what that was of, which may be something else than what it boots now
   installed_at: string | null;
 }
 

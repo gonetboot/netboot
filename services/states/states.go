@@ -67,8 +67,10 @@ type Machine struct {
 	BootEntryID *uint64 `json:"boot_entry_id"`
 	Icon        string  `json:"icon"`
 	System      string  `json:"system"`
-	// Installs is whether that installs by itself, and does not only start.
-	Installs bool `json:"installs"`
+	// Installs is whether that installs by itself, and does not only start. UsualMinutes is
+	// about how long it takes to here, if any install of it has ended.
+	Installs     bool `json:"installs"`
+	UsualMinutes *int `json:"usual_minutes"`
 
 	State State `json:"state"`
 	// At is when it began to install, or when that ended.
@@ -84,7 +86,9 @@ type Machine struct {
 	Lacks  []string `json:"lacks"`
 	Reason string   `json:"reason"`
 
-	// InstalledAt is when an install of it last ended well.
+	// LastInstall is what its last install is of, which it may not boot any more. InstalledAt
+	// is when an install of it last ended well.
+	LastInstall string     `json:"last_install"`
 	InstalledAt *time.Time `json:"installed_at"`
 }
 
@@ -119,6 +123,14 @@ func (f *Fleet) Of(is func(*Machine) bool) []Machine {
 func (f *Fleet) Usual(entryID uint64) (time.Duration, bool) {
 	usual, known := f.usual[entryID]
 	return usual, known
+}
+
+// Minutes is how long something takes in whole minutes, and nothing where nobody knows.
+func Minutes(takes time.Duration) *int {
+	if takes <= 0 {
+		return nil
+	}
+	return new(max(1, int(math.Round(takes.Minutes()))))
 }
 
 // All is every machine, by name.
@@ -172,11 +184,11 @@ func (s *Service) All(ctx context.Context) (*Fleet, error) {
 		if m.BootEntryID != nil {
 			e := entries[*m.BootEntryID]
 			entry = &e
-			m.Icon, m.System, m.Installs = e.Icon, e.Name, e.Installs()
+			m.Icon, m.System, m.Installs, m.UsualMinutes = e.Icon, e.Name, e.Installs(), Minutes(fleet.usual[e.ID])
 		}
 		var install *models.Install
 		if in, ok := last[row.ID]; ok {
-			install = &in
+			install, m.LastInstall = &in, in.System
 		}
 		s.judge(m, row.NextBoot == models.BootSystem && !paused, entry, install, fleet.usual)
 	}

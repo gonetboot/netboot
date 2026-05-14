@@ -24,9 +24,20 @@ export const changeNetwork = (id: number, changes: NetworkRequest): Promise<Netw
   call("PATCH", `/networks/${id}`, changes);
 export const deleteNetwork = (id: number): Promise<void> => call("DELETE", `/networks/${id}`);
 
+// Free is which of the addresses that nobody has are wanted: the first, or so many. They are looked for beside those of the
+// machines in a group, or after another address.
+export interface Free {
+  count?: number;
+  group_id?: number;
+  after?: string;
+}
+export function getFree(id: number, wanted: Free = {}): Promise<string[]> {
+  const query = Object.entries(wanted).flatMap(([name, value]) => (value ? [`${name}=${value}`] : []));
+  const path = [`/networks/${id}/free`, query.join("&")].filter(Boolean).join("?");
+  return call<{ items: string[] }>("GET", path).then(({ items }) => items);
+}
 // nextFree is the next address that nobody has, if there is one.
-export const nextFree = (id: number): Promise<string | undefined> =>
-  call<{ items: string[] }>("GET", `/networks/${id}/free`).then(({ items }) => items[0]);
+export const nextFree = (id: number): Promise<string | undefined> => getFree(id).then(([next]) => next);
 export const putBack = (id: number, lease: number): Promise<void> => call("DELETE", `/networks/${id}/leases/${lease}`);
 
 // onIt is who has an address on a network: how many machines, and how many others that DHCP gave one.

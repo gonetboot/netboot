@@ -4,7 +4,11 @@ import { expect, test } from "./test";
 
 // The settings of the server are everybody's. So no other test changes these, and this one does all that there is to do
 // with them, one after another.
-test("the server is told how it is reached, what to log, and who can read its metrics", async ({ page, people }) => {
+test("the server is told how it is reached, what to log, and who can read its metrics", async ({
+  page,
+  people,
+  baseURL,
+}) => {
   const script = await people.elsewhere();
   const metrics = async (token = ""): Promise<number> =>
     (await script.get("/metrics", { headers: { Authorization: `Bearer ${token}` } })).status();
@@ -18,10 +22,11 @@ test("the server is told how it is reached, what to log, and who can read its me
   await expect(page.getByLabel("Address machines are told")).toBeFocused();
   await expect(page.getByText("Write the whole address, such as http://10.20.0.5:8080.")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.type("http://10.20.0.5:8080/");
+  // It is where it is reached already: whoever signs in at a provider in another test meanwhile is sent there.
+  await page.keyboard.type(`${baseURL}/`);
   await page.keyboard.press("Enter");
   await expect(page.getByText("Saved.")).toBeVisible();
-  await expect(page.getByLabel("Address machines are told")).toHaveValue("http://10.20.0.5:8080");
+  await expect(page.getByLabel("Address machines are told")).toHaveValue(baseURL!);
 
   await page.getByRole("button", { name: "Ask for a token…" }).click();
   await window.getByRole("button", { name: "Make it" }).click();

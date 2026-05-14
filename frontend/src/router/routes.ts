@@ -40,6 +40,26 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Overview" },
   },
   {
+    path: "/machines",
+    name: "machines",
+    component: () => import("@/features/machines/MachinesView.vue"),
+    meta: { title: "Machines" },
+  },
+  {
+    path: "/machines/:id(\\d+)",
+    name: "machine",
+    component: () => import("@/features/machines/MachineView.vue"),
+    props: true,
+    meta: { title: "Machine", part: "machines" },
+  },
+  {
+    path: "/machines/:id(\\d+)/edit",
+    name: "machine-edit",
+    component: () => import("@/features/machines/MachineEditView.vue"),
+    props: true,
+    meta: { title: "Edit a machine", part: "machines", role: "operator" },
+  },
+  {
     path: "/groups",
     name: "groups",
     component: () => import("@/features/groups/GroupsView.vue"),

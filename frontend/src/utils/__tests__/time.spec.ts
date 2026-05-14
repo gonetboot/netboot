@@ -2,7 +2,24 @@
 
 import { describe, expect, it } from "vitest";
 
-import { ago, briefly, clock, date, day, ends, exactly, greeting, roughly, shortDate, since, when } from "@/utils/time";
+import {
+  ago,
+  began,
+  briefly,
+  clock,
+  date,
+  day,
+  ends,
+  exactly,
+  greeting,
+  lasting,
+  onDay,
+  roughly,
+  shortDate,
+  since,
+  toTheSecond,
+  when,
+} from "@/utils/time";
 
 const at = (hour: number, minute = 0): Date => new Date(2000, 11, 23, hour, minute);
 
@@ -45,6 +62,22 @@ describe("times", () => {
     expect(ago(new Date(2000, 11, 22, 23, 50), at(0, 10))).toBe("20\u00a0min ago");
   });
 
+  it("go on after a word, or say for how long", () => {
+    const now = at(14, 32);
+    const then = [at(11, 20), new Date(2000, 11, 22, 11, 20), new Date(2000, 10, 30, 15)];
+    expect(then.map((one) => `It began ${began(one, now)}.`)).toEqual([
+      `It began at ${clock(at(11, 20))}.`,
+      "It began yesterday.",
+      "It began on November\u00a030.",
+    ]);
+    expect([at(12, 30), ...then].map((one) => lasting(one, now))).toEqual([
+      "2 hours",
+      "3 hours",
+      "27 hours",
+      "22 days",
+    ]);
+  });
+
   it("have their day with them where it is not plain", () => {
     const now = at(9, 30);
     const time = clock(at(9));
@@ -72,10 +105,13 @@ describe("times", () => {
       `yesterday, ${time}`,
       time,
     ]);
+    expect(days.slice(0, 4).map((then) => onDay(then, now))).toEqual(["Dec\u00a017", "Yesterday", "Today", "Tomorrow"]);
+    expect(days.slice(0, 2).map((then) => onDay(then, now, true))).toEqual(["December\u00a017", "Yesterday"]);
     expect(days.slice(0, 3).map((then) => briefly(then, now))).toEqual(["Dec\u00a017", "Dec\u00a022", time]);
     const seconds = exactly(new Date(2000, 11, 23, 9, 0, 7), now);
     expect(seconds).toMatch(/^0?9:00:07(\u00a0AM)?$/);
     expect(exactly(new Date(2000, 11, 22, 9, 0, 7), now)).toBe(`Dec\u00a022, ${seconds}`);
+    expect(toTheSecond(new Date(2000, 11, 22, 9, 0, 7))).toMatch(/^0?9:00:07$/);
   });
 
   it("say about how long something will take", () => {

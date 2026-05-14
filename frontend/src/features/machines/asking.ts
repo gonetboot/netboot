@@ -2,11 +2,10 @@
 
 import type { Machine, Named } from "@/api/types";
 import type { Change } from "@/components/AskWindow.vue";
-import type { Group } from "@/features/groups/api";
-import type { Plan } from "@/features/groups/plan";
+import type { Plan } from "@/features/machines/plan";
 import { count, some } from "@/utils/words";
 
-// Asking is what is said before all machines of a group install what they boot, over their disks, or start what only starts.
+// Asking is what is said before machines install what they boot, over their disks, or start what only starts.
 export interface Asking {
   button: string; // which opens the window
   title: string;
@@ -14,17 +13,20 @@ export interface Asking {
   act: string;
   will: Change[];
 }
-export const askingOf = (group: Group, plan: Plan): Asking =>
-  plan.installs ? toInstall(group, plan) : toStart(group, plan);
 
-function toInstall(group: Group, { asked, boots, left }: Plan): Asking {
-  const { who, whom, all, when } = called(asked, group);
+// askingOf is about one machine, or several that somebody has picked, or all of a group, which is named then.
+export function askingOf(machines: Machine[], plan: Plan, group?: string): Asking {
+  const spoken = group === undefined ? asPicked(machines, plan.asked) : asAll(machines, plan.asked, group);
+  return plan.installs ? toInstall(spoken, plan) : toStart(spoken, plan);
+}
+
+function toInstall({ who, whom, all, when, then }: Spoken, { asked, boots, left }: Plan): Asking {
   const again = asked.some(({ installed_at }) => installed_at) ? " again" : "";
   return {
-    button: `Install ${say(group.machines, "it", "all")}${again}…`,
+    button: `Install${all.every}${again}…`,
     title: `Install ${whom}${again}?`,
-    why: `${who("install")} from the start ${when}.${busy(asked, "starts over", "start over")}`,
-    act: `Install ${all}${again}`,
+    why: `${who("install")} from the start ${when}.${then}${busy(asked, "starts over", "start over")}`,
+    act: `Install${all.asked}${again}`,
     will: [
       {
         icon: "hdd",
@@ -43,14 +45,13 @@ function toInstall(group: Group, { asked, boots, left }: Plan): Asking {
   };
 }
 
-function toStart(group: Group, { asked, boots, left }: Plan): Asking {
-  const { who, whom, all, when } = called(asked, group);
+function toStart({ who, whom, all, on, when, then }: Spoken, { asked, boots, left }: Plan): Asking {
   const system = boots.length === 1 ? boots[0]!.name : "what they boot";
   return {
-    button: `Start ${system}${say(group.machines, "", " on all")}…`,
+    button: `Start ${system}${on}…`,
     title: `Start ${system} on ${whom}?`,
-    why: `${who("start")} it ${when}.${busy(asked, "gives that up", "give that up")}`,
-    act: `Start ${all}`,
+    why: `${who("start")} it ${when}.${then}${busy(asked, "gives that up", "give that up")}`,
+    act: `Start${all.asked || " it"}`,
     will: [
       {
         icon: "hdd",
@@ -68,6 +69,56 @@ function toStart(group: Group, { asked, boots, left }: Plan): Asking {
   };
 }
 
+// ---- how they are spoken of
+
+interface Spoken {
+  who: (does: string) => string; // web01 installs, or all of them install
+  whom: string;
+  all: { every: string; asked: string }; // after Install, for a group: all that are in it, and those that are asked
+  on: string; // the same after what is started
+  when: string;
+  then: string;
+}
+
+// asAll speaks of one by its name, and otherwise of all of a group, or of so many of them.
+function asAll(machines: Machine[], asked: Machine[], group: string): Spoken {
+  const n = asked.length.toLocaleString("en-US");
+  const every = say(machines, " it", " all");
+  const on = say(machines, "", " on all");
+  if (asked.length > 1 && asked.length < machines.length)
+    return {
+      who: (does) => `${n} machines in ${group} ${does}`,
+      whom: `${n} of ${machines.length.toLocaleString("en-US")}`,
+      all: { every, asked: ` ${n}` },
+      on,
+      when: "the next time they boot",
+      then: "",
+    };
+  const one = say(asked, asked[0]!.name, "");
+  return {
+    who: (does) => `${one || `Every machine in ${group}`} ${does}s`,
+    whom: one || `all ${n}`,
+    all: { every, asked: one ? " it" : " all" },
+    on,
+    when: "the next time it boots",
+    then: "",
+  };
+}
+
+// asPicked has them by their names.
+function asPicked(machines: Machine[], asked: Machine[]): Spoken {
+  const them = say(asked, "it", "them");
+  const of = asked.length < machines.length ? `${asked.length.toLocaleString("en-US")} of ` : "";
+  return {
+    who: (does) => (machines.length === 1 ? `It ${does}s` : `${names(asked)} ${say(asked, `${does}s`, does)}`),
+    whom: say(asked, asked[0]!.name, `${of}${count(machines.length, "machine")}`),
+    all: { every: "", asked: "" },
+    on: "",
+    when: say(asked, "the next time it boots", "the next time they boot"),
+    then: ` Nothing happens until you restart ${them}.`,
+  };
+}
+
 // ---- the parts of it, for one machine and for several
 
 const say = (machines: Named[], one: string, several: string): string => (machines.length === 1 ? one : several);
@@ -76,32 +127,6 @@ const names = (machines: Named[]): string => some(machines.map(({ name }) => nam
 // asItIs says that machines are left alone.
 export const asItIs = (machines: Named[]): string =>
   `${names(machines)} ${say(machines, "stays as it is", "stay as they are")}`;
-
-interface Called {
-  who: (does: string) => string;
-  whom: string;
-  all: string;
-  when: string;
-}
-
-// called is how those are spoken of that are asked: one by its name, and otherwise all of them, or so many.
-function called(asked: Machine[], { name, machines }: Group): Called {
-  const n = asked.length.toLocaleString("en-US");
-  if (asked.length > 1 && asked.length < machines.length)
-    return {
-      who: (does) => `${n} machines in ${name} ${does}`,
-      whom: `${n} of ${machines.length.toLocaleString("en-US")}`,
-      all: n,
-      when: "the next time they boot",
-    };
-  const one = say(asked, asked[0]!.name, "");
-  return {
-    who: (does) => `${one || `Every machine in ${name}`} ${does}s`,
-    whom: one || `all ${n}`,
-    all: one ? "it" : "all",
-    when: "the next time it boots",
-  };
-}
 
 const ofThem = (machines: Machine[], boots: Plan["boots"]): string =>
   boots.length === 1

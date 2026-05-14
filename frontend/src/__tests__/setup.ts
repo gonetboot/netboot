@@ -26,6 +26,7 @@ window.matchMedia = (query: string): MediaQueryList =>
     dispatchEvent: () => false,
   }) as MediaQueryList;
 window.scrollTo = () => undefined;
+Element.prototype.scrollIntoView = () => undefined;
 
 // It has windows, and does not know how one opens.
 HTMLDialogElement.prototype.showModal = function () {
@@ -35,5 +36,6 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   if (!this.open) return;
   this.removeAttribute("open");
-  this.dispatchEvent(new Event("close"));
+  // A browser says so a moment later, when what drew the window may be gone already.
+  queueMicrotask(() => this.dispatchEvent(new Event("close")));
 };

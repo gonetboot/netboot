@@ -36,6 +36,10 @@
 .nb-window-md {
   --wide: #{px(640)};
 }
+// For pictures of all that can be booted.
+.nb-window-wide {
+  --wide: #{px(760)};
+}
 // For rows with something to press at their end.
 .nb-window-xl {
   --wide: #{px(820)};
@@ -124,7 +128,7 @@
 .nb-ask-say {
   grid-area: say;
   padding: px(28) px(26) 0 px(28);
-  > :is(.nb-ico, .nb-folder, .nb-sheet) {
+  > :is(.nb-ico, .nb-folder, .nb-pictures, .nb-sheet) {
     margin-bottom: px(18);
   }
   > h2 {
@@ -145,6 +149,11 @@
   @include media-breakpoint-down(sm) {
     padding: px(24) px(20) px(18);
   }
+}
+.nb-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(8);
 }
 .nb-ask-will {
   grid-area: will;
@@ -231,6 +240,12 @@
     color: var(--nb-mut);
     font-size: px(14);
     text-wrap: balance;
+  }
+  .nb-pictures {
+    justify-content: center;
+  }
+  .nb-apps {
+    grid-template-columns: repeat(2, px(84));
   }
   @include media-breakpoint-down(sm) {
     grid-template-columns: auto minmax(0, 1fr);

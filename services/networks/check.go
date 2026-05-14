@@ -15,8 +15,8 @@ package networks
 
 import (
 	"encoding/binary"
+	"fmt"
 	"net/netip"
-	"regexp"
 	"strings"
 
 	"gorm.io/gorm"
@@ -31,11 +31,10 @@ const (
 	smallest = 30
 	largest  = 8
 
-	// What an IPv4 packet can be, from what every network has to take to the longest there is.
-	smallestMTU = 68
-	largestMTU  = 65535
-
-	longestDomain = 253
+	// SmallestMTU and LargestMTU are what an IPv4 packet can be, from what every network has to
+	// take to the longest there is.
+	SmallestMTU = 68
+	LargestMTU  = 65535
 )
 
 // check is a network made of what somebody wrote, if there can be such a one beside the others.
@@ -84,8 +83,8 @@ func read(wrong apierr.Fields, want NewNetwork) *models.Network {
 		Domain:      readDomain(wrong, want.Domain),
 		MTU:         want.MTU,
 	}
-	if row.MTU != 0 && (row.MTU < smallestMTU || row.MTU > largestMTU) {
-		wrong.Add("mtu", "An MTU is from %d to %d. Without one, machines are told none.", smallestMTU, largestMTU)
+	if row.MTU != 0 && (row.MTU < SmallestMTU || row.MTU > LargestMTU) {
+		wrong.Add("mtu", "An MTU is from %d to %d. Without one, machines are told none.", SmallestMTU, LargestMTU)
 	}
 	row.Gateway = readHost(wrong, "gateway", want.Gateway, row.Subnet)
 	row.RangeFrom = readHost(wrong, "range_from", want.RangeFrom, row.Subnet)
@@ -133,12 +132,22 @@ func readHost(wrong apierr.Fields, field, text string, subnet models.Subnet) mod
 		wrong.Add(field, "This is not an address, such as 10.20.0.1.")
 		return models.IP{}
 	}
-	if subnet.IsValid() && !hasPlace(subnet, addr.Addr) {
-		first, last := hosts(subnet)
-		wrong.Add(field, "On %s this can be an address from %s to %s.", subnet, first, last)
-		return models.IP{}
+	if subnet.IsValid() {
+		if why := Misplaced(subnet, addr.Addr); why != "" {
+			wrong.Add(field, "%s", why)
+			return models.IP{}
+		}
 	}
 	return addr
+}
+
+// Misplaced says why an address can be nobody’s on a network, and nothing of one that can.
+func Misplaced(subnet models.Subnet, addr netip.Addr) string {
+	if hasPlace(subnet, addr) {
+		return ""
+	}
+	first, last := hosts(subnet)
+	return fmt.Sprintf("On %s this can be an address from %s to %s.", subnet, first, last)
 }
 
 // hosts is the first and the last address of a network that can be somebody’s. The one before
@@ -172,12 +181,9 @@ func readServers(wrong apierr.Fields, texts []string) []string {
 	return servers
 }
 
-// domainShape is what a machine and whoever it asks both take for a domain.
-var domainShape = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
-
 func readDomain(wrong apierr.Fields, text string) string {
 	domain := strings.TrimSpace(text)
-	if domain != "" && (len(domain) > longestDomain || !domainShape.MatchString(domain)) {
+	if domain != "" && !names.IsHostname(domain) {
 		wrong.Add("domain", "This is not a domain, such as example.net.")
 	}
 	return domain

@@ -225,7 +225,7 @@ func TestAllOfAGroupInstallAgain(t *testing.T) {
 	asked, not, err := h.Install(t.Context(), web.ID)
 	check.OK(t, err)
 	check.Equal(t, "how many were asked", asked, 2)
-	check.Equal(t, "which not, and why", not, []groups.NotAsked{
+	check.Equal(t, "which not, and why", not, []installs.NotAsked{
 		{ID: bench.ID, Name: "bench", Why: "Memtest86+ 7 only starts, and installs nothing."},
 		{ID: shell.ID, Name: "shell", Why: "Rescue shell is not finished, and cannot be started."},
 	})
@@ -238,7 +238,7 @@ func TestAllOfAGroupInstallAgain(t *testing.T) {
 	kiosk := h.machine("kiosk", nobody, nil)
 	asked, not, err = h.Install(t.Context(), nobody.ID)
 	check.OK(t, err)
-	check.Equal(t, "without anything to boot", []any{asked, not}, []any{0, []groups.NotAsked{{ID: kiosk.ID, Name: "kiosk", Why: "It has nothing to boot."}}})
+	check.Equal(t, "without anything to boot", []any{asked, not}, []any{0, []installs.NotAsked{{ID: kiosk.ID, Name: "kiosk", Why: "It has nothing to boot."}}})
 }
 
 func TestWhatInstallsNothingIsStartedAndNoDiskIsLost(t *testing.T) {
@@ -250,7 +250,7 @@ func TestWhatInstallsNothingIsStartedAndNoDiskIsLost(t *testing.T) {
 	asked, not, err := h.Start(t.Context(), bench.ID)
 	check.OK(t, err)
 	check.Equal(t, "how many were asked", asked, 1)
-	check.Equal(t, "which not, and why", not, []groups.NotAsked{{ID: web01.ID, Name: "web01", Why: "Debian 13 would install, over all that is on its disk."}})
+	check.Equal(t, "which not, and why", not, []installs.NotAsked{{ID: web01.ID, Name: "web01", Why: "Debian 13 would install, over all that is on its disk."}})
 	check.Equal(t, "what they do next", h.are(bench.ID), map[string]states.State{"bench01": states.Ready, "web01": states.OwnDisk})
 }
 
@@ -258,9 +258,9 @@ func TestNothingIsAskedOfAGroupThatIsOff(t *testing.T) {
 	h := start(t)
 	web := h.added("Web servers", change{BootEntryID: new(&h.debian.ID), Paused: new(true)})
 	web01 := h.machine("web01", web, nil)
-	for _, ask := range []func() (int, []groups.NotAsked, error){
-		func() (int, []groups.NotAsked, error) { return h.Install(t.Context(), web.ID) },
-		func() (int, []groups.NotAsked, error) { return h.Start(t.Context(), web.ID) },
+	for _, ask := range []func() (int, []installs.NotAsked, error){
+		func() (int, []installs.NotAsked, error) { return h.Install(t.Context(), web.ID) },
+		func() (int, []installs.NotAsked, error) { return h.Start(t.Context(), web.ID) },
 	} {
 		_, _, err := ask()
 		check.Code(t, err, apierr.CodeConflict)
