@@ -525,7 +525,7 @@ describe("adding several at once", () => {
   const HELP = "Paste it from a spreadsheet or a packing list: commas and tabs are fine too.";
   const write = async (page: Opened, ...lines: string[]): Promise<void> => page.fill(LIST, lines.join("\n"));
   const line = (n: number): string => `node${n}\t52:54:00:4a:19:0${n}\t10.20.0.10${n}`;
-  const checked = (page: Opened): string[] => texts(dialog(page), ".alert, .nb-lines li");
+  const checked = (page: Opened): string[] => texts(dialog(page), ".alert, .nb-wrong-lines li");
 
   it("takes a list, and says line by line how it is", async () => {
     const page = await open("/machines?add&group=1", {

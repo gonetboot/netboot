@@ -232,7 +232,7 @@
 
 // Three stacks of tiles, which have one order at every width, for the eye and the keyboard: how it is doing, what it boots,
 // and the rest. Where there are two columns the one on the right is for the second.
-.nb-beside {
+.nb-stacks {
   @include media-breakpoint-up(lg) {
     grid-template-rows: auto 1fr;
     > :nth-child(2) {

@@ -111,7 +111,7 @@ const open = ref<"copy" | "sent" | "delete" | null>(null);
       </BaseMenu>
     </template>
   </PageHero>
-  <div class="grid nb-beside">
+  <div class="grid nb-stacks">
     <div class="nb-stack g-col-12 g-col-lg-7">
       <MachineStatus v-if="hasStatus" :machine="machine" :now="now" @changed="changed" />
       <ItsNetwork v-else :machine="machine" :network="shown.network" />

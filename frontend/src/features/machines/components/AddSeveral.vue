@@ -135,7 +135,7 @@ const says = computed(() => {
           <BaseNote tone="danger" icon="exclamation-circle-fill" role="alert" tabindex="-1">
             {{ n === 1 ? "It needs another look" : `${wrong.length} of ${n} need another look` }}
           </BaseNote>
-          <ul class="nb-lines">
+          <ul class="nb-wrong-lines">
             <li v-for="line in wrong.slice(0, AT_ONCE)" :key="line.at">
               <button type="button" class="nb-to-line" @click="show(line)">Line {{ line.at }}</button>{{ line.wrong }}
             </li>
