@@ -58,8 +58,10 @@
     background: inherit;
     transform: rotate(45deg);
   }
-  h2 {
+  h4 {
     margin-bottom: px(14);
+    font-size: $h2-font-size;
+    letter-spacing: -0.01em;
   }
   .nb-ico-waiting {
     background: var(--nb-tile);

@@ -82,13 +82,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", closes));
       </div>
     </div>
     <div>
-      <h2>What it did</h2>
+      <h4>What it did</h4>
       <BaseSteps v-if="did?.steps" :steps="did.steps" />
       <p v-else-if="did" class="text-body-secondary">{{ did.says }}</p>
       <p v-else class="nb-ghosts text-body-secondary" role="status">{{ whole.error.value || "Loading what it did" }}</p>
     </div>
     <div>
-      <h2>How it is set</h2>
+      <h4>How it is set</h4>
       <dl class="nb-facts">
         <dt>Boots into</dt>
         <dd :class="{ 'text-body-secondary': !machine.system }">{{ machine.system || "Nothing yet" }}</dd>
