@@ -123,6 +123,7 @@ type rules struct {
 	Order    []string          // what is kept in this order, whatever is in it
 	Several  []string          // commands that a file may well have more than one of
 	Known    []known
+	Refused  []refused
 	Skeleton struct {
 		File       string
 		Fields     []Field
@@ -134,6 +135,12 @@ type rules struct {
 type known struct {
 	Where, Message, Detail string
 	Names                  []string
+}
+
+// refused is something that a newer installer stops at.
+type refused struct {
+	Match           *regexp.Regexp
+	Message, Detail string
 }
 
 // Load reads the formats. A new file of some of them begins as a file of the library.
@@ -203,6 +210,9 @@ func parse(source []byte) (*Format, error) {
 	}
 	for i := range f.Known {
 		curl(&f.Known[i].Message, &f.Known[i].Detail)
+	}
+	for i := range f.Refused {
+		curl(&f.Refused[i].Message, &f.Refused[i].Detail)
 	}
 	for _, some := range fields {
 		for i := range some {

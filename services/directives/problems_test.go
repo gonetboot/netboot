@@ -44,7 +44,7 @@ func TestReadingSaysWhatIsThereAndOnWhichLine(t *testing.T) {
 		}
 		parts = append(parts, [2]int{there, len(s.Directives)})
 	}
-	check.Equal(t, "how much of each part is there", parts, [][2]int{{3, 4}, {3, 3}, {2, 2}, {2, 4}, {5, 5}, {2, 3}, {1, 1}, {2, 2}})
+	check.Equal(t, "how much of each part is there", parts, [][2]int{{3, 4}, {3, 3}, {2, 2}, {2, 4}, {4, 5}, {2, 3}, {1, 1}, {2, 2}})
 	check.Equal(t, "with the line ends of Windows", read(t, f, strings.ReplaceAll(text, "\n", "\r\n")), found)
 }
 
@@ -192,6 +192,16 @@ func TestANameThatNobodyKnows(t *testing.T) {
 	})
 	check.Equal(t, "in other letters", wrong(t, f, component("microsoft-windows-shell-setup")), []string(nil))
 	check.Equal(t, "one that depends on the machine", wrong(t, f, component("{{ name }}")), []string(nil))
+}
+
+func TestWhatNewerInstallersStopAt(t *testing.T) {
+	f := format(t, "kickstart")
+	check.Equal(t, "but not in a script", wrong(t, f, "authselect --enableshadow --passalgo=sha512\nauth --enableshadow\n%post\nauthconfig --update\n%end\n"), []string{
+		"1: authselect does not know these options. It takes a command, such as select sssd. The installer of RHEL 10 stops at an " +
+			"error here and waits for somebody. Passwords are shadowed and hashed without this line.",
+		"2: This is gone from RHEL 10. Its installer stops here. Passwords are shadowed and hashed without this line.",
+	})
+	check.Equal(t, "what they take", wrong(t, f, "authselect select sssd with-mkhomedir\n"), []string(nil))
 }
 
 func TestTheNearestName(t *testing.T) {
