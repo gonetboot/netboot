@@ -11,6 +11,18 @@ syntax: kickstart
 # script. Of anything else the installer goes by one.
 several: [network, repo, user, group, sshkey, part, partition, raid, volgroup, logvol, btrfs, '%include', '%pre', '%post']
 
+# What older installers took or passed over, and newer ones stop at. The first is in every
+# anaconda-ks.cfg of RHEL 8, and so in many files that began as one.
+refused:
+  - match: '^authselect\s+-'
+    message: authselect does not know these options
+    detail: >-
+      It takes a command, such as select sssd. The installer of RHEL 10 stops at an error here
+      and waits for somebody. Passwords are shadowed and hashed without this line.
+  - match: '^(auth|authconfig)\b'
+    message: This is gone from RHEL 10
+    detail: Its installer stops here. Passwords are shadowed and hashed without this line.
+
 skeleton:
   file: kickstart.j2
   fields:
@@ -220,11 +232,14 @@ directives:
     insert: firstboot --disable
 
   - id: authselect
-    label: Password hashing
+    label: Home directories for accounts of a directory
     section: security
-    description: Shadow passwords hashed with SHA-512.
+    description: >-
+      Whoever signs in for the first time with an account of a directory gets
+      a home directory. It needs the packages oddjob-mkhomedir and sssd, and the
+      service oddjobd. Accounts of the machine itself do without this.
     match: '^(authselect|authconfig|auth)\b'
-    insert: authselect --useshadow --passalgo=sha512
+    insert: authselect select sssd with-mkhomedir
 
   # -- Partitioning ------------------------------------------------------
   - id: disk-layout

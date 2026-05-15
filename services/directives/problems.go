@@ -69,7 +69,7 @@ func (f *Format) Read(source string) (Reading, error) {
 		found.Problems, found.Unreadable = []Problem{*flaw}, true
 		return found, nil
 	}
-	found.Problems = slices.Concat(r.missing(), r.twice(), r.misplaced(), r.unheard(), r.unended(), r.joined())
+	found.Problems = slices.Concat(r.missing(), r.twice(), r.misplaced(), r.unheard(), r.refused(), r.unended(), r.joined())
 	slices.SortStableFunc(found.Problems, func(a, b Problem) int { return a.Line - b.Line })
 	return found, nil
 }
@@ -202,6 +202,19 @@ func (r *reading) unheard() []Problem {
 		for _, in := range r.at(steps(k.Where)) {
 			for _, n := range in.kids {
 				check(n, n.key)
+			}
+		}
+	}
+	return found
+}
+
+// refused is what newer installers stop at.
+func (r *reading) refused() []Problem {
+	var found []Problem
+	for _, n := range r.all {
+		for _, one := range r.f.Refused {
+			if one.Match.MatchString(r.source[n.start:n.end]) && len(found) < most {
+				found = append(found, Problem{Title: one.Message, More: one.Detail, Line: r.line(n.start), Stops: true})
 			}
 		}
 	}
