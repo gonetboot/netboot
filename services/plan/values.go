@@ -14,6 +14,7 @@
 package plan
 
 import (
+	"cmp"
 	"encoding/binary"
 	"net"
 	"net/netip"
@@ -124,28 +125,32 @@ func broadcast(subnet netip.Prefix) string {
 }
 
 // debian is what its installer has to know before it can fetch an answer file, because it
-// does that over the network that it is about to set up. Of the name servers it is told one:
-// the kernel takes a blank for the end of an option.
+// does that over the network that it is about to set up. Where a network has no name server or
+// no way out, it would stop and ask about that, and nobody is there to answer. So it is told
+// all of it beforehand. What it hears from a DHCP server goes before that. For a fixed address
+// without a gateway it would take the first address of the network, unless it hears "none".
+//
+// Of the name servers it is told one: the kernel takes a blank for the end of an option.
 func (p *Plan) debian(hostname, domain string) string {
 	args := []string{"netcfg/choose_interface=auto", "netcfg/hostname=" + hostname}
 	if domain != "" {
 		args = append(args, "netcfg/get_domain="+domain)
 	}
-	card := p.Primary()
+	server, card := "", p.Primary()
+	if card != nil && card.Network != nil && len(card.Network.NameServers) > 0 {
+		server = card.Network.NameServers[0]
+	}
+	args = append(args, "netcfg/get_nameservers="+server, "netcfg/no_default_route=true")
 	if card == nil || !card.Fixed || card.Network == nil {
 		return strings.Join(args, " ")
 	}
-	args = append(args,
+	return strings.Join(append(args,
 		"netcfg/disable_autoconfig=true",
 		"netcfg/get_ipaddress="+card.Address.String(),
 		"netcfg/get_netmask="+netmask(card.Network.Subnet.Prefix),
-		"netcfg/get_gateway="+card.Gateway.String(),
+		"netcfg/get_gateway="+cmp.Or(card.Gateway.String(), "none"),
 		"netcfg/confirm_static=true",
-	)
-	if servers := card.Network.NameServers; len(servers) > 0 {
-		args = append(args, "netcfg/get_nameservers="+servers[0])
-	}
-	return strings.Join(args, " ")
+	), " ")
 }
 
 // disks is where the kernel has the disks of each kind, by the names it gives them.
