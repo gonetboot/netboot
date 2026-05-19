@@ -82,7 +82,9 @@ MTUBytes={{ iface.mtu }}
 {% if iface.static and iface.ip_address %}
 Address={{ iface.cidr }}
 {% if iface.primary %}
-Gateway={{ iface.if_gateway | default(gateway, true) }}
+{% if gateway %}
+Gateway={{ gateway }}
+{% endif %}
 {% for server in name_servers %}
 DNS={{ server }}
 {% endfor %}

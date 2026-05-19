@@ -55,7 +55,9 @@ auto eth0
 iface eth0 inet static
 	address {{ primary.ip_address }}
 	netmask {{ primary.netmask }}
-	gateway {{ primary.if_gateway | default(gateway, true) }}
+{% if gateway %}
+	gateway {{ gateway }}
+{% endif %}
 {% if primary.mtu %}
 	mtu {{ primary.mtu }}
 {% endif %}

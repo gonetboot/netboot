@@ -254,6 +254,28 @@ func TestTheFirstCardKeepsItsMTU(t *testing.T) {
 	check.True(t, "its quotes are closed", strings.Count(line, `"`)%2 == 0 && !strings.Contains(line, "%%"))
 }
 
+// A network can lead nowhere, and then it has neither a gateway nor name servers. An installer
+// that is told that there is one, and not where, stops at that.
+func TestAMachineOnAClosedOffNetworkIsToldOfNoWayOut(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	var servers models.Network
+	check.OK(t, l.db.Take(&servers, "name = ?", "Servers").Error)
+	servers.Gateway, servers.NameServers, servers.Domain = models.IP{}, nil, ""
+	check.OK(t, l.db.Save(&servers).Error)
+	l.profile(nil)
+	l.unattend(nil)
+	for _, name := range []string{"alpine-install", "arch-install", "opensuse-agama", "rhel-kickstart", "ubuntu-autoinstall", "windows-unattend"} {
+		text := l.starter(name, nil)
+		l.has(name, text, "10.20.0.21")
+		for line := range strings.SplitSeq(text, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+				l.hasNot("a line of "+name, line, "gateway ", "gateway4", "gateway=", "Gateway=", "NextHop", "via:", "nameserver", "DNS")
+			}
+		}
+	}
+}
+
 // The preseed has its commands as one value, and a value there is one line. What came after a
 // second one would be read as another setting, and passed over without a word.
 func TestTheCommandsOfAPreseedAreOnOneLine(t *testing.T) {
@@ -338,24 +360,26 @@ func TestAgamaIsToldOnlyWhatItKnows(t *testing.T) {
 
 // ---- Windows -------------------------------------------------------------------------------
 
+// unattend is what Windows reads when it first starts. It would stop at anything but XML.
+func (l *lab) unattend(said told) string {
+	l.Helper()
+	text := l.starter("windows-unattend", said)
+	in := xml.NewDecoder(strings.NewReader(text))
+	for {
+		_, err := in.Token()
+		if errors.Is(err, io.EOF) {
+			return text
+		}
+		if err != nil {
+			l.Fatalf("this is no XML: %v\n%s", err, text)
+		}
+	}
+}
+
 func TestWindowsIsAnsweredWhatItWouldAsk(t *testing.T) {
 	t.Parallel()
 	l := open(t)
-	unattend := func(said told) string {
-		t.Helper()
-		text := l.starter("windows-unattend", said)
-		in := xml.NewDecoder(strings.NewReader(text))
-		for {
-			_, err := in.Token()
-			if errors.Is(err, io.EOF) {
-				return text
-			}
-			if err != nil {
-				t.Fatalf("this is no XML: %v\n%s", err, text)
-			}
-		}
-	}
-	text := unattend(nil)
+	text := l.unattend(nil)
 	l.has("one with nothing set", text, "<TimeZone>UTC</TimeZone>", "<UILanguage>en-US</UILanguage>", `processorArchitecture="amd64"`,
 		"<Identifier>52-54-00-4a-10-0b</Identifier>", "<NextHopAddress>10.20.0.1</NextHopAddress>", ">10.20.0.53<", ">10.20.0.54<")
 	l.hasNot("one with nothing set", text, "<AdministratorPassword>", "<ProductKey>")
@@ -366,7 +390,7 @@ func TestWindowsIsAnsweredWhatItWouldAsk(t *testing.T) {
 		}
 	}
 
-	l.has("one with all set", unattend(told{
+	l.has("one with all set", l.unattend(told{
 		"windows_admin_password": "a<b&c", "windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T", "windows_timezone": "Eastern Standard Time",
 		"locale": "de_DE.UTF-8",
 	}), "<Value>a&lt;b&amp;c</Value>", "<ProductKey>VK7JG-NPHTM-C97JM-9MPGT-3V66T</ProductKey>",
@@ -374,7 +398,7 @@ func TestWindowsIsAnsweredWhatItWouldAsk(t *testing.T) {
 
 	// It has room for 15 characters there, and stops at more.
 	check.OK(t, l.db.Model(l.web01).UpdateColumn("hostname", "a-name-much-longer-than-windows-allows.example.com").Error)
-	l.has("a long name", unattend(nil), "<ComputerName>a-name-much-lon</ComputerName>")
+	l.has("a long name", l.unattend(nil), "<ComputerName>a-name-much-lon</ComputerName>")
 }
 
 func TestWindowsPEDecidesWhichDiskBeforeItWipesOne(t *testing.T) {

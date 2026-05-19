@@ -123,7 +123,7 @@ d-i netcfg/disable_autoconfig boolean true
 d-i netcfg/dhcp_options select Configure network manually
 d-i netcfg/get_ipaddress string {{ primary.ip_address }}
 d-i netcfg/get_netmask string {{ primary.netmask }}
-d-i netcfg/get_gateway string {{ primary.if_gateway | default(gateway, true) }}
+d-i netcfg/get_gateway string {{ gateway | default("none", true) }}
 d-i netcfg/get_nameservers string {{ name_servers | join(" ") }}
 d-i netcfg/confirm_static boolean true
 `
