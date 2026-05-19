@@ -132,7 +132,7 @@ func (i *iso) list(folder node) ([]node, error) {
 		}
 		if kept {
 			if !n.Folder {
-				n.Size, n.pieces = place.size, []piece{place}
+				n.Size, n.Place, n.pieces = place.size, place.at, []piece{place}
 			}
 			list = append(list, n)
 		}

@@ -214,12 +214,17 @@ func TestANameIsFoundHoweverItIsWritten(t *testing.T) {
 			}
 			check.Equal(t, "what is above the top", read(t, tree, "../../bootmgr"), "the loader")
 
-			top := check.Must[[]images.Entry](t)(tree.List(""))
-			check.Equal(t, "the top", top, []images.Entry{{Name: "Boot", Folder: true}, {Name: "bootmgr", Size: 10}})
-			for _, called := range []string{"/", ".", "./", "..", `\`, "Boot/.."} {
-				check.Equal(t, "the top by the name of "+called, check.Must[[]images.Entry](t)(tree.List(called)), top)
+			list := func(called string) []images.Entry {
+				all := check.Must[[]images.Entry](t)(tree.List(called))
+				for i := range all {
+					all[i].Place = 0 // which only some of them say
+				}
+				return all
 			}
-			check.Equal(t, "a folder in another case", check.Must[[]images.Entry](t)(tree.List("BOOT")), []images.Entry{{Name: "BCD", Size: 9}})
+			for _, called := range []string{"", "/", ".", "./", "..", `\`, "Boot/.."} {
+				check.Equal(t, "the top by the name of "+called, list(called), []images.Entry{{Name: "Boot", Folder: true}, {Name: "bootmgr", Size: 10}})
+			}
+			check.Equal(t, "a folder in another case", list("BOOT"), []images.Entry{{Name: "BCD", Size: 9}})
 		})
 	}
 }

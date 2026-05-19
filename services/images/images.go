@@ -61,6 +61,10 @@ type Entry struct {
 	Name   string
 	Folder bool
 	Size   int64 // of a file, in bytes
+
+	// Place is where a file begins in its image, if anything says that. A file that has two
+	// names is at the same place under both.
+	Place int64
 }
 
 // Open opens an image, or a folder that one was unpacked into.

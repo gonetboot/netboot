@@ -50,6 +50,10 @@ type System struct {
 	Files   map[string]string // where the files are that wimboot has names for
 	Cmdline string            // what the kernel does not start without
 
+	// WantsDisc is set where the installer looks for what it installs in a drive. DiscInMemory
+	// is how that gets to a machine that has none.
+	WantsDisc bool
+
 	// Note is what somebody has to know who wants to use it, in whole sentences. Where
 	// nothing was found, it says so.
 	Note string
@@ -70,6 +74,7 @@ type layout struct {
 type start struct {
 	kernel, initrd string
 	arch           models.Arch // empty where the names are the same for all of them
+	wantsDisc      bool
 }
 
 // layouts are tried in this order. An image of Ubuntu can have the installer of Debian in it
@@ -78,8 +83,8 @@ var layouts = []layout{
 	{
 		family: FamilyUbuntu, called: "Ubuntu", marker: ".disk/info", says: "ubuntu",
 		starts: []start{
-			{"casper/vmlinuz", "casper/initrd", ""},
-			{"casper/vmlinuz", "casper/initrd.gz", ""},
+			{kernel: "casper/vmlinuz", initrd: "casper/initrd"},
+			{kernel: "casper/vmlinuz", initrd: "casper/initrd.gz"},
 		},
 		// It looks for the rest of itself on the network, and does not get there without this.
 		cmdline: "ip=dhcp",
@@ -88,38 +93,38 @@ var layouts = []layout{
 	{
 		family: FamilyDebian, called: "Debian", marker: ".disk/info", says: "debian",
 		starts: []start{
-			{"install.amd/vmlinuz", "install.amd/initrd.gz", models.ArchX8664},
-			{"install.a64/vmlinuz", "install.a64/initrd.gz", models.ArchAArch64},
-			{"install.386/vmlinuz", "install.386/initrd.gz", models.ArchI386},
-			{"linux", "initrd.gz", ""},
+			{"install.amd/vmlinuz", "install.amd/initrd.gz", models.ArchX8664, true},
+			{"install.a64/vmlinuz", "install.a64/initrd.gz", models.ArchAArch64, true},
+			{"install.386/vmlinuz", "install.386/initrd.gz", models.ArchI386, true},
+			{kernel: "linux", initrd: "initrd.gz"}, // the small one, which has nothing else on it
 		},
 		clues: []clue{diskInfo},
 	},
 	{
 		family: FamilySUSE, called: "openSUSE", marker: "content",
 		starts: []start{
-			{"boot/x86_64/loader/linux", "boot/x86_64/loader/initrd", models.ArchX8664},
-			{"boot/aarch64/loader/linux", "boot/aarch64/loader/initrd", models.ArchAArch64},
+			{kernel: "boot/x86_64/loader/linux", initrd: "boot/x86_64/loader/initrd", arch: models.ArchX8664},
+			{kernel: "boot/aarch64/loader/linux", initrd: "boot/aarch64/loader/initrd", arch: models.ArchAArch64},
 		},
 		clues: []clue{suseContent, treeInfo, suseProducts, suseLive},
 	},
 	{
 		family: FamilyRHEL, called: "a system of the Red Hat family", marker: ".treeinfo",
-		starts: []start{{"images/pxeboot/vmlinuz", "images/pxeboot/initrd.img", ""}},
+		starts: []start{{kernel: "images/pxeboot/vmlinuz", initrd: "images/pxeboot/initrd.img"}},
 		clues:  []clue{discInfo, treeInfo}, // the first has 10.3 where the other may have 10
 	},
 	{
 		family: FamilyAlpine, called: "Alpine Linux", marker: ".alpine-release",
 		starts: []start{
-			{"boot/vmlinuz-lts", "boot/initramfs-lts", ""},
-			{"boot/vmlinuz-virt", "boot/initramfs-virt", ""},
+			{kernel: "boot/vmlinuz-lts", initrd: "boot/initramfs-lts"},
+			{kernel: "boot/vmlinuz-virt", initrd: "boot/initramfs-virt"},
 		},
 		clues: []clue{alpineRelease},
 	},
 	{
 		family: FamilyArch, called: "Arch Linux", marker: "arch/version",
 		starts: []start{
-			{"arch/boot/x86_64/vmlinuz-linux", "arch/boot/x86_64/initramfs-linux.img", models.ArchX8664},
+			{kernel: "arch/boot/x86_64/vmlinuz-linux", initrd: "arch/boot/x86_64/initramfs-linux.img", arch: models.ArchX8664},
 		},
 		clues: []clue{archVersion},
 	},
@@ -173,7 +178,7 @@ func (l layout) detect(tree Tree) System {
 	from, found := l.start(tree)
 	s := System{
 		Family: l.family, Version: version, Method: models.MethodLinux,
-		Kernel: from.kernel, Initrd: from.initrd, Cmdline: l.cmdline,
+		Kernel: from.kernel, Initrd: from.initrd, Cmdline: l.cmdline, WantsDisc: from.wantsDisc,
 		// The folder that a kernel is in is named by whoever built it, which is surer than a
 		// line written for people.
 		Arch: cmp.Or(from.arch, arch, loaderArch(tree), models.ArchX8664),
