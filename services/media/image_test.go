@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -91,6 +92,13 @@ func TestUbuntuHasItsImageKeptWhole(t *testing.T) {
 	})
 	check.Equal(t, "how much that is", []int64{int64(got.Files), got.Bytes}, []int64{3, int64(len(image)) + 17})
 	check.Contains(t, h.entry(got.EntryID).Cmdline, "url={{ base_url }}/media/ubuntu-24.04-x86_64/image.iso ")
+}
+
+func TestHowMuchMemoryAnImageTakesThatGoesIntoIt(t *testing.T) {
+	t.Parallel()
+	for bytes, gigabytes := range map[int64]int{1: 3, 737_456_128: 4, 1 << 30: 4, 1<<30 + 1: 5, 3_825_512_448: 10} {
+		check.Equal(t, strconv.FormatInt(bytes, 10)+" bytes", media.InMemory(bytes), gigabytes)
+	}
 }
 
 func TestWindowsStartsFromFourFilesOfItsImage(t *testing.T) {

@@ -28,10 +28,12 @@ func (s *Service) Patience(silence, pause time.Duration) { s.silence, s.pause = 
 // Room has a store be on a disk with so much room.
 func (s *Store) Room(room func(folder string) (free, all int64, err error)) { s.room = room }
 
-// Amount is bytes in words, and Reason is what somebody is told of an error.
+// Amount is bytes in words, and Reason is what somebody is told of an error. InMemory is how
+// many gigabytes it takes to install what is that large.
 var (
-	Amount = amount
-	Reason = reason
+	Amount   = amount
+	Reason   = reason
+	InMemory = inMemory
 )
 
 // Pace is how fast something comes.

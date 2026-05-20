@@ -53,6 +53,18 @@ type result struct {
 	answers string // what its answer file is called
 }
 
+// needs says how much memory it takes to install, in GB, where most machines may have less.
+func (r *result) needs(gigabytes int) {
+	const usual = 4
+	if gigabytes > usual {
+		r.notes = append(r.notes, fmt.Sprintf("A machine needs about %d GB of memory to install it.", gigabytes))
+	}
+}
+
+// inMemory is how much that is for a system that comes into the memory with all that belongs to
+// it. It is there twice for a while, and what works with it needs some as well.
+func inMemory(bytes int64) int { return int((2*bytes + 3<<30 - 1) >> 30) }
+
 // get does all there is to do for a system to come.
 func (s *Service) get(j *job) error {
 	system, release, _ := s.Catalogue.Find(j.media.System, j.media.Version, j.media.Arch)
@@ -89,6 +101,7 @@ func (s *Service) fromMirror(j *job, release catalogue.Release) (*result, error)
 	}
 	boot := release.Boot(j.media.Arch)
 	r := &result{names: slices.Sorted(maps.Keys(d.Files)), files: len(d.Files), answers: boot.Template}
+	r.needs(release.Memory)
 	r.boots = linux(j.media.Slug, d.Kernel, d.Initrd, boot.Cmdline)
 	r.boots.Variables = &boot.Variables
 
@@ -234,7 +247,9 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 		if err := s.takeStart(j, image, found, r); err != nil {
 			return nil, s.useless(j, err)
 		}
-		return r, s.keepWhole(j, image, r)
+		err := s.keepWhole(j, image, r)
+		r.needs(inMemory(r.bytes))
+		return r, err
 	default:
 		all, err := s.unpack(j, image)
 		r.files, r.bytes = all.Files, all.Bytes

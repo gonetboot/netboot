@@ -12,6 +12,8 @@
 # mirror_url is where the boot files are published, and sync_files has the name that each gets
 # here and its name there. mirror_urls is for a system that publishes its architectures in
 # different places. megabytes is roughly how much is fetched, so that a page can say so first.
+# memory is how many gigabytes of it a machine needs to install a release, where that is more
+# than most have.
 #
 # boot is how a release is installed once it is here, so that getting it is all there is to do:
 # the command line of its kernel, the starter file that answers its installer, and variables for
@@ -98,8 +100,7 @@ families:
     label: Ubuntu Server
     # The kernel and initrd are small and published for netboot. They then download the
     # whole live-server image into a filesystem in memory that the kernel limits to half
-    # of what the machine has, so a machine needs a little over twice the image's size:
-    # about 10 GB of RAM for 24.04, and 8 GB for 26.04.
+    # of what the machine has, so a machine needs a little over twice the image's size.
     #
     # The kernel has to be the one built for that image, so both name a point release
     # and move together when Ubuntu ships the next. On Arm, the directory Ubuntu
@@ -117,6 +118,7 @@ families:
         label: 26.04 LTS (Resolute Raccoon)
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 117, aarch64: 171}
+        memory: 8
         mirror_url: https://releases.ubuntu.com/26.04.1/netboot
         mirror_urls:
           aarch64: https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/ubuntu-26.04.1-netboot-arm64.tar.gz
@@ -132,6 +134,7 @@ families:
         label: 24.04 LTS (Noble Numbat)
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 102, aarch64: 100}
+        memory: 10
         mirror_url: https://releases.ubuntu.com/24.04.5/netboot
         mirror_urls:
           aarch64: https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-netboot-arm64.tar.gz
