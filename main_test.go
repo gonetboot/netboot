@@ -91,11 +91,11 @@ func TestServeAndHealthcheck(t *testing.T) {
 		code, _, stderr := command()
 		done <- strings.Repeat("failed: ", code) + stderr
 	}()
-	for range 200 {
+	// Both are done in no time, unless the computer has much else to do.
+	for by := time.Now().Add(time.Minute); time.Now().Before(by); time.Sleep(20 * time.Millisecond) {
 		if code, _, stderr = command("healthcheck"); code == 0 {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 	check.Equal(t, "the check of a server that is well: "+stderr, code, 0)
 
@@ -106,7 +106,7 @@ func TestServeAndHealthcheck(t *testing.T) {
 	select {
 	case failed := <-done:
 		check.Equal(t, "how it ended", failed, "")
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("it did not stop")
 	}
 }

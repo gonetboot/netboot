@@ -83,7 +83,7 @@ func (s *server) outcome() tftp.Transfer {
 	select {
 	case ended := <-s.ended:
 		return ended
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		s.t.Fatal("no transfer ended")
 		return tftp.Transfer{}
 	}

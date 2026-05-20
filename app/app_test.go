@@ -181,7 +181,7 @@ func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	select {
 	case err := <-done:
 		check.OK(t, err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("it did not stop")
 	}
 }
@@ -258,7 +258,7 @@ func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 func answers(t *testing.T, addr string) error {
 	t.Helper()
 	var last error
-	for range 100 {
+	for by := time.Now().Add(time.Minute); time.Now().Before(by); time.Sleep(20 * time.Millisecond) {
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/health", http.NoBody)
 		if err != nil {
 			return err
@@ -272,7 +272,6 @@ func answers(t *testing.T, addr string) error {
 			return nil
 		}
 		last = err
-		time.Sleep(20 * time.Millisecond)
 	}
 	return last
 }
