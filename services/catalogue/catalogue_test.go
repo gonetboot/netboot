@@ -213,6 +213,10 @@ func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
 		{"centos-stream", "9", x64, dvd("centos-stream-9-x86_64")},
 		{"fedora", "45", x64, dvd("fedora-45-x86_64")},
 		{"rhel", "10", x64, dvd("rhel-10-x86_64")},
+		{"debian", "13", x64, catalogue.Boot{ // which has all of it on its disc
+			Cmdline:  "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}",
+			Template: "debian-preseed", Variables: map[string]string{"mirror_host": "none"},
+		}},
 		{"ubuntu", "24.04", arm64, catalogue.Boot{
 			Cmdline: "ip=dhcp url={{ base_url }}/media/ubuntu-24.04-aarch64/image.iso autoinstall " +
 				"ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null",
@@ -232,7 +236,7 @@ func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
 	} {
 		check.Equal(t, is.system+" "+is.version, find(t, c, is.system, is.version).FromImage(is.arch), is.want)
 	}
-	for system, version := range map[string]string{"debian": "13", "opensuse": "16.1", "windows": "11"} {
+	for system, version := range map[string]string{"opensuse": "16.1", "windows": "11"} {
 		r := find(t, c, system, version)
 		check.Equal(t, system+" starts the same from both", r.FromImage(x64), r.Boot(x64))
 	}

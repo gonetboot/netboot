@@ -288,6 +288,20 @@ func TestTheCommandsOfAPreseedAreOnOneLine(t *testing.T) {
 	check.True(t, "it ends as it began", strings.HasSuffix(strings.TrimSpace(late), "'"))
 }
 
+// The disc of an installer has no curl on it, and one that is asked for stops it.
+func TestDebianInstallsWhatIsOnItsDisc(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	off := l.starter("debian-preseed", told{"mirror_host": "none"})
+	l.has("without a mirror", off, "\nd-i apt-setup/use_mirror boolean false\n", "\nd-i apt-setup/no_mirror boolean true\n", "\nd-i apt-setup/services-select multiselect\n", " ca-certificates wget xfsprogs\n")
+	l.hasNot("without a mirror", off, "d-i mirror/", "security.debian.org", "curl xfsprogs")
+	for host, said := range map[string]told{"deb.debian.org": nil, "mirror.lab.example": {"mirror_host": "mirror.lab.example"}} {
+		text := l.starter("debian-preseed", said)
+		l.has("with one", text, "\nd-i mirror/http/hostname string "+host+"\n", "\nd-i apt-setup/services-select multiselect security, updates\n", " ca-certificates curl xfsprogs\n")
+		l.hasNot("with one", text, "use_mirror", "no_mirror")
+	}
+}
+
 func TestNoTimeServerIsWrittenWhereNoneIsSet(t *testing.T) {
 	t.Parallel()
 	for line := range strings.SplitSeq(open(t).filled(`{% include "time-server" %}`, nil), "\n") {
