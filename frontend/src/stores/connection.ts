@@ -17,6 +17,8 @@ export const useConnectionStore = defineStore("connection", () => {
   const version = ref(""); // of the server, once it was asked
   let heard = new Date();
   let timer: number | undefined; // set while there is a doubt
+  let returned = 0; // when it last did
+  let pause: number | undefined; // set while that has to wait
 
   function ask(): Promise<void> {
     return health().then(
@@ -34,10 +36,26 @@ export const useConnectionStore = defineStore("connection", () => {
       window.clearTimeout(timer);
       timer = undefined;
       lost.value = null;
-      returns.value++;
+      comeBack();
       return;
     }
     if (timer === undefined) wait(SURE_AFTER_MS);
+  }
+
+  // comeBack has pages make their requests once more. Something can keep one of them back for good and let the others
+  // through, such as a browser that blocks some addresses. Then this would never end, so there is a while between two.
+  function comeBack(): void {
+    if (pause !== undefined) return;
+    const left = returned + ASK_EVERY_MS - Date.now();
+    if (left > 0) {
+      pause = window.setTimeout(() => {
+        pause = undefined;
+        comeBack();
+      }, left);
+      return;
+    }
+    returned = Date.now();
+    returns.value++;
   }
 
   function wait(ms: number): void {

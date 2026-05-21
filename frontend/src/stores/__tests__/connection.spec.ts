@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { watch } from "vue";
 
 import { call } from "@/api/http";
 import { useConnectionStore } from "@/stores/connection";
@@ -53,6 +54,27 @@ describe("the connection", () => {
     expect([connection.lost, connection.returns]).toEqual([null, 1]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetched).toHaveBeenCalledTimes(5);
+  });
+
+  it("has pages ask again only every few seconds while one request never gets through", async () => {
+    const connection = useConnectionStore();
+    // What a page does: it makes both of its requests, and both again each time the server comes back.
+    let rounds = 0;
+    const read = async (): Promise<void> => {
+      rounds++;
+      there = false;
+      await ask();
+      there = true;
+      await ask();
+    };
+    watch(() => connection.returns, read);
+    await read();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rounds, "at first it is made again at once").toBe(2);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(rounds).toBe(2);
+    await vi.advanceTimersByTimeAsync(20_001);
+    expect(rounds).toBe(7);
   });
 
   it("comes back at once for whoever does not want to wait", async () => {
