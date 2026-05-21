@@ -9,7 +9,7 @@ export interface Load<T> {
   data: ShallowRef<T | undefined>; // what was read last, and nothing until something was
   error: Ref<string>; // why the last read failed, in words
   gone: Ref<boolean>; // because there is no such thing, or none any more
-  load: () => Promise<void>; // reads, and never throws
+  load: () => Promise<void>; // reads, is done once nothing newer is under way, and never throws
 }
 
 // useLoad keeps what a page shows. A read that fails leaves what was there. Of several that are under way only the last
@@ -20,9 +20,9 @@ export function useLoad<T>(read: () => Promise<T>): Load<T> {
   const error = ref("");
   const gone = ref(false);
   let last = 0;
+  let newest: Promise<void> | undefined;
 
-  async function load(): Promise<void> {
-    const mine = ++last;
+  async function once(mine: number): Promise<void> {
     try {
       const got = await read();
       if (mine !== last) return;
@@ -35,6 +35,12 @@ export function useLoad<T>(read: () => Promise<T>): Load<T> {
       error.value = why;
       gone.value = e instanceof ApiError && e.status === 404;
     }
+  }
+
+  async function load(): Promise<void> {
+    newest = once(++last);
+    let done: Promise<void> | undefined;
+    while (done !== newest) await (done = newest);
   }
 
   const connection = useConnectionStore();

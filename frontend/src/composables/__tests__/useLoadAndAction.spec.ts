@@ -22,6 +22,17 @@ describe("useLoad", () => {
     expect(data.value).toBe("new");
   });
 
+  it("is done with an old read only when the newest is there", async () => {
+    const second = Promise.withResolvers<string>();
+    const answers = [Promise.resolve("old"), second.promise];
+    const { data, load } = useLoad(() => answers.shift()!);
+    const seen = load().then(() => data.value);
+    void load();
+    await flushPromises();
+    second.resolve("new");
+    expect(await seen).toBe("new");
+  });
+
   it("does not say that an old read failed when a newer one worked", async () => {
     const first = Promise.withResolvers<string>();
     const answers = [first.promise, Promise.resolve("new")];
