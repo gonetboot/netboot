@@ -192,12 +192,14 @@ directives:
             mtu: {{ iface.mtu }}
       {% endif %}
       {% if iface.primary %}
+      {% if gateway %}
             routes:
               - to: default
-                via: {{ iface.if_gateway | default(gateway, true) }}
+                via: {{ gateway }}
+      {% endif %}
+      {% if name_servers or domain %}
             nameservers:
               addresses: [{{ name_servers | join(", ") }}]
-      {% if domain %}
               search: [{{ domain }}]
       {% endif %}
       {% endif %}

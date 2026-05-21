@@ -73,6 +73,7 @@ families:
       - version: "24.04"
         label: 24.04 LTS (Noble Numbat)
         arches: [x86_64]
+        memory: 10
         mirror_url: MIRROR/ubuntu.tar.gz
         sync_files: {boot/vmlinuz: "{arch}/linux", boot/initrd: "{arch}/initrd"}
   - id: opensuse

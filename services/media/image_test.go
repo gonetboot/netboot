@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -93,6 +94,34 @@ func TestUbuntuHasItsImageKeptWhole(t *testing.T) {
 	check.Contains(t, h.entry(got.EntryID).Cmdline, "url={{ base_url }}/media/ubuntu-24.04-x86_64/image.iso ")
 }
 
+// Its installer looks for the disc in a drive, and machines that start from the network have none.
+func TestDebianHasItsDiscComeAlong(t *testing.T) {
+	h := start(t)
+	seed.Template(t, h.db, "debian-preseed")
+	got := h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: h.byHand("debian.iso", disc.Linux.Image(debianDVD))})
+	h.is(got, models.MediaReady, "")
+	files := h.files()
+	packed := files["debian-13-x86_64/disc.cpio"]
+	check.Contains(t, packed, "cdrom/pool/main/a.deb\x00a package")
+	check.Equal(t, "what machines can fetch", files, texts{
+		"debian-13-x86_64/install.amd/vmlinuz": "a kernel", "debian-13-x86_64/install.amd/initrd.gz": "an initrd", "debian-13-x86_64/disc.cpio": packed,
+	})
+	check.Equal(t, "how much that is", []int64{int64(got.Files), got.Bytes}, []int64{3, int64(len(packed)) + 17})
+	check.Equal(t, "nothing is odd about it", got.Note, "")
+	entry := h.entry(got.EntryID)
+	check.Equal(t, "what machines load", entry.Initrds, []string{"/media/debian-13-x86_64/install.amd/initrd.gz", "/media/debian-13-x86_64/disc.cpio"})
+	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}")
+	check.Equal(t, "its answer file", entry.Template.Name, "debian-preseed")
+	check.Equal(t, "its variables", entry.Variables, texts{"mirror_host": "none", "suite": "trixie"})
+}
+
+func TestHowMuchMemoryAnImageTakesThatGoesIntoIt(t *testing.T) {
+	t.Parallel()
+	for bytes, gigabytes := range map[int64]int{1: 3, 737_456_128: 4, 1 << 30: 4, 1<<30 + 1: 5, 3_825_512_448: 10} {
+		check.Equal(t, strconv.FormatInt(bytes, 10)+" bytes", media.InMemory(bytes), gigabytes)
+	}
+}
+
 func TestWindowsStartsFromFourFilesOfItsImage(t *testing.T) {
 	h := start(t)
 	seed.Template(t, h.db, "windows-unattend")
@@ -135,6 +164,7 @@ func TestWhatNothingIsKnownOfIsStartedWhole(t *testing.T) {
 	h.is(live, models.MediaReady, "")
 	entry = h.entry(live.EntryID)
 	check.Equal(t, "it boots as what it is", []any{entry.Method, entry.Kernel, entry.Cmdline}, []any{models.MethodLinux, "/media/our-debian-13-x86_64/install.amd/vmlinuz", ""})
+	check.Equal(t, "with its disc", entry.Initrds[1:], []string{"/media/our-debian-13-x86_64/disc.cpio"})
 	check.True(t, "with no answer file", entry.TemplateID == nil)
 }
 

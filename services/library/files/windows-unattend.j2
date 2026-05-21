@@ -61,12 +61,12 @@
           <UnicastIpAddresses>
             <IpAddress wcm:action="add" wcm:keyValue="1">{{ iface.cidr }}</IpAddress>
           </UnicastIpAddresses>
-{% if iface.primary %}
+{% if iface.primary and gateway %}
           <Routes>
             <Route wcm:action="add">
               <Identifier>1</Identifier>
               <Prefix>0.0.0.0/0</Prefix>
-              <NextHopAddress>{{ iface.if_gateway | default(gateway, true) }}</NextHopAddress>
+              <NextHopAddress>{{ gateway }}</NextHopAddress>
             </Route>
           </Routes>
 {% endif %}
@@ -75,10 +75,12 @@
 {% endfor %}
       </Interfaces>
     </component>
+{% if name_servers or domain %}
     <component name="Microsoft-Windows-DNS-Client" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
 {% if domain %}
       <DNSDomain>{{ domain | e }}</DNSDomain>
 {% endif %}
+{% if name_servers %}
       <Interfaces>
         <Interface wcm:action="add">
           <Identifier>{{ primary.mac_address | replace(":", "-") }}</Identifier>
@@ -89,7 +91,9 @@
           </DNSServerSearchOrder>
         </Interface>
       </Interfaces>
+{% endif %}
     </component>
+{% endif %}
 {% endif %}
   </settings>
   <settings pass="oobeSystem">

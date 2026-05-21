@@ -55,7 +55,7 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 		infoFile = ".disk/info"
 	)
 	redHat := images.System{Family: "rhel", Method: "linux", Kernel: "images/pxeboot/vmlinuz", Initrd: "images/pxeboot/initrd.img"}
-	debian := images.System{Family: "debian", Method: "linux", Kernel: "install.amd/vmlinuz", Initrd: "install.amd/initrd.gz"}
+	debian := images.System{Family: "debian", Method: "linux", Kernel: "install.amd/vmlinuz", Initrd: "install.amd/initrd.gz", WantsDisc: true}
 	ubuntu := images.System{Family: "ubuntu", Method: "linux", Kernel: "casper/vmlinuz", Initrd: "casper/initrd", Cmdline: "ip=dhcp"}
 	suse := images.System{Family: "suse", Method: "linux", Kernel: "boot/x86_64/loader/linux", Initrd: "boot/x86_64/loader/initrd"}
 	alpineLTS := images.System{Family: "alpine", Method: "linux", Kernel: "boot/vmlinuz-lts", Initrd: "boot/initramfs-lts"}

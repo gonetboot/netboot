@@ -42,9 +42,9 @@ func TestATemplateIsToldAllThatThereIsToSay(t *testing.T) {
 		"boot_entry": map[string]any{"name": "Example", "slug": "example", "method": "linux", "arch": "x86_64"},
 		"interfaces": map[string]any{"eth0": eth0}, "interface_names": []string{"eth0"}, "primary": eth0, "primary_interface": "eth0",
 		"gateway": "192.0.2.1", "name_servers": []string{"192.0.2.53"},
-		"debian_network_args": "netcfg/choose_interface=auto netcfg/hostname=example netcfg/get_domain=example.com netcfg/disable_autoconfig=true " +
-			"netcfg/get_ipaddress=192.0.2.10 netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=192.0.2.1 netcfg/confirm_static=true " +
-			"netcfg/get_nameservers=192.0.2.53",
+		"debian_network_args": "netcfg/choose_interface=auto netcfg/hostname=example netcfg/get_domain=example.com netcfg/get_nameservers=192.0.2.53 " +
+			"netcfg/no_default_route=true netcfg/disable_autoconfig=true netcfg/get_ipaddress=192.0.2.10 netcfg/get_netmask=255.255.255.0 " +
+			"netcfg/get_gateway=192.0.2.1 netcfg/confirm_static=true",
 		"disk": "", "disk_name": "", "disk_search": true, "disk_type": "auto", "disk_patterns": "nvme*n* sd* vd* xvd* mmcblk*", "partition_suffix": "",
 		"filesystem": "xfs", "firmware": "uefi", "uefi": true, "variables": map[string]string{},
 	}
@@ -71,7 +71,7 @@ func TestAMachineThatIsHardlySetUpSaysSoInEveryPlace(t *testing.T) {
 	for name, want := range map[string]any{
 		"name": "web-01", "display_name": "Web 01", "hostname": "web-01", "fqdn": "web-01", "domain": "", "gateway": "", "name_servers": []string{},
 		"interfaces": map[string]any{}, "interface_names": []string{}, "primary": nil, "primary_interface": "",
-		"debian_network_args": "netcfg/choose_interface=auto netcfg/hostname=web-01",
+		"debian_network_args": "netcfg/choose_interface=auto netcfg/hostname=web-01 netcfg/get_nameservers= netcfg/no_default_route=true",
 	} {
 		check.Equal(t, name, got[name], want)
 	}
@@ -147,24 +147,32 @@ func TestDebianIsToldHowToReachItsAnswerFile(t *testing.T) {
 		n.Gateway, n.NameServers, n.Domain = seed.IP("10.20.0.1"), []string{"10.20.0.53", "10.20.0.54"}, "example.net"
 	})
 	seed.Network(t, gdb, "Lab", "10.40.0.0/20", func(n *models.Network) { n.Gateway = seed.IP("10.40.0.1") })
+	seed.Network(t, gdb, "Cut off", "10.60.0.0/24")
 	fixed := func(m *models.Machine) { m.Interfaces[0].Fixed = true }
 
-	const always = "netcfg/choose_interface=auto netcfg/hostname="
+	// It would ask for a name server and for a way out where a network has none of them, with
+	// nobody there to answer. So it is told of both, whatever there is.
+	const always, noServer = "netcfg/choose_interface=auto netcfg/hostname=", " netcfg/get_nameservers= netcfg/no_default_route=true"
+	const inServers = " netcfg/get_domain=example.net netcfg/get_nameservers=10.20.0.53 netcfg/no_default_route=true"
 	for name, is := range map[string]struct {
 		address string
 		changes []func(*models.Machine)
 		want    string
 	}{
-		"asks":     {"10.20.0.21", nil, " netcfg/get_domain=example.net"},
-		"asks-lab": {"10.40.0.21", nil, ""},
-		"unknown":  {"10.99.0.21", []func(*models.Machine){fixed}, ""},
+		"asks":     {"10.20.0.21", nil, inServers},
+		"asks-lab": {"10.40.0.21", nil, noServer},
+		"unknown":  {"10.99.0.21", []func(*models.Machine){fixed}, noServer},
 		"fixed": {
-			"10.20.0.22", []func(*models.Machine){fixed}, " netcfg/get_domain=example.net netcfg/disable_autoconfig=true netcfg/get_ipaddress=10.20.0.22 " +
-				"netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=10.20.0.1 netcfg/confirm_static=true netcfg/get_nameservers=10.20.0.53",
+			"10.20.0.22", []func(*models.Machine){fixed}, inServers + " netcfg/disable_autoconfig=true netcfg/get_ipaddress=10.20.0.22 " +
+				"netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=10.20.0.1 netcfg/confirm_static=true",
 		},
 		"fixed-lab": {
-			"10.40.0.22", []func(*models.Machine){fixed}, " netcfg/disable_autoconfig=true netcfg/get_ipaddress=10.40.0.22 netcfg/get_netmask=255.255.240.0 " +
-				"netcfg/get_gateway=10.40.0.1 netcfg/confirm_static=true",
+			"10.40.0.22", []func(*models.Machine){fixed}, noServer + " netcfg/disable_autoconfig=true netcfg/get_ipaddress=10.40.0.22 " +
+				"netcfg/get_netmask=255.255.240.0 netcfg/get_gateway=10.40.0.1 netcfg/confirm_static=true",
+		},
+		"fixed-cut-off": {
+			"10.60.0.22", []func(*models.Machine){fixed}, noServer + " netcfg/disable_autoconfig=true netcfg/get_ipaddress=10.60.0.22 " +
+				"netcfg/get_netmask=255.255.255.0 netcfg/get_gateway=none netcfg/confirm_static=true",
 		},
 	} {
 		got := values(t, gdb, name, append([]func(*models.Machine){seed.On("eno1", "", is.address)}, is.changes...)...)

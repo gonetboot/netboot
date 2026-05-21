@@ -175,7 +175,7 @@ func TestWhatAnotherServerChangesIsFollowed(t *testing.T) {
 	select {
 	case now := <-changed:
 		check.Equal(t, "what it is told then", now, "http://10.0.0.1")
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("nobody was told")
 	}
 

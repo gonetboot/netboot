@@ -42,6 +42,10 @@ type ISO struct {
 	// file of more than 4 GB is in several.
 	Extent int
 
+	// Once has files that are the same be on the disc only once, under all of their names. That
+	// is how Debian has its firmware in two folders.
+	Once bool
+
 	// Loop is the name of a folder at the top that is the top itself, so that there is no end
 	// to what is in it.
 	Loop string
@@ -97,11 +101,17 @@ func (i ISO) Image(files map[string]string) []byte {
 			}
 		}
 	}
+	kept := map[string]int{}
 	for _, n := range everything {
-		if !n.folder {
-			n.data = next
-			next += blocks(len(n.body))
+		if n.folder {
+			continue
 		}
+		if at, there := kept[n.body]; there && i.Once {
+			n.data = at
+			continue
+		}
+		n.data, kept[n.body] = next, next
+		next += blocks(len(n.body))
 	}
 
 	image := make([]byte, next*block)

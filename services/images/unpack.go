@@ -49,7 +49,7 @@ func Unpack(ctx context.Context, tree Tree, folder string, tell func(Progress)) 
 	if tell == nil {
 		tell = func(Progress) {}
 	}
-	is, err := lookThrough(ctx, tree)
+	is, err := lookThrough(ctx, tree, func(Entry) {})
 	if err != nil {
 		return Progress{}, err
 	}
@@ -91,8 +91,8 @@ func Unpack(ctx context.Context, tree Tree, folder string, tell func(Progress)) 
 }
 
 // lookThrough finds out how much there is, and whether all of it can be read, before anything
-// is written. Half a download is refused here, and not after an hour.
-func lookThrough(ctx context.Context, tree Tree) (Progress, error) {
+// is written. Half a download is refused here, and not after an hour. Each file is told of.
+func lookThrough(ctx context.Context, tree Tree, tell func(Entry)) (Progress, error) {
 	var all Progress
 	entries := 0
 	err := walk(ctx, tree, "", 0, func(name string, e Entry) error {
@@ -105,6 +105,7 @@ func lookThrough(ctx context.Context, tree Tree) (Progress, error) {
 		if e.Size > mostBytes-all.AllBytes {
 			return errTooMuch()
 		}
+		tell(e)
 		all.AllFiles++
 		all.AllBytes += e.Size
 		file, err := tree.Open(name)

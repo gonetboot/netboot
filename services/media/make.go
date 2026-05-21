@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -40,6 +41,8 @@ const (
 	// wholeImage is what machines fetch one as that is kept as it is. The catalogue knows it by
 	// this name too.
 	wholeImage = "image.iso"
+	// discInMemory is what a kernel unpacks for an installer that looks for its disc in a drive.
+	discInMemory = "disc.cpio"
 )
 
 // result is what came of a system, once all of it is there.
@@ -52,6 +55,18 @@ type result struct {
 	boots   entries.Change
 	answers string // what its answer file is called
 }
+
+// needs says how much memory it takes to install, in GB, where most machines may have less.
+func (r *result) needs(gigabytes int) {
+	const usual = 4
+	if gigabytes > usual {
+		r.notes = append(r.notes, fmt.Sprintf("A machine needs about %d GB of memory to install it.", gigabytes))
+	}
+}
+
+// inMemory is how much that is for a system that comes into the memory with all that belongs to
+// it. It is there twice for a while, and what works with it needs some as well.
+func inMemory(bytes int64) int { return int((2*bytes + 3<<30 - 1) >> 30) }
 
 // get does all there is to do for a system to come.
 func (s *Service) get(j *job) error {
@@ -89,6 +104,7 @@ func (s *Service) fromMirror(j *job, release catalogue.Release) (*result, error)
 	}
 	boot := release.Boot(j.media.Arch)
 	r := &result{names: slices.Sorted(maps.Keys(d.Files)), files: len(d.Files), answers: boot.Template}
+	r.needs(release.Memory)
 	r.boots = linux(j.media.Slug, d.Kernel, d.Initrd, boot.Cmdline)
 	r.boots.Variables = &boot.Variables
 
@@ -229,12 +245,17 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 	switch {
 	case found.Method == models.MethodImage:
 		return r, s.keepWhole(j, image, r)
-	case found.Method == models.MethodLinux && strings.Contains(boot.Cmdline, "/"+wholeImage):
-		// It fetches the image itself, and with that everything but what it starts from.
+	case found.WantsDisc, found.Method == models.MethodLinux && strings.Contains(boot.Cmdline, "/"+wholeImage):
+		rest := s.keepWhole // It fetches the image itself, and with that everything but what it starts from.
+		if found.WantsDisc {
+			rest = s.packDisc
+		}
 		if err := s.takeStart(j, image, found, r); err != nil {
 			return nil, s.useless(j, err)
 		}
-		return r, s.keepWhole(j, image, r)
+		err := rest(j, image, r)
+		r.needs(inMemory(r.bytes))
+		return r, s.useless(j, err)
 	default:
 		all, err := s.unpack(j, image)
 		r.files, r.bytes = all.Files, all.Bytes
@@ -257,6 +278,9 @@ func entryFor(slug string, boot catalogue.Boot, found images.System) (entry entr
 		entry = entries.Change{Method: &found.Method, Files: &files}
 	default:
 		entry = linux(slug, found.Kernel, found.Initrd, cmp.Or(boot.Cmdline, found.Cmdline))
+		if found.WantsDisc {
+			*entry.Initrds = append(*entry.Initrds, folder+discInMemory)
+		}
 	}
 	entry.Variables = &boot.Variables
 	return entry, boot.Template
@@ -276,6 +300,27 @@ func (s *Service) takeStart(j *job, image string, found images.System, r *result
 	r.files = len(files)
 	r.bytes, err = images.Take(j.ctx, tree, files, s.Store.onItsWay(j.media.ID, made))
 	return err
+}
+
+// packDisc has the disc of an installer come along with it, for machines that have no drive with
+// that in it.
+func (s *Service) packDisc(j *job, image string, r *result) error {
+	tree, err := images.Open(image)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tree.Close() }()
+	to, err := os.OpenFile(filepath.Join(s.Store.onItsWay(j.media.ID, made), discInMemory), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640) //nolint:gosec // any machine may have it
+	if err != nil {
+		return err
+	}
+	ctx, tell, stop := s.watch(j, j.unpack, false)
+	defer stop(nil)
+	_, err = images.DiscInMemory(ctx, tree, to, func(p images.Progress) { tell(p.Bytes, p.AllBytes) })
+	size, sizeErr := to.Seek(0, io.SeekCurrent)
+	r.files++
+	r.bytes += size
+	return because(ctx, errors.Join(err, sizeErr, to.Close()))
 }
 
 // image is where the image of a system is, once all of it is there.

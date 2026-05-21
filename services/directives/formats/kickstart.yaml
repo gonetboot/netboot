@@ -144,7 +144,7 @@ directives:
       continues a line with a trailing backslash, and a backslash followed
       by a line a condition left empty ends the command early and takes
       every option after it with it, silently.
-    insert: 'network --bootproto=static --device={{ primary.mac_address | default(primary_interface, true) }} --ip={{ primary.ip_address }} --netmask={{ primary.netmask }} --gateway={{ primary.if_gateway | default(gateway, true) }} --nameserver={{ name_servers | join(",") }} --hostname={{ hostname }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes --noipv6'
+    insert: 'network --bootproto=static --device={{ primary.mac_address | default(primary_interface, true) }} --ip={{ primary.ip_address }} --netmask={{ primary.netmask }}{% if gateway %} --gateway={{ gateway }}{% endif %}{% if name_servers %} --nameserver={{ name_servers | join(",") }}{% endif %} --hostname={{ hostname }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes --noipv6'
 
   - id: network-dhcp
     label: Address by DHCP instead

@@ -122,6 +122,17 @@ if exists user-class and option user-class = "iPXE" {
 }
 ```
 
+### On a network that leads nowhere
+
+A system that comes from its mirror needs that mirror again when a machine installs it.
+Where machines cannot reach one, give Netboot the image of the system on the Media page
+instead. Debian, Ubuntu and the Red Hat family then install from this server alone. Leave
+the gateway and the name servers of such a network empty, and no installer asks for them.
+
+Debian's image goes into the memory of a machine while it is installed, and takes about
+twice its size there, so its small one (netinst) is the one to take. What it installs has
+no package sources until somebody gives it some.
+
 ## How people sign in
 
 With an account that is kept here, which works whatever else is on. Under Settings, Sign-in,

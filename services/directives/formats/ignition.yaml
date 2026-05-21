@@ -100,8 +100,11 @@ directives:
       {% if primary.static and primary.ip_address %}
       [ipv4]
       method=manual
-      address1={{ primary.cidr }},{{ primary.if_gateway | default(gateway, true) }}
+      address1={{ primary.cidr }}{% if gateway %},{{ gateway }}{% endif %}
+
+      {% if name_servers %}
       dns={{ name_servers | join(";") }};
+      {% endif %}
       {% else %}
       [ipv4]
       method=auto

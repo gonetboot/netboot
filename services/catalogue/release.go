@@ -31,6 +31,7 @@ type Release struct {
 	Codename string        // such as Trixie, for those that have one
 	Ended    bool          // whoever makes it has stopped looking after it
 	Arches   []models.Arch // the most common one first
+	Memory   int           // in GB, what installing it takes where that is a lot. 0 is what any machine has
 
 	system System // without its releases
 	says   fileRelease

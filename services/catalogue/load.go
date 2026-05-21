@@ -55,6 +55,7 @@ type (
 		Label         string                            `yaml:"label"`
 		Arches        []models.Arch                     `yaml:"arches"`
 		Megabytes     map[models.Arch]int64             `yaml:"megabytes"`
+		Memory        int                               `yaml:"memory"`
 		EOL           bool                              `yaml:"eol"`
 		Hidden        bool                              `yaml:"hidden"`
 		MirrorURL     string                            `yaml:"mirror_url"`
@@ -204,7 +205,7 @@ func inside(name string) bool { return fs.ValidPath(name) && name != "." }
 
 // release checks what the files say of one.
 func (f fileRelease) release(s System) (Release, error) {
-	r := Release{Version: f.Version, Label: cmp.Or(f.Label, f.Version), Ended: f.EOL, Arches: f.Arches, system: s, says: f}
+	r := Release{Version: f.Version, Label: cmp.Or(f.Label, f.Version), Ended: f.EOL, Arches: f.Arches, Memory: f.Memory, system: s, says: f}
 	if _, name, found := strings.Cut(r.Label, "("); found {
 		r.Codename = strings.TrimSuffix(name, ")")
 	}

@@ -172,12 +172,17 @@ func (s *saver) save(name string, from io.Reader, broken func(cause error) error
 		return err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
+	return pour(file, from, s.buffer, s.wrote, broken)
+}
+
+// pour copies all of from, and tells each time how much more there is.
+func pour(to io.Writer, from io.Reader, buffer []byte, wrote func(int64), broken func(cause error) error) error {
 	for {
-		n, readErr := from.Read(s.buffer)
-		if _, err := file.Write(s.buffer[:n]); err != nil {
+		n, readErr := from.Read(buffer)
+		if _, err := to.Write(buffer[:n]); err != nil {
 			return err
 		}
-		s.wrote(int64(n))
+		wrote(int64(n))
 		if errors.Is(readErr, io.EOF) {
 			return nil
 		}

@@ -76,8 +76,12 @@ cat > /tmp/netboot-profile.json <<'PROFILE'
         "mtu": {{ iface.mtu }},
 {% endif %}
 {% if iface.primary %}
-        "gateway4": "{{ iface.if_gateway | default(gateway, true) }}",
+{% if gateway %}
+        "gateway4": "{{ gateway }}",
+{% endif %}
+{% if name_servers %}
         "nameservers": [{% for server in name_servers %}{% if not loop.first %}, {% endif %}"{{ server }}"{% endfor %}],
+{% endif %}
 {% if domain %}
         "dnsSearchlist": ["{{ domain }}"],
 {% endif %}

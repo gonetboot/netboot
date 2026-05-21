@@ -172,6 +172,12 @@ func (h *here) logged(text string) int {
 	return len(lines)
 }
 
+// strangers is who asked to boot of those that nobody has added.
+func (h *here) strangers() []models.Stranger {
+	h.t.Helper()
+	return check.Must[[]models.Stranger](h.t)(strangers.New(h.db, testsupport.Logger()).All(h.t.Context()))
+}
+
 // ask sends a packet from this computer to a service on it, and is what comes back.
 func (h *here) ask(state listeners.State, packet []byte) string {
 	h.t.Helper()
@@ -345,7 +351,7 @@ func TestNothingIsUnderWayAnyMoreWhenItEnds(t *testing.T) {
 	h.ask(state.DHCP, looksForABoot(stranger, false))
 	stop()
 	// What was written down of the machine is there, and could not be any more later.
-	check.Equal(t, "who asked to boot", len(check.Must[[]models.Stranger](t)(strangers.New(h.db, testsupport.Logger()).All(t.Context()))), 1)
+	check.Equal(t, "who asked to boot", len(h.strangers()), 1)
 	for _, addr := range slices.Concat(state.TFTP.Addrs, state.DHCP.Addrs) {
 		taken(t, addr.String())
 	}
@@ -359,6 +365,15 @@ func TestItGivesOutAddresses(t *testing.T) {
 	h.run(texts{"dhcp_mode": "server"})
 	h.send(h.state().DHCP, looksForABoot(stranger, false))
 	h.waitFor("the log says what to do", func() bool { return h.logged("a machine cannot boot without an address") == 1 })
+	h.waitFor("it can be added, with an address", func() bool { return len(h.strangers()) == 1 })
+
+	// One of ours has not been sent anything.
+	machine := seed.Machine(t, h.db, "web01", seed.On("eno1", web01, ""))
+	h.send(h.state().DHCP, looksForABoot(web01, false))
+	h.waitFor("the log says so of ours as well", func() bool { return h.logged("a machine cannot boot without an address") == 2 })
+	check.OK(t, h.db.Take(machine).Error)
+	check.True(t, "it has no bootloader on its page", machine.BootloaderAt == nil)
+	check.Equal(t, "who else asked", len(h.strangers()), 1)
 
 	// This computer hears itself on a network of its own.
 	seed.Network(t, h.db, "Loopback", "127.0.0.0/8", func(n *models.Network) { n.RangeFrom, n.RangeTo = seed.IP("127.0.0.77"), seed.IP("127.0.0.78") })
@@ -372,9 +387,6 @@ func TestItIsWrittenDownWhoAskedToBoot(t *testing.T) {
 	t.Parallel()
 	h := start(t, nil)
 	machine := seed.Machine(t, h.db, "web01", seed.On("eno1", web01, "10.20.0.21"))
-	all := func() []models.Stranger {
-		return check.Must[[]models.Stranger](t)(strangers.New(h.db, testsupport.Logger()).All(t.Context()))
-	}
 	h.run(texts{"dhcp_mode": "proxy"})
 	h.ask(h.state().DHCP, looksForABoot(web01, false))
 	h.waitFor("the machine has it on its page", func() bool {
@@ -382,11 +394,11 @@ func TestItIsWrittenDownWhoAskedToBoot(t *testing.T) {
 		check.OK(t, h.db.Take(&now, machine.ID).Error)
 		return now.BootloaderAt != nil
 	})
-	check.Equal(t, "who else asked", len(all()), 0)
+	check.Equal(t, "who else asked", len(h.strangers()), 0)
 	h.ask(h.state().DHCP, looksForABoot("52:54:00:4a:10:0c:00:01", false)) // which is no Ethernet
 	h.ask(h.state().DHCP, looksForABoot(stranger, false))
-	h.waitFor("the other is among those that asked", func() bool { return len(all()) > 0 })
-	check.Equal(t, "who that is", all()[0].MAC, stranger)
+	h.waitFor("the other is among those that asked", func() bool { return len(h.strangers()) > 0 })
+	check.Equal(t, "who that is", h.strangers()[0].MAC, stranger)
 
 	// It is answered as well while nobody can write that down.
 	pool := check.Must[interface{ Close() error }](t)(h.db.DB())
