@@ -26,6 +26,7 @@ import (
 	"runtime"
 	"syscall"
 	"time"
+	_ "time/tzdata" // An image with nothing in it but this program has no time zones.
 
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/build"

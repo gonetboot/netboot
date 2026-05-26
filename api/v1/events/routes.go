@@ -15,7 +15,8 @@ package events
 
 import "github.com/gin-gonic/gin"
 
-// RegisterRoutes adds the address.
+// RegisterRoutes adds the addresses.
 func RegisterRoutes(viewer *gin.RouterGroup, h *Handler) {
 	viewer.GET("/events", h.GetEvents)
+	viewer.GET("/installs/days", h.GetInstalls)
 }

@@ -166,7 +166,8 @@ var addresses = map[string]access{
 	"POST /api/v1/media/:id/again":   operator,
 	"POST /api/v1/media/:id/cancel":  operator,
 
-	"GET /api/v1/events": known,
+	"GET /api/v1/events":        known,
+	"GET /api/v1/installs/days": known,
 
 	"GET /api/v1/settings/general":          admin,
 	"PATCH /api/v1/settings/general":        admin,
