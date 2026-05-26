@@ -124,6 +124,9 @@ var addresses = map[string]access{
 	"GET /api/v1/strangers":         known,
 	"DELETE /api/v1/strangers/:mac": operator,
 
+	"GET /api/v1/overview": known,
+	"GET /api/v1/status":   known,
+
 	"GET /api/v1/groups":               known,
 	"POST /api/v1/groups":              operator,
 	"GET /api/v1/groups/:id":           known,

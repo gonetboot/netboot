@@ -60,6 +60,7 @@ import (
 	"github.com/gonetboot/netboot/services/media"
 	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/networks"
+	"github.com/gonetboot/netboot/services/overview"
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/render"
 	"github.com/gonetboot/netboot/services/settings"
@@ -140,19 +141,21 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	doing, installing, unknown := states.New(gdb), installs.New(gdb, log), strangers.New(gdb, log)
 	boots, on := entries.New(gdb, log, doing), networks.New(gdb, log, doing, own)
 	plans, answers := plan.New(gdb), templates.New(gdb, log, files)
+	grouped := groups.New(gdb, log, doing, installing)
+	kept := media.New(media.Deps{
+		DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
+		Entries: boots, Templates: answers, Machines: doing,
+	})
 	renderer := render.New(answers.Snippet)
 	writer := boot.New(plans, renderer, store.Editions, built.WindowsPE)
 	a := &App{
-		cfg:      cfg,
-		log:      log,
-		engine:   newEngine(set, log, counted, web),
-		accounts: accounts.New(gdb, log, others.Directory()),
-		ways:     others,
-		history:  history.New(gdb, doing),
-		media: media.New(media.Deps{
-			DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
-			Entries: boots, Templates: answers, Machines: doing,
-		}),
+		cfg:       cfg,
+		log:       log,
+		engine:    newEngine(set, log, counted, web),
+		accounts:  accounts.New(gdb, log, others.Directory()),
+		ways:      others,
+		history:   history.New(gdb, doing),
+		media:     kept,
 		settings:  set,
 		templates: answers,
 		networkBoot: networkboot.New(networkboot.Options{
@@ -176,12 +179,13 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Editions:    store.Editions,
 			Entries:     boots,
 			Formats:     formats.New(known, renderer, answers),
-			Groups:      groups.New(gdb, log, doing, installing),
+			Groups:      grouped,
 			History:     a.history,
 			Installs:    installing,
 			Machines:    machines.New(gdb, log, doing, on, plans),
 			Media:       a.media,
 			Networks:    on,
+			Overview:    overview.New(gdb, doing, grouped, unknown, kept),
 			Preview:     preview.New(writer, set),
 			States:      doing,
 			Strangers:   unknown,
