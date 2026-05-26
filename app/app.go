@@ -78,6 +78,7 @@ type App struct {
 
 	accounts    *accounts.Service
 	ways        *ways.Service
+	history     *history.Service
 	media       *media.Service
 	settings    *settings.Service
 	templates   *templates.Service
@@ -147,6 +148,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		engine:   newEngine(set, log, counted, web),
 		accounts: accounts.New(gdb, log, others.Directory()),
 		ways:     others,
+		history:  history.New(gdb, doing),
 		media: media.New(media.Deps{
 			DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
 			Entries: boots, Templates: answers, Machines: doing,
@@ -175,7 +177,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Entries:     boots,
 			Formats:     formats.New(known, renderer, answers),
 			Groups:      groups.New(gdb, log, doing, installing),
-			History:     history.New(gdb, doing),
+			History:     a.history,
 			Installs:    installing,
 			Machines:    machines.New(gdb, log, doing, on, plans),
 			Media:       a.media,
@@ -317,8 +319,10 @@ func (a *App) Run(ctx context.Context) error {
 // keepUp does what has to be done now and then: when the server starts, and once a day.
 func (a *App) keepUp(ctx context.Context) {
 	for {
-		if err := a.accounts.Prune(ctx); err != nil && ctx.Err() == nil {
-			a.log.Warn("could not tidy up", "error", err)
+		for _, prune := range []func(context.Context) error{a.accounts.Prune, a.history.Prune} {
+			if err := prune(ctx); err != nil && ctx.Err() == nil {
+				a.log.Warn("could not tidy up", "error", err)
+			}
 		}
 		select {
 		case <-ctx.Done():

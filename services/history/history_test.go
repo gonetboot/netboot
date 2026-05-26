@@ -89,3 +89,27 @@ func TestTheSameThingAgainAtOnceIsStillTheSame(t *testing.T) {
 	write(booted(web01))
 	check.Equal(t, "a while later", len(events(t, gdb)), 7)
 }
+
+func TestWhatHappenedLongAgoIsForgotten(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	web01 := seed.Machine(t, gdb, "web01")
+	debian := seed.Entry(t, gdb, "Debian 13")
+	at := func(ago time.Duration) models.Event {
+		return models.Event{At: db.Now().Add(-ago), Kind: models.EventBooted, MachineID: &web01.ID, System: ago.String()}
+	}
+	old, kept := at(history.KeptFor+time.Minute), at(history.KeptFor-time.Minute)
+	check.OK(t, gdb.Create(&old).Error)
+	check.OK(t, gdb.Create(&kept).Error)
+	seed.Install(t, gdb, web01, debian, func(i *models.Install) { i.StartedAt = old.At })
+
+	check.OK(t, reader(gdb).Prune(t.Context()))
+	all := events(t, gdb)
+	check.Equal(t, "how many are left", len(all), 1)
+	check.Equal(t, "which", all[0].System, kept.System)
+	var installs int64
+	check.OK(t, gdb.Model(&models.Install{}).Count(&installs).Error)
+	check.Equal(t, "installs, which are all kept", installs, int64(1))
+
+	testsupport.FaultsIn(t, gdb).Each(t, func() error { return reader(gdb).Prune(t.Context()) })
+}

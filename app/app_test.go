@@ -33,8 +33,10 @@ import (
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/history"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -253,6 +255,28 @@ func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 
 	check.OK(t, gdb.Model(&models.Setting{}).Where("name = ?", "library.given").Update("value", "?").Error)
 	check.Fails(t, server.Run(t.Context()), "put in the starter files")
+}
+
+func TestARunningServerForgetsWhatHappenedLongAgo(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	server, err := app.New(t.Context(), config.Config{Addr: freeAddress(t)}, bare, gdb, testsupport.Logger(), &logbook.Book{})
+	check.OK(t, err)
+	check.OK(t, gdb.Create(&models.Event{At: db.Now().Add(-2 * history.KeptFor), Kind: models.EventStranger}).Error)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx) }()
+
+	left := int64(1)
+	for range 100 {
+		if check.OK(t, gdb.Model(&models.Event{}).Count(&left).Error); left == 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	check.Equal(t, "what is left of it", left, int64(0))
+	stop()
+	check.OK(t, <-done)
 }
 
 func answers(t *testing.T, addr string) error {

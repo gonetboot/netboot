@@ -17,6 +17,8 @@
 package history
 
 import (
+	"context"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -45,4 +47,15 @@ func Write(tx *gorm.DB, event models.Event) error {
 		return err
 	}
 	return tx.Omit("Machine").Create(&event).Error
+}
+
+// KeptFor is how long it is kept. How installs went is kept for good, in a table of its own.
+const KeptFor = 90 * 24 * time.Hour
+
+// Prune forgets what is older than that.
+func (s *Service) Prune(ctx context.Context) error {
+	if err := s.db.WithContext(ctx).Where("happened_at < ?", db.Now().Add(-KeptFor)).Delete(&models.Event{}).Error; err != nil {
+		return fmt.Errorf("forget what happened long ago: %w", err)
+	}
+	return nil
 }
