@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { acceptHMRUpdate, defineStore } from "pinia";
-import { onScopeDispose, ref, shallowRef } from "vue";
+import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
 
 import { health, onAnswer } from "@/api/http";
 
@@ -12,6 +12,7 @@ const SURE_AFTER_MS = 1000; // a request that was lost on the way is no reason t
 const ASK_EVERY_MS = 5000;
 
 export const useConnectionStore = defineStore("connection", () => {
+  const scope = getCurrentScope()!;
   const lost = shallowRef<Date | null>(null); // when the server was heard last, for as long as it is not
   const returns = ref(0); // how often it answered again after a request it did not, which a page then makes once more
   const version = ref(""); // of the server, once it was asked
@@ -62,13 +63,17 @@ export const useConnectionStore = defineStore("connection", () => {
     timer = window.setTimeout(async () => {
       const last = heard;
       await ask();
-      if (heard !== last) return;
+      if (heard !== last || !scope.active) return;
       lost.value ??= heard;
       wait(ASK_EVERY_MS);
     }, ms);
   }
 
   onScopeDispose(onAnswer(told));
+  onScopeDispose(() => {
+    window.clearTimeout(timer);
+    window.clearTimeout(pause);
+  });
 
   return { lost, returns, version, ask };
 });

@@ -77,6 +77,17 @@ describe("the connection", () => {
     expect(rounds).toBe(7);
   });
 
+  it.each([0, 1000])("asks nobody any more once it is over, %i ms after a request got nowhere", async (ms) => {
+    const connection = useConnectionStore();
+    there = false;
+    await ask();
+    vi.advanceTimersByTime(ms); // after a second it is just asking
+    connection.$dispose();
+    fetched.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
   it("comes back at once for whoever does not want to wait", async () => {
     const connection = useConnectionStore();
     there = false;
