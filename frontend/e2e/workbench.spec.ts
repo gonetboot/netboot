@@ -79,7 +79,7 @@ test("whoever leaves with something that is not saved is asked first", async ({ 
   await page.goto(`/templates/${made.id}`);
   await text.press("ControlOrMeta+Home");
   await page.keyboard.type("# mine\n");
-  await page.getByRole("link", { name: "Media", exact: true }).click();
+  await page.getByRole("link", { name: /^Media/ }).click();
   await expect(window).toHaveAccessibleName("Leave without saving?");
   await expect(window).toContainText("On line 1.");
   await page.keyboard.press("Escape");
@@ -91,7 +91,7 @@ test("whoever leaves with something that is not saved is asked first", async ({ 
   expect((await asked).type()).toBe("beforeunload");
   await (await asked).dismiss();
 
-  await page.getByRole("link", { name: "Media", exact: true }).click();
+  await page.getByRole("link", { name: /^Media/ }).click();
   await window.getByRole("button", { name: "Leave" }).click();
   await expect(page).toHaveURL("/media");
   expect(await saved(page.request, made)).toBe(BODY);

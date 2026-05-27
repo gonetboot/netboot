@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from "vue";
 
+import AppAlarm from "@/components/AppAlarm.vue";
 import BasePicture from "@/components/BasePicture.vue";
 import BaseRow from "@/components/BaseRow.vue";
 import BaseWindow from "@/components/BaseWindow.vue";
@@ -11,6 +12,7 @@ import { useSignOut } from "@/composables/useSignOut";
 import { DOCK, TO_SETTINGS } from "@/content/menu";
 import { ROLES } from "@/content/roles";
 import { useSessionStore } from "@/stores/session";
+import { useStatusStore } from "@/stores/status";
 import { useThemeStore } from "@/stores/theme";
 
 // What a phone has no room for in the dock. As the menu of a larger screen does, it turns into that of the settings, and
@@ -18,6 +20,7 @@ import { useThemeStore } from "@/stores/theme";
 defineEmits<{ close: [] }>();
 
 const session = useSessionStore();
+const status = useStatusStore();
 const theme = useThemeStore();
 const { signOut, leaving } = useSignOut();
 const { here, inSettings, menu, settings } = useMenu();
@@ -35,6 +38,7 @@ const rest = computed(() => menu.value.flatMap((group) => group.parts).filter((p
 
 <template>
   <BaseWindow ref="window" :title="showsSettings ? 'Settings' : 'More'" @close="$emit('close')">
+    <AppAlarm v-for="alarm in status.alarms" :key="alarm.to" :alarm="alarm" @click="$emit('close')" />
     <nav v-if="showsSettings" class="nb-more" aria-label="Settings">
       <template v-for="group in settings" :key="group.title">
         <h3>{{ group.title }}</h3>

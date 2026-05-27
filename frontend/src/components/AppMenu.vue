@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import AppAlarm from "@/components/AppAlarm.vue";
 import AppLogo from "@/components/AppLogo.vue";
 import AppMenuEntry from "@/components/AppMenuEntry.vue";
 import AppPerson from "@/components/AppPerson.vue";
@@ -7,10 +8,12 @@ import BaseSquare from "@/components/BaseSquare.vue";
 import { useMenu } from "@/composables/useMenu";
 import { APP_NAME } from "@/content/app";
 import { TO_SETTINGS } from "@/content/menu";
+import { useStatusStore } from "@/stores/status";
 import { useThemeStore } from "@/stores/theme";
 
 // The menu at the left. In the settings it is theirs, with the way back at its top.
 const theme = useThemeStore();
+const status = useStatusStore();
 const { here, inSettings, menu, settings } = useMenu();
 </script>
 
@@ -26,9 +29,19 @@ const { here, inSettings, menu, settings } = useMenu();
     </RouterLink>
     <template v-for="group in inSettings ? settings : menu" :key="group.title ?? ''">
       <span v-if="group.title" class="nb-side-title">{{ group.title }}</span>
-      <AppMenuEntry v-for="part in group.parts" :key="part.to" class="nb-entry" :part="part" :here="part.to === here" />
+      <AppMenuEntry
+        v-for="part in group.parts"
+        :key="part.to"
+        class="nb-entry"
+        :part="part"
+        :here="part.to === here"
+        :count="part.counts && status.status?.counts[part.counts]"
+      />
     </template>
     <div class="nb-side-foot">
+      <div role="status">
+        <AppAlarm v-for="alarm in status.alarms" :key="alarm.to" :alarm="alarm" />
+      </div>
       <AppMenuEntry v-if="!inSettings" class="nb-entry" :part="TO_SETTINGS" />
       <div class="nb-side-me">
         <AppPerson />

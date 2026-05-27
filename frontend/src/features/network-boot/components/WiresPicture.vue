@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { APP_NAME } from "@/content/app";
-import type { Mode } from "@/features/network-boot/api";
+import type { DhcpMode } from "@/api/types";
 
 // Who tells a machine what when it boots, for each way to answer DHCP. The words beside it say the same.
-defineProps<{ mode: Mode }>();
+defineProps<{ mode: DhcpMode }>();
 
 interface Teller {
   ours?: boolean;
@@ -12,7 +12,7 @@ interface Teller {
   to: number; // where its line reaches the machine
   tells: [words: string, at: number][];
 }
-const TELLERS: Record<Mode, Teller[]> = {
+const TELLERS: Record<DhcpMode, Teller[]> = {
   off: [
     { top: 6, to: 48, tells: [["address, where", 17]] },
     { ours: true, top: 72, to: 66, tells: [["files", 101]] },

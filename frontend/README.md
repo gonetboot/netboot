@@ -29,7 +29,7 @@ src/
   content/            what is written once: names, the menu
   api/                http.ts, the one place that asks the server, and types several features read
   utils/              plain functions
-  stores/             what the whole interface knows: who is signed in, the theme, what was said, what is uploaded
+  stores/             what the whole interface knows: who is signed in, what runs, what was said, what is uploaded
   composables/        useLoad, useAction and what else several features share
   components/         what several features draw
   features/<name>/    a part of the interface: its pages, its api.ts, its components and tests
@@ -116,6 +116,7 @@ What pages are made of is in `components/`:
 | `EventRow` | Something that happened to a machine, as one of a list. The words are in `content/events.ts` |
 | `AddressMap` | The addresses of a network, a square each, with a key. For a page about one machine it rings that machine's (`me`) |
 | `BaseNote`, `BaseSteps`, `CodeLines` | A line to read first, how far something is, and a script or a file to read, in the colours of its `format` |
+| `NotRunning` | What this server is meant to run and does not, with why and a way to try again. What the menu says of that, and of bootloaders that are missing, comes from the same store, `status` |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
 | `DoorTile`, `SignInForm` | The tile of a page without a menu, and what somebody signs in with. The settings show both as people see them |
 

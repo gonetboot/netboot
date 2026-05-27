@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
-import { signedIn } from "@/__tests__/server";
+import { refuse, signedIn, STATUS } from "@/__tests__/server";
+import { call } from "@/api/http";
 import { useConnectionStore } from "@/stores/connection";
 import { useSessionStore } from "@/stores/session";
+import { useStatusStore, type Status } from "@/stores/status";
 import { useThemeStore } from "@/stores/theme";
 
 const page = { template: "<h1>A page</h1>" };
@@ -78,6 +80,97 @@ describe("the menu", () => {
     const before = theme.dark;
     await app.get(".nb-side [aria-label='Light or dark']").trigger("click");
     expect(theme.dark).toBe(!before);
+  });
+});
+
+describe("what the menu says beside every page", () => {
+  const FEW = { ...STATUS, counts: { ...STATUS.counts, networks: 3, boot_entries: 1200 } };
+  const counts = ({ app }: Opened): string[] => app.findAll(".nb-side a:has(> small)").map((link) => link.text());
+
+  it("is how many there are, of what there is any", async () => {
+    const page = await open("/");
+    expect(counts(page)).toEqual([]);
+    page.server.answers["GET /status"] = FEW;
+    page.server.answers["DELETE /machines/1"] = undefined;
+    await call("DELETE", "/machines/1");
+    await vi.waitFor(() => expect(counts(page), "as soon as something was changed").toHaveLength(2));
+    expect(counts(page)).toEqual(["Networks3", "Boot entries1,200"]);
+  });
+
+  it("is read again while the page is open, and stays as it was for as long as nobody can say", async () => {
+    vi.useFakeTimers();
+    try {
+      const page = await openApp("/no/such/page", { "GET /auth": signedIn(), "GET /status": FEW });
+      expect(counts(page)).toHaveLength(2);
+      page.server.answers["GET /status"] = refuse(500, "The database does not answer.");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(counts(page)).toHaveLength(2);
+      page.server.answers["GET /status"] = STATUS;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(counts(page)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is what does not run, which leads to the overview", async () => {
+    const page = await openApp("/no/such/page", {
+      "GET /auth": signedIn(),
+      "GET /status": { ...STATUS, tftp: { status: "failed", ports: [], why: "Something else uses its port." } },
+    });
+    const scroll = vi.spyOn(window, "scrollTo");
+    const alarm = page.app.get(".nb-side .nb-alarm");
+    expect(alarm.text()).toBe("TFTP is not running");
+    await alarm.trigger("click");
+    await settled();
+    expect(page.at()).toBe("/");
+    scroll.mockClear();
+    await alarm.trigger("click");
+    expect(scroll, "for whoever is there already").toHaveBeenCalledWith({ top: 0 });
+
+    const more = page.app.get(".nb-dock button");
+    expect(more.text()).toBe("MoreSomething is wrong");
+    await more.trigger("click");
+    await page.app.get("dialog .nb-alarm").trigger("click");
+    expect(page.app.find("dialog").exists()).toBe(false);
+  });
+
+  it("is that bootloaders are missing, once there are machines that load them", async () => {
+    const lacking = (missing: number, machines = 24): Status => ({
+      ...STATUS,
+      counts: { ...STATUS.counts, machines },
+      bootloaders: { all: 5, missing },
+    });
+    const page = await openApp("/no/such/page", { "GET /auth": signedIn(), "GET /status": lacking(2, 0) });
+    const alarms = async (status: Status): Promise<string[][]> => {
+      page.server.answers["GET /status"] = status;
+      await useStatusStore().read();
+      return page.app.findAll(".nb-side .nb-alarm").map((one) => [one.text(), one.attributes("href")!]);
+    };
+    expect(page.app.find(".nb-alarm").exists(), "they are still the first thing to get").toBe(false);
+    expect(await alarms(lacking(1))).toEqual([["1 bootloader is missing", "/media"]]);
+    const down = {
+      ...lacking(2),
+      tftp: { status: "failed" as const, ports: [], why: "Something else uses its port." },
+    };
+    expect(await alarms(down)).toEqual([
+      ["TFTP is not running", "/"],
+      ["2 bootloaders are missing", "/media"],
+    ]);
+  });
+
+  it("asks nothing more of a server that nobody is signed in to", async () => {
+    vi.useFakeTimers();
+    try {
+      const asked = vi.fn(() => refuse(401, "Sign in first."));
+      const page = await openApp("/no/such/page", { "GET /auth": signedIn(), "POST /auth/sign-out": undefined });
+      page.server.answers["GET /status"] = asked;
+      await useSessionStore().signOut();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(asked).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

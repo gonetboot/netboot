@@ -2,23 +2,27 @@
 <script setup lang="ts">
 import { computed, shallowRef } from "vue";
 
+import type { DhcpMode } from "@/api/types";
 import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import BasePicture from "@/components/BasePicture.vue";
 import BaseSwitch from "@/components/BaseSwitch.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import DraftForm from "@/components/DraftForm.vue";
+import NotRunning from "@/components/NotRunning.vue";
 import PictureChoice, { type Choice } from "@/components/PictureChoice.vue";
 import { useDraft } from "@/composables/useDraft";
-import { changeNetworkBoot, type Mode, type NetworkBoot } from "@/features/network-boot/api";
+import { changeNetworkBoot, type NetworkBoot } from "@/features/network-boot/api";
 import ListenFields from "@/features/network-boot/components/ListenFields.vue";
-import NotRunning from "@/features/network-boot/components/NotRunning.vue";
 import StartAnswering from "@/features/network-boot/components/StartAnswering.vue";
 import WiresPicture from "@/features/network-boot/components/WiresPicture.vue";
-import { howItRuns, notRunning } from "@/features/network-boot/words";
+import { howItRuns } from "@/features/network-boot/words";
+import { notRunning } from "@/utils/running";
 
 const props = defineProps<{ boot: NetworkBoot }>();
 const emit = defineEmits<{ changed: [] }>();
+
+const failed = computed(() => notRunning(props.boot));
 
 const form = useDraft(
   () => props.boot.settings,
@@ -38,7 +42,7 @@ const tftp = computed({
 });
 
 // Each reaches more machines than the one before it.
-const MODES: Choice<Mode>[] = [
+const MODES: Choice<DhcpMode>[] = [
   { value: "off", name: "Off", says: "Your DHCP server sends machines here itself, with next-server and a boot file." },
   {
     value: "proxy",
@@ -51,9 +55,9 @@ const MODES: Choice<Mode>[] = [
     says: "For a network with no DHCP server. A machine gets its own address, or one from its network’s range.",
   },
 ];
-const reach = (mode: Mode): number => MODES.findIndex(({ value }) => value === mode);
+const reach = (mode: DhcpMode): number => MODES.findIndex(({ value }) => value === mode);
 
-const asked = shallowRef<{ mode: Exclude<Mode, "off">; answer: (starts: boolean) => void } | null>(null);
+const asked = shallowRef<{ mode: Exclude<DhcpMode, "off">; answer: (starts: boolean) => void } | null>(null);
 function askFirst(): Promise<boolean> {
   const mode = draft.value.dhcp_mode;
   if (mode === "off" || reach(mode) <= reach(props.boot.settings.dhcp_mode)) return Promise.resolve(true);
@@ -66,7 +70,7 @@ function answer(starts: boolean): void {
 </script>
 
 <template>
-  <NotRunning :boot="boot" @changed="emit('changed')" />
+  <NotRunning v-if="failed.length" :failed="failed" @changed="emit('changed')" />
   <DraftForm :of="form" what="the settings" :first="askFirst">
     <div class="grid">
       <BaseTile class="g-col-12" title="Who tells a machine where to boot" :note="howItRuns(boot.dhcp)">

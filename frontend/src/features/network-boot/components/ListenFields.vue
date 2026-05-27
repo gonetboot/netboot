@@ -5,8 +5,8 @@ import { computed, ref, watch } from "vue";
 import BaseField from "@/components/BaseField.vue";
 import FoldTile from "@/components/FoldTile.vue";
 import type { NetworkBoot, NetworkBootSettings } from "@/features/network-boot/api";
-import { notRunning } from "@/features/network-boot/words";
 import { listensAt } from "@/utils/addresses";
+import { notRunning } from "@/utils/running";
 
 // Where TFTP and DHCP listen. Hardly anybody changes that, so it is folded away until something about it is worth a look:
 // somebody has said a place, or one of them cannot run there, or what was written is refused.
