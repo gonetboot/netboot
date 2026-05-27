@@ -15,6 +15,7 @@
 package metrics
 
 import (
+	"log/slog"
 	"runtime"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ import (
 // Metrics is what one server counts. Not in the library's own registry, which there is one of
 // for the whole process, and which a second server in a test would find taken.
 type Metrics struct {
+	log      *slog.Logger
 	registry *prometheus.Registry
 	requests *prometheus.CounterVec
 	duration *prometheus.HistogramVec
@@ -39,8 +41,9 @@ type Metrics struct {
 }
 
 // New counts for a server of this version.
-func New(version string) *Metrics {
+func New(version string, log *slog.Logger) *Metrics {
 	m := &Metrics{
+		log:      log,
 		registry: prometheus.NewRegistry(),
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "netboot_http_requests_total",
@@ -86,9 +89,12 @@ func (m *Metrics) Count() gin.HandlerFunc {
 	}
 }
 
-// Serve answers with all of it, to whoever may read it with the token they give.
+// Serve answers with all of it, to whoever may read it with the token they give. What cannot be
+// looked up is left out, because the rest is wanted most when something is wrong.
 func (m *Metrics) Serve(may func(token string) bool) gin.HandlerFunc {
-	handler := promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
+	handler := promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{
+		ErrorHandling: promhttp.ContinueOnError, ErrorLog: slog.NewLogLogger(m.log.Handler(), slog.LevelWarn),
+	})
 	return func(c *gin.Context) {
 		given, _ := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 		if !may(given) {

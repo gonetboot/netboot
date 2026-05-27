@@ -159,6 +159,21 @@ share. Back it up apart from the database: without it they have to be typed in a
 | `/health` | Whether it is well, for whatever watches over it |
 | `/metrics` | What Prometheus can read of it |
 
+### Metrics
+
+Anybody can read them, until an admin has a token made for that under Settings, General, or
+`METRICS_TOKEN` is set. Beside what every such server says of itself, there is this:
+
+| | |
+|---|---|
+| `netboot_machines{state}` | How many machines are `installing`, `installed`, `stopped` and so on |
+| `netboot_strangers` | How many asked to boot that nobody has added |
+| `netboot_installs_total{outcome}` | Installs that `finished`, and those that `stopped` |
+| `netboot_service_up{service}` | 1 while `tftp` or `dhcp` runs, 0 while it is meant to and does not |
+
+An install that gave no sign for two hours is `silent`. So this finds a machine that needs
+somebody: `netboot_machines{state=~"stopped|silent|cannot_boot"} > 0`.
+
 ## Development
 
 It takes Go and Node.js, in the versions [`go.mod`](go.mod) and

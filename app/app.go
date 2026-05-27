@@ -136,7 +136,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		return nil, fmt.Errorf("read which systems there are: %w", err)
 	}
 
-	counted := metrics.New(built.Version)
+	counted := metrics.New(built.Version, log)
 	own := func() []netip.Addr { return ownAddresses(set, log) }
 	doing, installing, unknown := states.New(gdb), installs.New(gdb, log), strangers.New(gdb, log)
 	boots, on := entries.New(gdb, log, doing), networks.New(gdb, log, doing, own)
@@ -146,6 +146,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
 		Entries: boots, Templates: answers, Machines: doing,
 	})
+	everything := overview.New(gdb, doing, grouped, unknown, kept)
 	renderer := render.New(answers.Snippet)
 	writer := boot.New(plans, renderer, store.Editions, built.WindowsPE)
 	a := &App{
@@ -166,6 +167,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		}),
 		stopFor: stopFor,
 	}
+	counted.Follow(everything, a.networkBoot)
 	api.RegisterRoutes(a.engine, api.Deps{
 		Version: built.Version,
 		DB:      gdb,
@@ -185,7 +187,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Machines:    machines.New(gdb, log, doing, on, plans),
 			Media:       a.media,
 			Networks:    on,
-			Overview:    overview.New(gdb, doing, grouped, unknown, kept),
+			Overview:    everything,
 			Preview:     preview.New(writer, set),
 			States:      doing,
 			Strangers:   unknown,

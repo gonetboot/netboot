@@ -208,6 +208,26 @@ func TestHowManyThereAre(t *testing.T) {
 	check.Equal(t, "of everything", *counts, overview.Counts{Machines: 6, Groups: 5, Networks: 4, BootEntries: 3, Templates: 2})
 }
 
+func TestTheFiguresForAMonitoringSystem(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	debian, web01, web02 := seed.Entry(t, gdb, "Debian 13"), seed.Machine(t, gdb, "web01"), seed.Machine(t, gdb, "web02")
+	seed.Install(t, gdb, web01, debian, ended(time.Hour, models.OutcomeStopped))
+	seed.Install(t, gdb, web01, debian, ended(time.Minute, models.OutcomeFinished))
+	seed.Install(t, gdb, web02, debian, ended(time.Minute, models.OutcomeFinished))
+	seed.Install(t, gdb, web02, debian, ended(time.Minute, models.OutcomeReplaced))
+	seed.Install(t, gdb, web02, debian, began(time.Minute, true))
+	check.OK(t, strangers.New(gdb, testsupport.Logger()).Note(t.Context(), "9c:6b:00:1e:42:a7", seed.IP("10.20.0.151")))
+
+	got := check.Must[*overview.Figures](t)(start(t, gdb).Figures(t.Context()))
+	check.Equal(t, "the machines, in every state there is", got.States, map[states.State]int{
+		states.Nothing: 1, states.Ready: 0, states.CannotBoot: 0, states.Booting: 0, states.Installing: 1, states.Silent: 0,
+		states.Stopped: 0, states.Installed: 0, states.OwnDisk: 0,
+	})
+	check.Equal(t, "how installs ended", got.Installs, map[models.Outcome]int{models.OutcomeFinished: 2, models.OutcomeStopped: 1})
+	check.Equal(t, "who asked", got.Strangers, 1)
+}
+
 func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
@@ -218,6 +238,10 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	})
 	faults.Each(t, func() error {
 		_, err := service.Counts(t.Context())
+		return err
+	})
+	faults.Each(t, func() error {
+		_, err := service.Figures(t.Context())
 		return err
 	})
 }

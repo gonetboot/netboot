@@ -30,16 +30,12 @@ func (h *Handler) GetStatus(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	state, err := h.boot.State(ctx)
-	if err != nil {
-		response.Fail(c, err)
-		return
-	}
+	tftp, dhcpd := h.boot.Running()
 	body := status{
 		Counts: counts(*n),
 		HTTP:   service{Status: listeners.Listening, Ports: []int{h.port}},
-		TFTP:   newService(state.TFTP),
-		DHCP:   dhcp{service: newService(state.DHCP), Mode: h.settings.Now().DHCP},
+		TFTP:   newService(tftp),
+		DHCP:   dhcp{service: newService(dhcpd), Mode: h.settings.Now().DHCP},
 	}
 	body.Bootloaders.All, body.Bootloaders.Missing = h.overview.Bootloaders()
 	if body.DHCP.Mode == settings.DHCPServer {

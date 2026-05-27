@@ -91,6 +91,43 @@ func (s *Service) Bootloaders() (all, missing int) {
 	return all, missing
 }
 
+// Figures is what a monitoring system is told of the machines.
+type Figures struct {
+	States    map[states.State]int // how many are in each state there is
+	Strangers int                  // how many asked to boot that nobody has added
+	Installs  map[models.Outcome]int
+}
+
+// Figures counts them. Installs are kept for good, so those that ended only ever get more.
+func (s *Service) Figures(ctx context.Context) (*Figures, error) {
+	fleet, err := s.machines.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f := &Figures{States: map[states.State]int{}, Installs: map[models.Outcome]int{}}
+	for _, state := range states.States {
+		f.States[state] = 0
+	}
+	for i := range fleet.Machines {
+		f.States[fleet.Machines[i].State]++
+	}
+
+	tx := s.db.WithContext(ctx)
+	for _, outcome := range []models.Outcome{models.OutcomeFinished, models.OutcomeStopped} {
+		var n int64
+		if err := tx.Model(&models.Install{}).Where("outcome = ?", outcome).Count(&n).Error; err != nil {
+			return nil, err
+		}
+		f.Installs[outcome] = int(n)
+	}
+	var strangers int64
+	if err := tx.Model(&models.Stranger{}).Count(&strangers).Error; err != nil {
+		return nil, err
+	}
+	f.Strangers = int(strangers)
+	return f, nil
+}
+
 // Shown is how many machines there is room for in a tile of the page, which is asked for every
 // few seconds. Where there are more, the last place is for saying how many.
 const Shown = 12
