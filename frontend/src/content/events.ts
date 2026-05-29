@@ -14,6 +14,7 @@ export type EventKind =
 
 // What there is to know of it. Everything is called as it was then, and is empty where it says nothing.
 export interface Happened {
+  machine: object | null; // that it happened to, and nothing for as long as nobody has added it
   system: string; // what was installed or started
   person: string; // who did it, where it was not the machine
   detail: string; // why, in a sentence
@@ -33,7 +34,7 @@ export const EVENTS: Record<EventKind, (what: Happened) => string> = {
     `finished installing ${system}, ${person ? `according to ${person}` : `in ${taken(seconds)}`}`,
   stopped: ({ detail }) => `stopped${because(detail)}`,
   own_disk: ({ person, detail }) => `was sent to its own disk${by(person)}${because(detail)}`,
-  stranger: () => "asked to boot, and nobody has added it",
+  stranger: ({ machine }) => `asked to boot, ${machine ? "before it was added" : "and nobody has added it"}`,
 };
 
 const by = (person: string): string => (person ? ` by ${person}` : "");

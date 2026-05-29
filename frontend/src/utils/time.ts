@@ -73,6 +73,18 @@ export const onDay = (at: Date, now: Date, inFull = false): string =>
 export const when = (at: Date, now: Date, inASentence = false): string =>
   `${inASentence ? dayOf(at, now) : onDay(at, now)}, ${clock(at)}`;
 
+// byDay puts what happened, in the order that it did, under the day of each: Today, Yesterday, or Monday, December 18.
+export function byDay<T extends { at: string }>(events: T[], now: Date): { name: string; events: T[] }[] {
+  const days: { name: string; events: T[] }[] = [];
+  for (const event of events) {
+    const at = new Date(event.at);
+    const name = ["Today", "Yesterday"][Math.round((midnight(now) - midnight(at)) / 86_400_000)] ?? day(at);
+    if (days.at(-1)?.name !== name) days.push({ name, events: [] });
+    days.at(-1)!.events.push(event);
+  }
+  return days;
+}
+
 // briefly is when something was, in as little room as there is: the time of day, and the day once that is over.
 export const briefly = (at: Date, now: Date): string =>
   midnight(at) === midnight(now) ? clock(at) : shortDate(at, now);

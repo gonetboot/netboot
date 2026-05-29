@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { machineOf } from "@/__tests__/fleet";
 import type { MachineEvent } from "@/api/types";
 import EventRow from "@/components/EventRow.vue";
-import type { EventKind, Happened } from "@/content/events";
+import type { EventKind } from "@/content/events";
 import { clock } from "@/utils/time";
 
 const NOW = new Date(2000, 11, 23, 14, 32);
@@ -27,7 +27,7 @@ const happened = (kind: EventKind, more: Partial<MachineEvent> = {}): MachineEve
 });
 const row = (event: MachineEvent): VueWrapper =>
   mount(EventRow, { props: { event, now: NOW }, global: { stubs: { RouterLink: RouterLinkStub } } });
-const words = (kind: EventKind, what: Partial<Happened> = {}): string =>
+const words = (kind: EventKind, what: Partial<MachineEvent> = {}): string =>
   row(happened(kind, what)).get(".nb-row-words").text().replace("web03", "").trim();
 
 describe("what happened to a machine", () => {
@@ -42,6 +42,7 @@ describe("what happened to a machine", () => {
       words("finished", { ...debian, seconds: 7 * 60 + 12, detail: "/dev/nvme0n1" }),
       words("stopped", { ...debian, detail: "It found no disk to install on." }),
       words("own_disk"),
+      words("stranger", { machine: null }),
       words("stranger"),
     ]).toEqual([
       "Was added by alice",
@@ -53,11 +54,12 @@ describe("what happened to a machine", () => {
       "Stopped, it found no disk to install on",
       "Was sent to its own disk",
       "Asked to boot, and nobody has added it",
+      "Asked to boot, before it was added",
     ]);
   });
 
   it("says how long an install took, or who said that it was over", () => {
-    const finished = (what: Partial<Happened>): string => words("finished", { system: "Debian 13", ...what });
+    const finished = (what: Partial<MachineEvent>): string => words("finished", { system: "Debian 13", ...what });
     expect([{ seconds: 12 }, { seconds: 61 }, { seconds: 90 }, { person: "ben" }].map(finished)).toEqual([
       "Finished installing Debian 13, in less than a minute",
       "Finished installing Debian 13, in 1 minute",
