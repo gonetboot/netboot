@@ -28,10 +28,11 @@ export interface Part {
   next: number | null; // the event that it goes on before, unless this is the end
 }
 
-// getEvents reads what is of these kinds, or everything where there are none.
-export function getEvents(kinds: EventKind[], limit: number, before?: number): Promise<Part> {
-  const asked = new URLSearchParams({ limit: `${limit}` });
-  if (before) asked.set("before", `${before}`);
-  for (const kind of kinds) asked.append("kind", kind);
+// getEvents reads what is of these kinds, or everything where there are none, and only of the machines in a group.
+export function getEvents(look: { kinds: EventKind[]; group?: string; limit: number; before?: number }): Promise<Part> {
+  const asked = new URLSearchParams({ limit: `${look.limit}` });
+  if (look.before) asked.set("before", `${look.before}`);
+  if (look.group) asked.set("group_id", look.group);
+  for (const kind of look.kinds) asked.append("kind", kind);
   return call("GET", `/events?${asked}`);
 }

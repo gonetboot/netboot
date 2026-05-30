@@ -21,6 +21,7 @@ describe("the routes", () => {
       "machine-edit",
       "groups",
       "group",
+      "group-activity",
       "networks",
       "network",
       "boot-entries",
