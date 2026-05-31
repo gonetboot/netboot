@@ -81,6 +81,7 @@ for in one place.
 | `_addresses.scss` | The map of a network's addresses |
 | `_machines.scss` | Machines in their groups and as a list, and the page of one |
 | `_workbench.scss` | Where answer files are written: the editor, and what helps beside it |
+| `_overview.scss` | The board of the overview, and its bars. How wide each tile is there comes from `features/overview/layout.ts` |
 
 What a phone has otherwise stands beside what it changes. A window is the browser's
 own `<dialog>`: it keeps the keyboard in it, closes with Escape, and gives the focus

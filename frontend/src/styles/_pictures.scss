@@ -77,6 +77,11 @@
   .nb-hero & {
     background: var(--nb-tile);
   }
+  .nb-need & {
+    background: var(--nb-tile);
+    box-shadow: none;
+    color: var(--bs-secondary-color);
+  }
 }
 // Of what is being installed. It fills from the foot, and is pale as far as that has not come.
 .nb-ico-filling {

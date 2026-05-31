@@ -42,13 +42,14 @@ async function get(): Promise<void> {
           ? "It is what starts Windows PE on a machine, and every Windows is installed from that."
           : "Every machine loads one of these first, whatever it boots after."
       }}
-      <template v-if="failed">Getting {{ them }} did not work: {{ failed }}</template>
+      <template v-if="coming">{{ them === "it" ? "It is on its way." : "They are on their way." }}</template>
+      <template v-else-if="failed">Getting {{ them }} did not work: {{ failed }}</template>
       <template v-else>
         {{ them === "it" ? "It is" : "They are" }} fetched from {{ listed(loaders.hosts) }}, which takes a few seconds.
       </template>
     </p>
     <div v-if="may" class="nb-acts">
-      <button type="button" class="btn btn-sm btn-primary" :disabled="busy" @click="get">
+      <button type="button" class="btn btn-sm btn-primary" :disabled="busy || coming" @click="get">
         {{ failed ? "Try again" : `Get ${them}` }}
       </button>
     </div>

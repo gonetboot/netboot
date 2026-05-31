@@ -59,3 +59,6 @@ export function split(block: Block): Block[] {
   const size = block.size > MOST_SQUARES ? Math.max(SMALLEST_BLOCK, block.size / MOST_SQUARES) : 1;
   return Array.from({ length: block.size / size }, (_, i) => ({ first: block.first + i * size, size }));
 }
+
+// endOf is the last three parts of a MAC, which is what somebody compares with the label on a machine.
+export const endOf = (mac: string): string => mac.split(":").slice(-3).join(":");

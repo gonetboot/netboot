@@ -224,7 +224,9 @@ describe("the installs of the last 30 days", () => {
     expect(plain(page.app.get(".nb-figures").text())).toBe("5 finished3 stopped9 min to install, usually");
     const bars = page.app.findAll<HTMLElement>(".nb-bars > i");
     expect(bars).toHaveLength(30);
-    expect(bars.slice(-4).map((bar) => [bar.element.style.height, bar.attributes("data-tells")])).toEqual([
+    expect(
+      bars.slice(-4).map((bar) => [bar.element.style.getPropertyValue("--tall"), bar.attributes("data-tells")]),
+    ).toEqual([
       ["0%", "Dec\u00a020: none"],
       ["100%", "Dec\u00a021: 4 installs"],
       ["0%", "Dec\u00a022: 1 stopped"],

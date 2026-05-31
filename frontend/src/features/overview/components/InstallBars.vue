@@ -34,7 +34,7 @@ const under = computed(() => {
       v-for="bar in bars"
       :key="bar.date"
       :class="{ 'nb-bars-none': !bar.finished }"
-      :style="{ height: bar.height }"
+      :style="{ '--tall': bar.height }"
       :data-tells="`${bar.name}: ${bar.tells}`"
     ></i>
   </div>
