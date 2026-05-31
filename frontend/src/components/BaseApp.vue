@@ -13,7 +13,7 @@ defineProps<{ name: string; word?: string; tone?: Tone; to?: RouteLocationRaw; b
   <component
     :is="to ? RouterLink : button ? 'button' : 'span'"
     class="nb-app"
-    :class="{ 'nb-app-short': name.length < 13 }"
+    :class="{ 'nb-app-short': /^\S{1,12}$/.test(name) }"
     :to="to"
     :type="button ? 'button' : undefined"
   >
