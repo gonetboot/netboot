@@ -6,11 +6,12 @@ import { openApp, settled, type Opened } from "@/__tests__/app";
 import { machineOf } from "@/__tests__/fleet";
 import { refuse, signedIn, STATUS, type Answer } from "@/__tests__/server";
 import type { Machine, MachineEvent } from "@/api/types";
-import { comingOf, failedOf, loadersOf, systemOf } from "@/features/media/__tests__/systems";
+import { ALL_LOADERS, comingOf, failedOf, loadersOf, systemOf } from "@/features/media/__tests__/systems";
 import type { System } from "@/features/media/api";
 import type { GroupInShort, Overview, Some } from "@/features/overview/api";
 import type { Role } from "@/content/roles";
 import type { Status } from "@/stores/status";
+import { useToastsStore } from "@/stores/toasts";
 
 const NOW = new Date(2000, 11, 23, 14, 32);
 const before = (minutes: number): string => new Date(NOW.getTime() - minutes * 60_000).toISOString();
@@ -75,6 +76,11 @@ const event = (id: number, more: Partial<MachineEvent> = {}): MachineEvent => ({
   ...{ id, at: before(id), kind: "booted", machine: NODE08 },
   ...{ mac: "", address: "", system: "", person: "", detail: "", seconds: 0, ...more },
 });
+
+const NEW: Overview = {
+  ...{ machines: 0, installing: some(), needing: some(), groups: [], alone: some(), last_installed: null },
+  ...{ strangers: { count: 0, items: [] }, begun: false, can_boot: false },
+};
 
 const ALL = "GET /overview";
 const MEDIA = "GET /media";
@@ -345,6 +351,89 @@ describe("the systems that are ready to install", () => {
     vi.advanceTimersByTime(10_000);
     await settled();
     expect(titles(page)).not.toContain("Ready to install");
+  });
+});
+
+describe("the first day", () => {
+  const lacking = (missing: number): Record<string, Answer> => ({
+    "GET /status": { ...STATUS, bootloaders: { all: 5, missing } },
+    [LOADERS]: loadersOf(ALL_LOADERS.slice(0, missing)),
+  });
+  const steps = (page: Opened): string[] => texts(page, ".nb-first > li");
+  const lit = (page: Opened): number => page.app.findAll(".nb-first-lit").length;
+  const buttons = (page: Opened): string[] => texts(page, ".nb-first .btn");
+
+  it("has four things to do, and a button for the next of them", async () => {
+    const page = await open(NEW, lacking(0));
+    expect(said(page.app.get("h1"))).toBe("Welcome, alice");
+    expect(lead(page)).toBe("Four things, and the first machine installs itself.");
+    expect(page.app.find(".nb-head > .btn").exists(), "it has a place among the four").toBe(false);
+    expect(steps(page)).toEqual([
+      "Get the bootloaders (done) The five small files a machine starts from. They are here.",
+      "Get a system Debian, Ubuntu, Rocky, Windows and others, from whoever makes them. Get one",
+      "Add a machine Its name and its MAC. What it boots, you pick by its icon.",
+      "Have them boot from here Netboot can tell them itself, or your DHCP server can.",
+    ]);
+    expect(lit(page), "what is done, and what is next").toBe(2);
+    expect(page.app.get(".nb-first a.btn").attributes("href")).toBe("/media");
+    expect(said(tile(page, "This server"))).toBe(
+      "This server Everything it does is running TFTP Port 69 HTTP boot Port 8080 Bootloaders All 5 here DHCP Off until you say",
+    );
+    expect(page.app.findAll(".nb-board .card"), "nothing of what happened, for nothing has").toHaveLength(1);
+  });
+
+  it("gets the bootloaders at a press, and goes on meanwhile", async () => {
+    const page = await open(NEW, lacking(5));
+    expect(texts(page, ".nb-services li")).toContain("Bootloaders Not here yet");
+    expect(buttons(page)).toEqual(["Get them"]);
+    page.server.answers["POST /media/bootloaders"] = refuse(507, "The disk is full.");
+    await page.press("Get them");
+    const { items } = useToastsStore();
+    expect(items.map(({ words, more }) => [words, more])).toEqual([
+      ["The bootloaders could not be got.", "The disk is full."],
+    ]);
+
+    const coming = loadersOf(ALL_LOADERS, comingOf(9, "iPXE bootloaders"));
+    page.server.answers["POST /media/bootloaders"] = page.server.answers[LOADERS] = coming;
+    await page.press("Get them");
+    expect(steps(page)[0]).toContain("They are on their way.");
+    expect(buttons(page), "nobody has to wait for them").toEqual(["Get one"]);
+
+    page.server.answers[LOADERS] = loadersOf([], systemOf(9, "iPXE bootloaders"));
+    page.server.answers["GET /status"] = STATUS;
+    vi.advanceTimersByTime(1000);
+    await settled();
+    expect(steps(page)[0]).toContain("They are here.");
+    expect(texts(page, ".nb-services li"), "without waiting for its turn").toContain("Bootloaders All 5 here");
+  });
+
+  it("says of a server that has only some of them how many", async () => {
+    const page = await open(NEW, lacking(2));
+    expect(texts(page, ".nb-services li")).toContain("Bootloaders 3 of 5 here");
+    expect(page.app.find(".nb-need").exists(), "nothing is amiss yet").toBe(false);
+  });
+
+  it("shows the machines that there are, and says when all of it is ready", async () => {
+    const web01 = machineOf("web01", "ready", { id: 1 });
+    const page = await open(
+      { ...NEW, machines: 1, alone: some(web01), can_boot: true, strangers: DAY.strangers },
+      { [LOADERS]: loadersOf([]), [MEDIA]: { items: [systemOf(1, "Debian 13")] } },
+    );
+    expect(lead(page)).toBe("All is ready. Start a machine from the network, and it installs itself.");
+    expect(lit(page)).toBe(4);
+    expect(buttons(page)).toEqual([]);
+    expect(titles(page).slice(4)).toEqual(["Asked to boot", "On their own", "This server"]);
+  });
+
+  const LAST = { ...NEW, machines: 1, can_boot: true };
+  it.each([
+    ["admin", LAST, 0, ["Set it up"], "Netboot can tell them itself, or your DHCP server can."],
+    ["operator", LAST, 0, [], "Netboot can tell them itself, or your DHCP server can. An admin does this."],
+    ["viewer", NEW, 5, [], "The five small files a machine starts from. An operator does this."],
+  ] as const)("says who does what comes next, where that is not %s", async (role, overview, missing, press, words) => {
+    const page = await open(overview, lacking(missing), role);
+    expect(buttons(page)).toEqual(press);
+    expect(texts(page, ".nb-first-lit p").at(-1)).toBe(words);
   });
 });
 

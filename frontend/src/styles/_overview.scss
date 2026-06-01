@@ -60,6 +60,64 @@
   }
 }
 
+// What there is to do on the first day, one after another. What is done and what comes next are tiles, and what comes
+// after that is still pale.
+.nb-first {
+  display: grid;
+  gap: $grid-gutter-width;
+  > li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: px(18);
+    padding: px(24) px(22) px(22);
+    border-radius: $card-border-radius;
+    background: color-mix(in srgb, var(--nb-tile) 48%, transparent);
+  }
+  > .nb-first-lit {
+    background: var(--nb-tile);
+    box-shadow: var(--nb-shade);
+  }
+  h2 {
+    padding-bottom: px(6);
+    font-size: px(19);
+    letter-spacing: -0.015em;
+  }
+  p {
+    color: var(--nb-mut);
+  }
+  @include media-breakpoint-down(sm) {
+    gap: px(12);
+    > li {
+      flex-flow: row wrap;
+      gap: px(16);
+      padding: px(18);
+      > div {
+        flex: 1;
+      }
+    }
+    h2 {
+      padding-bottom: px(2);
+    }
+    .nb-ico {
+      --s: #{px(64)};
+    }
+    .btn {
+      width: 100%;
+    }
+  }
+}
+@container board (min-width: #{px(640)}) {
+  .nb-first {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container board (min-width: #{px(1020)}) {
+  .nb-first {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 // The machines that install now, so large that one sees from across the room how far they are.
 .nb-now-row {
   display: grid;
