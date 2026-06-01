@@ -63,6 +63,7 @@ import (
 	"github.com/gonetboot/netboot/services/overview"
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/render"
+	"github.com/gonetboot/netboot/services/search"
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/signin/secret"
 	"github.com/gonetboot/netboot/services/states"
@@ -189,6 +190,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Networks:    on,
 			Overview:    everything,
 			Preview:     preview.New(writer, set),
+			Search:      search.New(gdb, doing, answers),
 			States:      doing,
 			Strangers:   unknown,
 			Templates:   answers,

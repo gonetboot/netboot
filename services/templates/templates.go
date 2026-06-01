@@ -92,6 +92,19 @@ func (s *Service) known(tx *gorm.DB, rows []models.Template) ([]Template, error)
 	return all, nil
 }
 
+// Systems is whose installer reads each of some templates, by its ID, as Template has it.
+func (s *Service) Systems(ctx context.Context, rows []models.Template) (map[uint64]string, error) {
+	entries, err := usedBy(s.db.WithContext(ctx))
+	if err != nil {
+		return nil, err
+	}
+	systems := make(map[uint64]string, len(rows))
+	for _, row := range rows {
+		systems[row.ID] = s.system(row.Starter, entries[row.ID])
+	}
+	return systems, nil
+}
+
 // usedBy is the boot entries that use each template, by its ID.
 func usedBy(tx *gorm.DB) (map[uint64][]models.BootEntry, error) {
 	var entries []models.BootEntry

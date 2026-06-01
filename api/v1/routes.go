@@ -30,6 +30,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/networkboot"
 	"github.com/gonetboot/netboot/api/v1/networks"
 	"github.com/gonetboot/netboot/api/v1/overview"
+	"github.com/gonetboot/netboot/api/v1/search"
 	"github.com/gonetboot/netboot/api/v1/sessions"
 	"github.com/gonetboot/netboot/api/v1/snippets"
 	"github.com/gonetboot/netboot/api/v1/sso"
@@ -83,4 +84,5 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	formats.RegisterRoutes(viewer, operator, formats.NewHandler(d.Formats))
 	media.RegisterRoutes(viewer, operator, media.NewHandler(d.Media))
 	events.RegisterRoutes(viewer, events.NewHandler(d.History))
+	search.RegisterRoutes(viewer, search.NewHandler(d.Search))
 }
