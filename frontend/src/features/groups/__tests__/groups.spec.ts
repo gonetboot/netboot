@@ -315,6 +315,42 @@ describe("one group", () => {
     ]);
   });
 
+  it("leads to all that happened to its machines, and from there back", async () => {
+    const all = "GET /events?limit=50&group_id=3";
+    const page = await open("/groups/3", {
+      [lately(3)]: { items: [event(9, {})] },
+      [all]: { items: [event(9, {}), event(4, { machine: WEB01 })], next: null },
+      "GET /events?limit=50&group_id=3&kind=stopped": { items: [], next: null },
+    });
+    await page.app.get('a[href="/groups/3/activity"]').trigger("click");
+    await settled();
+    expect([page.at(), document.title]).toEqual(["/groups/3/activity", "Web servers · Netboot"]);
+    expect(page.app.get(".nb-side [aria-current=page]").text()).toBe("Groups");
+    expect(plain(page.app.get(".nb-head-words p").text())).toBe("To the machines in Web servers, kept for 90 days.");
+    expect(texts(page, "main .nb-row-words b")).toEqual(["web03", "web01"]);
+    expect(texts(page, ".nb-pills a"), "a machine that nobody has added is in none").toEqual([
+      "Everything",
+      "Installs",
+      "Stopped",
+    ]);
+    await page.app.findAll(".nb-pills a")[2]!.trigger("click");
+    await settled();
+    expect([page.at(), page.app.get(".nb-nothing").text()]).toEqual([
+      "/groups/3/activity?show=stopped",
+      "Nothing has stoppedThat goes for the last 90 days.",
+    ]);
+    await page.app.get("main a.nb-back").trigger("click");
+    await settled();
+    expect(page.at()).toBe("/groups/3");
+  });
+
+  it("says that nothing has happened to its machines", async () => {
+    const page = await open("/groups/6/activity", { "GET /events?limit=50&group_id=6": { items: [], next: null } });
+    expect(plain(page.app.get(".nb-empty").text())).toBe(
+      "Nothing has happened yet Every time one of its machines boots, installs or stops, it is written down here.",
+    );
+  });
+
   it("is changed, and only that is sent", async () => {
     const page = await open("/groups/3");
     await pick(page, "Ubuntu 24.04");
@@ -438,6 +474,7 @@ describe("one group", () => {
       "Nobody yet. Choose this group for a machine, and its icon is here. Add one",
     );
     expect(tile(page, "Lately")).toBe("Nothing yet. What its machines do is written down here.");
+    expect(page.app.find(".nb-tile-head > a").exists(), "where there is nothing more to read").toBe(false);
   });
 
   it.each([

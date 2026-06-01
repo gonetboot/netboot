@@ -46,7 +46,7 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
   const entry = Number(new URL(page.url()).pathname.split("/").at(-1));
   const group = await page.request.post("/api/v1/groups", { data: { name: "Edge", boot_entry_id: entry } });
   await expect(group).toBeOK();
-  await page.getByRole("link", { name: "Media", exact: true }).click();
+  await page.getByRole("link", { name: /^Media/ }).click();
   await remove();
   await expect(window).toHaveAccessibleName("Alpine Linux 3.24 can’t be removed yet");
   await expect(window).toContainText("One group boots it.");
@@ -121,7 +121,7 @@ test("an image is sent while somebody looks at another page, and the browser ask
   await window.getByRole("button", { name: "Close" }).click();
   await expect(tileOf(page, "Rescue disk 7")).toContainText("On its way");
 
-  await page.getByRole("link", { name: "Boot entries", exact: true }).click();
+  await page.getByRole("link", { name: /^Boot entries/ }).click();
   const asked = page.waitForEvent("dialog");
   await page.close({ runBeforeUnload: true });
   expect((await asked).type()).toBe("beforeunload");
@@ -129,7 +129,7 @@ test("an image is sent while somebody looks at another page, and the browser ask
   go();
   await expect(page.getByText("All of rescue.iso is there.")).toBeVisible();
 
-  await page.getByRole("link", { name: "Media", exact: true }).click();
+  await page.getByRole("link", { name: /^Media/ }).click();
   await expect(tileOf(page, "Rescue disk 7")).toContainText("210 KB, uploaded by alice");
   const machine = await people.elsewhere();
   const sent = await machine.get("/media/rescue-disk-7-x86_64/image.iso");

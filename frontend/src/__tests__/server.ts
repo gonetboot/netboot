@@ -3,6 +3,7 @@
 import { vi, type Mock } from "vitest";
 
 import type { Me } from "@/stores/session";
+import type { Status } from "@/stores/status";
 
 // A server for the tests, which gives each request the answer that the test has for it.
 
@@ -20,10 +21,21 @@ export const ALICE: Me = {
 export const NOBODY = { setup: { needed: false, open: false }, ways: [], refused: null, me: null };
 export const signedIn = (me: Partial<Me> = {}): object => ({ ...NOBODY, me: { ...ALICE, ...me } });
 
+// STATUS is what the menu asks for beside every page: a server that runs, and has nothing in it yet.
+export const STATUS: Status = {
+  counts: { machines: 0, groups: 0, networks: 0, boot_entries: 0, media: 0, templates: 0 },
+  http: { status: "listening", ports: [8080], why: "" },
+  tftp: { status: "listening", ports: [69], why: "" },
+  dhcp: { status: "off", ports: [], why: "", mode: "off", addresses: 0, in_use: 0 },
+  bootloaders: { all: 5, missing: 0 },
+};
+
 export type Answer = unknown | Response | ((body: unknown) => unknown);
 
 export interface Server {
-  asked: Mock<(request: string, body?: unknown) => void>; // "GET /auth", and what was sent with it
+  // "GET /auth", and what was sent with it. What the menu asks beside every page is left out: it would be in the way of
+  // every test that wants to know what a page asked last.
+  asked: Mock<(request: string, body?: unknown) => void>;
   answers: Record<string, Answer>; // by the same, and there to be changed on the way
 }
 
@@ -44,8 +56,8 @@ export function serve(answers: Record<string, Answer>): Server {
   vi.stubGlobal("fetch", async (url: string, { method, body, signal }: RequestInit) => {
     const request = `${method} ${url.replace("/api/v1", "")}`;
     const sent: unknown = typeof body === "string" ? JSON.parse(body) : (body ?? undefined);
-    if (sent === undefined) asked(request);
-    else asked(request, sent);
+    if (sent !== undefined) asked(request, sent);
+    else if (request !== "GET /status") asked(request);
     if (!(request in server.answers)) throw new TypeError("Failed to fetch");
     const found = server.answers[request];
     const answer: unknown =

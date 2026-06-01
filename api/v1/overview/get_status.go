@@ -1,0 +1,48 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package overview
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/services/listeners"
+	"github.com/gonetboot/netboot/services/settings"
+)
+
+// GetStatus is how many there are of everything, and whether what machines need of this
+// server runs. HTTP does, or nobody would have this answer.
+func (h *Handler) GetStatus(c *gin.Context) {
+	ctx := c.Request.Context()
+	n, err := h.overview.Counts(ctx)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	tftp, dhcpd := h.boot.Running()
+	body := status{
+		Counts: counts(*n),
+		HTTP:   service{Status: listeners.Listening, Ports: []int{h.port}},
+		TFTP:   newService(tftp),
+		DHCP:   dhcp{service: newService(dhcpd), Mode: h.settings.Now().DHCP},
+	}
+	body.Bootloaders.All, body.Bootloaders.Missing = h.overview.Bootloaders()
+	if body.DHCP.Mode == settings.DHCPServer {
+		if body.DHCP.InUse, body.DHCP.Addresses, err = h.networks.GivenOut(ctx); err != nil {
+			response.Fail(c, err)
+			return
+		}
+	}
+	response.OK(c, body)
+}

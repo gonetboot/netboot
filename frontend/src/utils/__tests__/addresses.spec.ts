@@ -2,7 +2,18 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addressOf, between, blockOf, fromTo, holds, lastOf, listensAt, numberOf, split } from "@/utils/addresses";
+import {
+  addressOf,
+  between,
+  blockOf,
+  endOf,
+  fromTo,
+  holds,
+  lastOf,
+  listensAt,
+  numberOf,
+  split,
+} from "@/utils/addresses";
 
 describe("addresses", () => {
   it("are numbers that follow on one another", () => {
@@ -71,5 +82,11 @@ describe("where something listens", () => {
   it("can be one of them only", () => {
     expect(listensAt("10.20.0.5:67")).toEqual({ port: "67", only: "10.20.0.5" });
     expect(listensAt("[fd00::5]:69")).toEqual({ port: "69", only: "[fd00::5]" });
+  });
+});
+
+describe("a MAC", () => {
+  it("is told apart by its end", () => {
+    expect(endOf("9c:6b:00:1e:42:a7")).toBe("1e:42:a7");
   });
 });

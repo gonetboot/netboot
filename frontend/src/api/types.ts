@@ -12,6 +12,15 @@ export interface Named {
   name: string;
 }
 
+// A part of this server that machines ask for something, as it is in truth and whatever the settings say.
+export interface Service {
+  status: "off" | "starting" | "listening" | "failed";
+  why: string; // it does not run although it is meant to, in words
+}
+
+// How it answers DHCP: not at all, beside another server that does, or in place of one.
+export type DhcpMode = "off" | "proxy" | "server";
+
 // What a machine would be sent when it boots. What installs nothing by itself has no answer file.
 export interface Sent {
   script: SentFile;

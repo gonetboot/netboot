@@ -8,7 +8,10 @@ export interface Part {
   name: string;
   icon: string; // of Bootstrap's
   colour: string; // of _tokens.scss
+  counts?: Counted; // how many of these there are is said beside it
 }
+
+export type Counted = "machines" | "groups" | "networks" | "boot_entries" | "media" | "templates";
 
 export interface Parts {
   title?: string;
@@ -20,17 +23,17 @@ export const MENU: Parts[] = [
   {
     title: "Fleet",
     parts: [
-      { to: "machines", name: "Machines", icon: "hdd-stack", colour: "slate" },
-      { to: "groups", name: "Groups", icon: "collection", colour: "violet" },
-      { to: "networks", name: "Networks", icon: "diagram-3", colour: "teal" },
+      { to: "machines", name: "Machines", icon: "hdd-stack", colour: "slate", counts: "machines" },
+      { to: "groups", name: "Groups", icon: "collection", colour: "violet", counts: "groups" },
+      { to: "networks", name: "Networks", icon: "diagram-3", colour: "teal", counts: "networks" },
     ],
   },
   {
     title: "What they boot",
     parts: [
-      { to: "boot-entries", name: "Boot entries", icon: "power", colour: "orange" },
-      { to: "media", name: "Media", icon: "disc", colour: "gold" },
-      { to: "templates", name: "Templates", icon: "file-earmark-code", colour: "green" },
+      { to: "boot-entries", name: "Boot entries", icon: "power", colour: "orange", counts: "boot_entries" },
+      { to: "media", name: "Media", icon: "disc", colour: "gold", counts: "media" },
+      { to: "templates", name: "Templates", icon: "file-earmark-code", colour: "green", counts: "templates" },
     ],
   },
 ];

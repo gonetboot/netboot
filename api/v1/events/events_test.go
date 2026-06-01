@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gonetboot/netboot/app/apptest"
+	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -93,4 +94,36 @@ func TestWhatCannotBeLookedForIsRefused(t *testing.T) {
 		answer := apptest.Read[response.ErrorBody](viewer.Get("/api/v1/events?" + query).Is(400))
 		check.Contains(t, answer.Error, words)
 	}
+}
+
+func TestInstallsAreCountedByDay(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	viewer := server.As(models.RoleViewer)
+	read := func(query string) body {
+		t.Helper()
+		return apptest.Read[body](viewer.Get("/api/v1/installs/days" + query).Is(200))
+	}
+	before := read("")
+	check.Equal(t, "how many days, and what is usual before there was one", []any{len(before["days"].(list)), before["usual_minutes"]}, []any{30, nil})
+
+	web01, debian := seed.Machine(t, server.DB, "web01"), seed.Entry(t, server.DB, "Debian 13")
+	now := db.Now()
+	for _, took := range []time.Duration{20 * time.Second, 7*time.Minute + 40*time.Second, 9 * time.Minute} {
+		seed.Install(t, server.DB, web01, debian, func(i *models.Install) {
+			i.StartedAt, i.EndedAt, i.Outcome = now.Add(-took), &now, models.OutcomeFinished
+		})
+	}
+	seed.Install(t, server.DB, web01, debian, func(i *models.Install) { i.EndedAt, i.Outcome = &now, models.OutcomeStopped })
+	viewer.Survive("GET", "/api/v1/installs/days", nil)
+	for _, zone := range []string{"Asia/Kolkata", "Pacific/Honolulu"} {
+		after := read("?time_zone=" + zone)
+		in := check.Must[*time.Location](t)(time.LoadLocation(zone))
+		today := body{"date": now.In(in).Format(time.DateOnly), "finished": 3.0, "stopped": 1.0}
+		check.Equal(t, "today in "+zone, after["days"].(list)[29], any(today))
+		check.Equal(t, "what is usual", after["usual_minutes"], any(8.0))
+	}
+
+	answer := apptest.Read[response.ErrorBody](viewer.Get("/api/v1/installs/days?time_zone=EST5EDT4").Is(400))
+	check.Contains(t, answer.Error, `"EST5EDT4" is no time zone.`)
 }

@@ -43,7 +43,7 @@ var Kinds = []models.EventKind{
 }
 
 // Event is something that happened, with the machine as it is now. There is none when nobody
-// has added it.
+// has added it. One that somebody added since it asked is known by now.
 type Event struct {
 	models.Event
 	Machine *states.Machine
@@ -77,14 +77,43 @@ func (s *Service) Read(ctx context.Context, look Look) (events []Event, more boo
 		is[fleet.Machines[i].ID] = &fleet.Machines[i]
 	}
 	more = len(rows) > look.Limit
-	events = make([]Event, min(len(rows), look.Limit))
+	rows = rows[:min(len(rows), look.Limit)]
+	added, err := s.added(ctx, rows)
+	if err != nil {
+		return nil, false, err
+	}
+	events = make([]Event, len(rows))
 	for i := range events {
 		events[i].Event = rows[i]
 		if id := rows[i].MachineID; id != nil {
 			events[i].Machine = is[*id]
+		} else {
+			events[i].Machine = is[added[rows[i].MAC]]
 		}
 	}
 	return events, more, nil
+}
+
+// added finds the machines that asked before somebody had added them, by their MAC.
+func (s *Service) added(ctx context.Context, rows []models.Event) (map[models.MAC]uint64, error) {
+	var macs []models.MAC
+	for _, row := range rows {
+		if row.MachineID == nil {
+			macs = append(macs, row.MAC)
+		}
+	}
+	if len(macs) == 0 {
+		return nil, nil
+	}
+	var known []models.Interface
+	if err := s.db.WithContext(ctx).Select("mac", "machine_id").Where("mac IN ?", macs).Find(&known).Error; err != nil {
+		return nil, err
+	}
+	of := make(map[models.MAC]uint64, len(known))
+	for _, one := range known {
+		of[one.MAC] = one.MachineID
+	}
+	return of, nil
 }
 
 // newest is the last events that somebody looks for.

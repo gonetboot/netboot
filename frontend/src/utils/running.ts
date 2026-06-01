@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import type { Service } from "@/api/types";
+import { listed } from "@/utils/words";
+
+// What is said of a part of this server that is meant to run and does not.
+
+export interface Failed {
+  name: string;
+  means: string; // for the machines, in a few words
+  why: string;
+  still: string; // what goes on all the same, or does not
+}
+
+const TFTP = {
+  name: "TFTP",
+  means: "Machines cannot fetch their bootloader",
+  still: "Machines that boot by HTTP still start, and what is installing carries on.",
+};
+const DHCP = {
+  name: "DHCP",
+  means: "Machines are not told where to boot",
+  still: "Until it runs, this server tells no machine where to boot.",
+};
+
+export function notRunning({ tftp, dhcp }: { tftp: Service; dhcp: Service }): Failed[] {
+  const all: [Service, Omit<Failed, "why">][] = [
+    [tftp, TFTP],
+    [dhcp, DHCP],
+  ];
+  return all.flatMap(([{ status, why }, about]) => (status === "failed" ? [{ ...about, why }] : []));
+}
+
+// are begins a sentence about them: TFTP is, or TFTP and DHCP are.
+export const are = (failed: Failed[]): string =>
+  `${listed(failed.map(({ name }) => name))} ${failed.length > 1 ? "are" : "is"}`;

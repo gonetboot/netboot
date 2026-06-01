@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import net, { type AddressInfo } from "node:net";
+import path from "node:path";
+
 import { expect, test as base, type APIRequestContext, type PlaywrightWorkerArgs } from "@playwright/test";
 
 import { signedInWith } from "./alice";
@@ -23,7 +28,20 @@ interface People {
   elsewhere: (place?: Place) => Promise<APIRequestContext>;
 }
 
-export const test = base.extend<{ people: People }>({
+// ownServer starts a server that only this test uses, and gives its address. Nobody has set it up. It is for what is about
+// everything on a server, which the other tests would not leave alone. What it is given is set besides the usual.
+type OwnServer = (settings?: Record<string, string>) => Promise<string>;
+
+async function freePort(): Promise<number> {
+  const server = net.createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
+export const test = base.extend<{ people: People; ownServer: OwnServer }>({
   people: async ({ playwright, baseURL, browserName, context }, use) => {
     const places: APIRequestContext[] = [];
     async function elsewhere(place: Place = {}): Promise<APIRequestContext> {
@@ -52,5 +70,30 @@ export const test = base.extend<{ people: People }>({
 
     await use({ add, become, elsewhere });
     await Promise.all(places.map((place) => place.dispose()));
+  },
+
+  ownServer: async ({}, use) => {
+    const servers: ChildProcess[] = [];
+    await use(async (settings = {}) => {
+      const addr = `127.0.0.1:${await freePort()}`;
+      const more = Object.entries(settings).map(([name, value]) => `${name}=${value}`);
+      const stdio = ["ignore", "ignore", "inherit"] as const;
+      servers.push(
+        spawn(process.execPath, [path.join(import.meta.dirname, "server.mjs"), addr, ...more], { stdio: [...stdio] }),
+      );
+      const answers = (): Promise<boolean> =>
+        fetch(`http://${addr}/health`)
+          .then(({ ok }) => ok)
+          .catch(() => false);
+      await expect.poll(answers, { message: "the server answers" }).toBe(true);
+      return `http://${addr}`;
+    });
+    await Promise.all(
+      servers.map(async (server) => {
+        const ended = once(server, "exit");
+        server.kill("SIGTERM");
+        await ended;
+      }),
+    );
   },
 });

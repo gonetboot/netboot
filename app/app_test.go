@@ -33,8 +33,10 @@ import (
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/history"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -81,6 +83,45 @@ func TestMetrics(t *testing.T) {
 	closed.Get("/metrics").Is(http.StatusUnauthorized)
 	closed.With("Authorization", "Bearer another").Get("/metrics").Is(http.StatusUnauthorized)
 	closed.With("Authorization", "Bearer a token").Get("/metrics").Is(http.StatusOK)
+}
+
+func TestTheMetricsSayHowTheMachinesAreDoing(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t, func(c *config.Config) {
+		c.DataDir = t.TempDir()
+		c.Settings = map[string]string{"TFTP_ADDR": "127.0.0.1:0", "DHCP_MODE": "server", "DHCP_ADDR": "192.0.2.1:0", "DHCP_SERVER_IP": "10.20.0.5"}
+	})
+	client := server.Client()
+	read := func() string { return string(client.Get("/metrics").Is(http.StatusOK).Body) }
+	debian, ended := seed.Entry(t, server.DB, "Debian 13"), db.Now()
+	seed.Install(t, server.DB, seed.Machine(t, server.DB, "web01"), debian, func(i *models.Install) { i.EndedAt, i.Outcome = &ended, models.OutcomeStopped })
+	seed.Install(t, server.DB, seed.Machine(t, server.DB, "web02", func(m *models.Machine) { m.BootEntryID = &debian.ID }), debian)
+	got := read()
+	for _, want := range []string{
+		`netboot_machines{state="nothing"} 1`, `netboot_machines{state="booting"} 1`, `netboot_machines{state="installed"} 0`,
+		`netboot_installs_total{outcome="stopped"} 1`, `netboot_installs_total{outcome="finished"} 0`, `netboot_strangers 0`,
+	} {
+		check.Contains(t, got, want)
+	}
+	check.Lacks(t, got, "netboot_service_up{") // of what nobody has started
+
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.App.Run(ctx) }()
+	for began := time.Now(); !strings.Contains(got, `netboot_service_up{service="tftp"} 1`) || !strings.Contains(got, `netboot_service_up{service="dhcp"} 0`); got = read() {
+		check.True(t, "it runs", time.Since(began) < 10*time.Second)
+		time.Sleep(time.Millisecond)
+	}
+
+	pool, err := server.DB.DB()
+	check.OK(t, err)
+	check.OK(t, pool.Close())
+	got = read()
+	check.Contains(t, got, `netboot_service_up{service="tftp"} 1`)
+	check.Contains(t, got, `netboot_http_requests_total{`)
+	check.Lacks(t, got, "netboot_machines{")
+	stop()
+	check.OK(t, <-done)
 }
 
 func TestEveryAnswerSaysWhatABrowserMayDoWithIt(t *testing.T) {
@@ -253,6 +294,28 @@ func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 
 	check.OK(t, gdb.Model(&models.Setting{}).Where("name = ?", "library.given").Update("value", "?").Error)
 	check.Fails(t, server.Run(t.Context()), "put in the starter files")
+}
+
+func TestARunningServerForgetsWhatHappenedLongAgo(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	server, err := app.New(t.Context(), config.Config{Addr: freeAddress(t)}, bare, gdb, testsupport.Logger(), &logbook.Book{})
+	check.OK(t, err)
+	check.OK(t, gdb.Create(&models.Event{At: db.Now().Add(-2 * history.KeptFor), Kind: models.EventStranger}).Error)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx) }()
+
+	left := int64(1)
+	for range 100 {
+		if check.OK(t, gdb.Model(&models.Event{}).Count(&left).Error); left == 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	check.Equal(t, "what is left of it", left, int64(0))
+	stop()
+	check.OK(t, <-done)
 }
 
 func answers(t *testing.T, addr string) error {

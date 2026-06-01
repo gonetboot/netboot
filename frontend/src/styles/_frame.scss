@@ -194,6 +194,40 @@
   }
 }
 
+// What is wrong with the server, on every page for as long as it is.
+.nb-alarm {
+  display: flex;
+  align-items: center;
+  gap: px(9);
+  margin-bottom: px(8);
+  padding: px(10) px(12);
+  border-radius: px(13);
+  background: var(--nb-bad);
+  color: var(--nb-bad-t);
+  font-size: px(13.5);
+  font-weight: 700;
+  line-height: 1.25;
+  > .bi {
+    flex: none;
+    font-size: px(17);
+  }
+  .nb-side & {
+    @include media-breakpoint-down(lg) {
+      justify-content: center;
+      width: px(46);
+      height: px(46);
+      padding: 0;
+      border-radius: px(14);
+      > span {
+        @include only-heard;
+      }
+    }
+  }
+  .nb-window-in > & {
+    margin-bottom: px(18);
+  }
+}
+
 // ---- on a phone: the four pages that are used most, and the rest behind More
 
 .nb-dock {
@@ -230,6 +264,14 @@
     height: px(42);
     border-radius: px(11);
     font-size: px(20);
+  }
+  .nb-mark {
+    --nb-ring: var(--nb-side);
+    top: px(-6);
+    right: calc(50% - #{px(28)});
+    width: px(20);
+    height: px(20);
+    font-size: px(13);
   }
   .active {
     color: var(--nb-ink);

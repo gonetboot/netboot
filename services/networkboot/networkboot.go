@@ -203,7 +203,12 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 	if err := s.o.DB.WithContext(ctx).Model(&models.Network{}).Where("range_from IS NOT NULL").Count(&ranges).Error; err != nil {
 		return nil, err
 	}
-	return &State{
-		Address: s.found(ctx), GivesOut: ranges > 0, TFTP: s.listeners.State(tftpName), DHCP: s.listeners.State(dhcpName),
-	}, nil
+	state := &State{Address: s.found(ctx), GivesOut: ranges > 0}
+	state.TFTP, state.DHCP = s.Running()
+	return state, nil
+}
+
+// Running is whether each of them runs, which is known at once and also without the database.
+func (s *Service) Running() (tftp, dhcp listeners.State) {
+	return s.listeners.State(tftpName), s.listeners.State(dhcpName)
 }

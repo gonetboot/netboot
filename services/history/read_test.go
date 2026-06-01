@@ -149,6 +149,11 @@ func TestWhatHappenedComesWithTheMachineAsItIsNow(t *testing.T) {
 	check.Equal(t, "so there is only its MAC", events[0].MAC, models.MAC("9c:6b:00:1e:42:a7"))
 	is := events[1].Machine
 	check.Equal(t, "the other", []any{is.ID, is.Name, is.Icon, is.State}, []any{web01.ID, "web01", "debian", states.Booting})
+
+	web02 := seed.Machine(t, gdb, "web02", seed.On("eno1", "9c:6b:00:1e:42:a7", "10.20.0.22"))
+	events, _, err = reader(gdb).Read(t.Context(), history.Look{Limit: 10})
+	check.OK(t, err)
+	check.Equal(t, "which one it was, once somebody has added it", events[0].Machine.ID, web02.ID)
 }
 
 func TestReadingWhatHappenedSaysWhenItCannot(t *testing.T) {
@@ -159,6 +164,11 @@ func TestReadingWhatHappenedSaysWhenItCannot(t *testing.T) {
 
 	testsupport.FaultsIn(t, gdb).Each(t, func() error {
 		_, _, err := reader(gdb).Read(t.Context(), history.Look{GroupID: web.ID, Limit: 5})
+		return err
+	})
+	happened(t, gdb, models.EventStranger, nil)
+	testsupport.FaultsIn(t, gdb).Each(t, func() error {
+		_, _, err := reader(gdb).Read(t.Context(), history.Look{Limit: 5})
 		return err
 	})
 }

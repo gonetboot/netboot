@@ -7,13 +7,16 @@ import type { Load } from "@/composables/useLoad";
 import { useNow } from "@/composables/useNow";
 
 // The last that happened to the machines of a group.
-defineProps<{ of: Load<MachineEvent[]> }>();
+defineProps<{ of: Load<MachineEvent[]>; group: number }>();
 
 const now = useNow();
 </script>
 
 <template>
   <BaseTile title="Lately">
+    <template v-if="of.data.value?.length" #end>
+      <RouterLink :to="{ name: 'group-activity', params: { id: group } }">All of it</RouterLink>
+    </template>
     <ul v-if="of.data.value?.length" class="nb-rows nb-rows-tight">
       <EventRow v-for="event in of.data.value" :key="event.id" :event="event" :now="now" />
     </ul>

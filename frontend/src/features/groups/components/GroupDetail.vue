@@ -177,7 +177,7 @@ function deleted(): void {
             "
           />
         </BaseTile>
-        <LatelyTile :of="lately" />
+        <LatelyTile :of="lately" :group="group.id" />
       </div>
     </div>
     <template #picture><FolderPicture :machines="group.machines" /></template>
@@ -195,7 +195,7 @@ function deleted(): void {
             : "They may boot from the network."
         }}
       </BaseTile>
-      <LatelyTile :of="lately" />
+      <LatelyTile :of="lately" :group="group.id" />
     </div>
   </div>
   <AskToBoot

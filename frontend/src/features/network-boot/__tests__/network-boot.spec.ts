@@ -214,10 +214,11 @@ describe("answering DHCP", () => {
 
 describe("what does not run", () => {
   const TAKEN = "Something else on this server already uses port 69. Stop the other program, or choose another port.";
+  const STILL = "Machines that boot by HTTP still start, and what is installing carries on.";
 
   it("says why, and can be tried again", async () => {
     const page = await open(boot({}, { tftp: failed(TAKEN) }));
-    expect(need(page)).toEqual(["TFTP is not running", `${TAKEN} Machines that boot by HTTP still start.`]);
+    expect(need(page)).toEqual(["TFTP is not running", `${TAKEN} ${STILL}`]);
     expect(page.app.get(".nb-need a").attributes("href")).toBe("/settings/logs");
     expect(fold(page).open, "where it can be given another port").toBe(true);
 
@@ -240,7 +241,7 @@ describe("what does not run", () => {
     const page = await open(boot({ dhcp_mode: "proxy" }, { tftp: may(69), dhcp: may(67) }));
     expect(need(page)).toEqual([
       "TFTP and DHCP are not running",
-      "TFTP: Netboot is not allowed to listen on port 69. Machines that boot by HTTP still start.",
+      `TFTP: Netboot is not allowed to listen on port 69. ${STILL}`,
       "DHCP: Netboot is not allowed to listen on port 67. Until it runs, this server tells no machine where to boot.",
     ]);
   });

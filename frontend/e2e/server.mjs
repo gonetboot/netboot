@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The server that the tests in a browser use: the one that make build has built, on a new database, in a folder that is
-// not there any more afterwards. Playwright starts it (playwright.config.ts) and stops it.
+// not there any more afterwards: node server.mjs 127.0.0.1:18083 [company=file] [NAME=value …]. Playwright starts one for
+// each browser (playwright.config.ts) and stops it, and so does a test that needs one of its own (ownServer in test.ts).
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -17,18 +18,22 @@ if (!fs.existsSync(binary)) {
   process.exit(1);
 }
 
-const [, , addr, company] = process.argv;
+const [, , addr, ...given] = process.argv;
+const { company, ...settings } = Object.fromEntries(given.map((one) => one.split(/=(.*)/s, 2)));
 
-// Who vouches for people that have no password here. They last for as long as their input does, which ends with this. Two
-// of them are told where a browser finds the server, and none asks it anything before somebody signs in.
-const providers = spawn("go", ["run", "./testsupport/providers", `http://${addr}`], {
-  cwd: path.resolve(import.meta.dirname, "../.."),
-  stdio: ["pipe", "pipe", "inherit"],
-});
-providers.on("exit", (code) => process.exit(code || 1));
-const [settings] = await once(createInterface(providers.stdout), "line");
-fs.mkdirSync(path.dirname(company), { recursive: true });
-fs.writeFileSync(company, settings);
+// Who vouches for people that have no password here, for a server that is to know somebody like that. How to ask them is
+// written to a file. They last for as long as their input does, which ends with this. Two of them are told where a browser
+// finds the server, and none asks it anything before somebody signs in.
+if (company) {
+  const providers = spawn("go", ["run", "./testsupport/providers", `http://${addr}`], {
+    cwd: path.resolve(import.meta.dirname, "../.."),
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  providers.on("exit", (code) => process.exit(code || 1));
+  const [told] = await once(createInterface(providers.stdout), "line");
+  fs.mkdirSync(path.dirname(company), { recursive: true });
+  fs.writeFileSync(company, told);
+}
 
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "netboot-e2e-"));
 fs.mkdirSync(path.join(folder, "data"));
@@ -43,7 +48,7 @@ const env = {
   DHCP_PROXY_ADDR: nobody,
   MEDIA_ALLOW_LOOPBACK: "true", // which is where the mirror is
 };
-const server = spawn(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ...env } });
+const server = spawn(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ...env, ...settings } });
 
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));
 server.on("exit", (code) => {

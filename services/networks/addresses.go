@@ -15,6 +15,7 @@ package networks
 
 import (
 	"context"
+	"encoding/binary"
 	"net/netip"
 	"time"
 
@@ -112,6 +113,33 @@ func (s *Service) Free(ctx context.Context, id uint64, near Near, n int) ([]neti
 		return nil, err
 	}
 	return book.Free(row, near, n), nil
+}
+
+// GivenOut is how many addresses there are to give out, on all networks together, and how many
+// of them somebody has.
+func (s *Service) GivenOut(ctx context.Context) (used, of int, err error) {
+	all, err := s.All(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, network := range all {
+		if !network.GivesOut() {
+			continue
+		}
+		of += number(network.RangeTo.Addr) - number(network.RangeFrom.Addr) + 1
+		for _, address := range network.Addresses {
+			if network.InRange(address.Address) {
+				used++
+			}
+		}
+	}
+	return used, of, nil
+}
+
+// number is an IPv4 address as the number that it is.
+func number(addr netip.Addr) int {
+	four := addr.As4()
+	return int(binary.BigEndian.Uint32(four[:]))
 }
 
 // PutBack has an address given out again that was set aside.

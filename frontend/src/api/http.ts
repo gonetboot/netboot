@@ -51,6 +51,16 @@ export function onAnswer(watcher: (answers: boolean) => void): () => void {
   return () => watchers.delete(watcher);
 }
 
+// Whoever wants to know that something was changed here. The frame does, because the menu says how many there are of
+// everything.
+const readers = new Set<() => void>();
+
+// onChange adds one, and gives back what removes it.
+export function onChange(reader: () => void): () => void {
+  readers.add(reader);
+  return () => readers.delete(reader);
+}
+
 function notReached(status: number): ApiError {
   watchers.forEach((watcher) => watcher(false));
   return new ApiError(status, NOT_REACHED);
@@ -92,6 +102,7 @@ async function ask<T>(method: string, url: string, body?: unknown, signal?: Abor
   if (read === null && FROM_A_PROXY.includes(answer.status)) throw notReached(answer.status);
   watchers.forEach((watcher) => watcher(true));
   if (!answer.ok) throw refusal(answer.status, (read ?? {}) as Refused);
+  if (method !== "GET") readers.forEach((reader) => reader());
   return read as T;
 }
 

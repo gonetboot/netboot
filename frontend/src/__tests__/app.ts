@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { vi } from "vitest";
 import { createMemoryHistory, type Router } from "vue-router";
 
-import { serve, type Answer, type Server } from "@/__tests__/server";
+import { serve, STATUS, type Answer, type Server } from "@/__tests__/server";
 import App from "@/App.vue";
 import { makeRouter } from "@/router";
 
@@ -29,7 +29,7 @@ export async function settled(): Promise<void> {
 
 // openApp opens the whole of it at an address, as a browser does, with a server that gives these answers.
 export async function openApp(address: string, answers: Record<string, Answer>): Promise<Opened> {
-  const server = serve(answers);
+  const server = serve({ "GET /status": STATUS, ...answers });
   const router = makeRouter(createMemoryHistory());
   await router.push(address);
   const app = mount(App, { global: { plugins: [router] }, attachTo: document.body });

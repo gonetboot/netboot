@@ -413,6 +413,32 @@ func TestAFreeAddressIsNearToOthers(t *testing.T) {
 	}
 }
 
+func TestHowManyAddressesThereAreToGiveOut(t *testing.T) {
+	h := start(t)
+	given := func() [2]int {
+		t.Helper()
+		used, of, err := h.GivenOut(t.Context())
+		check.OK(t, err)
+		return [2]int{used, of}
+	}
+	h.add(networks.NewNetwork{Name: "lab", Subnet: "10.30.0.0/24"})
+	check.Equal(t, "where none are", given(), [2]int{0, 0})
+	small := h.add(networks.NewNetwork{Name: "small", Subnet: "10.20.0.0/28", RangeFrom: "10.20.0.3", RangeTo: "10.20.0.12"})
+	large := h.add(networks.NewNetwork{Name: "large", Subnet: "10.40.0.0/16", RangeFrom: "10.40.0.250", RangeTo: "10.40.2.1"})
+	check.Equal(t, "of all networks, one of which is this server's", given(), [2]int{1, 10 + 264})
+
+	seed.Machine(t, h.db, "web01", seed.On("eno1", "02:00:00:00:00:01", "10.20.0.2"))
+	seed.Machine(t, h.db, "web02", seed.On("eno1", "02:00:00:00:00:02", "10.20.0.12"))
+	seed.Lease(t, h.db, small, "10.20.0.14", "9c:6b:00:1e:42:a7")
+	seed.Lease(t, h.db, large, "10.40.1.1", "9c:6b:00:1e:42:b1")
+	check.Equal(t, "with a machine and a lease among them", given(), [2]int{3, 274})
+
+	testsupport.FaultsIn(t, h.db).Each(t, func() error {
+		_, _, err := h.GivenOut(t.Context())
+		return err
+	})
+}
+
 func TestWhoeverGivesOutAddressesSeesWhatIsInUse(t *testing.T) {
 	h := start(t)
 	row := h.add(servers())

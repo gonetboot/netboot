@@ -7,14 +7,14 @@ import { STATES } from "@/content/states";
 import { wordFor } from "@/utils/machines";
 
 // A machine as it is met everywhere: what it boots and how it is doing, its name, and a word where one is needed. It leads
-// to its page, or is a button. One that is only named (bare) has no word.
-defineProps<{ machine: Machine; size?: "lg" | "xl"; button?: boolean; bare?: boolean }>();
+// to its page, or is a button. One that is only named (bare) has no word, and a page may know a better one.
+defineProps<{ machine: Machine; size?: "lg" | "xl"; button?: boolean; bare?: boolean; word?: string }>();
 </script>
 
 <template>
   <BaseApp
     :name="machine.name"
-    :word="bare ? '' : wordFor(machine)"
+    :word="bare ? '' : (word ?? wordFor(machine))"
     :tone="STATES[machine.state].tone"
     :to="button ? undefined : { name: 'machine', params: { id: machine.id } }"
     :button="button"

@@ -49,6 +49,9 @@ const (
 	OwnDisk    State = "own_disk" // it boots from its own disk, and nothing was installed on it from here
 )
 
+// States is every one of them.
+var States = []State{Nothing, Ready, CannotBoot, Booting, Installing, Silent, Stopped, Installed, OwnDisk}
+
 // NeedsSomebody reports whether nothing more comes of a machine until somebody looks after it.
 func (s State) NeedsSomebody() bool { return s == CannotBoot || s == Silent || s == Stopped }
 

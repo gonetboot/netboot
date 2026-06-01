@@ -60,12 +60,17 @@ func (g *Group) rank() int {
 
 // List is all of them: those first that somebody has to look after, then the largest.
 func (s *Service) List(ctx context.Context) ([]Group, error) {
-	var rows []models.Group
-	if err := withEntry(s.db.WithContext(ctx)).Find(&rows).Error; err != nil {
-		return nil, err
-	}
 	fleet, err := s.machines.All(ctx)
 	if err != nil {
+		return nil, err
+	}
+	return s.Of(ctx, fleet)
+}
+
+// Of is all of them, for whoever has all the machines already.
+func (s *Service) Of(ctx context.Context, fleet *states.Fleet) ([]Group, error) {
+	var rows []models.Group
+	if err := withEntry(s.db.WithContext(ctx)).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	in := map[uint64][]states.Machine{}

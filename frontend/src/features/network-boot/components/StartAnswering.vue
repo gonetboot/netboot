@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import AskWindow, { type Change } from "@/components/AskWindow.vue";
-import type { Mode } from "@/features/network-boot/api";
+import type { DhcpMode } from "@/api/types";
 import WiresPicture from "@/features/network-boot/components/WiresPicture.vue";
 
 // Asks before DHCP is answered, or answered more than before, because that reaches every machine on the network.
-defineProps<{ mode: Exclude<Mode, "off"> }>();
+defineProps<{ mode: Exclude<DhcpMode, "off"> }>();
 const emit = defineEmits<{ close: []; act: [] }>();
 
 const FROM_HERE: Change[] = [
@@ -18,7 +18,7 @@ const FROM_HERE: Change[] = [
 ];
 const STOPS = "Switch it off, and it stops at once";
 
-const WORDS: Record<Exclude<Mode, "off">, { title: string; why: string; act: string; will: Change[] }> = {
+const WORDS: Record<Exclude<DhcpMode, "off">, { title: string; why: string; act: string; will: Change[] }> = {
   proxy: {
     title: "Start answering DHCP?",
     why: "Every machine that asks to boot on this server’s networks hears from it from now on, besides whatever answers there already.",

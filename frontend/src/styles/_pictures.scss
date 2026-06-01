@@ -77,6 +77,11 @@
   .nb-hero & {
     background: var(--nb-tile);
   }
+  .nb-need & {
+    background: var(--nb-tile);
+    box-shadow: none;
+    color: var(--bs-secondary-color);
+  }
 }
 // Of what is being installed. It fills from the foot, and is pale as far as that has not come.
 .nb-ico-filling {
@@ -330,6 +335,7 @@
   > span:last-child {
     max-width: 100%;
     overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   small {
     display: block;
@@ -337,6 +343,12 @@
     font-size: px(13);
     font-weight: 600;
     white-space: nowrap;
+  }
+  @include media-breakpoint-down(sm) {
+    font-size: px(12.5);
+    small {
+      font-size: px(12);
+    }
   }
   .nb-word-danger {
     color: var(--nb-red-t);
@@ -358,7 +370,7 @@
   }
 }
 
-// A short name is never broken, though it may reach a little over its column.
+// A short name in one word is never broken, though it may reach a little over its column.
 .nb-app-short > span:last-child {
   max-width: none;
   white-space: nowrap;

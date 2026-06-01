@@ -3,7 +3,7 @@
 import BaseSquare from "@/components/BaseSquare.vue";
 import type { Part } from "@/content/menu";
 
-defineProps<{ part: Part; here?: boolean }>();
+defineProps<{ part: Part; here?: boolean; count?: number }>();
 </script>
 
 <template>
@@ -15,5 +15,6 @@ defineProps<{ part: Part; here?: boolean }>();
   >
     <BaseSquare :icon="part.icon" :colour="part.colour" />
     <span>{{ part.name }}</span>
+    <small v-if="count">{{ count.toLocaleString("en-US") }}</small>
   </RouterLink>
 </template>
