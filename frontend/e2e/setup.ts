@@ -15,6 +15,6 @@ test("the first minute of a server", async ({ page, browserName }) => {
   await page.getByLabel("Password again").fill(ALICE.password);
   await page.getByRole("button", { name: "Make the account" }).click();
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good .*, alice$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Welcome, alice");
   await page.context().storageState({ path: signedInWith(browserName) });
 });

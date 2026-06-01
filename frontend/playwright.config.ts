@@ -29,7 +29,7 @@ export default defineConfig({
     ];
   }),
   webServer: BROWSERS.map(({ name, addr }) => ({
-    command: `node e2e/server.mjs ${addr} ${companyOf(name)}`,
+    command: `node e2e/server.mjs ${addr} company=${companyOf(name)}`,
     url: `http://${addr}/health`,
     gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5000 },
   })),
