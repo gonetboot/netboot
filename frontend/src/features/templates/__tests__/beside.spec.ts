@@ -51,8 +51,8 @@ async function button(page: Opened, name: string, detail = 1): Promise<void> {
   await settled();
 }
 async function find(page: Opened, words: string): Promise<void> {
-  await page.app.get(".nb-find input").setValue(words);
-  await page.app.get(".nb-find input").trigger("keydown", { key: "Enter" });
+  await page.app.get(".nb-beside .nb-find input").setValue(words);
+  await page.app.get(".nb-beside .nb-find input").trigger("keydown", { key: "Enter" });
 }
 const edit = (line: number, ...lines: string[]): Edit => ({ line, remove: 0, lines, found: line });
 
@@ -94,7 +94,10 @@ describe("the directives", () => {
     expect(beside(page)).toContain("Nothing here is about “bees”.");
     await find(page, "installer");
     await button(page, "Install mode and source1 of 2");
-    expect([page.app.get<HTMLInputElement>(".nb-find input").element.value, items(page).length]).toEqual(["", 2]);
+    expect([page.app.get<HTMLInputElement>(".nb-beside .nb-find input").element.value, items(page).length]).toEqual([
+      "",
+      2,
+    ]);
   });
 
   it("go into the file at once, where there is nothing to say about them", async () => {

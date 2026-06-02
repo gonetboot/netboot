@@ -108,7 +108,7 @@ const remove = (system: System): Promise<void> =>
 </script>
 
 <template>
-  <PageHeader title="Media" lead="The systems this server can hand out, and the ones it can get.">
+  <PageHeader find title="Media" lead="The systems this server can hand out, and the ones it can get.">
     <button v-if="may && shop.data.value" type="button" class="btn btn-primary" @click="getting = {}">
       Upload an image
     </button>

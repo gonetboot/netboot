@@ -17,7 +17,7 @@ usePageTitle(computed(() => template.data.value?.name ?? ""));
 </script>
 
 <template>
-  <PageBack :to="{ name: 'templates' }">Templates</PageBack>
+  <PageBack :to="{ name: 'templates' }" find>Templates</PageBack>
   <BaseLoaded v-slot="{ data }" :of="template" what="the template">
     <TemplateDetail :template="data" :read="template.load" @saved="(now) => (template.data.value = now)" />
   </BaseLoaded>

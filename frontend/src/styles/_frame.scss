@@ -292,6 +292,7 @@
   min-height: px(44);
   padding-bottom: px(6);
   @include media-breakpoint-down(sm) {
+    position: relative;
     gap: px(10);
     > .btn {
       flex: 1 0 auto;
@@ -310,11 +311,114 @@
     color: var(--nb-mut);
     font-size: px(16);
   }
+  // Narrower than that, the search goes under the title.
   @include media-breakpoint-down(lg) {
     flex-basis: 0;
+    &:has(~ .nb-search) {
+      flex-basis: 100%;
+    }
   }
   @include media-breakpoint-down(sm) {
     flex-basis: 100%;
+  }
+  // The way back to a list leaves room beside it on any screen.
+  .nb-head-back > & {
+    @include media-breakpoint-down(lg) {
+      flex-basis: auto;
+    }
+  }
+}
+
+// ---- the search, which answers under its field
+
+.nb-search {
+  position: relative;
+  flex: none;
+  width: px(280);
+  box-shadow: var(--nb-shade);
+  kbd {
+    padding: px(2) px(7);
+    border-radius: px(6);
+    background: var(--nb-soft);
+    color: var(--nb-mut);
+    font: 600 px(12) / 1.4 var(--bs-body-font-family);
+  }
+  > button {
+    display: grid;
+    place-items: center;
+    width: px(28);
+    height: px(28);
+    margin-right: px(-8);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--nb-ink);
+    font-size: px(12);
+    &:hover {
+      background: var(--nb-soft);
+    }
+  }
+  @include media-breakpoint-down(lg) {
+    flex: 1 1 px(150);
+    width: auto;
+    min-width: 0;
+    kbd {
+      display: none;
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    position: static; // what is found goes from one edge of the head to the other
+    gap: px(8);
+    padding: 0 px(14);
+    .nb-head:has(> .btn ~ .btn) & {
+      flex-basis: 100%;
+    }
+  }
+}
+.nb-answer {
+  position: absolute;
+  z-index: 14;
+  top: calc(100% + #{px(10)});
+  right: 0;
+  width: px(480);
+  max-height: calc(100dvh - #{px(140)});
+  padding: px(10);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: px(24);
+  background: var(--nb-tile);
+  box-shadow: var(--nb-float);
+  color: var(--nb-ink);
+  .nb-answer-of {
+    padding: px(10) px(12) px(4);
+    color: var(--nb-mut);
+    font-size: px(13);
+    font-weight: 600;
+  }
+  .nb-row {
+    margin: 0;
+    padding: px(8) px(12);
+    &[aria-selected="true"] {
+      background: var(--nb-soft);
+    }
+  }
+  mark {
+    padding: 0;
+    border-radius: px(3);
+    background: var(--nb-on-g);
+    color: inherit;
+  }
+  @include media-breakpoint-down(lg) {
+    width: max(100%, #{px(400)});
+  }
+  @include media-breakpoint-down(sm) {
+    left: 0;
+    width: auto;
+    .nb-row {
+      flex-wrap: nowrap;
+      min-height: px(44);
+    }
   }
 }
 .nb-hero {

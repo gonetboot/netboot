@@ -20,7 +20,7 @@ usePageTitle(computed(() => group.data.value?.name ?? ""));
 </script>
 
 <template>
-  <PageBack :to="{ name: 'group', params: { id } }">{{ group.data.value?.name ?? "Group" }}</PageBack>
+  <PageBack find :to="{ name: 'group', params: { id } }">{{ group.data.value?.name ?? "Group" }}</PageBack>
   <BaseLoaded v-slot="{ data }" :of="group" what="the group">
     <PageHeader title="What happened" :lead="`To the machines in ${data.name}, kept for 90 days.`" />
     <EventDays :of="its" whose="one of its machines" />

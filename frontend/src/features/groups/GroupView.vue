@@ -21,7 +21,7 @@ usePageTitle(computed(() => group.data.value?.name ?? ""));
 </script>
 
 <template>
-  <PageBack :to="{ name: 'groups' }">Groups</PageBack>
+  <PageBack find :to="{ name: 'groups' }">Groups</PageBack>
   <BaseLoaded v-slot="{ data }" :of="group" what="the group">
     <GroupDetail :group="data" :lately="lately" @changed="read" />
   </BaseLoaded>

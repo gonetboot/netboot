@@ -704,7 +704,7 @@ describe("what else can be done with a boot entry", () => {
 describe("a boot entry to a viewer", () => {
   const look = async (id: number, more: Record<string, Answer> = {}): Promise<Opened> => {
     const page = await open(`/boot-entries/${id}`, { "GET /auth": signedIn({ role: "viewer" }), ...more });
-    expect(page.app.find("main :is(form, input, .dropdown)").exists()).toBe(false);
+    expect(page.app.find("main :is(form, input, .dropdown):not([role=search] *)").exists()).toBe(false);
     return page;
   };
   const facts = (page: Opened): Record<string, string> =>

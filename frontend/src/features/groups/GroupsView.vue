@@ -23,7 +23,7 @@ const adding = ref(false);
 </script>
 
 <template>
-  <PageHeader title="Groups" lead="Machines that boot the same thing, set in one place.">
+  <PageHeader find title="Groups" lead="Machines that boot the same thing, set in one place.">
     <button v-if="may" type="button" class="btn btn-primary" @click="adding = true">Add group</button>
   </PageHeader>
   <BaseLoaded v-slot="{ data }" :of="groups" what="the groups">

@@ -132,8 +132,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <PageHeader title="Machines">
-    <BaseSegments v-model="look" label="How to show them" :segments="LOOKS" />
+  <PageHeader find title="Machines">
+    <template #tools><BaseSegments v-model="look" label="How to show them" :segments="LOOKS" /></template>
     <RouterLink v-if="may" class="btn btn-primary" :to="adding('')">Add machine</RouterLink>
   </PageHeader>
   <div v-if="all.length || strangers.data.value?.length || asked" class="nb-over-list nb-over-list-row">

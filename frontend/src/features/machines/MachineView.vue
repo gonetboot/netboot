@@ -36,7 +36,7 @@ usePageTitle(computed(() => page.data.value?.machine.name ?? ""));
 </script>
 
 <template>
-  <PageBack :to="{ name: 'machines' }">Machines</PageBack>
+  <PageBack find :to="{ name: 'machines' }">Machines</PageBack>
   <BaseLoaded v-slot="{ data }" :of="page" what="the machine">
     <MachineDetail :of="data" @changed="page.load" />
   </BaseLoaded>

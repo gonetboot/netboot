@@ -19,7 +19,7 @@ usePageTitle(computed(() => entry.data.value?.name ?? ""));
 </script>
 
 <template>
-  <PageBack :to="{ name: 'boot-entries' }">Boot entries</PageBack>
+  <PageBack find :to="{ name: 'boot-entries' }">Boot entries</PageBack>
   <BaseLoaded v-slot="{ data }" :of="entry" what="the boot entry">
     <EntryDetail :entry="data" @changed="entry.load" />
   </BaseLoaded>

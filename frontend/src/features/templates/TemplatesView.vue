@@ -43,8 +43,8 @@ const open = ref<"add" | "starters" | null>(null);
 </script>
 
 <template>
-  <PageHeader title="Templates" lead="The answers installers ask for, so that nobody has to sit at the screen.">
-    <BaseSegments v-model="show" label="What to show" :segments="segments" />
+  <PageHeader title="Templates" lead="The answers installers ask for, so that nobody has to sit at the screen." find>
+    <template #tools><BaseSegments v-model="show" label="What to show" :segments="segments" /></template>
     <template v-if="may">
       <button type="button" class="btn btn-tile" @click="open = 'starters'">Starter files</button>
       <button type="button" class="btn btn-primary" @click="open = 'add'">

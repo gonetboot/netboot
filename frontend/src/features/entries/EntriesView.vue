@@ -39,7 +39,11 @@ const adding = ref(false);
 </script>
 
 <template>
-  <PageHeader title="Boot entries" lead="What a machine can be told to boot: systems to install, and tools to start.">
+  <PageHeader
+    find
+    title="Boot entries"
+    lead="What a machine can be told to boot: systems to install, and tools to start."
+  >
     <button v-if="may" type="button" class="btn btn-primary" @click="adding = true">Add boot entry</button>
   </PageHeader>
   <BaseLoaded v-slot="{ data }" :of="entries" what="the boot entries">

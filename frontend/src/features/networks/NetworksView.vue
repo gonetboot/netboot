@@ -23,7 +23,7 @@ const adding = ref(false);
 </script>
 
 <template>
-  <PageHeader title="Networks" lead="The addresses your machines have. Each square is one.">
+  <PageHeader find title="Networks" lead="The addresses your machines have. Each square is one.">
     <button v-if="may" type="button" class="btn btn-primary" @click="adding = true">Add network</button>
   </PageHeader>
   <BaseLoaded v-slot="{ data }" :of="networks" what="the networks">
