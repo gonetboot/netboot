@@ -18,6 +18,8 @@
 #   mirror_host  e.g. deb.debian.org       (default: deb.debian.org), or none, which
 #                installs only what is on the disc that the installer came from
 #   mirror_path  e.g. /debian              (default: /debian)
+#   security_host   where its updates are, e.g. archive.debian.org for a release that
+#                gets no more of them      (default: security.debian.org)
 #   proxy        e.g. http://10.0.0.8:3128 (default: none)
 #   packages     extra packages, space separated
 #   post_kernel_options   kernel arguments for the installed system
@@ -51,7 +53,7 @@ d-i mirror/http/directory string {{ mirror_path | default("/debian") }}
 d-i mirror/http/proxy string {{ proxy | default("") }}
 
 d-i apt-setup/services-select multiselect security, updates
-d-i apt-setup/security_host string security.debian.org
+d-i apt-setup/security_host string {{ security_host | default("security.debian.org") }}
 d-i apt-setup/contrib boolean true
 d-i apt-setup/non-free boolean true
 d-i apt-setup/non-free-firmware boolean true

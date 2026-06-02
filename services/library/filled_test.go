@@ -294,11 +294,14 @@ func TestDebianInstallsWhatIsOnItsDisc(t *testing.T) {
 	l := open(t)
 	off := l.starter("debian-preseed", told{"mirror_host": "none"})
 	l.has("without a mirror", off, "\nd-i apt-setup/use_mirror boolean false\n", "\nd-i apt-setup/no_mirror boolean true\n", "\nd-i apt-setup/services-select multiselect\n", " ca-certificates wget xfsprogs\n")
-	l.hasNot("without a mirror", off, "d-i mirror/", "security.debian.org", "curl xfsprogs")
+	l.hasNot("without a mirror", off, "d-i mirror/", "apt-setup/security_host", "curl xfsprogs")
 	for host, said := range map[string]told{"deb.debian.org": nil, "mirror.lab.example": {"mirror_host": "mirror.lab.example"}} {
 		text := l.starter("debian-preseed", said)
 		l.has("with one", text, "\nd-i mirror/http/hostname string "+host+"\n", "\nd-i apt-setup/services-select multiselect security, updates\n", " ca-certificates curl xfsprogs\n")
 		l.hasNot("with one", text, "use_mirror", "no_mirror")
+	}
+	for host, said := range map[string]told{"security.debian.org": nil, "archive.debian.org": {"security_host": "archive.debian.org"}} {
+		l.has("its updates", l.starter("debian-preseed", said), "\nd-i apt-setup/security_host string "+host+"\n")
 	}
 }
 

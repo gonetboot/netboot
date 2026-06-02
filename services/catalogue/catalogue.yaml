@@ -65,12 +65,12 @@ families:
   - id: debian
     name: Debian
     label: Debian
-    boot:
+    boot: &debian
       cmdline: auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}
       template: debian-preseed
     # Its installer takes everything from the disc, which comes along in memory. What a mirror
     # has could be newer than that, and there may be no way to one.
-    image:
+    image: &debianDisc
       cmdline: auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}
       template: debian-preseed
       variables:
@@ -97,7 +97,15 @@ families:
         arches: [x86_64, aarch64, i386]
         megabytes: {x86_64: 38, aarch64: 57, i386: 31}
         eol: true
-        mirror_url: https://deb.debian.org/debian/dists/bullseye/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
+        # Its last updates are gone from the mirrors, which go on listing them, so an install from
+        # there stops. The archive has all there ever was.
+        boot:
+          <<: *debian
+          variables:
+            mirror_host: archive.debian.org
+            security_host: archive.debian.org
+        image: *debianDisc
+        mirror_url: https://archive.debian.org/debian/dists/bullseye/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
         sync_files:
           boot/vmlinuz: linux
           boot/initrd.gz: initrd.gz
