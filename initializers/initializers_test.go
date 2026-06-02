@@ -128,6 +128,32 @@ func TestInitDatabaseSaysWhatIsWrongWithAFile(t *testing.T) {
 	check.Fails(t, err, "oracle")
 }
 
+func TestOnlyWhoeverRunsItCanReadTheDatabase(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "made", "netboot.db")
+	open := func() *gorm.DB {
+		gdb, err := InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: file, MaxOpenConns: 2}, slog.New(slog.DiscardHandler))
+		check.OK(t, err)
+		pool, err := gdb.DB()
+		check.OK(t, err)
+		t.Cleanup(func() { check.OK(t, pool.Close()) })
+		return gdb
+	}
+	check.OK(t, open().Exec("CREATE TABLE secrets (word TEXT)").Error)
+	for _, name := range []string{file, file + "-wal", file + "-shm"} {
+		about, err := os.Stat(name)
+		check.OK(t, err)
+		check.Equal(t, "who may read "+filepath.Base(name), about.Mode().Perm(), os.FileMode(0o600))
+	}
+
+	// Somebody who lets a group read it, for a backup, goes on doing that.
+	check.OK(t, os.Chmod(file, 0o640)) //nolint:gosec // which is what this is about
+	open()
+	about, err := os.Stat(file)
+	check.OK(t, err)
+	check.Equal(t, "who may read one that was there", about.Mode().Perm(), os.FileMode(0o640))
+}
+
 // pool answers after it has been asked a number of times.
 type pool struct{ silent int }
 
