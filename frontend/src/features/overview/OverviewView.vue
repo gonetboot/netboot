@@ -44,7 +44,7 @@ const lead = computed(() => {
 </script>
 
 <template>
-  <PageHeader :title="title" :lead="lead">
+  <PageHeader :title="title" :lead="lead" :find="!first">
     <RouterLink
       v-if="session.can('operator') && !first"
       class="btn btn-primary"

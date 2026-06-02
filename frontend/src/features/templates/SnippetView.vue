@@ -17,7 +17,7 @@ usePageTitle(computed(() => snippet.data.value?.name ?? ""));
 </script>
 
 <template>
-  <PageBack :to="{ name: 'templates', query: { show: 'snippets' } }">Snippets</PageBack>
+  <PageBack :to="{ name: 'templates', query: { show: 'snippets' } }" find>Snippets</PageBack>
   <BaseLoaded v-slot="{ data }" :of="snippet" what="the snippet">
     <SnippetDetail :snippet="data" :read="snippet.load" @saved="(now) => (snippet.data.value = now)" />
   </BaseLoaded>

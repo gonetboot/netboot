@@ -23,7 +23,7 @@ useKeepUp(installs.load, 10);
 </script>
 
 <template>
-  <PageBack :to="{ name: 'overview' }">Overview</PageBack>
+  <PageBack find :to="{ name: 'overview' }">Overview</PageBack>
   <PageHeader title="What happened" :lead="nothing ? undefined : 'Every boot and every install, kept for 90 days.'" />
   <BaseLoaded v-if="!nothing" v-slot="{ data }" :of="installs" what="the installs">
     <InstallsTile :installs="data" />

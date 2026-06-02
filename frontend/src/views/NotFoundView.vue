@@ -17,7 +17,7 @@ const needed = computed(() => router.resolve(route.path).meta.role);
 </script>
 
 <template>
-  <PageBack :to="{ name: 'overview' }">Overview</PageBack>
+  <PageBack find :to="{ name: 'overview' }">Overview</PageBack>
   <BaseEmptyState
     v-if="needed && session.me"
     level="h1"

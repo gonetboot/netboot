@@ -31,4 +31,5 @@ release notes from pull request labels, not here.
 * [FEATURE] An overview of what installs right now, which machines need somebody and which asked to boot and are not known yet, and all that happened, day by day, for 90 days.
 * [FEATURE] A new server leads through its first day, from the bootloaders to the first machine that installs itself.
 * [FEATURE] The menu says what is meant to run on the server and does not, and which bootloaders are missing, with a way to try again.
+* [FEATURE] A search at the head of the pages that finds a machine by a part of its name, its MAC or its address, and groups, networks, boot entries, answer files and settings by their names. The `/` key goes to it.
 * [FEATURE] Metrics of how the machines are doing, how installs ended, and whether TFTP and DHCP run.

@@ -239,7 +239,7 @@ describe("the page of a machine", () => {
 
   it("says that there is none, and when it can’t be read", async () => {
     const page = await open(inFull(WEB01), { more: { "GET /machines/5": refuse(404, "This machine is not here.") } });
-    expect(texts(page, "main h1, main p")).toEqual(["There is nothing here", "This machine is not here."]);
+    expect(texts(page, "main h1, main .nb-nothing p")).toEqual(["There is nothing here", "This machine is not here."]);
     page.server.answers["GET /machines/5"] = refuse(500, "The database is busy.");
     await pass(5_000);
     expect(texts(page, "main [role=alert]")).toEqual(["The database is busy. Try again"]);

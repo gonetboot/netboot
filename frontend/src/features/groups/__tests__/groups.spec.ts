@@ -523,7 +523,9 @@ describe("one group", () => {
       { hidden_variables: ["root_password"], paused: true },
       { "GET /auth": signedIn({ role: "viewer" }) },
     );
-    expect(page.app.findAll("main :is(button, input, select, textarea, a[href*='?'])")).toEqual([]);
+    expect(page.app.findAll("main :is(button, input, select, textarea, a[href*='?']):not([role=search] *)")).toEqual(
+      [],
+    );
     expect(tile(page, "What they boot")).toBe("Debian 13");
     expect(page.app.get("main a.nb-row").attributes("href")).toBe("/boot-entries/1");
     expect(texts(page, "main .nb-facts > *")).toEqual([

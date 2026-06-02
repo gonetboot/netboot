@@ -19,7 +19,7 @@ usePageTitle(computed(() => network.data.value?.name ?? ""));
 </script>
 
 <template>
-  <PageBack :to="{ name: 'networks' }">Networks</PageBack>
+  <PageBack find :to="{ name: 'networks' }">Networks</PageBack>
   <BaseLoaded v-slot="{ data }" :of="network" what="the network">
     <NetworkDetail :network="data" @changed="network.load" />
   </BaseLoaded>
