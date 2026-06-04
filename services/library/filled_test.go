@@ -288,12 +288,13 @@ func TestTheCommandsOfAPreseedAreOnOneLine(t *testing.T) {
 	check.True(t, "it ends as it began", strings.HasSuffix(strings.TrimSpace(late), "'"))
 }
 
-// The disc of an installer has no curl on it, and one that is asked for stops it.
+// A disc of Debian has no curl on it, and that of Debian 11 no wget either. The installer stops
+// where one is asked for that is not there.
 func TestDebianInstallsWhatIsOnItsDisc(t *testing.T) {
 	t.Parallel()
 	l := open(t)
 	off := l.starter("debian-preseed", told{"mirror_host": "none"})
-	l.has("without a mirror", off, "\nd-i apt-setup/use_mirror boolean false\n", "\nd-i apt-setup/no_mirror boolean true\n", "\nd-i apt-setup/services-select multiselect\n", " ca-certificates wget xfsprogs\n")
+	l.has("without a mirror", off, "\nd-i apt-setup/use_mirror boolean false\n", "\nd-i apt-setup/no_mirror boolean true\n", "\nd-i apt-setup/services-select multiselect\n", " ca-certificates xfsprogs\n")
 	l.hasNot("without a mirror", off, "d-i mirror/", "apt-setup/security_host", "curl xfsprogs")
 	for host, said := range map[string]told{"deb.debian.org": nil, "mirror.lab.example": {"mirror_host": "mirror.lab.example"}} {
 		text := l.starter("debian-preseed", said)

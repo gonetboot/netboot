@@ -7,6 +7,11 @@
 # sends it to its disk all the same.
 #
 # It says where the system went, which the machine's history shows, since that is the
-# one thing about an install nobody chose.
+# one thing about an install nobody chose. What it can say it with depends on what is
+# installed: a system from the disc of Debian 11 has neither curl nor wget.
 ROOT=$(df -P / | tail -n 1 | cut -d" " -f1)
-curl -fsS -X POST "{{ report_url }}?root=$ROOT" > /dev/null 2>&1 || wget -q -O /dev/null "{{ report_url }}?root=$ROOT" > /dev/null 2>&1 || true
+URL="{{ report_url }}?root=$ROOT"
+curl -fsS -X POST "$URL" > /dev/null 2>&1 ||
+  wget -q -O /dev/null "$URL" > /dev/null 2>&1 ||
+  python3 -c "import sys, urllib.request; urllib.request.urlopen(sys.argv[1])" "$URL" > /dev/null 2>&1 ||
+  true
