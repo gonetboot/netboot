@@ -26,6 +26,7 @@ import (
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/signin"
+	"github.com/gonetboot/netboot/services/signin/directory"
 )
 
 // Tried is what came of trying a way out: how far it went, and what that comes to.
@@ -70,28 +71,31 @@ func trying[C client](s *Service, source models.Source, changes map[string]strin
 	return one, to, wrong.Err()
 }
 
-func hintDirectory(step string, v settings.Values) string {
+func hintDirectory(at signin.Step, v settings.Values) string {
+	if at.Title == directory.OnlyEncrypted {
+		return "Turn on StartTLS, or give an address that begins with ldaps://."
+	}
 	return map[string]string{
 		"reach":    fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(v.Directory.Address)),
 		"bind":     "Are that account and its password right?",
 		"person":   "Is that what they sign in with there, and is that where people are?",
 		"password": "Everything else is right. Type their password again.",
-	}[step]
+	}[at.Name]
 }
 
-func hintIssuer(step string, v settings.Values) string {
+func hintIssuer(at signin.Step, v settings.Values) string {
 	return map[string]string{
 		"reach":    fmt.Sprintf("Is the issuer right, and may this server reach port %s there?", portOf(v.OIDC.Issuer)),
 		"discover": "Is that the address that its .well-known/openid-configuration is under?",
-	}[step]
+	}[at.Name]
 }
 
-func hintProvider(step string, v settings.Values) string {
+func hintProvider(at signin.Step, v settings.Values) string {
 	return map[string]string{
 		"metadata":    fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(v.SAML.MetadataAddress)),
 		"provider":    "Is that the metadata of your identity provider?",
 		"certificate": "Your identity provider needs a certificate that is good today, and has to say so in its metadata.",
-	}[step]
+	}[at.Name]
 }
 
 // a is a role in a sentence about somebody.
@@ -116,8 +120,8 @@ func (s *Service) TryDirectory(ctx context.Context, changes map[string]string, n
 	}
 	trial, person := one.Try(ctx, asks, password)
 	tried := &Tried{Steps: trial}
-	switch at := trial.Stopped().Name; {
-	case at != "":
+	switch at := trial.Stopped(); {
+	case at.Name != "":
 		tried.Says = hintDirectory(at, to.after)
 	case name == "":
 		tried.Good, tried.Says = true, "It works so far. With somebody’s name, it says whether they would get in."
@@ -153,7 +157,7 @@ func (s *Service) TryOIDC(ctx context.Context, changes map[string]string) (*Trie
 		return nil, err
 	}
 	tried := &Tried{Steps: one.Try(ctx)}
-	if at := tried.Steps.Stopped().Name; at != "" {
+	if at := tried.Steps.Stopped(); at.Name != "" {
 		tried.Says = hintIssuer(at, to.after)
 		return tried, nil
 	}
@@ -172,7 +176,7 @@ func (s *Service) TrySAML(ctx context.Context, changes map[string]string) (*Trie
 	}
 	trial, found := one.Try(ctx)
 	tried := &Tried{Steps: trial}
-	if at := trial.Stopped().Name; at != "" {
+	if at := trial.Stopped(); at.Name != "" {
 		tried.Says = hintProvider(at, to.after)
 		return tried, nil
 	}

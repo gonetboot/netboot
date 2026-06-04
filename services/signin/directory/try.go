@@ -58,7 +58,7 @@ func (d *Directory) try(ctx context.Context, trial signin.Trial, name, password 
 	trial.Pass("Reached "+d.host, "")
 
 	if err := conn.introduce(); err != nil {
-		trial.Fail("It does not take the bind account", d.said(err, d.password))
+		trial.Fail(refused(err, "It does not take the bind account"), d.said(err, d.password))
 		return person
 	}
 	if d.account == "" {
@@ -87,13 +87,26 @@ func (d *Directory) try(ctx context.Context, trial signin.Trial, name, password 
 
 	if password != "" {
 		if err := conn.bind(entry.DN, password); err != nil {
-			trial.Fail("It would not take that password", d.said(err, password))
+			trial.Fail(refused(err, "It would not take that password"), d.said(err, password))
 			return person
 		}
 		trial.Pass("The password is right", "")
 	}
 	trial.Pass(in(person.Groups))
 	return person
+}
+
+// OnlyEncrypted is where a trial ends at a directory that sees a password and does not look
+// whether it is right, because anybody on the way could have read it as well.
+const OnlyEncrypted = "It only takes passwords that are encrypted"
+
+// refused is why a directory did not let somebody in, which can have nothing to do with their
+// password.
+func refused(err error, otherwise string) string {
+	if ldap.IsErrorAnyOf(err, ldap.LDAPResultStrongAuthRequired, ldap.LDAPResultConfidentialityRequired) {
+		return OnlyEncrypted
+	}
+	return otherwise
 }
 
 // in says which groups somebody is in, by their short names.

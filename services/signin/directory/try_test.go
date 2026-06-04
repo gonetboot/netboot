@@ -101,6 +101,27 @@ func TestATrialSaysWhereItEndedAndWhy(t *testing.T) {
 			change: func(s *directory.Settings) { s.BindPassword = "old" },
 			want:   []signin.Step{reached, failed("It does not take the bind account", "LDAP result 49: invalid credentials")},
 		},
+		"it wants to be asked over TLS, and is a domain controller": {
+			config: func(c *ldapserver.Config) {
+				c.Instead = func(string) (ldapserver.Result, bool) {
+					return ldapserver.Result{Code: 8, Message: "BindSimple: Transport encryption required."}, true
+				}
+			},
+			want: []signin.Step{reached, failed("It only takes passwords that are encrypted", "LDAP result 8: strong auth required, BindSimple: Transport encryption required.")},
+		},
+		"it wants to be asked over TLS, and lets anybody look": {
+			config: func(c *ldapserver.Config) {
+				c.AnybodyLooks = true
+				c.Instead = func(request string) (ldapserver.Result, bool) {
+					return ldapserver.Result{Code: 13, Message: "confidentiality required"}, strings.HasPrefix(request, "bind ")
+				}
+			},
+			change: func(s *directory.Settings) { s.BindAccount = "" },
+			want: []signin.Step{
+				reached, passed("There is no bind account, so it has to let anybody look", ""), hasFarah,
+				failed("It only takes passwords that are encrypted", "LDAP result 13: confidentiality required, confidentiality required"),
+			},
+		},
 		"nobody has the name": {
 			name: "(nobody)",
 			want: []signin.Step{reached, takesUs, failed("Nobody there has that name", strings.ReplaceAll(filter, "%s", `\28nobody\29`))},
