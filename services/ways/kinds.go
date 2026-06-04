@@ -46,7 +46,7 @@ type kind struct {
 	// which of the settings.
 	open func(v settings.Values, known string, log *slog.Logger) (client, error)
 	// hint is what to look at when somebody tries it and does not get past a step.
-	hint func(step string, v settings.Values) string
+	hint func(at signin.Step, v settings.Values) string
 
 	secret secretKind
 

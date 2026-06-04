@@ -167,7 +167,7 @@ func (w *way) found(set *setUp, trial signin.Trial) {
 	}
 	is, at := Health{State: Working, AskedAt: time.Now()}, trial.Stopped()
 	if at.Name != "" {
-		is.State, is.Steps, is.Says = Failing, trial, w.kind.hint(at.Name, set.values)
+		is.State, is.Steps, is.Says = Failing, trial, w.kind.hint(at, set.values)
 	}
 	was := w.health
 	switch is.Since = is.AskedAt; {

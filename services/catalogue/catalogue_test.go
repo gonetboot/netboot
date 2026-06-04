@@ -159,6 +159,10 @@ func TestWhatABootEntryBeginsWith(t *testing.T) {
 			Cmdline:  "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}",
 			Template: "debian-preseed", Variables: map[string]string{},
 		}},
+		{"debian", "11", x64, catalogue.Boot{ // whose updates are only in the archive by now
+			Cmdline:  "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}",
+			Template: "debian-preseed", Variables: map[string]string{"mirror_host": "archive.debian.org", "security_host": "archive.debian.org"},
+		}},
 		{"rocky", "9", arm64, catalogue.Boot{
 			Cmdline:  "inst.repo={{ repo_url }} inst.ks={{ autoinstall_url }} inst.text",
 			Template: "rhel-kickstart", Variables: map[string]string{"repo_url": "https://download.rockylinux.org/pub/rocky/9/BaseOS/aarch64/os"},
@@ -214,6 +218,10 @@ func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
 		{"fedora", "45", x64, dvd("fedora-45-x86_64")},
 		{"rhel", "10", x64, dvd("rhel-10-x86_64")},
 		{"debian", "13", x64, catalogue.Boot{ // which has all of it on its disc
+			Cmdline:  "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}",
+			Template: "debian-preseed", Variables: map[string]string{"mirror_host": "none"},
+		}},
+		{"debian", "11", x64, catalogue.Boot{ // and so has one that would come from the archive
 			Cmdline:  "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}",
 			Template: "debian-preseed", Variables: map[string]string{"mirror_host": "none"},
 		}},

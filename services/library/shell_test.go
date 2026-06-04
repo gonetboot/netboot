@@ -165,6 +165,27 @@ func TestNothingIsWipedWithoutADisk(t *testing.T) {
 	check.True(t, "it stops", !through)
 }
 
+// What a system has to say it with depends on what was installed.
+func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for _, body := range []string{`{% include "install-report" %}`, `{% filter oneline %}{% include "install-report" %}{% endfilter %}`} {
+		script := l.filled(body, nil)
+		for without, with := range map[string]string{
+			"":                         "curl -fsS -X POST ",
+			"curl() { return 127; }\n": "wget -q -O /dev/null ",
+			"curl() { return 127; }\nwget() { return 127; }\n": "python3 -c import sys, urllib.request; urllib.request.urlopen(sys.argv[1]) ",
+		} {
+			_, called, through := run(t, without+script, "curl", "wget", "python3")
+			check.True(t, "it goes on", through)
+			check.Equal(t, "how often it is reported", strings.Count(called, "\n"), 1)
+			l.has("the report", called, with+"http://10.20.0.5:8080/install/T0KEN/done?root=")
+		}
+	}
+	_, _, through := run(t, "curl() { return 1; }\nwget() { return 1; }\npython3() { return 1; }\n"+l.filled(`{% include "install-report" %}`, nil))
+	check.True(t, "one that nobody hears of stops nothing", through)
+}
+
 // A command that is no shell would only be found while a machine installs.
 func TestEveryCommandOfTheStartersIsShell(t *testing.T) {
 	t.Parallel()

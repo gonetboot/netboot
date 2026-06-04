@@ -159,7 +159,7 @@ directives:
     match: '^d-i\s+apt-setup/services-select\s'
     insert: |
       d-i apt-setup/services-select multiselect security, updates
-      d-i apt-setup/security_host string security.debian.org
+      d-i apt-setup/security_host string {{ security_host | default("security.debian.org") }}
 
   - id: apt-nonfree
     label: contrib, non-free and non-free-firmware

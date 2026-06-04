@@ -62,6 +62,9 @@ func TestADirectoryIsTriedStepByStep(t *testing.T) {
 	h := start(t)
 	there := ldapserver.Start(t, company())
 	good := directoryAt(there.Address())
+	demanding := ldapserver.Start(t, ldapserver.Config{Instead: func(string) (ldapserver.Result, bool) {
+		return ldapserver.Result{Code: 8, Message: "BindSimple: Transport encryption required."}, true
+	}})
 	const passed, found = "reach passed, bind passed", "reach passed, bind passed, person passed"
 	for name, one := range map[string]struct {
 		changes        texts
@@ -79,6 +82,11 @@ func TestADirectoryIsTriedStepByStep(t *testing.T) {
 		"a wrong account": {
 			with(good, "directory_bind_password", "wrong"), "farah", "", somebody{},
 			"reach passed, bind failed, person not_reached, groups not_reached", false, "Are that account and its password right?",
+		},
+		"one that wants to be asked over TLS": {
+			with(good, "directory_url", demanding.Address()), "farah", farahPW, somebody{},
+			"reach passed, bind failed, person not_reached, password not_reached, groups not_reached", false,
+			"Turn on StartTLS, or give an address that begins with ldaps://.",
 		},
 		"nothing there": {
 			with(good, "directory_url", "ldap://127.0.0.1:1"), "", "", somebody{},

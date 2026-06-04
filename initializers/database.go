@@ -41,7 +41,7 @@ const (
 func InitDatabase(ctx context.Context, cfg config.Database, log *slog.Logger) (*gorm.DB, error) {
 	log.Info("opening the database", "engine", cfg.Engine, "dsn", cfg.String())
 	if cfg.Engine == db.SQLite {
-		if err := makeDirectory(cfg.Name); err != nil {
+		if err := makeFile(cfg.Name); err != nil {
 			return nil, err
 		}
 	}
@@ -106,11 +106,17 @@ func whyNot(cfg config.Database, err error) error {
 		"and to the folder it is in: %w", cfg.Name, err)
 }
 
-// makeDirectory makes the folder a database file is to be in, which SQLite does not, and
-// then complains about the file.
-func makeDirectory(file string) error {
+// makeFile makes the file of a database, and the folder that it is in. SQLite makes no folder,
+// and a file that everybody on this computer can read. There is more in it than they are to
+// know: what a machine is told when it is installed has passwords in it. What SQLite puts beside
+// the file can be read by whoever can read that.
+func makeFile(file string) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
 		return fmt.Errorf("make the folder for the database: %w", err)
 	}
-	return nil
+	made, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // whoever runs the server says where
+	if err != nil {
+		return nil //nolint:nilerr // it is there, or SQLite is about to say what is wrong with it
+	}
+	return made.Close()
 }
