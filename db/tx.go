@@ -74,7 +74,7 @@ func Alone(tx *gorm.DB, table string) error {
 		var rows []int
 		return tx.Table(table).Clauses(clause.Locking{Strength: "UPDATE"}).Select("1").Find(&rows).Error
 	default:
-		return nil // InTx lets one at a time write to SQLite.
+		return nil // SQLite has one that writes at a time, from where it begins.
 	}
 }
 

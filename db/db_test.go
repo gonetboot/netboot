@@ -176,6 +176,39 @@ func TestManyWritersAtOnceAllGetTheirTurn(t *testing.T) {
 	check.Equal(t, "the count", s.Name, fmt.Sprint(writers))
 }
 
+// A page is mostly checked against what is there before any of it is written, and another program
+// may be writing for seconds.
+func TestOneThatReadsFirstWaitsForAnotherProgramThatWrites(t *testing.T) {
+	t.Parallel()
+	gdb := shelves(t)
+	connect(t, gdb, 2)
+
+	// InTx has those of one program take turns. This one stands for another program, and so it
+	// does without.
+	writes, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- gdb.Transaction(func(tx *gorm.DB) error {
+			err := tx.Create(&shelf{Name: "poems"}).Error
+			close(writes)
+			time.Sleep(100 * time.Millisecond)
+			return err
+		})
+	}()
+	<-writes
+
+	tries := 0
+	check.OK(t, db.InTx(t.Context(), gdb, func(tx *gorm.DB) error {
+		tries++
+		var n int64
+		if err := tx.Model(&shelf{}).Count(&n).Error; err != nil {
+			return err
+		}
+		return tx.Create(&shelf{Name: "plays"}).Error
+	}))
+	check.OK(t, <-done)
+	check.Equal(t, "how often it was tried", tries, 1)
+}
+
 func TestOneThatIsAloneKeepsARuleThatNoIndexHolds(t *testing.T) {
 	t.Parallel()
 	gdb := shelves(t)
