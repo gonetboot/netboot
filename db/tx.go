@@ -15,6 +15,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"math/rand/v2"
 	"sync"
@@ -58,6 +59,13 @@ func InTx(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
 		}
 	}
 	return fmt.Errorf("the database was busy %d times over: %w", attempts, err)
+}
+
+// Still runs fn on the database as it is at one moment, whatever is written meanwhile. It is for
+// what is read out of several tables and has to go together. Nobody waits for it, and it writes
+// nothing.
+func Still(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
+	return gdb.WithContext(ctx).Transaction(fn, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 }
 
 // Alone has a transaction be the only one that writes to a table until it is done. It is for a

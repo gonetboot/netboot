@@ -238,6 +238,24 @@ func TestOneThatIsAloneKeepsARuleThatNoIndexHolds(t *testing.T) {
 	check.Equal(t, "shelves", n, int64(1))
 }
 
+func TestWhatIsReadStillIsOfOneMoment(t *testing.T) {
+	t.Parallel()
+	gdb := shelves(t)
+	count := func(tx *gorm.DB) (n int64) {
+		check.OK(t, tx.Model(&shelf{}).Count(&n).Error)
+		return n
+	}
+	check.OK(t, db.Still(t.Context(), gdb, func(tx *gorm.DB) error {
+		check.Equal(t, "shelves", count(tx), int64(0))
+		check.OK(t, db.InTx(t.Context(), gdb, func(other *gorm.DB) error {
+			return other.Create(&shelf{Name: "poems"}).Error
+		}))
+		check.Equal(t, "shelves, with another one since", count(tx), int64(0))
+		return nil
+	}))
+	check.Equal(t, "shelves afterwards", count(gdb), int64(1))
+}
+
 // connect opens connections beforehand. It takes longer than what some tests do with one, and
 // those would never do it at the same time.
 func connect(t *testing.T, gdb *gorm.DB, n int) {
