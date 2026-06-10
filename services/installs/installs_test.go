@@ -14,8 +14,10 @@
 package installs_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -467,6 +469,98 @@ func TestSomebodySaysThatItDidFinish(t *testing.T) {
 	fleet := check.Must[*states.Fleet](t)(states.New(l.db).All(t.Context()))
 	_, known := fleet.Usual(l.debian.ID)
 	check.True(t, "nobody knows how long it took", !known)
+}
+
+// Whoever asks which machines are to install must be told of those that are sent something to
+// install, so all the ways that a machine can stand are tried on both.
+func TestThoseAreDueThatWouldBeToldToInstall(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	unfinished := seed.Entry(t, l.db, "Rocky 10", func(e *models.BootEntry) { e.TemplateID, e.Kernel = l.debian.TemplateID, "" })
+	entries := []*models.BootEntry{nil, l.debian, l.memtest, unfinished}
+	boots := map[*models.Group]*models.BootEntry{nil: nil}
+	for i, entry := range entries {
+		for _, off := range []bool{false, true} {
+			boots[seed.Group(t, l.db, fmt.Sprint(i, off), func(g *models.Group) {
+				if g.Paused = off; entry != nil {
+					g.BootEntryID = &entry.ID
+				}
+			})] = entry
+		}
+	}
+	type way struct {
+		group *models.Group
+		entry *models.BootEntry
+		next  models.NextBoot
+		last  models.Outcome
+	}
+	const none, answered = "none", "answered"
+	var ways []way
+	for group := range boots {
+		for _, entry := range entries {
+			for _, next := range []models.NextBoot{models.BootOwnDisk, models.BootSystem} {
+				for _, last := range []models.Outcome{none, models.OutcomeNone, answered, models.OutcomeFinished, models.OutcomeStopped} {
+					ways = append(ways, way{group, entry, next, last})
+				}
+			}
+		}
+	}
+
+	now, machines := db.Now(), make([]models.Machine, len(ways))
+	var older, newest []models.Install
+	for i, way := range ways {
+		name := fmt.Sprint("m", i)
+		machines[i] = models.Machine{ID: uint64(100 + i), Name: name, Token: name, NextBoot: way.next, Interfaces: []models.Interface{{Name: "eth0"}}}
+		if way.group != nil {
+			machines[i].GroupID = &way.group.ID
+		}
+		if way.entry != nil {
+			machines[i].BootEntryID = &way.entry.ID
+		}
+		if way.last == none {
+			continue
+		}
+		install := models.Install{MachineID: &machines[i].ID, StartedAt: now, AnsweredAt: &now}
+		older = append(older, install) // which does not count, whatever came of it
+		if way.last == models.OutcomeNone {
+			install.AnsweredAt = nil
+		} else if way.last != answered {
+			install.EndedAt, install.Outcome = &now, way.last
+		}
+		newest = append(newest, install)
+	}
+	check.OK(t, l.db.CreateInBatches(machines, 100).Error)
+	check.OK(t, l.db.CreateInBatches(older, 100).Error)
+	check.OK(t, l.db.CreateInBatches(newest, 100).Error)
+
+	due := map[uint64]bool{}
+	for _, machine := range check.Must[[]models.Machine](t)(installs.Due(l.db)) {
+		due[machine.ID] = len(machine.Interfaces) > 0
+	}
+	for i, way := range ways {
+		look := installs.Request{Machine: machines[i].ID, Look: true}
+		told := check.Must[installs.Told](t)(l.Boot(t.Context(), look, func() (string, error) { return script, nil }))
+		entry := cmp.Or(way.entry, boots[way.group])
+		if does := told.Script != "" && entry.Installs(); due[machines[i].ID] != does {
+			t.Errorf("one like %+v is due: %v, and it is told %+v", way, !does, told)
+		}
+	}
+	check.True(t, "some are due, and most are not", len(due) > 10 && len(due) < len(ways)/2)
+}
+
+func TestAFaultHidesNoneThatAreDue(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	// Of a machine like this one it has to be known what it was told last.
+	off := seed.Group(t, l.db, "Bench", func(g *models.Group) { g.Paused = true })
+	check.OK(t, l.db.Model(l.bench01).Update("group_id", off.ID).Error)
+	testsupport.FaultsIn(t, l.db).Each(t, func() error {
+		due, err := installs.Due(l.db)
+		if err == nil {
+			check.Equal(t, "those that are due", installs.Called(due), []string{"web01"})
+		}
+		return err
+	})
 }
 
 func TestAMachineIsKnownByItsToken(t *testing.T) {
