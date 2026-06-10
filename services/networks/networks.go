@@ -110,6 +110,16 @@ func (s *Service) Add(ctx context.Context, want NewNetwork) (*models.Network, er
 	return row, nil
 }
 
+// Draft is what a network would be with a change, checked as it is when that is saved.
+func (s *Service) Draft(ctx context.Context, id uint64, change Change) (*models.Network, error) {
+	tx := s.db.WithContext(ctx)
+	was, err := find(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	return check(tx, was, change.of(was))
+}
+
 // Change changes a network. Its addresses can only become others that every machine on it has
 // a place in. What was given out of the rest is forgotten, and whoever has one of those is
 // given another when it next asks.

@@ -127,6 +127,20 @@ func TestASnippetThatIsIncludedKeepsANameItIsFoundBy(t *testing.T) {
 	check.Fails(t, err, "This snippet is not here.")
 }
 
+func TestADraftOfASnippetIsCheckedAndNotSaved(t *testing.T) {
+	d := start(t)
+	disk := seed.Snippet(t, d.db, "find-disk")
+	seed.Template(t, d.db, "debian", func(f *models.Template) { f.Body = "{% include 'find-disk' %}" })
+	draft := survives(d, func() (*snippet, error) {
+		return d.DraftSnippet(t.Context(), disk.ID, change{Name: new(" Find disk"), Body: new("other\n")})
+	})
+	check.Equal(t, "what it would be", []string{draft.Name, draft.Body}, []string{"Find disk", "other\n"})
+	is := d.gotSnippet(disk.ID)
+	check.Equal(t, "what it is", []string{is.Name, is.Body}, []string{disk.Name, disk.Body})
+	_, err := d.DraftSnippet(t.Context(), disk.ID, change{Name: new("Disks")})
+	check.Field(t, err, "name", "It is included as find-disk by debian")
+}
+
 func TestWhatWindowsPERunsIsNeededByEveryWindows(t *testing.T) {
 	d := start(t)
 	runs := seed.Snippet(t, d.db, library.WindowsInstall)

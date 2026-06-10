@@ -110,6 +110,17 @@ func (s *Service) ChangeSnippet(ctx context.Context, id uint64, to Change) (*Sni
 	return change(ctx, s, ofSnippets, id, to, s.needed)
 }
 
+// DraftSnippet is what one would be with a change, checked as it is when that is saved.
+func (s *Service) DraftSnippet(ctx context.Context, id uint64, to Change) (*Snippet, error) {
+	snippet, err := s.GetSnippet(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	row, was := (*models.Template)(&snippet.Snippet), snippet.Name
+	to.put(row)
+	return snippet, ofSnippets.check(s.db.WithContext(ctx), row, was)
+}
+
 // DeleteSnippet removes one that nothing includes.
 func (s *Service) DeleteSnippet(ctx context.Context, id uint64) error {
 	return s.remove(ctx, ofSnippets, id, func(tx *gorm.DB) error {

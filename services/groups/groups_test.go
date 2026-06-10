@@ -177,6 +177,20 @@ func TestWhatIsWrongWithAGroupIsSaidAllAtOnce(t *testing.T) {
 	check.Equal(t, "what was kept of it", len(check.Must[[]groups.Group](t)(h.List(t.Context()))), 0)
 }
 
+func TestADraftIsCheckedAndNotSaved(t *testing.T) {
+	h := start(t)
+	web := h.added("Web servers", change{})
+	got := check.Must[*models.Group](t)(h.Draft(t.Context(), web.ID, change{Cmdline: new(" quiet "), BootEntryID: new(&h.debian.ID)}))
+	check.Equal(t, "what it would be", []string{got.Name, got.Cmdline, got.BootEntry.Name}, []string{"Web servers", "quiet", "Debian 13"})
+	is := check.Must[*groups.Group](t)(h.Get(t.Context(), web.ID))
+	check.Equal(t, "what it is", []any{is.Cmdline, is.BootEntryID == nil}, []any{"", true})
+
+	_, err := h.Draft(t.Context(), web.ID, change{Name: new("")})
+	check.Field(t, err, "name", "It needs a name.")
+	_, err = h.Draft(t.Context(), web.ID+1, change{})
+	check.Code(t, err, apierr.CodeNotFound)
+}
+
 func TestThereIsOneOfEachNameWhateverTheCase(t *testing.T) {
 	h := start(t)
 	uber := h.added("Überall", change{})

@@ -163,6 +163,17 @@ func (s *Service) Add(ctx context.Context, want Change) (*Group, error) {
 	return &Group{Group: group}, nil
 }
 
+// Draft is what one would be with a change, checked as it is when that is saved.
+func (s *Service) Draft(ctx context.Context, id uint64, change Change) (*models.Group, error) {
+	tx := s.db.WithContext(ctx)
+	group, err := find(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	change.put(group)
+	return group, check(tx, group)
+}
+
 // Change changes one.
 func (s *Service) Change(ctx context.Context, id uint64, change Change) (*Group, error) {
 	var name string
