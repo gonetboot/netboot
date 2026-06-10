@@ -14,6 +14,8 @@
 package machines
 
 import (
+	"cmp"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/variables"
@@ -32,6 +35,52 @@ type draft struct {
 	models.Machine
 	want  *[]Card // nothing leaves it the ones that it has
 	wrong apierr.Fields
+}
+
+// draftOf is a machine that is here with a change made to it.
+func draftOf(machine models.Machine, change Change) draft {
+	change.put(&machine)
+	return draft{Machine: machine, want: change.Cards, wrong: apierr.Fields{}}
+}
+
+// newDraft is one that is not here yet. It boots from its own disk until somebody says
+// otherwise.
+func newDraft(want Change) draft {
+	want.Cards = cmp.Or(want.Cards, &[]Card{{}})
+	return draftOf(models.Machine{Stage: models.StageProduction, NextBoot: models.BootOwnDisk, Token: installs.NewToken()}, want)
+}
+
+// check makes of drafts what is to be kept of them, and says all that is wrong with them. Each
+// is looked at beside the others and beside every other machine here. Where there can be several
+// of them, what is wrong with one is said with its place before the field.
+func (s *Service) check(tx *gorm.DB, all []draft, several bool) error {
+	instead := make(map[uint64]bool, len(all))
+	for i := range all {
+		instead[all[i].ID] = true
+	}
+	others, err := s.others(tx, instead)
+	if err != nil {
+		return err
+	}
+	for i := range all {
+		if all[i].want == nil {
+			others.hasCards(&all[i].Machine)
+		}
+	}
+	for i := range all {
+		others.read(&all[i])
+	}
+	// Those that name an address have taken it by now, so nobody else here is given it.
+	wrong := apierr.Fields{}
+	for i := range all {
+		others.give(&all[i])
+		place := ""
+		if several {
+			place = fmt.Sprintf("machines.%d.", i)
+		}
+		under(wrong, place, all[i].wrong)
+	}
+	return wrong.Err()
 }
 
 // under puts what is wrong with a part of something with what is wrong with all of it.
@@ -61,8 +110,8 @@ type owner struct {
 	added       bool // together with whoever wants it
 }
 
-// others is everybody but one machine.
-func (s *Service) others(tx *gorm.DB, but uint64) (*others, error) {
+// others is every machine but those that are to be something else instead.
+func (s *Service) others(tx *gorm.DB, instead map[uint64]bool) (*others, error) {
 	o := &others{
 		groups: map[uint64]string{}, entries: map[uint64]bool{}, names: map[string]owner{}, hostnames: map[string]string{},
 		macs: map[models.MAC]string{}, addresses: map[netip.Addr]string{},
@@ -83,11 +132,14 @@ func (s *Service) others(tx *gorm.DB, but uint64) (*others, error) {
 	}
 
 	var machines []models.Machine
-	if err := tx.Select("id", "name", "hostname", "group_id").Where("id <> ?", but).Find(&machines).Error; err != nil {
+	if err := tx.Select("id", "name", "hostname", "group_id").Find(&machines).Error; err != nil {
 		return nil, err
 	}
 	for i := range machines {
 		machine := &machines[i]
+		if instead[machine.ID] {
+			continue
+		}
 		is := owner{name: machine.Name}
 		if machine.GroupID != nil {
 			is.group = o.groups[*machine.GroupID]
@@ -100,7 +152,7 @@ func (s *Service) others(tx *gorm.DB, but uint64) (*others, error) {
 		return nil, err
 	}
 	for _, card := range o.book.Cards {
-		if card.MachineID != but {
+		if !instead[card.MachineID] {
 			o.has(card.Machine, card.MAC, card.Address, card.IPv6Address)
 		}
 	}
@@ -115,6 +167,16 @@ func (o *others) has(name string, mac models.MAC, addresses ...models.IP) {
 	for _, address := range addresses {
 		if address.IsValid() {
 			o.addresses[address.Addr] = name
+		}
+	}
+}
+
+// hasCards writes down the cards that a machine has.
+func (o *others) hasCards(machine *models.Machine) {
+	for _, card := range machine.Interfaces {
+		o.has(machine.Name, card.MAC, card.Address, card.IPv6Address)
+		if card.Address.IsValid() {
+			o.book.Take(card.Address.Addr)
 		}
 	}
 }
@@ -141,12 +203,7 @@ func (o *others) read(d *draft) {
 
 	o.names[strings.ToLower(d.Name)] = owner{name: d.Name, added: true}
 	o.hostnames[strings.ToLower(names.Hostname(&d.Machine))] = d.Name
-	for _, card := range d.Interfaces {
-		o.has(d.Name, card.MAC, card.Address, card.IPv6Address)
-		if card.Address.IsValid() {
-			o.book.Take(card.Address.Addr)
-		}
-	}
+	o.hasCards(&d.Machine)
 }
 
 // readNames sees to it that a machine has a name and a hostname that no other one has.

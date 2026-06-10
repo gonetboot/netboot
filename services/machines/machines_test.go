@@ -458,6 +458,95 @@ func TestSeveralAreAddedAllOrNone(t *testing.T) {
 	check.Field(t, err, "machines", "1000 machines can be added at a time.")
 }
 
+// rows is all machines with their interfaces, as they are kept.
+func (h *here) rows() []models.Machine {
+	h.t.Helper()
+	var all []models.Machine
+	check.OK(h.t, h.db.Preload("Interfaces").Order("id").Find(&all).Error)
+	return all
+}
+
+func TestItCountsHowMachinesAreInTheEnd(t *testing.T) {
+	h := start(t)
+	with := func(mac, address string) *[]card {
+		return one(card{Name: "eno1", MAC: "52:54:00:4a:10:" + mac, Address: "10.20.0." + address, Fixed: true})
+	}
+	first := check.Must[[]models.Machine](t)(h.Put(h.as("alice"), []machines.Wanted{
+		{Name: new("web01"), GroupID: to(h.web.ID), Cards: with("01", "21")},
+		{Name: new("web02"), Cards: with("02", "22")},
+		{Name: new("web03"), Cards: &[]card{{Name: "eno1", Primary: true}, {Name: "eno2"}}},
+		{Name: new("web04"), Cards: with("04", "24")},
+	}))
+	check.Equal(t, "what is given back", first, h.rows())
+	check.Equal(t, "what happened", h.history(first[0].ID), []string{"added alice"})
+	check.Equal(t, "how one is doing that has something to boot", h.are()["web01"], states.OwnDisk)
+	check.Equal(t, "what is written down of it", h.logged(), `machines were added or changed: machines="web01, web02, web03 and web04"`)
+
+	long := db.Now().Add(-time.Hour)
+	check.OK(t, h.db.Model(&models.Machine{}).Where("id > 0").UpdateColumns(map[string]any{"next_boot": models.BootSystem, "updated_at": long}).Error)
+	check.OK(t, h.db.Create(&models.Stranger{MAC: "52:54:00:4a:10:05", FirstAt: long, LastAt: long}).Error)
+	second := []machines.Wanted{
+		{ID: first[0].ID, GroupID: new((*uint64)(nil)), Cards: with("02", "22")},
+		{ID: first[1].ID, Name: new("Web 02"), BootEntryID: to(h.debian.ID), Cards: with("01", "21")},
+		{ID: first[2].ID, Comment: new(" "), Cards: &[]card{{Name: " eno2"}, {Name: "eno1", Primary: true}}},
+		{ID: first[3].ID, Cards: with("05", "24")},
+		{Name: new("web05"), Cards: with("04", "25")},
+	}
+	kept := check.Must[[]models.Machine](t)(h.Put(h.as("ben"), second))
+	check.Equal(t, "what is given back", kept, h.rows())
+	for i, want := range []string{
+		"web01 52:54:00:4a:10:02 10.20.0.22 system written", "Web 02 52:54:00:4a:10:01 10.20.0.21 system written",
+		"web03   system", "web04 52:54:00:4a:10:05 10.20.0.24 system written", "web05 52:54:00:4a:10:04 10.20.0.25 own_disk written",
+	} {
+		card, written := kept[i].Interfaces[0], ""
+		if !kept[i].UpdatedAt.Equal(long) {
+			written = " written"
+		}
+		check.Equal(t, "one of them", fmt.Sprint(kept[i].Name, " ", card.MAC, " ", card.Address, " ", kept[i].NextBoot, written), want)
+	}
+	check.Equal(t, "what it was given instead of its group's", *kept[1].BootEntryID, h.debian.ID)
+	check.Equal(t, "what happened to one that was here", h.history(first[0].ID), []string{"added alice"})
+	check.Equal(t, "who asked and is not here", h.db.Take(&models.Stranger{}).Error, gorm.ErrRecordNotFound)
+	check.Equal(t, "what is written down of it", h.logged(), `machines were added or changed: machines="Web 02, web01, web04 and web05"`)
+
+	lines, _ := h.log.Lines(logbook.Look{Limit: 10})
+	check.Equal(t, "what is given back of what is so already", check.Must[[]models.Machine](t)(h.Put(t.Context(), second[:4])), kept[:4])
+	check.Equal(t, "with nothing to change", h.rows(), kept)
+	again, _ := h.log.Lines(logbook.Look{Limit: 10})
+	check.Equal(t, "what is written down of nothing", again, lines)
+}
+
+func TestWhatIsWrongWithSeveralIsSaidOfEach(t *testing.T) {
+	h := start(t)
+	web := h.added("web01", change{Cards: one(card{Name: "eno1", MAC: "52:54:00:4a:10:01", Address: "10.20.0.21"})})
+	db1 := h.added("db01", change{Cards: one(card{Name: "eno1", MAC: "52:54:00:4a:10:02", Address: "10.20.0.22"})})
+	was := h.rows()
+	_, err := h.Put(t.Context(), []machines.Wanted{
+		{Name: new("web02"), Cards: one(card{MAC: "52:54:00:4a:10:01", Address: "10.20.0.22"})},
+		{ID: web.ID, Comment: new("It keeps its interfaces.")},
+		{ID: db1.ID, Name: new("Web02"), Cards: &[]card{}},
+	})
+	check.Equal(t, "what is wrong, each at its place", apierr.FieldsOf(err), texts{
+		"machines.0.interfaces.0.mac": "web01 has this one.",
+		"machines.2.name":             "web02 is in this list twice.",
+		"machines.2.interfaces":       "A machine has one at least.",
+	})
+	_, err = h.Put(t.Context(), []machines.Wanted{{ID: web.ID}, {ID: 404}})
+	check.Code(t, err, apierr.CodeNotFound)
+	check.Equal(t, "what is here", h.rows(), was)
+}
+
+func TestAnAddressIsGivenUpSoThatItsNetworkCanGo(t *testing.T) {
+	h := start(t)
+	web := h.added("web01", change{Cards: &[]card{
+		{Name: "eno1", Address: "10.20.0.21", Fixed: true, Primary: true}, {Name: "eno2", Address: "10.20.0.22"},
+	}})
+	check.OK(t, h.Vacate(t.Context(), web.Plan.Machine.Interfaces[0].ID))
+	cards := h.rows()[0].Interfaces
+	check.Equal(t, "the addresses that are left", []string{cards[0].Address.String(), cards[1].Address.String()}, []string{"", "10.20.0.22"})
+	check.OK(t, h.Vacate(t.Context()))
+}
+
 func TestAMachineThatAskedToBootIsOffTheListOnceItIsAdded(t *testing.T) {
 	h := start(t)
 	for i := range 4 {
@@ -639,6 +728,15 @@ func TestAFaultOfTheDatabaseIsSaidAndLeavesNothingHalfDone(t *testing.T) {
 		faults.Each(t, do)
 	}
 	check.Equal(t, "who is left", h.are(), map[string]states.State{"web03": states.OwnDisk})
+
+	faults.Each(t, func() error { return h.Vacate(t.Context(), some[1].Interfaces[0].ID) })
+	faults.Each(t, func() error {
+		_, err := h.Put(t.Context(), []machines.Wanted{
+			{ID: some[1].ID, Name: new("Web 03"), Cards: one(card{Name: "eno2"})}, {Name: new("web05")},
+		})
+		return err
+	})
+	check.Equal(t, "who is here", h.are(), map[string]states.State{"Web 03": states.OwnDisk, "web05": states.Nothing})
 }
 
 // A transaction that another one was in the way of is done all over again.
