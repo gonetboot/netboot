@@ -18,7 +18,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"iter"
 	"maps"
 	"reflect"
 	"slices"
@@ -41,11 +40,11 @@ const about = `# An inventory of Netboot. "netboot apply" makes a server have wh
 // that nobody is given a file that says something else than what it was made of.
 func (f *File) Write(to io.Writer) error {
 	text := about
-	for name, part := range said(reflect.ValueOf(*f)) {
+	for _, part := range said(reflect.ValueOf(*f), "") {
 		if !strings.HasSuffix(text, "\n\n") { // One line more would belong to a text that ends in empty ones.
 			text += "\n"
 		}
-		text += name + ":" + behind(part, "") + "\n"
+		text += part + "\n"
 	}
 	back, err := Read(strings.NewReader(text))
 	if err != nil || !reflect.DeepEqual(back, f) {
@@ -55,16 +54,15 @@ func (f *File) Write(to io.Writer) error {
 	return err
 }
 
-// said is the parts of something that have anything in them, by the names that they have in a
-// file.
-func said(thing reflect.Value) iter.Seq2[string, reflect.Value] {
-	return func(yield func(string, reflect.Value) bool) {
-		for field, value := range thing.Fields() {
-			if !value.IsZero() && !yield(field.Tag.Get("yaml"), value) {
-				return
-			}
+// said is the parts of something that have anything in them, each behind the name that it has in
+// a file.
+func said(thing reflect.Value, indent string) (parts []string) {
+	for field, value := range thing.Fields() {
+		if !value.IsZero() {
+			parts = append(parts, field.Tag.Get("yaml")+":"+behind(value, indent))
 		}
 	}
+	return parts
 }
 
 // behind is a value as it stands behind its name, or behind the dash of a list: on the same line
@@ -90,10 +88,7 @@ func behind(value reflect.Value, indent string) string {
 			lines = append(lines, onOneLine(name)+": "+quoted(values[name], indent+"    "))
 		}
 	case reflect.Struct:
-		begins, nothing = " ", " {}"
-		for name, part := range said(value) {
-			lines = append(lines, name+":"+behind(part, indent+"  "))
-		}
+		begins, nothing, lines = " ", " {}", said(value, indent+"  ")
 	default:
 		return " " + fmt.Sprint(value)
 	}
@@ -118,12 +113,13 @@ func quoted(text, indent string) string {
 	} else if text = text[:len(text)-1]; text == "" || strings.HasSuffix(text, "\n") {
 		head += "+"
 	}
-	for line := range strings.SplitSeq(text, "\n") {
-		if head += "\n"; line != "" {
-			head += indent + line
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if line != "" {
+			lines[i] = indent + line
 		}
 	}
-	return head
+	return head + "\n" + strings.Join(lines, "\n")
 }
 
 // onOneLine is a text on a line, in quotes where it would be something else without.

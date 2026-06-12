@@ -137,28 +137,52 @@ type Interface struct {
 	Primary     bool   `yaml:"primary"`
 }
 
-// The keys of a thing are what it is known by: its name before all else, and then what the name
-// comes to. Without its name a network is still known by its addresses.
-
-func (n Network) keys() []string {
-	subnet := ""
-	if prefix, err := netip.ParsePrefix(strings.TrimSpace(n.Subnet)); err == nil {
-		subnet = prefix.Masked().String()
-	}
-	return []string{n.Name, subnet, names.Slug(n.Name)}
+// thing is any of these that there are several of.
+type thing interface {
+	called() string
+	// keys is what one is known by, that before all else which comes first: its name, the same in
+	// small letters, and what that is in a path. An empty one is none.
+	keys() []string
 }
 
-func (t Template) keys() []string { return []string{t.Name, names.Slug(t.Name)} }
-func (s Snippet) keys() []string  { return []string{s.Name, names.Slug(s.Name)} }
-func (g Group) keys() []string    { return []string{g.Name, names.Slug(g.Name)} }
-func (m Machine) keys() []string  { return []string{m.Name, names.Slug(m.Name)} }
+func (n Network) called() string   { return strings.TrimSpace(n.Name) }
+func (t Template) called() string  { return strings.TrimSpace(t.Name) }
+func (s Snippet) called() string   { return strings.TrimSpace(s.Name) }
+func (e BootEntry) called() string { return strings.TrimSpace(e.Name) }
+func (g Group) called() string     { return strings.TrimSpace(g.Name) }
+func (m Machine) called() string   { return strings.TrimSpace(m.Name) }
+
+func (t Template) keys() []string { return keysOf(t.called()) }
+func (s Snippet) keys() []string  { return keysOf(s.called()) }
+func (g Group) keys() []string    { return keysOf(g.called()) }
+func (m Machine) keys() []string  { return keysOf(m.called()) }
 
 func (e BootEntry) keys() []string {
-	if slug := strings.TrimSpace(e.Slug); slug != "" {
-		return []string{e.Name, slug}
-	}
-	return []string{e.Name, names.Slug(e.Name)}
+	keys := keysOf(e.called())
+	keys[2] = cmp.Or(strings.TrimSpace(e.Slug), keys[2])
+	return keys
 }
+
+// keys of a network has its addresses before what its name is in a path. Whoever gives it
+// another name means the same one.
+func (n Network) keys() []string {
+	keys := slices.Insert(keysOf(n.called()), 2, "")
+	if subnet := n.subnet(); subnet.IsValid() {
+		keys[2] = subnet.String()
+	}
+	return keys
+}
+
+// subnet is its addresses, and has none where they cannot be read.
+func (n Network) subnet() netip.Prefix {
+	subnet, err := netip.ParsePrefix(strings.TrimSpace(n.Subnet))
+	if err != nil {
+		return netip.Prefix{}
+	}
+	return subnet.Masked()
+}
+
+func keysOf(name string) []string { return []string{name, strings.ToLower(name), names.Slug(name)} }
 
 // number is a whole number that is read as people write one: 0110 is a hundred and ten.
 type number int
@@ -226,12 +250,12 @@ type header struct {
 }
 
 // twice says which of a kind have a name that another one of them has.
-func twice[T interface{ keys() []string }](kind string, all []T) (wrong []string) {
+func twice[T thing](kind string, all []T) (wrong []string) {
 	seen := map[string]int{}
 	for _, one := range all {
-		name := strings.TrimSpace(one.keys()[0])
-		if seen[name]++; seen[name] == 2 {
-			wrong = append(wrong, fmt.Sprintf("there is more than one %s called %s in it", kind, name))
+		name := one.called()
+		if seen[name]++; seen[name] == 2 && name != "" {
+			wrong = append(wrong, fmt.Sprintf("there is more than one %s called %s in it", kind, plain(name)))
 		}
 	}
 	return wrong
