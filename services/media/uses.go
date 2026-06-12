@@ -20,7 +20,11 @@ import (
 	"slices"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/catalogue"
+	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/states"
 )
 
@@ -41,10 +45,12 @@ var mentioned = regexp.MustCompile(`(?:^|[\s"'=}])` + at + `([A-Za-z0-9._-]+)`)
 
 // uses is all boot entries that have something of a system here, by the slug of that.
 func (s *Service) uses(ctx context.Context) (map[string]usedBy, error) {
+	return uses(s.DB.WithContext(ctx))
+}
+
+func uses(tx *gorm.DB) (map[string]usedBy, error) {
 	var all []models.BootEntry
-	err := s.DB.WithContext(ctx).
-		Select("id", "name", "kernel", "initrds", "cmdline", "files", "image", "script").
-		Order("id").Find(&all).Error
+	err := tx.Select("id", "name", "kernel", "initrds", "cmdline", "files", "image", "script").Order("id").Find(&all).Error
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +73,56 @@ func (s *Service) uses(ctx context.Context) (map[string]usedBy, error) {
 		}
 	}
 	return uses, nil
+}
+
+// Missing is a system whose files boot entries load, and that is not here.
+type Missing struct {
+	Slug    string
+	Entries []string // that load them, by name
+	// Label is what somebody has to get, such as Debian 13 (Trixie) for x86_64. It is empty for
+	// one that is not in the catalogue.
+	Label string
+}
+
+// MissingFor is every one of them, for whoever brings boot entries that were made elsewhere.
+func MissingFor(tx *gorm.DB, known *catalogue.Catalogue) ([]Missing, error) {
+	used, err := uses(tx)
+	if err != nil {
+		return nil, err
+	}
+	var here []string
+	if err := tx.Model(&models.Media{}).Where("files > 0").Pluck("slug", &here).Error; err != nil {
+		return nil, err
+	}
+	var missing []Missing
+	for _, slug := range slices.Sorted(maps.Keys(used)) {
+		one := Missing{Slug: slug}
+		for _, by := range used[slug] {
+			if by.boots {
+				one.Entries = append(one.Entries, by.name)
+			}
+		}
+		if one.Entries != nil && !slices.Contains(here, slug) {
+			slices.SortFunc(one.Entries, names.Compare)
+			one.Label = label(known, slug)
+			missing = append(missing, one)
+		}
+	}
+	return missing, nil
+}
+
+// label is what the catalogue calls the system that is kept under a slug.
+func label(known *catalogue.Catalogue, slug string) string {
+	for _, system := range known.Systems() {
+		for _, release := range system.Releases {
+			for _, arch := range release.Arches {
+				if catalogue.Slug(system.Name, release.Version, arch) == slug {
+					return system.Label + " " + release.Label + " for " + string(arch)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // boots is the entry that came with a system, as nobody could have made one sooner.
