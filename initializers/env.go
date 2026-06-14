@@ -19,6 +19,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -31,6 +33,28 @@ import (
 func LoadEnv(path string) error {
 	if err := godotenv.Load(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", path, err)
+	}
+	return nil
+}
+
+// LoadServiceEnv does the same with the file that systemd gives a service its environment from.
+// There a $ is only a $, and in a .env file it stands for a variable.
+func LoadServiceEnv(path string) error {
+	text, err := os.ReadFile(path) //nolint:gosec // it is named by this program, and by nobody else
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	values, wrong := godotenv.Unmarshal(strings.ReplaceAll(string(text), "$", `\$`))
+	if err := errors.Join(err, wrong); err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	for name, value := range values {
+		if _, set := os.LookupEnv(name); set {
+			continue
+		}
+		if err := os.Setenv(name, strings.ReplaceAll(value, `\$`, "$")); err != nil {
+			return fmt.Errorf("read %s: %w", path, err)
+		}
 	}
 	return nil
 }
