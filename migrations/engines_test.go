@@ -57,6 +57,20 @@ func TestUpMakesTheSchemaOnce(t *testing.T) {
 	check.OK(t, migrations.Verify(gdb))
 }
 
+func TestCurrentRefusesTheDatabaseOfAnotherVersion(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.EmptyDB(t)
+	check.Fails(t, migrations.Current(gdb), "it is not up to date")
+	check.Equal(t, "what is to be done still", pending(t, gdb), []string{"0001_baseline"})
+
+	check.OK(t, migrations.Up(t.Context(), gdb, testsupport.Logger()))
+	check.OK(t, migrations.Current(gdb))
+	check.OK(t, gdb.Exec("DROP TABLE leases").Error)
+	check.Fails(t, migrations.Current(gdb), "lacks the table leases")
+	check.OK(t, gdb.Exec("INSERT INTO schema_migrations (id) VALUES ('0002_to_come')").Error)
+	check.Fails(t, migrations.Current(gdb), "a newer version")
+}
+
 func TestDatabasesOnOneServerDoNotWaitForEachOther(t *testing.T) {
 	t.Parallel()
 	one, other := testsupport.EmptyDB(t), testsupport.EmptyDB(t)
