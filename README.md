@@ -36,10 +36,17 @@ look, `--publish 8080:8080` in its place will do.
 ### Binary
 
 The [releases](https://github.com/gonetboot/netboot/releases) have one for Linux,
-macOS, FreeBSD and Windows, each with a unit for systemd. `sha256sums.txt` says
-whether it came through whole.
+macOS, FreeBSD and Windows. `sha256sums.txt` says whether it came through whole. On a
+Linux with systemd, this makes a service of it, and puts a newer one in its place:
 
-Machines ask on ports that not everybody may listen on. The unit sees to that. On Linux
+```bash
+sudo ./install.sh
+```
+
+Its settings are in `/etc/netboot/netboot.env` then, and what it keeps is in
+`/var/lib/netboot`.
+
+Machines ask on ports that not everybody may listen on. The service may. On Linux
 without it, and not as root, the file has to be allowed to once:
 
 ```bash
