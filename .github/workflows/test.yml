@@ -111,6 +111,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: make build
+      # As whoever downloads a release does it.
+      - name: Make a service of it
+        run: |
+          mkdir release
+          cp build/bin/netboot .deploy/install.sh .deploy/netboot.service .env.example release/
+          sudo release/install.sh
+          curl --silent --show-error --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health
+          sudo systemctl stop netboot
       - run: npx playwright install --with-deps chromium firefox
         working-directory: frontend
       - run: npm run e2e

@@ -93,7 +93,8 @@ jobs:
               -trimpath -ldflags "-s -w -X main.Version=${VERSION}" \
               -o "${stage}/netboot${ext}" .
 
-            cp LICENSE NOTICE README.md CHANGELOG.md .env.example .deploy/netboot.service "$stage/"
+            cp LICENSE NOTICE README.md CHANGELOG.md .env.example "$stage/"
+            [ "$GOOS" = linux ] && cp .deploy/netboot.service .deploy/install.sh "$stage/"
 
             if [ "$GOOS" = windows ]; then
               (cd stage && zip -qr "../dist/${name}.zip" "$name")
@@ -103,11 +104,10 @@ jobs:
           done
           (cd dist && sha256sum ./*.tar.gz ./*.zip > sha256sums.txt)
 
-          # Before anybody downloads one, that it starts and has its interface in it.
-          ADDR=127.0.0.1:8080 DB_NAME="$(mktemp -d)/netboot.db" "stage/netboot-${VERSION}-linux-amd64/netboot" &
+          # Before anybody downloads one, that it becomes a service and has its interface in it.
+          sudo "stage/netboot-${VERSION}-linux-amd64/install.sh"
           curl --silent --show-error --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health \
             | grep '"interface":true' || { echo "::error::the binary has no interface in it"; exit 1; }
-          kill %1
 
       # The handwritten half of the release notes comes from CHANGELOG.md; GitHub
       # appends the generated list of merged pull requests below it (grouped by

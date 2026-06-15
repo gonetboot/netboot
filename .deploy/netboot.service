@@ -1,11 +1,7 @@
 # systemd unit for Netboot.
 #
-#   install:  cp netboot /usr/local/bin/
-#             cp netboot.service /etc/systemd/system/
-#             useradd --system --no-create-home --shell /usr/sbin/nologin netboot
-#             install -d -o netboot -g netboot /etc/netboot
-#             cp .env.example /etc/netboot/netboot.env   # then edit it
-#             systemctl daemon-reload && systemctl enable --now netboot
+# install.sh puts it where it belongs, and makes the user and the file with the settings that
+# are named below.
 #
 # The hardening below is the baseline every service ships with: a data
 # directory, a network socket, and here one capability. Loosen a line only with
