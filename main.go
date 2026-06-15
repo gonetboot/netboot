@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -27,6 +28,8 @@ import (
 	"syscall"
 	"time"
 	_ "time/tzdata" // An image with nothing in it but this program has no time zones.
+
+	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/build"
@@ -43,6 +46,14 @@ const usage = `netboot boots and installs machines over the network.
 
 Usage:
   netboot                 run the server
+  netboot export          write the inventory as a file: networks, templates, boot entries,
+                          groups, machines and install defaults, and the passwords in them
+    --output FILE         to this file and not to the terminal. Only you can read it
+  netboot apply FILE      have the inventory be what a file says, or - for what is piped in.
+                          All of it is applied, or nothing
+    --dry-run             say what would change, and change nothing
+    --prune               remove what is here and not in the file, of the kinds that it has
+    --install             let machines install because of it, which wipes their disks
   netboot healthcheck     ask the server running here whether it is well
   netboot --version       say which version this is
   netboot --help          say this
@@ -57,9 +68,9 @@ const (
 	exitUsage  = 2
 )
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -71,14 +82,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch command {
 	case "":
 		err = serve(ctx, stdout)
+	case "export":
+		err = export(ctx, args[1:], stdout, stderr)
+	case "apply":
+		err = apply(ctx, args[1:], stdin, stdout, stderr)
 	case "healthcheck":
 		err = healthcheck(ctx)
 	case "--version", "-v", "version":
 		_, err = fmt.Fprintf(stdout, "netboot %s (%s, %s/%s)\n", Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	case "--help", "-h", "help":
-		_, err = fmt.Fprint(stdout, usage)
+		err = flag.ErrHelp
 	default:
-		_, _ = fmt.Fprintf(stderr, "netboot: there is no command %q\n\n%s", command, usage)
+		err = misused(fmt.Sprintf("there is no command %q", command))
+	}
+
+	if errors.Is(err, flag.ErrHelp) {
+		_, err = fmt.Fprint(stdout, usage)
+	}
+	if wrong, is := errors.AsType[misused](err); is {
+		_, _ = fmt.Fprintf(stderr, "netboot: %s\n\n%s", wrong, usage)
 		return exitUsage
 	}
 	if err != nil {
@@ -111,11 +133,7 @@ func serve(ctx context.Context, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if pool, err := gdb.DB(); err == nil {
-			_ = pool.Close()
-		}
-	}()
+	defer closeDatabase(gdb)
 	if err := migrations.Up(ctx, gdb, log); err != nil {
 		return err
 	}
@@ -126,6 +144,12 @@ func serve(ctx context.Context, stdout io.Writer) error {
 		return err
 	}
 	return server.Run(ctx)
+}
+
+func closeDatabase(gdb *gorm.DB) {
+	if pool, err := gdb.DB(); err == nil {
+		_ = pool.Close()
+	}
 }
 
 // healthcheck asks the server running here whether it is well. It is for the container image,
