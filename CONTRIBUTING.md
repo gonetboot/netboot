@@ -64,7 +64,7 @@ needs. There is no service anywhere that can be had without being handed it.
 
 | Package | |
 |---|---|
-| `main.go` | The commands, and what has to happen before there is a server |
+| `main.go`, `commands.go` | The commands, and what has to happen before there is a server |
 | `config/` | What it is told where it starts, read once |
 | `initializers/` | The logger and the database |
 | `app/` | The server, put together |
@@ -86,6 +86,9 @@ needs. There is no service anywhere that can be had without being handed it.
   goes to the log.
 * What differs between the engines goes in `db/`. Never write a quoted identifier
   in a query, and never name a column with a word that is reserved in one of them.
+* What somebody sets up is in the file of `netboot export` too. A test of
+  `services/inventoryfile` fails until a new column is in it or on the list of what is
+  left out.
 * A setting that cannot be read stops the server. A new one goes into
   `.env.example` too, which a test compares with what is read.
 * Tests use the standard library and the comparisons in `testsupport/check`. New

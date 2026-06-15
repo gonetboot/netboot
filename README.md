@@ -149,6 +149,66 @@ Passwords and keys that are saved there are encrypted with `auth-encryption.key`
 `DATA_DIR`, or with `AUTH_ENCRYPTION_KEY`, which several servers on one database have to
 share. Back it up apart from the database: without it they have to be typed in again.
 
+## The inventory as a file
+
+`netboot export` writes what you have set up as YAML, and `netboot apply` has a server be what a
+file says: to keep an inventory in Git beside everything else, for a second server, and for a
+bad day. Run them where the server runs, whether it is running or not.
+
+```bash
+netboot export --output inventory.yaml     # which only you can read
+netboot apply --dry-run inventory.yaml     # says what would change, and changes nothing
+netboot apply inventory.yaml
+```
+
+For a server that runs as a service that is `sudo netboot export` and `sudo netboot apply`, in
+any folder. One in a container does not see your files, so they are piped in and out:
+
+```bash
+docker exec netboot /netboot export > inventory.yaml
+docker exec --interactive netboot /netboot apply - < inventory.yaml
+```
+
+In the file are the networks, snippets, templates, boot entries, groups, machines and install
+defaults. The same inventory is always the same file, so what changed is what a comparison
+says. Starter files that nobody has changed are left out, because every server has them.
+
+> [!IMPORTANT]
+> The passwords in your variables and templates are in it too, so keep it as you keep those. It
+> is no backup of the whole server: accounts, settings, leases and history are not in it, nor the
+> systems that machines boot. `apply` says which of those are to be fetched.
+
+You can write one yourself, with as little in it as you like. This one is for a server that has
+a boot entry called Debian 13:
+
+```yaml
+version: 1
+
+networks:
+  - name: Lab
+    subnet: 10.20.0.0/24
+    gateway: 10.20.0.1
+    name_servers: [10.20.0.53]
+
+machines:
+  - name: web01
+    boot_entry: Debian 13
+    interfaces:
+      - name: eth0
+        mac: "52:54:00:12:34:56"
+        address: 10.20.0.21
+```
+
+All of a file is applied or nothing, and all that is wrong with it is said at once. What a
+machine or a network has in the file is all it has: without a `group`, `web01` is in none
+afterwards. What is on the server and not in the file stays, unless you add `--prune`, and that
+only removes the kinds of thing that the file has. This one says nothing about groups.
+
+**No disk is wiped by applying a file, unless you say that it may be.** A machine that is new
+boots from its own disk first, and a file that would have another one install is refused, with
+the name of that machine. `--install` allows both. What a machine that is here already boots next
+is not in the file, because Netboot changes that itself after each install.
+
 ## What it answers
 
 | | |

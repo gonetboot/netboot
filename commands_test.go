@@ -139,6 +139,17 @@ func TestAFileIsForWhoeverMadeItAndNeverHalfOfOne(t *testing.T) {
 	check.Equal(t, "what is left behind", len(left), 0)
 }
 
+func TestTheFileInTheReadmeCanBeApplied(t *testing.T) {
+	text, err := os.ReadFile("README.md")
+	check.OK(t, err)
+	_, file, found := strings.Cut(string(text), "```yaml\nversion: 1\n")
+	check.True(t, "there is one", found)
+	file, _, _ = strings.Cut(file, "```")
+	started(t)
+	check.Equal(t, "exit", given("version: 1\nboot_entries: [{name: Debian 13, arch: x86_64, method: iso}]\n", "apply", "-").code, 0)
+	check.Contains(t, given("version: 1\n"+file, "apply", "-").stdout, "added network Lab\nadded machine web01\n\n2 added.")
+}
+
 func TestApplyDoesWhatItIsAsked(t *testing.T) {
 	started(t)
 	was := given("", "export")
