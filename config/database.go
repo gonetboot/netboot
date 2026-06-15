@@ -115,7 +115,11 @@ func (d Database) dsn(password string) string {
 	default:
 		// Reads go on during a write with a write-ahead log, a lock is waited for rather
 		// than failed on, and SQLite checks foreign keys only for a connection that asks.
+		//
+		// A transaction takes the lock for writing as it begins. SQLite does not wait for one
+		// that has read something by then: it refuses it at once while another program writes,
+		// and `netboot apply` is another program to a server.
 		return d.Name + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)" +
-			"&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+			"&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_txlock=immediate"
 	}
 }

@@ -14,9 +14,7 @@
 package machines
 
 import (
-	"cmp"
 	"context"
-	"fmt"
 	"slices"
 
 	"gorm.io/gorm"
@@ -95,38 +93,24 @@ func (s *Service) AddAll(ctx context.Context, wants []Change) ([]models.Machine,
 
 func (s *Service) add(ctx context.Context, wants []Change, several bool) (added []models.Machine, err error) {
 	err = s.alone(ctx, func(tx *gorm.DB) error {
-		others, err := s.others(tx, 0)
-		if err != nil {
-			return err
-		}
 		all := make([]draft, len(wants))
 		for i, want := range wants {
-			machine := models.Machine{Stage: models.StageProduction, NextBoot: models.BootOwnDisk, Token: installs.NewToken()}
-			want.put(&machine)
-			all[i] = draft{Machine: machine, want: cmp.Or(want.Cards, &[]Card{{}}), wrong: apierr.Fields{}}
-			others.read(&all[i])
+			all[i] = newDraft(want)
 		}
-		// Those that name an address have taken it by now, so nobody else here is given it.
-		wrong := apierr.Fields{}
-		for i := range all {
-			others.give(&all[i])
-			place := ""
-			if several {
-				place = fmt.Sprintf("machines.%d.", i)
-			}
-			under(wrong, place, all[i].wrong)
-		}
-		if err := wrong.Err(); err != nil {
+		if err := s.check(tx, all, several); err != nil {
 			return err
 		}
 
 		added = make([]models.Machine, len(all))
-		ids := make([]uint64, len(all))
+		rows, ids := make([]*models.Machine, len(all)), make([]uint64, len(all))
 		for i := range all {
 			added[i] = all[i].Machine
-			if err := insert(tx, &added[i]); err != nil {
-				return err
-			}
+			rows[i] = &added[i]
+		}
+		if err := insert(tx, rows...); err != nil {
+			return err
+		}
+		for i := range added {
 			ids[i] = added[i].ID
 		}
 		return begin(tx, ids)
@@ -138,29 +122,51 @@ func (s *Service) add(ctx context.Context, wants []Change, several bool) (added 
 	return added, nil
 }
 
-func insert(tx *gorm.DB, machine *models.Machine) error {
-	if err := tx.Omit(clause.Associations).Create(machine).Error; err != nil {
+// atOnce is how many rows go into one statement. No engine takes any number of values.
+const atOnce = 200
+
+// insert adds machines with their cards.
+func insert(tx *gorm.DB, machines ...*models.Machine) error {
+	for some := range slices.Chunk(machines, atOnce) {
+		if err := tx.Omit(clause.Associations).Create(some).Error; err != nil {
+			return err
+		}
+	}
+	if err := insertCards(tx, machines...); err != nil {
 		return err
 	}
-	if err := insertCards(tx, machine); err != nil {
-		return err
+	for _, machine := range machines {
+		if err := history.Write(tx, models.Event{Kind: models.EventAdded, MachineID: &machine.ID}); err != nil {
+			return err
+		}
 	}
-	return history.Write(tx, models.Event{Kind: models.EventAdded, MachineID: &machine.ID})
+	return nil
 }
 
-// insertCards adds the cards of a machine that has none. Nobody has to add it any more, if it
-// asked to boot.
-func insertCards(tx *gorm.DB, machine *models.Machine) error {
-	var macs []models.MAC
-	for i := range machine.Interfaces {
-		card := &machine.Interfaces[i]
-		card.ID, card.MachineID = 0, machine.ID
-		macs = append(macs, card.MAC)
+// insertCards adds the cards of machines that have none. Nobody has to add those any more that
+// asked to boot over one of them.
+func insertCards(tx *gorm.DB, machines ...*models.Machine) error {
+	var cards []*models.Interface
+	for _, machine := range machines {
+		for i := range machine.Interfaces {
+			card := &machine.Interfaces[i]
+			card.ID, card.MachineID = 0, machine.ID
+			cards = append(cards, card)
+		}
 	}
-	if err := tx.Create(&machine.Interfaces).Error; err != nil {
-		return err
+	for some := range slices.Chunk(cards, atOnce) {
+		if err := tx.Create(some).Error; err != nil {
+			return err
+		}
+		macs := make([]models.MAC, len(some))
+		for i, card := range some {
+			macs[i] = card.MAC
+		}
+		if err := strangers.Added(tx, macs...); err != nil {
+			return err
+		}
 	}
-	return strangers.Added(tx, macs...)
+	return nil
 }
 
 // begin has machines boot what there is for them to boot. Those whose group is off are not
@@ -187,17 +193,11 @@ func (s *Service) Change(ctx context.Context, id uint64, change Change) (*One, e
 		if err != nil {
 			return err
 		}
-		others, err := s.others(tx, id)
-		if err != nil {
+		all := []draft{draftOf(was[0], change)}
+		if err := s.check(tx, all, false); err != nil {
 			return err
 		}
-		to := draft{Machine: was[0], want: change.Cards, wrong: apierr.Fields{}}
-		change.put(&to.Machine)
-		others.read(&to)
-		others.give(&to)
-		if err := to.wrong.Err(); err != nil {
-			return err
-		}
+		to := &all[0]
 		name = to.Name
 		if err := tx.Model(&to.Machine).Select(changed).Updates(&to.Machine).Error; err != nil {
 			return err

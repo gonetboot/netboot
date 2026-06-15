@@ -23,7 +23,8 @@ User=netboot
 Group=netboot
 
 ExecStart=/usr/local/bin/netboot
-# Without it, everything is as .env.example says it is when it is not set.
+# Without it, everything is as .env.example says it is when it is not set. These two are also
+# where netboot export and netboot apply look for the server.
 EnvironmentFile=-/etc/netboot/netboot.env
 WorkingDirectory=/var/lib/netboot
 

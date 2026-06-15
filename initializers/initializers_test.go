@@ -48,6 +48,42 @@ func TestLoadEnv(t *testing.T) {
 	check.Fails(t, LoadEnv(dir), dir)
 }
 
+// It is what systemd makes of it that the server has, so a password must not be another one here.
+func TestLoadServiceEnv(t *testing.T) {
+	dir := t.TempDir()
+	check.OK(t, LoadServiceEnv(filepath.Join(dir, "none")))
+	check.Fails(t, LoadServiceEnv(dir), dir)
+
+	want := map[string]string{
+		"NETBOOT_TEST_PLAIN": "pa$SWORD", "NETBOOT_TEST_ESCAPED": "pa$SWORD", "NETBOOT_TEST_SINGLE": "pa$SWORD ${HOME}",
+		"NETBOOT_TEST_DOUBLE": "a $HOME of two\nlines", "NETBOOT_TEST_NONE": "", "NETBOOT_TEST_SET": "in the environment",
+	}
+	for name := range want {
+		t.Setenv(name, "in the environment") // so that it is put back afterwards
+		if name != "NETBOOT_TEST_SET" {
+			check.OK(t, os.Unsetenv(name))
+		}
+	}
+	file := filepath.Join(dir, "netboot.env")
+	check.OK(t, os.WriteFile(file, []byte(`# a comment
+NETBOOT_TEST_PLAIN=pa$SWORD
+NETBOOT_TEST_ESCAPED=pa\$SWORD
+NETBOOT_TEST_SINGLE='pa$SWORD ${HOME}'
+NETBOOT_TEST_DOUBLE="a $HOME of two
+lines"
+
+NETBOOT_TEST_NONE=
+NETBOOT_TEST_SET=in the file
+`), 0o600))
+	check.OK(t, LoadServiceEnv(file))
+	for name, value := range want {
+		check.Equal(t, name, os.Getenv(name), value)
+	}
+
+	check.OK(t, os.WriteFile(file, []byte("this is something else\n"), 0o600))
+	check.Fails(t, LoadServiceEnv(file), file)
+}
+
 func TestNewLogger(t *testing.T) {
 	was := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(was) })
@@ -167,10 +203,34 @@ func (p *pool) PingContext(context.Context) error {
 func TestConnectWaitsForAServer(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.DiscardHandler)
-	check.OK(t, connect(t.Context(), &pool{silent: 1}, config.Database{Engine: db.Postgres}, log))
+	check.OK(t, connect(t.Context(), &pool{silent: 1}, config.Database{Engine: db.Postgres}, connectFor, log))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 	defer cancel()
-	err := connect(ctx, &pool{silent: 1000}, config.Database{Engine: db.Postgres}, log)
+	err := connect(ctx, &pool{silent: 1000}, config.Database{Engine: db.Postgres}, connectFor, log)
 	check.True(t, "it stops when the server is told to", errors.Is(err, context.DeadlineExceeded))
+}
+
+func TestFindDatabaseMakesNoneAndDoesNotWait(t *testing.T) {
+	t.Parallel()
+	cfg := config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "deep", "n.db"), MaxOpenConns: 1}
+	_, err := FindDatabase(t.Context(), cfg)
+	check.True(t, "it is not there", errors.Is(err, os.ErrNotExist))
+	_, err = os.Stat(filepath.Dir(cfg.Name))
+	check.True(t, "nor is a folder for it", errors.Is(err, os.ErrNotExist))
+
+	made, err := InitDatabase(t.Context(), cfg, slog.New(slog.DiscardHandler))
+	check.OK(t, err)
+	found, err := FindDatabase(t.Context(), cfg)
+	check.OK(t, err)
+	for _, gdb := range []*gorm.DB{made, found} {
+		pool, err := gdb.DB()
+		check.OK(t, err)
+		check.OK(t, pool.Close())
+	}
+
+	began := time.Now()
+	_, err = FindDatabase(t.Context(), config.Database{Engine: db.Postgres, Host: "127.0.0.1", Port: "1", User: "n", Name: "n", MaxOpenConns: 2})
+	check.Fails(t, err, "the database at 127.0.0.1:1 does not answer")
+	check.True(t, "it does not try again", time.Since(began) < connectEvery)
 }

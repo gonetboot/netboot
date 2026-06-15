@@ -1,0 +1,161 @@
+# An inventory of Netboot. "netboot apply" makes a server have what is in here, and with --dry-run
+# it only says what that would change.
+#
+# The passwords that are in variables and in templates are in here too.
+
+version: 1
+
+install_defaults:
+  answer: "yes"
+  motd: |-
+    Welcome.  
+    	# Not a comment
+  root_password: 'first: #1 \ "secret"'
+  timezone: Europe/Oslo
+
+networks:
+  - name: 'Lab: 2nd floor'
+    comment: |-
+      Cabled on 2000-12-23
+
+      - by hand
+    subnet: 198.51.100.0/25
+    gateway: 198.51.100.1
+    name_servers:
+      - 198.51.100.53
+      - 2001:db8::53
+    domain: lab.example.net
+    mtu: 1500
+    range_from: 198.51.100.100
+    range_to: 198.51.100.120
+  - name: Storage
+    subnet: 203.0.113.0/24
+
+snippets:
+  - name: Say hello
+    comment: "1.0"
+    format: any
+    body: |
+      echo "{{ name }}: hello"
+  - name: "~"
+    format: kickstart
+    body: |2+
+
+        begins with a line that is empty
+
+
+templates:
+  - name: Ours
+    comment: "null"
+    format: preseed
+    body: |
+      ### {{ name }}
+      d-i passwd/root-password password {{ root_password }}  
+      {% include "say-hello" %}
+      	d-i a/tab string	b
+  - name: Windows of ours
+    format: unattend
+    body: "<?xml version=\"1.0\"?>\r\n<unattend/>\r\n"
+
+boot_entries:
+  - name: A disc
+    slug: disc
+    icon: rescue
+    arch: i386
+    method: iso
+    image: /media/rescue/image.iso
+  - name: Changes
+    slug: changes
+    icon: other
+    arch: x86_64
+    method: linux
+    kernel: https://boot.example.net/vmlinuz
+  - name: Debian 13
+    slug: debian-13-x86_64
+    description: The usual one
+    icon: debian
+    arch: x86_64
+    method: linux
+    kernel: /media/debian-13-x86_64/linux
+    initrds:
+      - /media/debian-13-x86_64/initrd.gz
+      - http://198.51.100.5/firmware.cpio.gz
+    cmdline: auto=true priority=critical url={{ autoinstall_url }} ---
+    template: Ours
+    variables:
+      suite: trixie
+      zeros: "007"
+  - name: Shell
+    slug: shell
+    icon: shell
+    arch: aarch64
+    method: ipxe
+    script: |-
+      #!ipxe
+
+      echo first
+      shell
+  - name: Windows Server
+    slug: windows
+    icon: windows
+    arch: x86_64
+    method: wimboot
+    files:
+      bcd: /media/windows/bcd
+      boot.sdi: /media/windows/boot.sdi
+      boot.wim: /media/windows/boot.wim
+      bootmgr: /media/windows/bootmgr
+    wimboot_args: gui
+    template: Windows of ours
+
+groups:
+  - name: Held
+    paused: true
+  - name: Web servers
+    description: 'Behind the balancer: yes'
+    boot_entry: Debian 13
+    cmdline: console=ttyS0,115200n8
+    variables:
+      empty: ""
+      role: web
+
+machines:
+  - name: "0755"
+    stage: production
+    interfaces:
+      - name: eth0
+  - name: db01
+    stage: production
+    group: Held
+    interfaces:
+      - name: eno1
+        mac: "00:11:22:33:44:55"
+        address: 203.0.113.5
+  - name: web 01
+    comment: |-
+      Rack 7
+      Ærlig talt: "first" 🙂
+    stage: staging
+    hostname: web01.example.net
+    group: Web servers
+    boot_entry: Debian 13
+    cmdline: quiet
+    variables:
+      disk: /dev/sda
+      motd: '- first'
+    interfaces:
+      - name: eth0
+        mac: "52:54:00:12:34:56"
+        address: 198.51.100.21
+        fixed: true
+        gateway: 198.51.100.2
+        mtu: 9000
+        dns_name: web01.lab.example.net
+        vlan: 10
+        ipv6_address: 2001:db8::21
+        ipv6_prefix: 64
+        ipv6_gateway: fe80::1
+        primary: true
+      - name: eth1
+        mac: "52:54:00:12:34:57"
+        address: 203.0.113.21

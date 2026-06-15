@@ -24,6 +24,7 @@ package migrations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -85,6 +86,26 @@ func Pending(gdb *gorm.DB) ([]string, error) {
 		}
 	}
 	return pending, nil
+}
+
+// Current refuses a database that is not as this version has it. It is for a command beside a
+// server, which must not change what that one is running on.
+func Current(gdb *gorm.DB) error {
+	pending, err := Pending(gdb)
+	if err != nil {
+		return err
+	}
+	if len(pending) > 0 {
+		return errors.New("it is not up to date with this version of Netboot, which starting the server with it does")
+	}
+	var ran int64
+	if err := gdb.Table(record).Count(&ran).Error; err != nil {
+		return fmt.Errorf("read which migrations have run: %w", err)
+	}
+	if int(ran) > len(all()) { // All that this version knows have, so the others are not among them.
+		return errors.New("a newer version of Netboot has changed it, and it takes that one to work with it")
+	}
+	return Verify(gdb)
 }
 
 func options(gdb *gorm.DB) *gormigrate.Options {

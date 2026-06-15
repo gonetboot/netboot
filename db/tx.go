@@ -15,6 +15,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"math/rand/v2"
 	"sync"
@@ -60,6 +61,13 @@ func InTx(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
 	return fmt.Errorf("the database was busy %d times over: %w", attempts, err)
 }
 
+// Still runs fn on the database as it is at one moment, whatever is written meanwhile. It is for
+// what is read out of several tables and has to go together. Nobody waits for it, and it writes
+// nothing.
+func Still(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
+	return gdb.WithContext(ctx).Transaction(fn, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+}
+
 // Alone has a transaction be the only one that writes to a table until it is done. It is for a
 // rule that no index can hold: two that look at the same moment would both find it kept.
 //
@@ -74,7 +82,7 @@ func Alone(tx *gorm.DB, table string) error {
 		var rows []int
 		return tx.Table(table).Clauses(clause.Locking{Strength: "UPDATE"}).Select("1").Find(&rows).Error
 	default:
-		return nil // InTx lets one at a time write to SQLite.
+		return nil // SQLite has one that writes at a time, from where it begins.
 	}
 }
 

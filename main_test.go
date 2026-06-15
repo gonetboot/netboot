@@ -26,7 +26,7 @@ import (
 
 func command(args ...string) (code int, stdout, stderr string) {
 	var out, failed bytes.Buffer
-	code = run(args, &out, &failed)
+	code = run(args, strings.NewReader(""), &out, &failed)
 	return code, out.String(), failed.String()
 }
 

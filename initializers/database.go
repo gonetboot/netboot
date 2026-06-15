@@ -45,7 +45,25 @@ func InitDatabase(ctx context.Context, cfg config.Database, log *slog.Logger) (*
 			return nil, err
 		}
 	}
+	return open(ctx, cfg, connectFor, log)
+}
 
+// FindDatabase opens the database that a server has made, for a command that works beside it. It
+// makes none, because an empty one in the wrong folder would look like a server with nothing on
+// it. And it asks once, because somebody is waiting.
+func FindDatabase(ctx context.Context, cfg config.Database) (*gorm.DB, error) {
+	if cfg.Engine == db.SQLite {
+		// Of a file that is somebody else's, SQLite only says that it cannot open it.
+		file, err := os.OpenFile(cfg.Name, os.O_RDWR, 0)
+		if err != nil {
+			return nil, err
+		}
+		_ = file.Close()
+	}
+	return open(ctx, cfg, 0, slog.New(slog.DiscardHandler))
+}
+
+func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slog.Logger) (*gorm.DB, error) {
 	gdb, err := db.Open(cfg.Engine, cfg.DSN(), queryLog{log.With("component", "database")})
 	if err != nil {
 		return nil, whyNot(cfg, err)
@@ -59,7 +77,7 @@ func InitDatabase(ctx context.Context, cfg config.Database, log *slog.Logger) (*
 	pool.SetConnMaxLifetime(time.Hour)
 	pool.SetConnMaxIdleTime(10 * time.Minute)
 
-	if err := connect(ctx, pool, cfg, log); err != nil {
+	if err := connect(ctx, pool, cfg, wait, log); err != nil {
 		_ = pool.Close()
 		return nil, err
 	}
@@ -68,12 +86,12 @@ func InitDatabase(ctx context.Context, cfg config.Database, log *slog.Logger) (*
 
 type pinger interface{ PingContext(context.Context) error }
 
-// connect tries until the database answers.
+// connect tries for a while until the database answers, and at least once.
 //
 // A file is tried once: what is wrong with it is a path or a permission, and no waiting mends
 // that.
-func connect(ctx context.Context, pool pinger, cfg config.Database, log *slog.Logger) error {
-	deadline := time.Now().Add(connectFor)
+func connect(ctx context.Context, pool pinger, cfg config.Database, wait time.Duration, log *slog.Logger) error {
+	deadline := time.Now().Add(wait)
 	for {
 		attempt, cancel := context.WithTimeout(ctx, pingFor)
 		err := pool.PingContext(attempt)
@@ -85,7 +103,7 @@ func connect(ctx context.Context, pool pinger, cfg config.Database, log *slog.Lo
 			return whyNot(cfg, err)
 		}
 		if time.Now().Add(connectEvery).After(deadline) {
-			return fmt.Errorf("the database at %s:%s did not answer in %s: %w", cfg.Host, cfg.Port, connectFor, err)
+			return fmt.Errorf("the database at %s:%s does not answer: %w", cfg.Host, cfg.Port, err)
 		}
 		log.Warn("the database does not answer yet", "error", err)
 		select {

@@ -221,6 +221,21 @@ func TestOnlyWhatIsSentIsChanged(t *testing.T) {
 	check.Code(t, err, apierr.CodeNotFound)
 }
 
+func TestADraftIsCheckedAndNotSaved(t *testing.T) {
+	h := start(t)
+	row := h.add(servers())
+	got := check.Must[*models.Network](t)(h.Draft(t.Context(), row.ID, networks.Change{Name: new(" Office "), Subnet: new("10.20.0.7/23")}))
+	check.Equal(t, "what it would be", []string{got.Name, got.Subnet.String(), got.Domain}, []string{"Office", "10.20.0.0/23", "example.net"})
+	is := check.Must[*networks.Network](t)(h.One(t.Context(), row.ID))
+	check.Equal(t, "what it is", []string{is.Name, is.Subnet.String()}, []string{"Servers", "10.20.0.0/24"})
+
+	seed.Machine(t, h.db, "web01", seed.On("eno1", "", "10.20.0.21"))
+	_, err := h.Draft(t.Context(), row.ID, networks.Change{Subnet: new("10.30.0.0/24")})
+	check.Field(t, err, "subnet", "This would leave web01 off the network.")
+	_, err = h.Draft(t.Context(), row.ID+1, networks.Change{})
+	check.Code(t, err, apierr.CodeNotFound)
+}
+
 func TestANetworkIsNotMovedFromUnderItsMachines(t *testing.T) {
 	h := start(t)
 	row := h.add(servers())
