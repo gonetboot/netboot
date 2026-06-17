@@ -145,6 +145,31 @@ func TestWhatIsThereTwiceIsThereOnce(t *testing.T) {
 		"network --bootproto=dhcp --device=link --hostname={{ fqdn }} --activate --onboot=yes\nnetwork --device=b\n")
 }
 
+// A condition that a directive has round its line is a part of the line. Anybody else's is not.
+func TestALineTakesItsOwnConditionAlong(t *testing.T) {
+	f := format(t, "preseed")
+	const (
+		clock  = "d-i clock-setup/ntp boolean true\n"
+		server = "d-i clock-setup/ntp-server string {{ ntp_server }}\n"
+	)
+	ours := clock + "{% if ntp_server %}\n" + server + "{% endif %}\n"
+	becomes(t, f, "", "ntp", ours)
+	becomes(t, f, ours, "ntp", ours)
+	becomes(t, f, clock+"d-i clock-setup/ntp-server string 10.0.0.1\n", "ntp", ours)
+	becomes(t, f, "{% if ntp_server %}\n"+server+"{% endif %}\ntasksel tasksel/first multiselect none\n"+clock, "ntp",
+		"{% if ntp_server %}\n"+server+"{% endif %}\ntasksel tasksel/first multiselect none\n"+clock)
+	theirs := "{% if a %}\n" + server + "{% endif %}\n"
+	becomes(t, f, clock+theirs, "ntp", ours+theirs)
+	becomes(t, f, clock+"{% if ntp_server %}\n"+server+"{% else %}\n"+server+"{% endif %}\n", "ntp",
+		ours+"{% if ntp_server %}\n"+server+"{% else %}\n"+server+"{% endif %}\n")
+
+	// With several lines in it, all of them go when nothing needs them any more.
+	text := with(t, f, "", "partition-method", map[string]string{"method": "crypto"})
+	check.Contains(t, text, "{% if disk_passphrase %}\nd-i partman-crypto/passphrase password {{ disk_passphrase }}\nd-i partman-crypto/passphrase-again password {{ disk_passphrase }}\n{% endif %}\n")
+	becomes(t, f, text, "partition-method", text, "method=crypto")
+	becomes(t, f, text, "partition-method", "d-i partman-auto/method string regular\n")
+}
+
 func TestALoopThatADirectiveWritesIsItsOwn(t *testing.T) {
 	f := format(t, "kickstart")
 	keys := with(t, f, "", "sshkey", nil)
@@ -172,12 +197,14 @@ d-i netcfg/confirm_static boolean true
 	// What they say that the file says already stays where it is, and is not said again.
 	becomes(t, f, "d-i netcfg/choose_interface select eth0\n\n# By hand\nd-i netcfg/get_hostname string a\n", "network-dhcp",
 		"d-i netcfg/choose_interface select auto\nd-i netcfg/use_autoconfig boolean true\n\n# By hand\nd-i netcfg/get_hostname string a\n")
-	becomes(t, f, "d-i passwd/make-user boolean false\n", "user", `d-i passwd/make-user boolean true
-d-i passwd/user-fullname string Administrator
-d-i passwd/username string admin
-d-i passwd/user-password-crypted password {{ user_password_crypted }}
-`, "sudo=false")
-	becomes(t, f, "d-i time/zone string A\ntext\nd-i time/zone string B\n", "timezone", "d-i clock-setup/utc boolean true\nd-i time/zone string UTC\ntext\n")
+	user := `d-i passwd/make-user boolean true
+d-i passwd/user-fullname string Operations
+d-i passwd/username string ops
+d-i passwd/user-password-crypted password {{ user_password_crypted | default("*", true) }}
+d-i passwd/user-default-groups string`
+	becomes(t, f, "d-i passwd/make-user boolean false\n", "user", user+" sudo\n")
+	becomes(t, f, user+" sudo\n", "user", user+"\n", "sudo=false")
+	becomes(t, f, "d-i time/zone string A\ntext\nd-i time/zone string B\n", "timezone", "d-i clock-setup/utc boolean true\nd-i time/zone string C\ntext\n", "zone=C")
 }
 
 // Debian's own example says which of its recipes to take.
@@ -192,7 +219,7 @@ func TestARecipeOfDebianIsOneToo(t *testing.T) {
 
 func TestALineThatEndsInATagDoesNotTakeTheNext(t *testing.T) {
 	f := format(t, "preseed")
-	packages := "d-i pkgsel/include string openssh-server sudo python3 curl ca-certificates{% if packages %} {{ packages }}{% endif %}\n"
+	packages := "d-i pkgsel/include string openssh-server sudo python3 ca-certificates{% if packages %} {{ packages }}{% endif %}{% if ntp_server %} systemd-timesyncd{% endif %}\n"
 	upgrade := "d-i pkgsel/upgrade select safe-upgrade\n"
 	becomes(t, f, upgrade, "packages", packages+"\n"+upgrade)
 	becomes(t, f, "d-i pkgsel/include string a\n"+upgrade, "packages", packages+"\n"+upgrade)

@@ -204,6 +204,37 @@ func TestWhatNewerInstallersStopAt(t *testing.T) {
 	check.Equal(t, "what they take", wrong(t, f, "authselect select sssd with-mkhomedir\n"), []string(nil))
 }
 
+// Whatever else is answered, these make Debian's installer wait for somebody.
+func TestWhatDebiansInstallerStopsAndAsksAbout(t *testing.T) {
+	f := format(t, "preseed")
+	const password = "The installer stops here and asks for root’s password. It does so for an empty one and for one that begins with a “!”. A star locks the password, and asks nothing."
+	const name = "Debian keeps this name for itself. The installer stops here and asks for another one, such as ops."
+	for text, want := range map[string][]string{
+		"d-i passwd/root-password-crypted password\n":            {"1: " + password},
+		"\nd-i passwd/root-password-crypted password !\n":        {"2: " + password},
+		"d-i passwd/root-password-crypted password *\n":          nil,
+		"d-i passwd/root-password-crypted password $6$a$b\n":     nil,
+		"d-i passwd/root-password-crypted password {{ hash }}\n": nil,
+		"d-i passwd/username string admin\n":                     {"1: " + name},
+		"d-i passwd/username string administrator\n":             nil,
+		"d-i passwd/username string ops\n":                       nil,
+	} {
+		check.Equal(t, text, wrong(t, f, text), want)
+	}
+	for _, account := range f.Sections {
+		for _, d := range account.Directives {
+			for _, values := range answers(d.Fields) {
+				check.Equal(t, "with "+d.ID, wrong(t, f, with(t, f, "", d.ID, values)), []string(nil))
+			}
+		}
+	}
+	// It wants to know whether there should really be no swap, unless it is told that beforehand.
+	for _, swap := range []string{"none", "1024"} {
+		check.Contains(t, with(t, f, "", "recipe", map[string]string{"swap": swap}), "\nd-i partman-basicfilesystems/no_swap boolean false\n")
+		check.Contains(t, check.Must[string](t)(f.Start(map[string]string{"swap": swap})), "\nd-i partman-basicfilesystems/no_swap boolean false\n")
+	}
+}
+
 func TestTheNearestName(t *testing.T) {
 	t.Parallel()
 	names := []string{"disk-tuning", "find-disk", "wipe-disk", "ssh-authorized-keys"}

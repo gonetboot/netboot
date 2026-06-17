@@ -7,6 +7,15 @@ id: preseed
 
 syntax: debconf
 
+# Where the installer stops and waits for somebody, however much else is answered.
+refused:
+  - match: '^d-i\s+passwd/root-password-crypted\s+password\s*(!\S*)?\s*$'
+    message: The installer stops here and asks for root's password
+    detail: It does so for an empty one and for one that begins with a “!”. A star locks the password, and asks nothing.
+  - match: '^d-i\s+passwd/username\s+string\s+(root|daemon|bin|sys|sync|games|man|lp|mail|news|uucp|proxy|www-data|backup|list|irc|nobody|adm|tty|disk|kmem|dialout|fax|voice|cdrom|floppy|tape|sudo|audio|dip|operator|src|shadow|utmp|video|sasl|plugdev|staff|users|nogroup|admin|ftp|kvm|input|render|scanner|ssh|sshd|syslog|bind|dhcp|dnsmasq|mysql|qmail|slurm|asterisk|ceph|crontab|messagebus|netdev|lpadmin)\s*$'
+    message: Debian keeps this name for itself
+    detail: The installer stops here and asks for another one, such as ops.
+
 skeleton:
   file: preseed.j2
   fields:
@@ -47,7 +56,11 @@ directives:
     required: true
     description: The system locale. It also decides the installer's own language.
     fields:
-      - { name: locale, label: Locale, type: text, default: en_US.UTF-8 }
+      - name: locale
+        label: Locale
+        type: text
+        default: '{{ locale | default("en_US.UTF-8") }}'
+        help: As set for the machine, and otherwise en_US.UTF-8.
     insert: d-i debian-installer/locale string << locale >>
 
   - id: keymap
@@ -56,7 +69,11 @@ directives:
     required: true
     description: The console and X keyboard layout.
     fields:
-      - { name: keymap, label: Layout, type: text, default: us }
+      - name: keymap
+        label: Layout
+        type: text
+        default: '{{ keymap | default("us") }}'
+        help: As set for the machine, and otherwise us.
     insert: d-i keyboard-configuration/xkb-keymap select << keymap >>
 
   # -- Network -----------------------------------------------------------
@@ -132,11 +149,17 @@ directives:
     label: Package mirror
     section: mirror
     required: true
-    description: Where packages are fetched from during and after the install.
+    description: >-
+      Where packages are fetched from during and after the install. A release that Debian
+      has ended is somewhere else than the others, and its boot entry says where.
     match: '^d-i\s+mirror/http/hostname\s'
     fields:
-      - { name: host, label: Host, type: text, default: deb.debian.org }
-      - { name: path, label: Directory, type: text, default: /debian }
+      - name: host
+        label: Host
+        type: text
+        default: '{{ mirror_host | default("deb.debian.org") }}'
+        help: As the boot entry has it, and otherwise deb.debian.org.
+      - { name: path, label: Directory, type: text, default: '{{ mirror_path | default("/debian") }}' }
     insert: |
       d-i mirror/country string manual
       d-i mirror/http/hostname string << host >>
@@ -149,7 +172,11 @@ directives:
       A proxy for the install and for apt afterwards. Empty is a valid
       answer and stops it asking.
     fields:
-      - { name: proxy, label: Proxy URL, type: text, default: '', help: 'http://proxy:3128, or empty for none' }
+      - name: proxy
+        label: Proxy URL
+        type: text
+        default: '{{ proxy | default("") }}'
+        help: Such as http://proxy.example:3128. As set for the machine, and otherwise none.
     insert: d-i mirror/http/proxy string << proxy >>
 
   - id: apt-security
@@ -178,13 +205,13 @@ directives:
     label: Root password
     section: accounts
     description: >-
-      A crypt(3) hash, never a plain password — a preseed is served over the
-      network to a machine that has not authenticated. Produce one with
-      mkpasswd -m sha-512.
+      The hash in root_password_crypted, never a plain password: a preseed is served over
+      the network to a machine that has not authenticated. Produce one with
+      mkpasswd -m sha-512. Without one the password is locked, and a key is the way in.
     match: '^d-i\s+passwd/root-password-crypted\s'
     insert: |
       d-i passwd/root-login boolean true
-      d-i passwd/root-password-crypted password {{ root_password_crypted }}
+      d-i passwd/root-password-crypted password {{ root_password_crypted | default("*", true) }}
 
   - id: root-locked
     label: Lock the root password
@@ -196,7 +223,7 @@ directives:
     match: '^d-i\s+passwd/root-password-crypted\s+password\s+[!*]'
     insert: |
       d-i passwd/root-login boolean true
-      d-i passwd/root-password-crypted password !
+      d-i passwd/root-password-crypted password *
 
   - id: no-user
     label: No unprivileged account
@@ -212,20 +239,21 @@ directives:
     label: An unprivileged account
     section: accounts
     instead_of: no-user
-    description: One local account, optionally able to use sudo.
+    description: >-
+      One local account, optionally able to use sudo, with the hash in
+      user_password_crypted. Without one its password is locked.
     match: '^d-i\s+passwd/username\s'
     fields:
-      - { name: username, label: Username, type: text, default: admin }
-      - { name: fullname, label: Full name, type: text, default: Administrator }
+      - { name: username, label: Username, type: text, default: ops, help: 'Debian keeps some for itself, such as admin.' }
+      - { name: fullname, label: Full name, type: text, default: Operations }
       - { name: sudo, label: Allow sudo, type: boolean, default: 'true' }
     insert: |
       d-i passwd/make-user boolean true
       d-i passwd/user-fullname string << fullname >>
       d-i passwd/username string << username >>
-      d-i passwd/user-password-crypted password {{ user_password_crypted }}
-      <% if sudo %>
-      d-i passwd/user-default-groups string sudo
-      <% endif %>
+      d-i passwd/user-password-crypted password {{ user_password_crypted | default("*", true) }}
+      d-i passwd/user-default-groups string<% if sudo %> sudo<% endif %>
+
 
   # -- Clock -------------------------------------------------------------
   - id: timezone
@@ -235,7 +263,11 @@ directives:
     description: The zone, and whether the hardware clock is UTC.
     match: '^d-i\s+time/zone\s'
     fields:
-      - { name: zone, label: Zone, type: text, default: UTC }
+      - name: zone
+        label: Zone
+        type: text
+        default: '{{ timezone | default("UTC") }}'
+        help: As set for the machine, and otherwise UTC.
       - { name: utc, label: Hardware clock is UTC, type: boolean, default: 'true' }
     insert: |
       d-i clock-setup/utc boolean << "true" if utc else "false" >>
@@ -246,8 +278,14 @@ directives:
     section: clock
     description: >-
       A machine whose clock is wrong fails to verify package signatures, and
-      the error it gives says nothing about the clock.
-    insert: d-i clock-setup/ntp boolean true
+      the error it gives says nothing about the clock. By the time server in
+      ntp_server, if there is one.
+    match: '^d-i\s+clock-setup/ntp\s'
+    insert: |
+      d-i clock-setup/ntp boolean true
+      {% if ntp_server %}
+      d-i clock-setup/ntp-server string {{ ntp_server }}
+      {% endif %}
 
   # -- Partitioning ------------------------------------------------------
   - id: disk
@@ -275,13 +313,16 @@ directives:
     description: >-
       Plain partitions, LVM, or LVM inside LUKS. Plain is the one to start
       from; the others are worth the extra moving parts only when something
-      needs them.
+      needs them. LUKS takes its passphrase from disk_passphrase, and the
+      installer asks for one where that is not set. The machine asks for it
+      each time it starts.
     match: '^d-i\s+partman-auto/method\s'
     fields:
       - name: method
         label: Method
         type: choice
         options: [regular, lvm, crypto]
+        names: { regular: Plain partitions, lvm: LVM, crypto: LVM inside LUKS }
         default: regular
     insert: |
       d-i partman-auto/method string << method >>
@@ -289,6 +330,14 @@ directives:
       d-i partman-auto-lvm/guided_size string max
       d-i partman-lvm/confirm boolean true
       d-i partman-lvm/confirm_nooverwrite boolean true
+      <% endif %>
+      <% if method == "crypto" %>
+      d-i partman-auto-crypto/erase_disks boolean false
+      d-i partman-crypto/weak_passphrase boolean true
+      {% if disk_passphrase %}
+      d-i partman-crypto/passphrase password {{ disk_passphrase }}
+      d-i partman-crypto/passphrase-again password {{ disk_passphrase }}
+      {% endif %}
       <% endif %>
 
   - id: filesystem
@@ -302,9 +351,9 @@ directives:
     section: partitioning
     required: true
     description: >-
-      One partition filling the disk, with an EFI system partition in front
-      of it on a machine booted by UEFI, and optionally a separate /boot and
-      some swap.
+      One partition filling the disk, with what the firmware starts from in front of it,
+      and optionally a separate /boot and some swap. With LVM there is always a /boot,
+      because GRUB has to find its kernel outside of that.
     # One of Debian's own is an answer too.
     match: '^d-i\s+partman-auto/(expert|choose)_recipe\s'
     fields:
@@ -325,25 +374,31 @@ directives:
                             $iflabel{ gpt } $reusemethod{ } \
                             method{ efi } format{ } \
                     . \
-      <% if separate_boot %>
+      {% if arch != "aarch64" %}
+                    1 1 1 free \
+                            $iflabel{ gpt } $reusemethod{ } \
+                            method{ biosgrub } \
+                    . \
+      {% endif %}
                     << boot_size >> << boot_size >> << boot_size >> {{ filesystem }} \
-                            $primary{ } $bootable{ } \
+                            $primary{ } $bootable{ }<% if not separate_boot %> $defaultignore{ }<% endif %> \
                             method{ format } format{ } \
                             use_filesystem{ } filesystem{ {{ filesystem }} } \
                             mountpoint{ /boot } \
                     . \
-      <% endif %>
       <% if swap != "none" %>
                     << swap >> << swap >> << swap >> linux-swap \
+                            $lvmok{ } \
                             method{ swap } format{ } \
                     . \
       <% endif %>
                     << root_min >> 10000 -1 {{ filesystem }} \
-                            $primary{ }<% if not separate_boot %> $bootable{ }<% endif %> \
+                            $primary{ }<% if not separate_boot %> $bootable{ }<% endif %> $lvmok{ } \
                             method{ format } format{ } \
                             use_filesystem{ } filesystem{ {{ filesystem }} } \
                             mountpoint{ / } \
                     .
+      d-i partman-basicfilesystems/no_swap boolean false
 
   - id: remove-existing
     label: Remove existing LVM and RAID
@@ -398,11 +453,14 @@ directives:
     label: Packages to install
     section: packages
     description: >-
-      The list the machine is built with. The variables at the end come from
-      the boot entry, so a group can add to it without this line changing.
+      The list the machine is built with. The packages variable adds more for a group or
+      a machine that needs them. An image of the installer has only some of Debian's with
+      it, and the install stops at one that is not there.
     fields:
-      - { name: packages, label: Packages, type: text, default: 'openssh-server sudo python3 curl ca-certificates' }
-    insert: 'd-i pkgsel/include string << packages >>{% if packages %} {{ packages }}{% endif %}'
+      - { name: packages, label: Packages, type: text, default: openssh-server sudo python3 ca-certificates, help: Separated by spaces }
+    insert: |
+      d-i pkgsel/include string << packages | words >>{% if packages %} {{ packages }}{% endif %}{% if ntp_server %} systemd-timesyncd{% endif %}
+
 
   - id: no-recommends
     label: Do not install recommended packages
@@ -450,7 +508,11 @@ directives:
       What the machine boots with afterwards — not what the installer was
       booted with, which is a different thing and has finished by then.
     fields:
-      - { name: options, label: Options, type: text, default: 'console=tty0 console=ttyS0,115200n8' }
+      - name: options
+        label: Options
+        type: text
+        default: '{{ post_kernel_options | default("console=tty0 console=ttyS0,115200n8") }}'
+        help: As set for the machine in post_kernel_options, and otherwise a serial console.
     insert: d-i debian-installer/add-kernel-opts string << options >>
 
   # -- After the install -------------------------------------------------
@@ -465,6 +527,7 @@ directives:
     insert: |
       d-i preseed/late_command string in-target sh -c '{% filter oneline %}
       {% include "disk-tuning" %}
+      {% include "time-server" %}
       {% include "network-interfaces" %}
       {% include "ssh-authorized-keys" %}
       {% include "install-report" %}

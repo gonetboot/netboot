@@ -313,6 +313,9 @@ func TestNamesAreTypedInAnyWay(t *testing.T) {
 	for _, typed := range []string{"htop vim", "htop, vim", "htop\n\nvim\n"} {
 		check.Contains(t, with(t, f, "", "packages", map[string]string{"packages": typed}), "\nhtop\nvim\n")
 	}
+	all, _ := load(t)
+	f = check.Must[*directives.Format](t)(all.Format("preseed"))
+	check.Contains(t, with(t, f, "", "packages", map[string]string{"packages": "htop,vim  curl"}), "string htop vim curl{% if packages %} {{ packages }}{% endif %}")
 }
 
 func TestAnswersAreCheckedBeforeTheyGoIn(t *testing.T) {

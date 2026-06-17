@@ -72,20 +72,16 @@ d-i apt-setup/services-select multiselect
 # Root only, no unprivileged account. A machine installed from here is one a
 # configuration manager takes over immediately; people log in as themselves
 # through whatever it sets up, not as an account this file invented.
+#
+# The star is for when root_password_crypted is not set. No password has it for a hash,
+# so the key in root_authorized_keys is the way in. If neither is set, this machine will
+# install and you will not be able to log into it.
+#
+# It has to be a star and not a blank or a "!", because the installer stops to ask about
+# either of those. Turning root off altogether only makes it ask for another user instead.
 
 d-i passwd/root-login boolean true
-{% if root_password_crypted %}
-d-i passwd/root-password-crypted password {{ root_password_crypted }}
-{% else %}
-# root_password_crypted is not set, so root has no password and the key in
-# root_authorized_keys is the way in. If neither is set, this machine will install
-# and you will not be able to log into it.
-#
-# A star and not a blank or a "!": the installer stops to ask about either of those,
-# and turning root off altogether only makes it ask for another user instead. A star
-# is a hash nothing matches, which locks the password and leaves SSH keys working.
-d-i passwd/root-password-crypted password *
-{% endif %}
+d-i passwd/root-password-crypted password {{ root_password_crypted | default("*", true) }}
 d-i passwd/make-user boolean false
 
 ### Clock #####################################################################
@@ -104,7 +100,11 @@ d-i clock-setup/ntp-server string {{ ntp_server }}
 # something else need it for a reason worth writing down here.
 #
 # The EFI system partition is only made on a GPT label, which is what the installer
-# gives a machine booted by UEFI. So the same recipe does for one booted by BIOS.
+# gives a machine booted by UEFI. One booted by BIOS gets such a label on a disk of more
+# than 2 TiB, and there GRUB needs the one megabyte. So the same recipe does for all.
+#
+# /boot is only made with LVM or encryption, which partman-auto/method can say. What has
+# $lvmok goes into a volume group then, and GRUB has to find its kernel outside of that.
 
 # Just before partman looks: find the disk, tell partman and GRUB which it is, and
 # clear it, so a rebuild over an existing volume group or array does not stop to ask.
@@ -119,18 +119,29 @@ d-i partman-auto/method string regular
 d-i partman/default_filesystem string {{ filesystem }}
 
 d-i partman-efi/non_efi_system boolean true
-d-i partman-auto/expert_recipe string                                   \
-      netboot ::                                                        \
-              538 538 1075 free                                         \
-                      $iflabel{ gpt }                                   \
-                      $reusemethod{ }                                   \
-                      method{ efi } format{ }                           \
-              .                                                         \
-              4096 10000 -1 {{ filesystem }} \
-                      $primary{ } $bootable{ }                          \
-                      method{ format } format{ }                        \
+d-i partman-auto/expert_recipe string \
+      netboot :: \
+              538 538 1075 free \
+                      $iflabel{ gpt } $reusemethod{ } \
+                      method{ efi } format{ } \
+              . \
+{% if arch != "aarch64" %}
+              1 1 1 free \
+                      $iflabel{ gpt } $reusemethod{ } \
+                      method{ biosgrub } \
+              . \
+{% endif %}
+              1024 1024 1024 {{ filesystem }} \
+                      $primary{ } $bootable{ } $defaultignore{ } \
+                      method{ format } format{ } \
                       use_filesystem{ } filesystem{ {{ filesystem }} } \
-                      mountpoint{ / }                                   \
+                      mountpoint{ /boot } \
+              . \
+              4096 10000 -1 {{ filesystem }} \
+                      $primary{ } $bootable{ } $lvmok{ } \
+                      method{ format } format{ } \
+                      use_filesystem{ } filesystem{ {{ filesystem }} } \
+                      mountpoint{ / } \
               .
 
 d-i partman-lvm/device_remove_lvm boolean true
