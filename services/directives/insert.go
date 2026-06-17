@@ -164,13 +164,16 @@ func (r *reading) neighbour(in *node, directive int, key string) (next *node, af
 }
 
 // ranks is where in the list things are: by their directive, or by the first of those that
-// they hold.
+// they hold. What a directive says in other places as well has no say in where those are.
 func (r *reading) ranks() map[*node]int {
 	ranks := map[*node]int{}
 	for n, says := range r.says {
 		for ; n != nil; n = n.up {
 			if rank, known := ranks[n]; !known || says.directive < rank {
 				ranks[n] = says.directive
+			}
+			if says.place > 0 {
+				break
 			}
 		}
 	}

@@ -364,7 +364,7 @@ echo "<timezone></scripts>" > /tmp/x
 </profile>
 `
 	check.Equal(t, "what is in it", read(t, f, text).Lines, map[string][]int{})
-	becomes(t, f, text, "language", changed(t, text, "  </scripts>\n</profile>", "  </scripts>\n  <language>\n    <language>en_US</language>\n  </language>\n</profile>"))
+	becomes(t, f, text, "language", changed(t, text, "  </scripts>\n</profile>", "  </scripts>\n  <language>\n    <language>de_DE</language>\n  </language>\n</profile>"), "language=de_DE")
 
 	// What a script says stays as it is written, wherever its element is.
 	becomes(t, f, "<profile>\n</profile>\n", "post-script", `<profile>
@@ -381,6 +381,41 @@ systemctl enable fstrim.timer
   </scripts>
 </profile>
 `)
+}
+
+// YaST takes the first disk there is when it is not told of one. So a file that has found none
+// names one that there cannot be, and its scripts stand at its end, whatever put them there.
+func TestAProfileFindsItsDisk(t *testing.T) {
+	f := format(t, "autoyast")
+	text := with(t, f, check.Must[string](t)(f.Start(nil)), "post-script", nil)
+	check.Contains(t, text, "<device>@@DISK@@</device>")
+	check.Contains(t, text, `</firewall>
+  <scripts>
+    <pre-scripts config:type="list">
+      <script>
+        <filename>netboot-disk.sh</filename>
+        <source><![CDATA[
+{% include "find-disk" %}
+{% include "wipe-disk" %}
+sed "s|@@DISK@@|$DISK|" /tmp/profile/autoinst.xml > /tmp/profile/modified.xml
+]]></source>
+      </script>
+    </pre-scripts>
+`)
+	becomes(t, f, text, "partitioning", text)
+	becomes(t, f, text, "finish", text)
+}
+
+func TestAProfileInstallsTheFirewallThatItSetsUp(t *testing.T) {
+	f := format(t, "autoyast")
+	becomes(t, f, check.Must[string](t)(f.Start(nil)), "firewall", check.Must[string](t)(f.Start(nil)))
+	const named = "      <package>firewalld</package>\n"
+	without := with(t, f, "", "software", map[string]string{"packages": "openssh"})
+	check.Lacks(t, without, named)
+	becomes(t, f, without, "firewall", with(t, f, changed(t, without, "    </packages>\n", named+"    </packages>\n"), "firewall", nil))
+	alone := with(t, f, "", "firewall", nil)
+	check.Contains(t, alone, "  <software>\n    <packages config:type=\"list\">\n"+named+"    </packages>\n  </software>\n")
+	becomes(t, f, alone, "firewall", alone)
 }
 
 func TestARemarkStaysWithWhatItIsAbout(t *testing.T) {
@@ -434,7 +469,7 @@ func TestAKeyIsReplacedWithAllThatItHolds(t *testing.T) {
 func TestTextInAFileOfKeysIsNotKeys(t *testing.T) {
 	f := format(t, "cloud-init")
 	check.Equal(t, "what is in it", read(t, f, ubuntu).Lines, map[string][]int{"version": {3}, "ssh": {10}, "packages": {14}})
-	becomes(t, f, ubuntu, "proxy", changed(t, ubuntu, "  version: 1\n", "  version: 1\n  proxy: http://proxy.example:3128\n"))
+	becomes(t, f, ubuntu, "proxy", changed(t, ubuntu, "  version: 1\n", "  version: 1\n  proxy: http://10.0.0.1:3128\n"), "proxy=http://10.0.0.1:3128")
 }
 
 func TestAKeyWithAValueHasNoRoomForMore(t *testing.T) {
