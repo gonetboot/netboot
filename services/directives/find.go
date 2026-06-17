@@ -23,6 +23,7 @@ type reading struct {
 	*text
 	f    *Format
 	says map[*node]saying
+	ours map[*block]bool // the conditions and loops that a directive puts its lines in with
 }
 
 // saying is which directive something belongs to, and which of its places, both from 0.
@@ -31,7 +32,12 @@ type saying struct{ directive, place int }
 // read finds the directives of a text. What two of them could have said belongs to one: the
 // later in the list, which is the more particular, and before any that is repeatable.
 func (f *Format) read(source string) *reading {
-	r := &reading{text: read(f.Syntax, source), f: f, says: map[*node]saying{}}
+	r := &reading{text: read(f.Syntax, source), f: f, says: map[*node]saying{}, ours: map[*block]bool{}}
+	for _, b := range r.blocks {
+		if names := f.tags[r.tag(b)]; names != nil {
+			r.ours[b] = b.other == 0 && !slices.ContainsFunc(r.held(b), func(name string) bool { return !slices.Contains(names, name) })
+		}
+	}
 	for i, d := range f.directives {
 		for k, p := range d.places() {
 			for _, path := range append([]string{p.Path}, p.AlsoIn...) {
@@ -98,8 +104,9 @@ func (r *reading) said(what saying) []*node {
 }
 
 // within is whether something is in one of these tags, which is itself in what the thing is in.
+// Those of its directive are a part of the thing.
 func (r *reading) within(n *node, words ...string) bool {
-	for b := r.around(n.start); b != nil && b.start >= n.up.from; b = b.outer {
+	for b := r.around(r.own(n).start); b != nil && b.start >= n.up.from; b = b.outer {
 		if slices.Contains(words, b.word) {
 			return true
 		}

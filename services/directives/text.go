@@ -223,6 +223,22 @@ func (t *text) around(at int) *block {
 	return b
 }
 
+// tag is what a block begins with, such as {% if packages %}.
+func (t *text) tag(b *block) string {
+	i := sort.Search(len(t.tags), func(i int) bool { return t.tags[i].start >= b.start })
+	return t.source[t.tags[i].start:t.tags[i].end]
+}
+
+// held is the names of the lines in a block.
+func (t *text) held(b *block) []string {
+	kids := t.root.kids
+	var names []string
+	for i := sort.Search(len(kids), func(i int) bool { return kids[i].start >= b.start }); i < len(kids) && kids[i].start < b.end; i++ {
+		names = append(names, kids[i].key)
+	}
+	return names
+}
+
 // sample is what a template may come out as: every condition is met, every loop is gone
 // through once, snippets and macros say nothing, and what an expression comes to is unknown.
 // With it comes where in the source each byte is from.

@@ -57,6 +57,10 @@ type Format struct {
 	directives []*Directive
 	skeleton   string // the template of a new file
 	starter    string // the text of the starter
+
+	// tags are those that directives have round their lines, such as {% if ntp_server %}, with
+	// the names of the lines.
+	tags map[string][]string
 }
 
 // Section is a part of a file, such as the network.
@@ -186,7 +190,7 @@ func parse(source []byte) (*Format, error) {
 		return nil, err
 	}
 	f := &file.Format
-	f.directives, f.Choices = file.Directives, f.Skeleton.Fields
+	f.directives, f.Choices, f.tags = file.Directives, f.Skeleton.Fields, map[string][]string{}
 
 	fields := [][]Field{f.Choices}
 	sections := map[string]*Section{}
@@ -205,6 +209,14 @@ func parse(source []byte) (*Format, error) {
 		for _, p := range d.places() {
 			if said := f.said(p.Insert); len(said) > 0 {
 				p.name = said[0]
+			}
+		}
+		if f.lines() {
+			t := read(f.Syntax, ownTags.ReplaceAllString(d.Insert, ""))
+			for _, b := range t.blocks {
+				if names := t.held(b); names != nil {
+					f.tags[t.tag(b)] = append(f.tags[t.tag(b)], names...)
+				}
 			}
 		}
 	}

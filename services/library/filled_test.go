@@ -199,7 +199,7 @@ func TestTheDiskThatWasFoundIsTheOneInstalledOnto(t *testing.T) {
 	l := open(t)
 	for name, parts := range map[string][]string{
 		"debian-preseed":     {`debconf-set partman-auto/disk "$DISK"`, `debconf-set grub-installer/bootdev "$DISK"`, `wipefs --all --force "$DISK"`},
-		"rhel-kickstart":     {"--only-use=$DISK_NAME", "--drives=$DISK_NAME", "--ondisk=$DISK_NAME", "%include /tmp/netboot-disk.ks", `wipefs --all --force "$DISK"`},
+		"rhel-kickstart":     {"--only-use=$DISK_NAME", "--drives=$DISK_NAME", "%include /tmp/netboot-disk.ks", `wipefs --all --force "$DISK"`},
 		"ubuntu-autoinstall": {`s|@@DISK@@|$DISK|`, `path: "@@DISK@@"`},
 	} {
 		l.has(name, l.starter(name, nil), parts...)

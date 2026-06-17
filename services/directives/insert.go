@@ -128,12 +128,13 @@ func (r *reading) neighbour(in *node, directive int, key string) (next *node, af
 		next, after = kids[len(kids)-1], true
 	}
 	// A kickstart has its commands first, and its sections after them.
-	if first := slices.IndexFunc(kids, func(n *node) bool { return sections[n.key] }); first >= 0 {
-		if sections[key] {
-			kids = kids[first:]
-		} else {
-			next, after, kids = kids[first], false, kids[:first]
-		}
+	switch first := slices.IndexFunc(kids, func(n *node) bool { return sections[n.key] }); {
+	case first < 0 && sections[key]:
+		kids = nil
+	case first >= 0 && sections[key]:
+		kids = kids[first:]
+	case first >= 0:
+		next, after, kids = kids[first], false, kids[:first]
 	}
 
 	ranks, total, best := r.ranks(), len(r.f.directives), -1

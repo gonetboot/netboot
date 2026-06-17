@@ -16,6 +16,7 @@ package directives
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/nikolalohinski/gonja/v2/builtins"
 	"github.com/nikolalohinski/gonja/v2/config"
@@ -57,6 +58,24 @@ func answers(fields []Field, values map[string]string) (map[string]any, error) {
 	return given, wrong.Err()
 }
 
+// ours are the filters that an insert has besides those of the engine: for names that somebody
+// gave with blanks or commas between them, and that the file has to have in its own way.
+var ours = map[string]string{"words": " ", "commas": ",", "lines": "\n"}
+
+func filters() *exec.FilterSet {
+	all := exec.NewFilterSet(map[string]exec.FilterFunction{}).Update(builtins.Filters)
+	for name, between := range ours {
+		filter := func(_ *exec.Evaluator, in *exec.Value, _ *exec.VarArgs) *exec.Value {
+			names := strings.FieldsFunc(in.String(), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+			return exec.AsSafeValue(strings.Join(names, between))
+		}
+		if err := all.Register(name, filter); err != nil {
+			panic(err) // The engine has one by that name now.
+		}
+	}
+	return all
+}
+
 // fillIn answers what a template of ours asks. Its tags are written << >> and <% %>, because
 // those with braces belong to the file it goes into, and are for when a machine asks for that.
 func fillIn(source string, given map[string]any) (string, error) {
@@ -72,7 +91,7 @@ func fillIn(source string, given map[string]any) (string, error) {
 	}
 	template, err := exec.NewTemplate("insert", settings, loader, &exec.Environment{
 		Context:           exec.EmptyContext().Update(builtins.GlobalFunctions).Update(builtins.GlobalVariables),
-		Filters:           builtins.Filters,
+		Filters:           filters(),
 		Tests:             builtins.Tests,
 		ControlStructures: builtins.ControlStructures,
 		Methods:           builtins.Methods,

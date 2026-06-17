@@ -18,45 +18,101 @@ import (
 	"strings"
 )
 
+// piece is what stays together of a block that is put in: a line, or all that is between a tag
+// and its end, with the remarks above it.
+type piece struct {
+	names []string // of its lines
+	text  string
+}
+
+func pieces(syntax, block string) []piece {
+	t := read(syntax, block)
+	var all []piece
+	at := 0
+	for _, n := range t.root.kids {
+		if n.start < at {
+			with := &all[len(all)-1]
+			with.names = append(with.names, n.key)
+			continue
+		}
+		end := n.end
+		for b := t.around(n.start); b != nil; b = b.outer {
+			end = b.end
+		}
+		// What a filter makes one line of is on one here too.
+		if rest := strings.IndexByte(t.plain[end:], '\n'); rest >= 0 {
+			end += rest
+		} else {
+			end = len(block)
+		}
+		all = append(all, piece{[]string{n.key}, strings.TrimLeft(strings.TrimRight(block[at:end], " \n"), "\n")})
+		at = end
+	}
+	return all
+}
+
+// under is some pieces one under the other. One that ends in a tag has an empty line after it,
+// or it would take the next one with it.
+func under(all []string) string {
+	var out strings.Builder
+	for i, one := range all {
+		if i > 0 {
+			out.WriteByte('\n')
+			if before := all[i-1]; scan(before).joins(len(before)) {
+				out.WriteByte('\n')
+			}
+		}
+		out.WriteString(one)
+	}
+	return out.String()
+}
+
 // answer puts in lines of a preseed or a kickstart, each where the file has one of its name
 // already, and the others next to that.
 func (r *reading) answer(what saying, block string, old *node) []change {
-	fresh := read(r.f.Syntax, block).root.kids
+	fresh := pieces(r.f.Syntax, block)
 	var stood []*node // what they take the place of
 	if old != nil {
 		stood = r.run(old)
 	}
 
-	var changes, gone []change
-	var held []string // lines before the first that has a place
-	kept := map[*node]bool{}
-	for i, n := range fresh {
-		end := len(block)
-		if i+1 < len(fresh) {
-			end = fresh[i+1].start
-		}
-		line := strings.TrimRight(block[n.start:end], " \n")
-		alike := r.alike(n.key, stood)
-		switch last := len(changes) - 1; {
+	type put struct {
+		instead *node
+		all     []string
+	}
+	var puts []*put
+	var gone []change
+	var held []string // pieces before the first that has a place
+	of, kept := map[string]*put{}, map[*node]bool{}
+	for _, p := range fresh {
+		alike, name := r.alike(p.names, stood), p.names[0]
+		switch {
+		case of[name] != nil: // Several of one name are one after the other, such as partitions.
+			of[name].all = append(of[name].all, p.text)
 		case len(alike) > 0:
-			changes = append(changes, r.replace(alike[0], strings.Join(append(held, line), "\n")))
-			held, kept[alike[0]] = nil, true
+			of[name] = &put{alike[0], append(held, p.text)}
+			puts, held, kept[alike[0]] = append(puts, of[name]), nil, true
 			// An installer goes by the last answer, so there must not be another.
 			for _, other := range alike[1:] {
 				gone, kept[other] = append(gone, r.without(other)), true
 			}
-		case last >= 0:
-			changes[last].with += "\n" + line
+		case len(puts) > 0:
+			last := puts[len(puts)-1]
+			last.all = append(last.all, p.text)
 		default:
-			held = append(held, line)
+			held = append(held, p.text)
 		}
 	}
 	switch {
-	case len(changes) > 0:
+	case len(puts) > 0:
 	case len(stood) > 0:
-		changes, kept[stood[0]] = []change{r.replace(stood[0], block)}, true
+		puts, kept[stood[0]] = []*put{{stood[0], []string{block}}}, true
 	default:
-		return []change{r.beside(r.root, what, fresh[0].key, block)}
+		return []change{r.beside(r.root, what, fresh[0].names[0], block)}
+	}
+	changes := make([]change, len(puts), len(puts)+len(gone)+len(stood))
+	for i, p := range puts {
+		changes[i] = r.replace(p.instead, under(p.all))
 	}
 	for _, n := range stood {
 		if !kept[n] {
@@ -72,9 +128,10 @@ func (r *reading) run(n *node) []*node {
 	says := r.says[n]
 	names := r.f.said(r.f.directives[says.directive].Insert)
 	kids := r.root.kids
-	together := func(a, b, other *node) bool {
+	together := func(before, after, other *node) bool {
+		a, b := r.own(before), r.own(after)
 		return other.key != n.key && slices.Contains(names, other.key) &&
-			r.line(a.end)+1 == r.line(b.start) && r.around(a.start) == r.around(b.start)
+			(a == b || r.line(a.end)+1 == r.line(b.start)) && r.around(a.start) == r.around(b.start)
 	}
 	first := slices.Index(kids, n)
 	last := first
@@ -87,17 +144,17 @@ func (r *reading) run(n *node) []*node {
 	return kids[first : last+1]
 }
 
-// alike is the lines that say what another one would: those it takes the place of, and any
-// that every machine gets.
-func (r *reading) alike(key string, stood []*node) []*node {
+// alike is the lines that say what others of these names would: those they take the place of,
+// and any that every machine gets.
+func (r *reading) alike(names []string, stood []*node) []*node {
 	var found []*node
 	for _, n := range stood {
-		if n.key == key {
+		if slices.Contains(names, n.key) {
 			found = append(found, n)
 		}
 	}
 	for _, n := range r.root.kids {
-		if n.key == key && !slices.Contains(r.f.Several, key) && !slices.Contains(stood, n) && !r.within(n, "if", "for") {
+		if slices.Contains(names, n.key) && !slices.Contains(r.f.Several, n.key) && !slices.Contains(stood, n) && !r.within(n, "if", "for") {
 			found = append(found, n)
 		}
 	}

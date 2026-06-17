@@ -50,11 +50,14 @@ test("an answer file is written, checked, read as a machine gets it, and deleted
   await beside.getByRole("button", { name: "Add An unprivileged account" }).click();
   await expect(beside.getByLabel("Username")).toBeFocused();
   await beside.getByLabel("Username").fill("ops");
-  await expect(beside.getByRole("button", { name: "Insert at line 45" })).toBeVisible();
+  const line = (await beside.getByRole("button", { name: /^Insert at line \d+$/ }).innerText()).replace(
+    "Insert at line",
+    "Line",
+  );
   await page.keyboard.press("Enter");
   await expect(text.getByText("user --name=ops")).toBeInViewport();
   await expect(page.getByText("You changed 1 line")).toBeVisible();
-  await expect(beside.getByRole("button", { name: "Line 45" })).toBeFocused();
+  await expect(beside.getByRole("button", { name: line, exact: true })).toBeFocused();
   await text.press("ControlOrMeta+z");
   await expect(page.getByText("You changed 1 line")).toBeHidden();
   await page.keyboard.press("ControlOrMeta+Shift+z");
@@ -81,7 +84,7 @@ test("an answer file is written, checked, read as a machine gets it, and deleted
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await beside.getByRole("searchbox", { name: "Find a setting" }).fill("account");
-  await beside.getByRole("button", { name: "Line 45" }).click();
+  await beside.getByRole("button", { name: line, exact: true }).click();
   await expect(text.getByText("user --name=ops")).toBeInViewport();
 
   await more(page, "Make a copy…");
