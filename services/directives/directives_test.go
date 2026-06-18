@@ -304,6 +304,20 @@ func TestNoLineOfOursTakesTheNext(t *testing.T) {
 	}
 }
 
+// Whoever types a few names separates them as they are used to. An installer wants it one way.
+func TestNamesAreTypedInAnyWay(t *testing.T) {
+	f := format(t, "kickstart")
+	for _, typed := range []string{"http https", "http,https", " http, https ", "http ,, https"} {
+		becomes(t, f, "", "firewall", "firewall --enabled --service=http,https\n", "services="+typed)
+	}
+	for _, typed := range []string{"htop vim", "htop, vim", "htop\n\nvim\n"} {
+		check.Contains(t, with(t, f, "", "packages", map[string]string{"packages": typed}), "\nhtop\nvim\n")
+	}
+	all, _ := load(t)
+	f = check.Must[*directives.Format](t)(all.Format("preseed"))
+	check.Contains(t, with(t, f, "", "packages", map[string]string{"packages": "htop,vim  curl"}), "string htop vim curl{% if packages %} {{ packages }}{% endif %}")
+}
+
 func TestAnswersAreCheckedBeforeTheyGoIn(t *testing.T) {
 	f := format(t, "kickstart")
 	for _, bad := range []struct{ id, field, value, word string }{
@@ -321,6 +335,6 @@ func TestAnswersAreCheckedBeforeTheyGoIn(t *testing.T) {
 	check.Field(t, err, "swap", "one of")
 
 	// What was left empty has its default, and an expression is as good as any value.
-	check.Contains(t, with(t, f, "", "lang", map[string]string{"lang": " "}), "lang en_US.UTF-8")
+	check.Contains(t, with(t, f, "", "lang", map[string]string{"lang": " "}), `lang {{ locale | default("en_US.UTF-8") }}`)
 	check.Contains(t, with(t, f, "", "lang", map[string]string{"lang": "{{ locale }}"}), "lang {{ locale }}")
 }

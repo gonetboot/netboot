@@ -226,7 +226,8 @@ directives:
     repeatable: true
     description: >-
       An account of its own on the machine, with the password in the
-      windows_user_password variable.
+      windows_user_password variable. A machine without one gets no such account, because
+      anybody could sign in to it.
     path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts/LocalAccounts
     fields:
       - { name: name, label: Name, type: text, default: ops }
@@ -236,6 +237,7 @@ directives:
         options: [Administrators, Users, RemoteDesktopUsers]
         default: Administrators
     insert: |
+      {% if windows_user_password %}
       <LocalAccount wcm:action="add">
         <Name><< name | e >></Name>
         <Group><< group >></Group>
@@ -244,6 +246,7 @@ directives:
           <PlainText>true</PlainText>
         </Password>
       </LocalAccount>
+      {% endif %}
 
   - id: auto-logon
     label: Sign in by itself, once

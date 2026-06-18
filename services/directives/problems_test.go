@@ -30,7 +30,7 @@ func TestReadingSaysWhatIsThereAndOnWhichLine(t *testing.T) {
 	found := read(t, f, text)
 	check.Equal(t, "nothing is wrong", found.Problems, []directives.Problem(nil))
 	for id, start := range map[string]string{
-		"lang": "lang ", "keyboard": "keyboard ", "timezone": "timezone ", "rootpw": "rootpw --iscrypted", "rootpw-locked": "rootpw --lock",
+		"lang": "lang ", "keyboard": "keyboard ", "timezone": "timezone ", "rootpw": "rootpw --iscrypted",
 	} {
 		check.Equal(t, id, found.Lines[id], []int{lineOf(t, text, start)})
 	}
@@ -44,7 +44,7 @@ func TestReadingSaysWhatIsThereAndOnWhichLine(t *testing.T) {
 		}
 		parts = append(parts, [2]int{there, len(s.Directives)})
 	}
-	check.Equal(t, "how much of each part is there", parts, [][2]int{{3, 4}, {3, 3}, {2, 2}, {2, 4}, {4, 5}, {2, 3}, {1, 1}, {2, 2}})
+	check.Equal(t, "how much of each part is there", parts, [][2]int{{3, 4}, {3, 3}, {1, 2}, {1, 4}, {4, 5}, {3, 4}, {1, 1}, {2, 2}})
 	check.Equal(t, "with the line ends of Windows", read(t, f, strings.ReplaceAll(text, "\n", "\r\n")), found)
 }
 
@@ -74,11 +74,11 @@ func missing(t *testing.T, f *directives.Format, text string) []string {
 func TestTheAlternativeIsAsGood(t *testing.T) {
 	f := format(t, "kickstart")
 	check.Equal(t, "with nothing in it", missing(t, f, ""),
-		[]string{"text", "reboot", "lang", "keyboard", "timezone", "network-static", "firstboot", "disk-layout", "bootloader", "packages"})
-	check.Equal(t, "with the others", missing(t, f, "graphical\nhalt\nlang C\nkeyboard us\ntimezone UTC\nnetwork --bootproto=dhcp\nfirstboot --disable\nautopart\nbootloader\n"),
+		[]string{"text", "reboot", "lang", "keyboard", "timezone", "network-static", "firstboot", "disk", "disk-layout", "bootloader", "packages"})
+	check.Equal(t, "with the others", missing(t, f, "graphical\nhalt\nlang C\nkeyboard us\ntimezone UTC\nnetwork --bootproto=dhcp\nfirstboot --disable\nclearpart --all\nautopart\nbootloader\n"),
 		[]string{"packages"})
 	check.Equal(t, "both of them", wrong(t, f, "autopart\nrootpw --lock\npart / --size=1\nrootpw x\n"), []string{
-		"3: Disk and partitions is set in two ways. “Let anaconda decide instead” is on line 1, and a machine can only have one of them.",
+		"3: Partition layout is set in two ways. “Let anaconda decide instead” is on line 1, and a machine can only have one of them.",
 		"4: Root password is set in two ways. “Lock the root password” is on line 2, and a machine can only have one of them.",
 	})
 	check.Equal(t, "the other way round", wrong(t, f, "rootpw x\nrootpw --lock\n"), []string{
@@ -202,6 +202,37 @@ func TestWhatNewerInstallersStopAt(t *testing.T) {
 		"2: This is gone from RHEL 10. Its installer stops here. Passwords are shadowed and hashed without this line.",
 	})
 	check.Equal(t, "what they take", wrong(t, f, "authselect select sssd with-mkhomedir\n"), []string(nil))
+}
+
+// Whatever else is answered, these make Debian's installer wait for somebody.
+func TestWhatDebiansInstallerStopsAndAsksAbout(t *testing.T) {
+	f := format(t, "preseed")
+	const password = "The installer stops here and asks for root’s password. It does so for an empty one and for one that begins with a “!”. A star locks the password, and asks nothing."
+	const name = "Debian keeps this name for itself. The installer stops here and asks for another one, such as ops."
+	for text, want := range map[string][]string{
+		"d-i passwd/root-password-crypted password\n":            {"1: " + password},
+		"\nd-i passwd/root-password-crypted password !\n":        {"2: " + password},
+		"d-i passwd/root-password-crypted password *\n":          nil,
+		"d-i passwd/root-password-crypted password $6$a$b\n":     nil,
+		"d-i passwd/root-password-crypted password {{ hash }}\n": nil,
+		"d-i passwd/username string admin\n":                     {"1: " + name},
+		"d-i passwd/username string administrator\n":             nil,
+		"d-i passwd/username string ops\n":                       nil,
+	} {
+		check.Equal(t, text, wrong(t, f, text), want)
+	}
+	for _, account := range f.Sections {
+		for _, d := range account.Directives {
+			for _, values := range answers(d.Fields) {
+				check.Equal(t, "with "+d.ID, wrong(t, f, with(t, f, "", d.ID, values)), []string(nil))
+			}
+		}
+	}
+	// It wants to know whether there should really be no swap, unless it is told that beforehand.
+	for _, swap := range []string{"none", "1024"} {
+		check.Contains(t, with(t, f, "", "recipe", map[string]string{"swap": swap}), "\nd-i partman-basicfilesystems/no_swap boolean false\n")
+		check.Contains(t, check.Must[string](t)(f.Start(map[string]string{"swap": swap})), "\nd-i partman-basicfilesystems/no_swap boolean false\n")
+	}
 }
 
 func TestTheNearestName(t *testing.T) {

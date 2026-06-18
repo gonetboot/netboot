@@ -84,10 +84,10 @@ setup-sshd openssh || stop "setup-sshd stopped, and the console says why."
 apk add {{ packages }} || stop "A package could not be installed, and the console says why."
 {% endif %}
 
-# What is in /etc and /root here goes with it onto the disk.
-{% if root_password_crypted %}
-echo 'root:{{ root_password_crypted }}' | chpasswd -e
-{% endif %}
+# What is in /etc and /root here goes with it onto the disk. Alpine leaves root without a
+# password. The star is for when root_password_crypted is not set: no password has it for a
+# hash, so the key in root_authorized_keys is the way in.
+echo 'root:{{ root_password_crypted | default("*", true) }}' | chpasswd -e
 {% if ntp_server %}
 # Setting up quickly leaves out keeping the time, so there is nothing yet to tell.
 apk add chrony || stop "A package could not be installed, and the console says why."

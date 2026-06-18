@@ -50,24 +50,28 @@ func TestACommandGoesInBesideThoseOfItsPart(t *testing.T) {
 	f := format(t, "kickstart")
 	text := starter(t, "kickstart")
 
-	// The condition above it is about the root password, and not about this.
-	after := lineOf(t, text, "rootpw --lock") + 2
+	after := lineOf(t, text, "rootpw ") + 1
 	edit := check.Must[directives.Edit](t)(f.Place(text, "user", nil))
 	check.Equal(t, "the account", edit, directives.Edit{Line: after, Found: after, Lines: []string{
-		"user --name=admin --groups=wheel --iscrypted --password={{ user_password_crypted }}",
+		`user --name=admin --groups=wheel --iscrypted --password={{ user_password_crypted | default("*", true) }}`,
 	}})
 
-	becomes(t, f, "# Where\nlang en_US\n# When\ntimezone UTC\n", "keyboard", "# Where\nlang en_US\nkeyboard --xlayouts=us\n# When\ntimezone UTC\n")
-	becomes(t, f, "# When\ntimezone UTC\n", "lang", "lang en_US.UTF-8\n# When\ntimezone UTC\n")
-	becomes(t, f, "## Language\n# When\ntimezone UTC\n", "lang", "## Language\nlang en_US.UTF-8\n# When\ntimezone UTC\n")
-	becomes(t, f, "## Disk\nautopart\n", "lang", "lang en_US.UTF-8\n\n## Disk\nautopart\n")
+	// The condition above it is about the root password, and not about this.
+	either := "{% if a %}\nrootpw --iscrypted b\n{% else %}\nrootpw --lock\n{% endif %}\n"
+	becomes(t, f, either+"selinux --enforcing\n", "user", either+"user --name=a --iscrypted --password={{ user_password_crypted | default(\"*\", true) }}\nselinux --enforcing\n",
+		"username=a", "wheel=false")
+
+	becomes(t, f, "# Where\nlang en_US\n# When\ntimezone UTC\n", "keyboard", "# Where\nlang en_US\nkeyboard --xlayouts=gb\n# When\ntimezone UTC\n", "layout=gb")
+	becomes(t, f, "# When\ntimezone UTC\n", "lang", "lang en_GB\n# When\ntimezone UTC\n", "lang=en_GB")
+	becomes(t, f, "## Language\n# When\ntimezone UTC\n", "lang", "## Language\nlang en_GB\n# When\ntimezone UTC\n", "lang=en_GB")
+	becomes(t, f, "## Disk\nautopart\n", "lang", "lang en_GB\n\n## Disk\nautopart\n", "lang=en_GB")
 	becomes(t, f, "timezone UTC", "selinux", "timezone UTC\n\nselinux --enforcing")
-	becomes(t, f, "zerombr\n", "lang", "zerombr\n\nlang en_US.UTF-8\n")
+	becomes(t, f, "eula --agreed\n", "lang", "eula --agreed\n\nlang en_GB\n", "lang=en_GB")
 }
 
 func TestACommandIsNeverPutAfterASection(t *testing.T) {
 	f := format(t, "kickstart")
-	becomes(t, f, "%packages\n@core\n%end\n", "lang", "lang en_US.UTF-8\n\n%packages\n@core\n%end\n")
+	becomes(t, f, "%packages\n@core\n%end\n", "lang", "lang en_GB\n\n%packages\n@core\n%end\n", "lang=en_GB")
 	becomes(t, f, "text\n\n# What it gets\n%packages\n@core\n%end\n", "rootpw-locked",
 		"text\n\nrootpw --lock\n\n# What it gets\n%packages\n@core\n%end\n")
 	check.Equal(t, "a section after the others", read(t, f, with(t, f, "text\n%pre\ntrue\n%end\n", "post", nil)).Lines["post"], []int{6})
@@ -75,45 +79,103 @@ func TestACommandIsNeverPutAfterASection(t *testing.T) {
 
 func TestWhatIsThereIsReplaced(t *testing.T) {
 	f := format(t, "kickstart")
-	becomes(t, f, "lang de_DE\nkeyboard de\n", "lang", "lang en_US.UTF-8\nkeyboard de\n")
+	becomes(t, f, "lang de_DE\nkeyboard de\n", "lang", "lang en_GB\nkeyboard de\n", "lang=en_GB")
 	becomes(t, f, "%packages\n@core\n{% if packages %}\n{{ packages }}\n{% endif %}\n%end\nreboot\n", "reboot",
 		"%packages\n@core\n{% if packages %}\n{{ packages }}\n{% endif %}\n%end\npoweroff\n", "action=poweroff", "eject=false")
 	becomes(t, f, "timezone UTC \\\n  --utc\nlang C\n", "timezone", "timezone Asia/Tokyo --utc\nlang C\n", "zone=Asia/Tokyo")
 
 	// The condition was about this alone, so it goes too. One about more than this stays.
-	becomes(t, f, "{% if a %}\n# If it is\nlang C\n{% endif %}\ntext\n", "lang", "lang en_US.UTF-8\ntext\n")
-	becomes(t, f, "{% if a %}\nlang C\ntext\n{% endif %}\n", "lang", "{% if a %}\nlang en_US.UTF-8\ntext\n{% endif %}\n")
-	becomes(t, f, "{% if a %}\ntext\n# English\nlang C\n{% endif %}\n", "lang", "{% if a %}\ntext\n# English\nlang en_US.UTF-8\n{% endif %}\n")
-	becomes(t, f, "{% if a %}\nlang C\n{% else %}\nlang B\n{% endif %}\n", "lang", "{% if a %}\nlang en_US.UTF-8\n{% else %}\nlang B\n{% endif %}\n")
-	becomes(t, f, "{% if a %}\nlang C\n{% endif %}\nlang B\n", "lang", "{% if a %}\nlang C\n{% endif %}\nlang en_US.UTF-8\n")
+	becomes(t, f, "{% if a %}\n# If it is\nlang C\n{% endif %}\ntext\n", "lang", "lang en_GB\ntext\n", "lang=en_GB")
+	becomes(t, f, "{% if a %}\nlang C\ntext\n{% endif %}\n", "lang", "{% if a %}\nlang en_GB\ntext\n{% endif %}\n", "lang=en_GB")
+	becomes(t, f, "{% if a %}\ntext\n# English\nlang C\n{% endif %}\n", "lang", "{% if a %}\ntext\n# English\nlang en_GB\n{% endif %}\n", "lang=en_GB")
+	becomes(t, f, "{% if a %}\nlang C\n{% else %}\nlang B\n{% endif %}\n", "lang", "{% if a %}\nlang en_GB\n{% else %}\nlang B\n{% endif %}\n", "lang=en_GB")
+	becomes(t, f, "{% if a %}\nlang C\n{% endif %}\nlang B\n", "lang", "{% if a %}\nlang C\n{% endif %}\nlang en_GB\n", "lang=en_GB")
 }
 
 func TestOneTakesTheOtherOut(t *testing.T) {
 	f := format(t, "kickstart")
 	becomes(t, f, "rootpw --iscrypted x\ntext\n", "rootpw-locked", "rootpw --lock\ntext\n")
-	becomes(t, f, "autopart\n", "disk-layout", "%include /tmp/netboot-disk.ks\n")
-	becomes(t, f, "text\nnetwork --bootproto=dhcp\n", "network-dhcp", "text\nnetwork --bootproto=dhcp --device=link --hostname={{ hostname }} --activate --onboot=yes\n")
+	becomes(t, f, "autopart\n", "disk-layout", "reqpart\npart / --fstype={{ filesystem }} --size=1 --grow\n", "separate_boot=false")
+	becomes(t, f, "text\nnetwork --bootproto=dhcp\n", "network-dhcp", "text\nnetwork --bootproto=dhcp --device=link --hostname={{ fqdn }} --activate --onboot=yes\n")
 
 	// All of a layout goes, but not what keeps the installer off the other disks.
-	layout := "ignoredisk --only-use=sda\nclearpart --all\npart /boot --size=1024\npart pv.1 --grow\nvolgroup vg pv.1\nlogvol / --vgname=vg\nbootloader\n"
-	becomes(t, f, layout, "autopart", "ignoredisk --only-use=sda\nclearpart --all\nautopart --type=lvm --fstype={{ filesystem }} --nohome\nbootloader\n")
-	becomes(t, f, layout, "disk-layout", "ignoredisk --only-use=sda\nclearpart --all\n%include /tmp/netboot-disk.ks\nbootloader\n")
+	const disk = "ignoredisk --only-use=sda\nclearpart --all\n"
+	for _, layout := range []string{
+		"part /boot --size=1024\npart pv.1 --grow\nvolgroup vg pv.1\nlogvol / --vgname=vg\n",
+		"reqpart\npart / --size=1 --grow\n",
+		"autopart --type=btrfs --nohome\n",
+	} {
+		becomes(t, f, disk+layout+"bootloader\n", "autopart", disk+"autopart --type=btrfs --nohome\nbootloader\n", "type=btrfs")
+		becomes(t, f, disk+layout+"bootloader\n", "disk-layout", disk+`reqpart
+part /boot --fstype={{ filesystem }} --size=512
+part swap --fstype=swap --size=1024
+part / --fstype={{ filesystem }} --size=1 --grow
+bootloader
+`, "boot_size=512", "swap=1024")
+	}
 
 	// Where each is in a branch of a condition, they are for different machines.
-	text := starter(t, "kickstart")
+	text := "{% if a %}\nrootpw --iscrypted b\n{% else %}\nrootpw --lock\n{% endif %}\n"
 	becomes(t, f, text, "rootpw-locked", text)
-	becomes(t, f, text, "rootpw", text)
+	text = starter(t, "kickstart")
+	becomes(t, f, text, "network-static", text)
+}
+
+// The disk is named in one place and found in another, and neither is any good alone.
+func TestADiskIsFoundBeforeItIsUsed(t *testing.T) {
+	f := format(t, "kickstart")
+	text := with(t, f, "bootloader\nautopart\n%packages\n@core\n%end\n", "disk", nil)
+	check.Contains(t, text, "bootloader\n%include /tmp/netboot-disk.ks\nautopart\n")
+	check.Contains(t, text, "%pre --erroronfail\n{% include \"find-disk\" %}\n")
+	becomes(t, f, text, "disk", text)
+
+	// What says by hand which disk it is goes.
+	text = with(t, f, "ignoredisk --only-use=sda\nclearpart --all\nautopart\n", "disk", nil)
+	check.Contains(t, text, "%include /tmp/netboot-disk.ks\nautopart\n\n%pre")
 }
 
 func TestWhatIsThereTwiceIsThereOnce(t *testing.T) {
 	f := format(t, "kickstart")
 	becomes(t, f, "selinux --permissive\ntext\nselinux --disabled\n", "selinux", "selinux --enforcing\ntext\n")
-	becomes(t, f, "autopart\nrootpw --lock\ntext\nrootpw x\n", "rootpw", "autopart\ntext\nrootpw --iscrypted {{ root_password_crypted }}\n")
+	becomes(t, f, "autopart\nrootpw --lock\ntext\nrootpw x\n", "rootpw", "autopart\ntext\nrootpw --iscrypted {{ root_password_crypted | default(\"*\", true) }}\n")
 	becomes(t, f, "selinux --permissive\n\nselinux --disabled\n\ntext\n", "selinux", "selinux --enforcing\n\ntext\n")
 
 	// Another network card is not the same again.
 	becomes(t, f, "network --device=a\nnetwork --device=b\n", "network-dhcp",
-		"network --bootproto=dhcp --device=link --hostname={{ hostname }} --activate --onboot=yes\nnetwork --device=b\n")
+		"network --bootproto=dhcp --device=link --hostname={{ fqdn }} --activate --onboot=yes\nnetwork --device=b\n")
+}
+
+// A condition that a directive has round its line is a part of the line. Anybody else's is not.
+func TestALineTakesItsOwnConditionAlong(t *testing.T) {
+	f := format(t, "preseed")
+	const (
+		clock  = "d-i clock-setup/ntp boolean true\n"
+		server = "d-i clock-setup/ntp-server string {{ ntp_server }}\n"
+	)
+	ours := clock + "{% if ntp_server %}\n" + server + "{% endif %}\n"
+	becomes(t, f, "", "ntp", ours)
+	becomes(t, f, ours, "ntp", ours)
+	becomes(t, f, clock+"d-i clock-setup/ntp-server string 10.0.0.1\n", "ntp", ours)
+	becomes(t, f, "{% if ntp_server %}\n"+server+"{% endif %}\ntasksel tasksel/first multiselect none\n"+clock, "ntp",
+		"{% if ntp_server %}\n"+server+"{% endif %}\ntasksel tasksel/first multiselect none\n"+clock)
+	theirs := "{% if a %}\n" + server + "{% endif %}\n"
+	becomes(t, f, clock+theirs, "ntp", ours+theirs)
+	becomes(t, f, clock+"{% if ntp_server %}\n"+server+"{% else %}\n"+server+"{% endif %}\n", "ntp",
+		ours+"{% if ntp_server %}\n"+server+"{% else %}\n"+server+"{% endif %}\n")
+
+	// With several lines in it, all of them go when nothing needs them any more.
+	text := with(t, f, "", "partition-method", map[string]string{"method": "crypto"})
+	check.Contains(t, text, "{% if disk_passphrase %}\nd-i partman-crypto/passphrase password {{ disk_passphrase }}\nd-i partman-crypto/passphrase-again password {{ disk_passphrase }}\n{% endif %}\n")
+	becomes(t, f, text, "partition-method", text, "method=crypto")
+	becomes(t, f, text, "partition-method", "d-i partman-auto/method string regular\n")
+}
+
+func TestALoopThatADirectiveWritesIsItsOwn(t *testing.T) {
+	f := format(t, "kickstart")
+	keys := with(t, f, "", "sshkey", nil)
+	check.Contains(t, keys, "{% for key in root_authorized_keys.splitlines() %}\nsshkey --username=root \"{{ key }}\"\n{% endfor %}\n")
+	becomes(t, f, keys, "sshkey", keys)
+	becomes(t, f, "sshkey --username=root \"ssh-rsa A\"\ntext\n", "sshkey", keys+"text\n")
 }
 
 func TestSeveralAnswersStayTogether(t *testing.T) {
@@ -135,12 +197,14 @@ d-i netcfg/confirm_static boolean true
 	// What they say that the file says already stays where it is, and is not said again.
 	becomes(t, f, "d-i netcfg/choose_interface select eth0\n\n# By hand\nd-i netcfg/get_hostname string a\n", "network-dhcp",
 		"d-i netcfg/choose_interface select auto\nd-i netcfg/use_autoconfig boolean true\n\n# By hand\nd-i netcfg/get_hostname string a\n")
-	becomes(t, f, "d-i passwd/make-user boolean false\n", "user", `d-i passwd/make-user boolean true
-d-i passwd/user-fullname string Administrator
-d-i passwd/username string admin
-d-i passwd/user-password-crypted password {{ user_password_crypted }}
-`, "sudo=false")
-	becomes(t, f, "d-i time/zone string A\ntext\nd-i time/zone string B\n", "timezone", "d-i clock-setup/utc boolean true\nd-i time/zone string UTC\ntext\n")
+	user := `d-i passwd/make-user boolean true
+d-i passwd/user-fullname string Operations
+d-i passwd/username string ops
+d-i passwd/user-password-crypted password {{ user_password_crypted | default("*", true) }}
+d-i passwd/user-default-groups string`
+	becomes(t, f, "d-i passwd/make-user boolean false\n", "user", user+" sudo\n")
+	becomes(t, f, user+" sudo\n", "user", user+"\n", "sudo=false")
+	becomes(t, f, "d-i time/zone string A\ntext\nd-i time/zone string B\n", "timezone", "d-i clock-setup/utc boolean true\nd-i time/zone string C\ntext\n", "zone=C")
 }
 
 // Debian's own example says which of its recipes to take.
@@ -155,7 +219,7 @@ func TestARecipeOfDebianIsOneToo(t *testing.T) {
 
 func TestALineThatEndsInATagDoesNotTakeTheNext(t *testing.T) {
 	f := format(t, "preseed")
-	packages := "d-i pkgsel/include string openssh-server sudo python3 curl ca-certificates{% if packages %} {{ packages }}{% endif %}\n"
+	packages := "d-i pkgsel/include string openssh-server sudo python3 ca-certificates{% if packages %} {{ packages }}{% endif %}{% if ntp_server %} systemd-timesyncd{% endif %}\n"
 	upgrade := "d-i pkgsel/upgrade select safe-upgrade\n"
 	becomes(t, f, upgrade, "packages", packages+"\n"+upgrade)
 	becomes(t, f, "d-i pkgsel/include string a\n"+upgrade, "packages", packages+"\n"+upgrade)
@@ -165,9 +229,9 @@ func TestALineThatEndsInATagDoesNotTakeTheNext(t *testing.T) {
 
 func TestWindowsLineEndsStay(t *testing.T) {
 	f := format(t, "kickstart")
-	becomes(t, f, "text\r\nlang C\r\n", "keyboard", "text\r\nlang C\r\nkeyboard --xlayouts=us\r\n")
-	becomes(t, f, "lang C\r\nkeyboard de", "keyboard", "lang C\r\nkeyboard --xlayouts=us")
-	becomes(t, f, "text\r\nlang C", "keyboard", "text\r\nlang C\r\nkeyboard --xlayouts=us")
+	becomes(t, f, "text\r\nlang C\r\n", "keyboard", "text\r\nlang C\r\nkeyboard --xlayouts=gb\r\n", "layout=gb")
+	becomes(t, f, "lang C\r\nkeyboard de", "keyboard", "lang C\r\nkeyboard --xlayouts=gb", "layout=gb")
+	becomes(t, f, "text\r\nlang C", "keyboard", "text\r\nlang C\r\nkeyboard --xlayouts=gb", "layout=gb")
 }
 
 // ---- XML ----------------------------------------------------------------------------------
@@ -300,7 +364,7 @@ echo "<timezone></scripts>" > /tmp/x
 </profile>
 `
 	check.Equal(t, "what is in it", read(t, f, text).Lines, map[string][]int{})
-	becomes(t, f, text, "language", changed(t, text, "  </scripts>\n</profile>", "  </scripts>\n  <language>\n    <language>en_US</language>\n  </language>\n</profile>"))
+	becomes(t, f, text, "language", changed(t, text, "  </scripts>\n</profile>", "  </scripts>\n  <language>\n    <language>de_DE</language>\n  </language>\n</profile>"), "language=de_DE")
 
 	// What a script says stays as it is written, wherever its element is.
 	becomes(t, f, "<profile>\n</profile>\n", "post-script", `<profile>
@@ -317,6 +381,41 @@ systemctl enable fstrim.timer
   </scripts>
 </profile>
 `)
+}
+
+// YaST takes the first disk there is when it is not told of one. So a file that has found none
+// names one that there cannot be, and its scripts stand at its end, whatever put them there.
+func TestAProfileFindsItsDisk(t *testing.T) {
+	f := format(t, "autoyast")
+	text := with(t, f, check.Must[string](t)(f.Start(nil)), "post-script", nil)
+	check.Contains(t, text, "<device>@@DISK@@</device>")
+	check.Contains(t, text, `</firewall>
+  <scripts>
+    <pre-scripts config:type="list">
+      <script>
+        <filename>netboot-disk.sh</filename>
+        <source><![CDATA[
+{% include "find-disk" %}
+{% include "wipe-disk" %}
+sed "s|@@DISK@@|$DISK|" /tmp/profile/autoinst.xml > /tmp/profile/modified.xml
+]]></source>
+      </script>
+    </pre-scripts>
+`)
+	becomes(t, f, text, "partitioning", text)
+	becomes(t, f, text, "finish", text)
+}
+
+func TestAProfileInstallsTheFirewallThatItSetsUp(t *testing.T) {
+	f := format(t, "autoyast")
+	becomes(t, f, check.Must[string](t)(f.Start(nil)), "firewall", check.Must[string](t)(f.Start(nil)))
+	const named = "      <package>firewalld</package>\n"
+	without := with(t, f, "", "software", map[string]string{"packages": "openssh"})
+	check.Lacks(t, without, named)
+	becomes(t, f, without, "firewall", with(t, f, changed(t, without, "    </packages>\n", named+"    </packages>\n"), "firewall", nil))
+	alone := with(t, f, "", "firewall", nil)
+	check.Contains(t, alone, "  <software>\n    <packages config:type=\"list\">\n"+named+"    </packages>\n  </software>\n")
+	becomes(t, f, alone, "firewall", alone)
 }
 
 func TestARemarkStaysWithWhatItIsAbout(t *testing.T) {
@@ -370,7 +469,7 @@ func TestAKeyIsReplacedWithAllThatItHolds(t *testing.T) {
 func TestTextInAFileOfKeysIsNotKeys(t *testing.T) {
 	f := format(t, "cloud-init")
 	check.Equal(t, "what is in it", read(t, f, ubuntu).Lines, map[string][]int{"version": {3}, "ssh": {10}, "packages": {14}})
-	becomes(t, f, ubuntu, "proxy", changed(t, ubuntu, "  version: 1\n", "  version: 1\n  proxy: http://proxy.example:3128\n"))
+	becomes(t, f, ubuntu, "proxy", changed(t, ubuntu, "  version: 1\n", "  version: 1\n  proxy: http://10.0.0.1:3128\n"), "proxy=http://10.0.0.1:3128")
 }
 
 func TestAKeyWithAValueHasNoRoomForMore(t *testing.T) {

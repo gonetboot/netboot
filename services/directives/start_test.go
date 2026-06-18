@@ -14,6 +14,8 @@
 package directives_test
 
 import (
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/gonetboot/netboot/models"
@@ -26,16 +28,61 @@ func TestANewFileIsMadeFromAFewChoices(t *testing.T) {
 	plain := check.Must[string](t)(f.Start(nil))
 	check.Contains(t, plain, "filesystem{ xfs }")
 	check.Contains(t, plain, "mountpoint{ /boot }")
-	check.Contains(t, plain, "1024 1024 1024")
 	check.Lacks(t, plain, "linux-swap")
+	const onlyWithLVM = "$defaultignore{ }"
+	check.Lacks(t, plain, onlyWithLVM)
 
 	chosen := check.Must[string](t)(f.Start(map[string]string{"filesystem": "ext4", "swap": "2048", "separate_boot": "false"}))
 	check.Contains(t, chosen, "filesystem{ ext4 }")
-	check.Lacks(t, chosen, "/boot }")
-	check.Contains(t, chosen, "linux-swap")
+	check.Contains(t, chosen, onlyWithLVM)
+	check.Contains(t, chosen, "2048 2048 2048 linux-swap")
 
 	each := check.Must[string](t)(f.Start(map[string]string{"filesystem": "per-machine"}))
 	check.Contains(t, each, "filesystem{ {{ filesystem }} }")
+}
+
+// told is the variables that a file says at its top that it can be told, and whether it does
+// anything with them, be it in one of our snippets.
+func told(t *testing.T, text string) map[string]bool {
+	t.Helper()
+	_, files := load(t)
+	for _, snippet := range files.Snippets {
+		text = strings.ReplaceAll(text, `{% include "`+snippet.Name+`" %}`, snippet.Text)
+	}
+	says, remark := map[string]bool{}, regexp.MustCompile(`^#   ([a-z_]+)  +\S`)
+	var does strings.Builder
+	for line := range strings.SplitSeq(text, "\n") {
+		if name := remark.FindStringSubmatch(line); name != nil {
+			says[name[1]] = false
+		} else if !strings.HasPrefix(line, "#") {
+			does.WriteString(line + "\n")
+		}
+	}
+	for name := range says {
+		says[name] = regexp.MustCompile(`\{[{%][^\n]*\b` + name + `\b`).MatchString(does.String())
+	}
+	return says
+}
+
+// What is set for a machine goes for it whichever of our files it is installed with.
+func TestANewFileCanBeToldWhatTheStarterCan(t *testing.T) {
+	t.Parallel()
+	for id, all := range map[models.Format][]string{
+		models.FormatKickstart: {"repo_url"},
+		models.FormatPreseed:   {"mirror_host", "mirror_path", "proxy", "security_host"},
+	} {
+		all = append(all, "disk", "disk_type", "filesystem", "keymap", "locale", "ntp_server", "packages", "post_kernel_options",
+			"root_authorized_keys", "root_password_crypted", "timezone")
+		catalogue, _ := load(t)
+		f := check.Must[*directives.Format](t)(catalogue.Format(id))
+		want := map[string]bool{}
+		for _, name := range all {
+			want[name] = true
+		}
+		check.Equal(t, string(id)+", the starter", told(t, starter(t, id)), want)
+		delete(want, "filesystem") // which is what somebody chooses for a new one
+		check.Equal(t, string(id)+", a new one", told(t, check.Must[string](t)(f.Start(nil))), want)
+	}
 }
 
 func TestANewFileWithoutChoicesIsOneThatIsKnownToWork(t *testing.T) {

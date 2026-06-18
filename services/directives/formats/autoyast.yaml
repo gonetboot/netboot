@@ -7,8 +7,8 @@
 # installer reads its profile against the same schema.
 #
 # No release this catalogue installs reads AutoYaST yet: openSUSE Leap 16 and SLES
-# 16 install with Agama, which reads a part of it. So these have been checked
-# against the schema, and not by an install.
+# 16 install with Agama, which reads a part of it. A new file does install openSUSE
+# Leap 15.6, which is what the conformance suite tries it with.
 id: autoyast
 # The profile YaST's installer reads, on SUSE Linux Enterprise 15 and openSUSE Leap 15.
 # XML, in sections named for the parts of YaST that read them.
@@ -28,6 +28,9 @@ elements:
   profile: 'xmlns="http://www.suse.com/1.0/yast2ns" xmlns:config="http://www.suse.com/1.0/configns"'
   # Lists say they are, or YaST reads one item and stops.
   users: 'config:type="list"'
+  packages: 'config:type="list"'
+  pre-scripts: 'config:type="list"'
+  chroot-scripts: 'config:type="list"'
   post-scripts: 'config:type="list"'
   init-scripts: 'config:type="list"'
 
@@ -48,22 +51,25 @@ directives:
     required: true
     description: >-
       Starts installing without showing what it is about to do and waiting to be told to
-      go on, and restarts into the installed system when it has finished.
+      go on.
     path: profile/general
     insert: |
       <mode>
         <confirm config:type="boolean">false</confirm>
-        <final_reboot config:type="boolean">true</final_reboot>
       </mode>
 
   # -- Language, keyboard and time ----------------------------------------
   - id: language
     label: Language
     section: system
-    description: The installed system's language.
+    description: The installed system's language, without the encoding that a locale ends with.
     path: profile
     fields:
-      - { name: language, label: Language, type: text, default: en_US }
+      - name: language
+        label: Language
+        type: text
+        default: '{{ locale.split(".")[0] if locale else "en_US" }}'
+        help: As set for the machine, and otherwise en_US.
     insert: |
       <language>
         <language><< language >></language>
@@ -72,10 +78,14 @@ directives:
   - id: keyboard
     label: Keyboard layout
     section: system
-    description: The keyboard, by YaST's name for it, such as english-us or german.
+    description: The keyboard, by the name of its layout, such as us or de.
     path: profile
     fields:
-      - { name: keymap, label: Layout, type: text, default: english-us }
+      - name: keymap
+        label: Layout
+        type: text
+        default: '{{ keymap | default("us") }}'
+        help: As set for the machine, and otherwise us.
     insert: |
       <keyboard>
         <keymap><< keymap >></keymap>
@@ -87,7 +97,11 @@ directives:
     description: The zone, such as Europe/Berlin, with the hardware clock kept in UTC.
     path: profile
     fields:
-      - { name: zone, label: Zone, type: text, default: UTC }
+      - name: zone
+        label: Zone
+        type: text
+        default: '{{ timezone | default("UTC") }}'
+        help: As set for the machine, and otherwise UTC.
     insert: |
       <timezone>
         <hwclock>UTC</hwclock>
@@ -99,19 +113,32 @@ directives:
     label: The whole of one disk
     section: storage
     description: >-
-      Clears the disk and lays it out the way YaST would suggest for it. The disk
-      variable names it; without one it is the first disk of the type disk_type says.
+      Clears the disk and lays it out the way YaST would suggest for it. A script finds the
+      disk first, and stops rather than guess if there is more than one it could mean. The
+      disk variable says which.
     path: profile
-    fields:
-      - { name: device, label: Disk, type: text, default: '{{ disk }}' }
+    # YaST takes the first disk there is when it is told none. So the profile names one that
+    # there cannot be until the script has found the right one, whatever happens to the script.
     insert: |
       <partitioning config:type="list">
         <drive>
-          <device><< device >></device>
+          <device>@@DISK@@</device>
           <initialize config:type="boolean">true</initialize>
           <use>all</use>
         </drive>
       </partitioning>
+    also:
+      - path: profile/scripts/pre-scripts
+        match: 'include "find-disk"'
+        insert: |
+          <script>
+            <filename>netboot-disk.sh</filename>
+            <source><![CDATA[
+          {% include "find-disk" %}
+          {% include "wipe-disk" %}
+          sed "s|@@DISK@@|$DISK|" /tmp/profile/autoinst.xml > /tmp/profile/modified.xml
+          ]]></source>
+          </script>
 
   # -- Software -----------------------------------------------------------
   - id: software
@@ -122,10 +149,20 @@ directives:
       them. Without recommended packages, which keeps a server to what was asked for.
     path: profile
     fields:
+      - name: product
+        label: Product
+        type: text
+        default: ''
+        help: SUSE Linux Enterprise has to be told, such as SLES. openSUSE Leap needs nothing here.
       - { name: patterns, label: Patterns, type: text, default: base enhanced_base, help: Separated by spaces }
-      - { name: packages, label: Packages, type: text, default: openssh curl, help: Separated by spaces }
+      - { name: packages, label: Packages, type: text, default: openssh curl chrony firewalld, help: Separated by spaces. The packages variable adds more. }
     insert: |
       <software>
+      <% if product %>
+        <products config:type="list">
+          <product><< product | e >></product>
+        </products>
+      <% endif %>
         <install_recommended config:type="boolean">false</install_recommended>
         <patterns config:type="list">
       <% for pattern in patterns.split(" ") %>
@@ -140,6 +177,13 @@ directives:
           <package><< package >></package>
       <% endif %>
       <% endfor %>
+      {% if packages %}
+      {% for package in packages.split(" ") %}
+      {% if package %}
+          <package>{{ package }}</package>
+      {% endif %}
+      {% endfor %}
+      {% endif %}
         </packages>
       </software>
 
@@ -149,16 +193,15 @@ directives:
     section: accounts
     description: >-
       Root, with the crypt(3) hash in root_password_crypted, from openssl passwd -6, and
-      the SSH keys in root_authorized_keys, one per line.
+      the SSH keys in root_authorized_keys, one per line. Without a hash the password is
+      locked, and a key is the way in.
     match: '<username>root</username>'
     path: profile/users
     insert: |
       <user>
         <username>root</username>
-      {% if root_password_crypted %}
-        <user_password>{{ root_password_crypted }}</user_password>
+        <user_password>{{ root_password_crypted | default("*", true) }}</user_password>
         <encrypted config:type="boolean">true</encrypted>
-      {% endif %}
       {% if root_authorized_keys %}
         <authorized_keys config:type="list">
       {% for key in root_authorized_keys.split("\n") %}
@@ -176,7 +219,7 @@ directives:
     repeatable: true
     description: >-
       An account of its own, with the crypt(3) hash in user_password_crypted, from
-      openssl passwd -6.
+      openssl passwd -6. Without one its password is locked.
     path: profile/users
     fields:
       - { name: name, label: Username, type: text, default: ops }
@@ -185,7 +228,7 @@ directives:
       <user>
         <username><< name | e >></username>
         <fullname><< fullname | e >></fullname>
-        <user_password>{{ user_password_crypted }}</user_password>
+        <user_password>{{ user_password_crypted | default("*", true) }}</user_password>
         <encrypted config:type="boolean">true</encrypted>
       </user>
 
@@ -251,6 +294,12 @@ directives:
           </zone>
         </zones>
       </firewall>
+    # YaST only looks at this once it has settled what to install, and does without a firewall
+    # that is not there. So it is named among the packages too.
+    also:
+      - path: profile/software/packages
+        match: '^<package>firewalld</package>$'
+        insert: <package>firewalld</package>
 
   # -- Scripts ------------------------------------------------------------
   - id: post-script
@@ -277,17 +326,20 @@ directives:
     label: Finish, and tell Netboot
     section: scripts
     description: >-
-      The first time the installed system starts: sets the I/O scheduler of each disk and
-      the time server, and tells Netboot the install has finished, so the machine boots
-      from its disk from now on. Without that the install is marked as failed when the
-      machine comes back.
+      Once the system is on its disk: sets the I/O scheduler of each disk and the time
+      server, and tells Netboot the install has finished, so the machine boots from its
+      disk from now on. Without that the install is marked as failed when the machine
+      comes back.
     match: 'include "install-report"'
-    path: profile/scripts/init-scripts
-    # No interpreter: an init script is always a shell script, and the schema refuses
-    # one that says so.
+    # The last thing before the first restart. YaST goes on with its settings after that, in
+    # the system that starts from the disk, and to get there it must not be installed again.
+    path: profile/scripts/chroot-scripts
+    also_in:
+      - profile/scripts/init-scripts
     insert: |
       <script>
         <filename>netboot-finish.sh</filename>
+        <chrooted config:type="boolean">true</chrooted>
         <source><![CDATA[
       {% include "disk-tuning" %}
       {% include "time-server" %}

@@ -19,15 +19,25 @@
 #   disk_type    look only on nvme, scsi, virtio, xen or emmc, on the boot entry, a
 #                group or one machine
 #   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
-#   timezone     e.g. US/Eastern                       (default below: UTC)
+#   timezone     e.g. US/Eastern           (default: UTC)
+#   locale       e.g. en_US.UTF-8          (default: en_US.UTF-8)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what Debian comes with)
+#   mirror_host  e.g. deb.debian.org       (default: deb.debian.org), or none, which
+#                installs only what is on the disc that the installer came from
+#   mirror_path  e.g. /debian              (default: /debian)
+#   security_host   where its updates are, e.g. archive.debian.org for a release that
+#                gets no more of them      (default: security.debian.org)
+#   proxy        e.g. http://10.0.0.8:3128 (default: none)
 #   packages     extra packages, space separated
+#   post_kernel_options   kernel arguments for the installed system
 #   root_password_crypted   a crypt(3) hash — mkpasswd -m sha-512
 #   root_authorized_keys    SSH public keys, one per line
 
 ### Localisation ##############################################################
 
-d-i debian-installer/locale string en_US.UTF-8
-d-i keyboard-configuration/xkb-keymap select us
+d-i debian-installer/locale string {{ locale | default("en_US.UTF-8") }}
+d-i keyboard-configuration/xkb-keymap select {{ keymap | default("us") }}
 
 ### Network ###################################################################
 #
@@ -39,30 +49,36 @@ d-i keyboard-configuration/xkb-keymap select us
 d-i hw-detect/load_firmware boolean true
 
 ### Mirror ####################################################################
+{% if mirror_host != "none" %}
 
 d-i mirror/country string manual
-d-i mirror/http/hostname string deb.debian.org
-d-i mirror/http/directory string /debian
-d-i mirror/http/proxy string
+d-i mirror/http/hostname string {{ mirror_host | default("deb.debian.org") }}
+d-i mirror/http/directory string {{ mirror_path | default("/debian") }}
+d-i mirror/http/proxy string {{ proxy | default("") }}
 d-i apt-setup/services-select multiselect security, updates
-d-i apt-setup/security_host string security.debian.org
+d-i apt-setup/security_host string {{ security_host | default("security.debian.org") }}
 d-i apt-setup/non-free-firmware boolean true
+{% else %}
+#
+# There is none: all that is installed is on the disc. The machine has no place to
+# get packages from after that, until somebody gives it one.
+
+d-i apt-setup/use_mirror boolean false
+d-i apt-setup/no_mirror boolean true
+d-i apt-setup/services-select multiselect
+{% endif %}
 
 ### Accounts ##################################################################
+#
+# The star is for when root_password_crypted is not set. No password has it for a hash,
+# so the key in root_authorized_keys is the way in. If neither is set, this machine will
+# install and you will not be able to log into it.
+#
+# It has to be a star and not a blank or a "!", because the installer stops to ask about
+# either of those. Turning root off altogether only makes it ask for another user instead.
 
 d-i passwd/root-login boolean true
-{% if root_password_crypted %}
-d-i passwd/root-password-crypted password {{ root_password_crypted }}
-{% else %}
-# root_password_crypted is not set, so root has no password and the key in
-# root_authorized_keys is the way in. If neither is set, this machine will install
-# and you will not be able to log into it.
-#
-# A star and not a blank or a "!": the installer stops to ask about either of those,
-# and turning root off altogether only makes it ask for another user instead. A star
-# is a hash nothing matches, which locks the password and leaves SSH keys working.
-d-i passwd/root-password-crypted password *
-{% endif %}
+d-i passwd/root-password-crypted password {{ root_password_crypted | default("*", true) }}
 d-i passwd/make-user boolean false
 
 ### Clock #####################################################################
@@ -70,11 +86,25 @@ d-i passwd/make-user boolean false
 d-i clock-setup/utc boolean true
 d-i time/zone string {{ timezone | default("UTC") }}
 d-i clock-setup/ntp boolean true
+{% if ntp_server %}
+d-i clock-setup/ntp-server string {{ ntp_server }}
+{% endif %}
 
 ### Partitioning ##############################################################
 #
-# One disk, all of it: <% if separate_boot %>a separate /boot, <% endif %><% if swap != "none" %><< swap >> MB of swap, <% endif %>and the rest as one << fs >> root,
-# with an EFI system partition in front of it on a machine booted by UEFI.
+# One disk, all of it: <% if separate_boot %>a separate /boot, <% endif %><% if swap != "none" %><< swap >> MB of swap, <% endif %>and the rest as one << fs >> root.
+#
+# The EFI system partition is only made on a GPT label, which is what the installer
+# gives a machine booted by UEFI. One booted by BIOS gets such a label on a disk of more
+# than 2 TiB, and there GRUB needs the one megabyte. So the same recipe does for all.
+#
+<% if separate_boot %>
+# With LVM or encryption, which partman-auto/method can say, what has $lvmok goes into a
+# volume group.
+<% else %>
+# /boot is only made with LVM or encryption, which partman-auto/method can say. What has
+# $lvmok goes into a volume group then, and GRUB has to find its kernel outside of that.
+<% endif %>
 
 # Just before partman looks: find the disk, tell partman and GRUB which it is, and
 # clear it, so a rebuild over a machine that is already built does not stop at a prompt
@@ -96,21 +126,26 @@ d-i partman-auto/expert_recipe string \
                       $iflabel{ gpt } $reusemethod{ } \
                       method{ efi } format{ } \
               . \
-<% if separate_boot %>
+{% if arch != "aarch64" %}
+              1 1 1 free \
+                      $iflabel{ gpt } $reusemethod{ } \
+                      method{ biosgrub } \
+              . \
+{% endif %}
               1024 1024 1024 << fs >> \
-                      $primary{ } $bootable{ } \
+                      $primary{ } $bootable{ }<% if not separate_boot %> $defaultignore{ }<% endif %> \
                       method{ format } format{ } \
                       use_filesystem{ } filesystem{ << fs >> } \
                       mountpoint{ /boot } \
               . \
-<% endif %>
 <% if swap != "none" %>
               << swap >> << swap >> << swap >> linux-swap \
+                      $lvmok{ } \
                       method{ swap } format{ } \
               . \
 <% endif %>
               4096 10000 -1 << fs >> \
-                      $primary{ }<% if not separate_boot %> $bootable{ }<% endif %> \
+                      $primary{ }<% if not separate_boot %> $bootable{ }<% endif %> $lvmok{ } \
                       method{ format } format{ } \
                       use_filesystem{ } filesystem{ << fs >> } \
                       mountpoint{ / } \
@@ -125,15 +160,13 @@ d-i partman-partitioning/confirm_write_new_label boolean true
 d-i partman/choose_partition select finish
 d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
-<% if swap == "none" %>
 d-i partman-basicfilesystems/no_swap boolean false
-<% endif %>
 d-i partman/mount_style select uuid
 
 ### Base system ###############################################################
 
 tasksel tasksel/first multiselect none
-d-i pkgsel/include string openssh-server sudo python3 curl ca-certificates<% if fsprogs %> << fsprogs >><% endif %>{% if packages %} {{ packages }}{% endif %}
+d-i pkgsel/include string openssh-server sudo python3 ca-certificates{% if mirror_host != "none" %} curl{% endif %}<% if fsprogs %> << fsprogs >><% endif %>{% if packages %} {{ packages }}{% endif %}{% if ntp_server %} systemd-timesyncd{% endif %}
 
 d-i base-installer/install-recommends boolean false
 d-i pkgsel/upgrade select safe-upgrade
@@ -143,6 +176,9 @@ popularity-contest popularity-contest/participate boolean false
 
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/with_other_os boolean true
+{% if post_kernel_options %}
+d-i debian-installer/add-kernel-opts string {{ post_kernel_options }}
+{% endif %}
 
 ### After the install #########################################################
 #
@@ -151,6 +187,7 @@ d-i grub-installer/with_other_os boolean true
 
 d-i preseed/late_command string in-target sh -c '{% filter oneline %}
 {% include "disk-tuning" %}
+{% include "time-server" %}
 {% include "network-interfaces" %}
 {% include "ssh-authorized-keys" %}
 {% include "install-report" %}

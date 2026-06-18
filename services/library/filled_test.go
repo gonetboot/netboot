@@ -199,7 +199,7 @@ func TestTheDiskThatWasFoundIsTheOneInstalledOnto(t *testing.T) {
 	l := open(t)
 	for name, parts := range map[string][]string{
 		"debian-preseed":     {`debconf-set partman-auto/disk "$DISK"`, `debconf-set grub-installer/bootdev "$DISK"`, `wipefs --all --force "$DISK"`},
-		"rhel-kickstart":     {"--only-use=$DISK_NAME", "--drives=$DISK_NAME", "--ondisk=$DISK_NAME", "%include /tmp/netboot-disk.ks", `wipefs --all --force "$DISK"`},
+		"rhel-kickstart":     {"--only-use=$DISK_NAME", "--drives=$DISK_NAME", "%include /tmp/netboot-disk.ks", `wipefs --all --force "$DISK"`},
 		"ubuntu-autoinstall": {`s|@@DISK@@|$DISK|`, `path: "@@DISK@@"`},
 	} {
 		l.has(name, l.starter(name, nil), parts...)
@@ -239,6 +239,26 @@ func TestWhatIsSaidOnceIsHeardInEveryFile(t *testing.T) {
 
 // An installer asks for all of the card it came over but how large its frames are. So a
 // machine on a network with large ones dropped them once it was installed.
+// Where nobody has said what root's password is, no password lets anybody in. The systems that
+// lock it by themselves are told nothing about it.
+func TestNobodyGetsInWithoutAPassword(t *testing.T) {
+	l := open(t)
+	const hash = "$6$abc$def"
+	for name, line := range map[string]string{
+		"debian-preseed": "\nd-i passwd/root-password-crypted password %\n",
+		"rhel-kickstart": "\nrootpw --iscrypted %\n",
+		"opensuse-agama": `"password": "%"`,
+		"alpine-install": "\necho 'root:%' | chpasswd -e\n",
+	} {
+		l.has(name, l.starter(name, nil), strings.ReplaceAll(line, "%", "*"))
+		l.has(name, l.starter(name, told{"root_password_crypted": hash}), strings.ReplaceAll(line, "%", hash))
+	}
+	for name, part := range map[string]string{"ubuntu-autoinstall": "chpasswd:", "arch-install": "usermod -p"} {
+		l.hasNot(name, l.starter(name, nil), part)
+		l.has(name, l.starter(name, told{"root_password_crypted": hash}), part, hash)
+	}
+}
+
 func TestTheFirstCardKeepsItsMTU(t *testing.T) {
 	t.Parallel()
 	l := open(t)

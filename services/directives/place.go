@@ -75,9 +75,9 @@ func (f *Format) Place(source, id string, values map[string]string) (Edit, error
 		after = strings.ReplaceAll(after, "\n", "\r\n")
 	}
 	edit := difference(source, after)
-	// Of several, it is the one that was not there before.
 	for _, n := range r.said(saying{i, 0}) {
-		if r.line(n.start) < edit.Line+len(edit.Lines) && r.line(n.end) >= edit.Line {
+		// Of several, it is the one that was not there before.
+		if f.directives[i].Repeatable && r.line(n.start) < edit.Line+len(edit.Lines) && r.line(n.end) >= edit.Line {
 			there = n
 			break
 		}
@@ -253,20 +253,30 @@ func (r *reading) next(p *place, old *node) int {
 	return last + 1
 }
 
-// whole is a thing with the tags that are about nothing else: those that begin in it, and a
-// condition with only this in it.
-func (r *reading) whole(n *node) span {
+// own is a thing with the tags that are a part of it: those that begin in it, and those that
+// its directive puts it in with.
+func (r *reading) own(n *node) span {
 	all := n.span
 	for b := r.around(all.end); b != nil; b = b.outer {
 		switch {
 		case b.start >= all.start:
 			all.end = b.end
-		case b.word == "if" && b.other == 0 && b.start >= n.up.from &&
-			r.nothing(b.start, all.start) && r.nothing(all.end, b.end):
+		case r.ours[b]:
 			all = b.span
 		default:
 			return all
 		}
+	}
+	return all
+}
+
+// whole is a thing with the tags that are about nothing else: its own, and a condition with
+// only this in it.
+func (r *reading) whole(n *node) span {
+	all := r.own(n)
+	for b := r.around(all.end); b != nil && b.word == "if" && b.other == 0 && b.start >= n.up.from &&
+		r.nothing(b.start, all.start) && r.nothing(all.end, b.end); b = b.outer {
+		all = b.span
 	}
 	return all
 }

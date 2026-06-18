@@ -100,7 +100,8 @@ directives:
     section: installer
     description: >-
       Ubuntu Server, or its minimal version, which has fewer packages and nothing meant
-      for a person sitting at the console.
+      for a person sitting at the console. That one comes without languages, and leaves the
+      locale at C.UTF-8 whatever it is set to.
     path: autoinstall
     fields:
       - name: id
@@ -232,7 +233,11 @@ directives:
     description: A proxy for the install, and for apt in the installed system.
     path: autoinstall
     fields:
-      - { name: proxy, label: Proxy URL, type: text, default: 'http://proxy.example:3128' }
+      - name: proxy
+        label: Proxy URL
+        type: text
+        default: '{{ proxy | default("") }}'
+        help: Such as http://proxy.example:3128. As set for the machine, and otherwise none.
     insert: 'proxy: << proxy >>'
 
   # -- Disk ---------------------------------------------------------------
@@ -263,8 +268,8 @@ directives:
     section: accounts
     description: >-
       The account the installer makes, which can use sudo, with a crypt(3) hash in the
-      user_password_crypted variable: openssl passwd -6. The installer needs this, or a
-      user-data: that makes an account.
+      user_password_crypted variable: openssl passwd -6. Without one its password is locked.
+      The installer needs this, or a user-data: that makes an account.
     path: autoinstall
     fields:
       - { name: username, label: Username, type: text, default: ubuntu }
@@ -274,7 +279,7 @@ directives:
         hostname: {{ hostname.split(".")[0] }}
         username: << username >>
         realname: << realname >>
-        password: "{{ user_password_crypted }}"
+        password: '{{ user_password_crypted | default("*", true) }}'
 
   - id: user-data-root
     label: Root only, through cloud-init

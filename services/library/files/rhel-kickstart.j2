@@ -19,7 +19,7 @@
 #   keymap       e.g. us                   (default: us)
 #   ntp_server   a time server             (default: what it comes with)
 #   repo_url     the installation tree to pull packages from
-#   packages     extra packages, one per line or space separated
+#   packages     extra packages, space separated
 #   post_kernel_options   kernel arguments for the installed system
 #   root_password_crypted   a crypt(3) hash — openssl passwd -6
 #   root_authorized_keys    SSH public keys, one per line
@@ -43,32 +43,26 @@ timezone {{ timezone | default("UTC") }} --utc
 #
 # The interface the machine installs over. The rest are written in %post, because
 # a kickstart network line cannot describe the routing a second address needs.
+#
+# A machine that has no address of its own stays on DHCP. An empty --ip would not be
+# passed over: Anaconda crashes on it.
 
 # Deliberately one long line. A kickstart continues a line with a trailing
 # backslash, and a backslash followed by a line a condition left empty ends the
 # command early, taking every option after it with it, silently.
-{% if primary.static and primary.ip_address %}
-network --bootproto=static --device={{ primary.mac_address | default(primary_interface, true) }} --ip={{ primary.ip_address }} --netmask={{ primary.netmask }}{% if gateway %} --gateway={{ gateway }}{% endif %}{% if name_servers %} --nameserver={{ name_servers | join(",") }}{% endif %} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes --noipv6
-{% else %}
-# It sets no address by itself, so it stays on DHCP. An empty --ip here is not
-# ignored: Anaconda crashes on it.
-network --bootproto=dhcp --device={{ primary.mac_address | default(primary_interface, true) }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes
-{% endif %}
+network --bootproto={% if primary.static and primary.ip_address %}static --ip={{ primary.ip_address }} --netmask={{ primary.netmask }}{% if gateway %} --gateway={{ gateway }}{% endif %}{% if name_servers %} --nameserver={{ name_servers | join(",") }}{% endif %} --noipv6{% else %}dhcp{% endif %} --device={{ primary.mac_address | default(primary_interface, true) }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes
 
 ### Accounts ##################################################################
 #
 # Root only, no unprivileged account. A machine installed from here is one a
 # configuration manager takes over immediately; people log in as themselves
 # through whatever it sets up, not as an account this file invented.
-
-{% if root_password_crypted %}
-rootpw --iscrypted {{ root_password_crypted }}
-{% else %}
-# root_password_crypted is not set, so the password is locked and the key in
-# root_authorized_keys is the way in. If neither is set, this machine will
+#
+# The star is for when root_password_crypted is not set. No password has it for a hash,
+# so the key in root_authorized_keys is the way in. If neither is set, this machine will
 # install and you will not be able to log into it.
-rootpw --lock
-{% endif %}
+
+rootpw --iscrypted {{ root_password_crypted | default("*", true) }}
 selinux --enforcing
 firewall --enabled --service=ssh
 services --enabled=sshd,chronyd
@@ -76,12 +70,22 @@ firstboot --disable
 
 ### Partitioning ##############################################################
 #
-# One disk, all of it, one root filesystem. Deliberately no LVM and no separate
-# /var or /home: this is the layout to start from, and the machines that need
-# something else need it for a reason worth writing down here. The %pre further down
-# writes it, because that is the first moment the disk's name is known.
+# One disk, all of it. Which one the %pre further down finds out, and writes here,
+# because that is the first moment its name is known. The installer leaves all others
+# alone, so nothing else in this file has to name a disk.
 
 %include /tmp/netboot-disk.ks
+
+# One root filesystem. Deliberately no LVM and no separate /var or /home: this is the
+# layout to start from, and the machines that need something else need it for a reason
+# worth writing down here.
+#
+# --grow with --size=1 is how a kickstart says "the rest of the disk". reqpart is what
+# this machine's firmware needs, an EFI system partition or a BIOS boot partition, so
+# the same file does for both. --add-boot is a separate /boot, because that is the
+# layout the Red Hat family ships and the one every recovery procedure assumes.
+reqpart --add-boot
+part / --fstype={{ filesystem }} --size=1 --grow
 
 # Only what the installed system is to start with. What the installer itself was
 # started with would stay on every start of a system that is long installed.
@@ -103,19 +107,14 @@ chrony
 xfsprogs
 {% endif %}
 {% if packages %}
-{{ packages }}
+{{ packages | replace(" ", "\n") }}
 {% endif %}
 %end
 
 ### Before the install ########################################################
 #
 # Find the disk, clear it so a rebuild over an existing volume group or array does not
-# stop to ask about it, and say how to lay it out.
-#
-# --grow with --size=1 is how a kickstart says "the rest of the disk". reqpart is what
-# this machine's firmware needs, an EFI system partition or a BIOS boot partition, so
-# the same file does for both. --add-boot is a separate /boot, because that is the
-# layout the Red Hat family ships and the one every recovery procedure assumes.
+# stop to ask about it, and have the installer use that one and no other.
 
 %pre --erroronfail
 {% include "find-disk" %}
@@ -124,8 +123,6 @@ xfsprogs
   echo "ignoredisk --only-use=$DISK_NAME"
   echo "clearpart --drives=$DISK_NAME --all --initlabel --disklabel=gpt"
   echo "zerombr"
-  echo "reqpart --add-boot"
-  echo "part / --fstype={{ filesystem }} --size=1 --grow --ondisk=$DISK_NAME"
 } > /tmp/netboot-disk.ks
 %end
 
