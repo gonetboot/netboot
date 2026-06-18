@@ -100,7 +100,8 @@ directives:
     section: installer
     description: >-
       Ubuntu Server, or its minimal version, which has fewer packages and nothing meant
-      for a person sitting at the console.
+      for a person sitting at the console. That one comes without languages, and leaves the
+      locale at C.UTF-8 whatever it is set to.
     path: autoinstall
     fields:
       - name: id
