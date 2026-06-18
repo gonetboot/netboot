@@ -52,11 +52,12 @@ describe("where an address leads", () => {
   });
 
   it("is where it says, for whoever is signed in, and past the door", async () => {
-    const plain = ["/machines?q=web", "/settings/users"];
+    const plain = ["/machines?q=web", "/settings/users", "/settings"];
     const doors = ["/login", "/login?next=/machines", "/login?next=https://elsewhere.example", "/first-password"];
     expect(await leads(signedIn(), ...plain, ...doors)).toEqual({
       "/machines?q=web": "/machines?q=web",
       "/settings/users": "/settings/users",
+      "/settings": "/settings/account",
       "/login": "/",
       "/login?next=/machines": "/machines",
       "/login?next=https://elsewhere.example": "/",

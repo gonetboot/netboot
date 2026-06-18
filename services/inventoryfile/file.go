@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -270,7 +271,24 @@ var (
 		"BootEntry": "a boot entry", "Group": "a group", "Machine": "a machine", "Interface": "an interface",
 		"number": "a whole number", "bool": "true or false",
 	}
+	whatItCanHave = namesIn(File{}, Network{}, Snippet{}, Template{}, BootEntry{}, Group{}, Machine{}, Interface{})
 )
+
+// namesIn is the names that there can be in things of some kinds, in the order that a file has
+// them in, by what each kind is called here.
+func namesIn(things ...any) map[string]string {
+	all := map[string]string{}
+	for _, one := range things {
+		kind := reflect.TypeOf(one)
+		var names []string
+		for field := range kind.Fields() {
+			names = append(names, field.Tag.Get("yaml"))
+		}
+		last := len(names) - 1
+		all[kind.Name()] = strings.Join(names[:last], ", ") + " and " + names[last]
+	}
+	return all
+}
 
 // inWords is why something could not be read, for whoever wrote it. The library says it for
 // whoever wrote this.
@@ -283,7 +301,7 @@ func inWords(err error) Problems {
 	for i, said := range typed.Errors {
 		all[i] = said
 		if m := wrongName.FindStringSubmatch(said); m != nil {
-			all[i] = fmt.Sprintf("%s: %s has no %q", m[1], whatItHasToBe[m[3]], m[2])
+			all[i] = fmt.Sprintf("%s: %s has no %q, but %s", m[1], whatItHasToBe[m[3]], m[2], whatItCanHave[m[3]])
 		} else if m := wrongKind.FindStringSubmatch(said); m != nil {
 			all[i] = fmt.Sprintf("%s: this has to be %s, and is %s", m[1], kindOf(m[4]), cmp.Or(whatThatIs[m[2]], m[3]))
 		}

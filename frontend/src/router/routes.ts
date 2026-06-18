@@ -138,6 +138,11 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Snippet", part: "templates" },
   },
   {
+    path: "/settings",
+    name: "settings",
+    redirect: { name: "settings-account" }, // their first page
+  },
+  {
     path: "/settings/account",
     name: "settings-account",
     component: () => import("@/features/your-account/ProfileView.vue"),
