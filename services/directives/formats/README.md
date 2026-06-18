@@ -10,8 +10,13 @@ where it goes into one: after the nearest that is listed before it.
   because `{{ }}` and `{% %}` belong to the file: `<< size >>` is answered by whoever puts the
   directive in, now, and `{{ disk }}` by the machine that is installed, later. Write it with
   nothing to its left and two blanks a step. A tag has a line to itself, or an empty line after
-  it if it ends one, because it takes the line break with it.
+  it if it ends one, because it takes the line break with it. A condition or a loop that is round
+  its lines is a part of it, and goes in and out with them. Names that somebody types with blanks
+  or commas between them come out as the format wants them by `words`, `commas` or `lines`, as in
+  `<< services | commas >>`.
 - **fields** are what to ask whoever puts it in: `text`, `boolean` or `choice`. Most need none.
+  Where a variable of the machine says the same, the default is that variable, so that a setting
+  nobody has changed still goes by what is set for the machine.
 - **path** is where it goes in a format in which things are inside of others: the names from the
   outside in, with a `/` between them. What a file does not have of it is made. In XML a name may
   say which it is, as in `settings[pass=specialize]`, and in JSON `users[]` is a list. The lines
@@ -29,7 +34,11 @@ About the format as a whole there is its **syntax** (`debconf`, `kickstart`, `ya
 `json`), and what there is of these: the **prologue** that an empty file begins with, the
 attributes that **elements** are made with, what has an **order** whatever is in it, the commands
 that a file may have **several** of, the names that are **known** in a place where the installer
-knows no others, and the **skeleton** of a new file. That is a template in `skeletons/`, with the
-fields to ask, or a list of directives. A format without one begins as its file in the library.
+knows no others, the lines that are **refused** because an installer stops at them, and the
+**skeleton** of a new file. That is a template in `skeletons/`, with the fields to ask, or a list
+of directives. A format without one begins as its file in the library.
 
-The tests put each directive into an empty file and into all that we have to begin with, twice.
+The tests put each directive into an empty file and into all that we have to begin with, twice,
+fill all of them in for a machine, and read what comes out. That does not say what an installer
+makes of it. `WORKBENCH_FILES=<folder> go test ./services/library -run TestWhatIsPutIntoAFile`
+writes them all into a folder, for the tools that the makers of the installers have for that.
