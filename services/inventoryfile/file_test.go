@@ -170,9 +170,12 @@ func TestAFileThatCannotBeReadSaysWhy(t *testing.T) {
 		"version: 1\nmachines: [":            "line 2: did not find expected node content",
 		"version: 1\nmachines:\n\t- name: a": "line 3: found character that cannot start any token",
 		"version: 1\n---\nversion: 1":        "there is a second document in it, after a line of ---, and an inventory is one",
-		"version: 1\nracks: []":              `line 2: an inventory has no "racks"`,
-		"version: 1\nmachines: [{name: a,\nmac: b}]":                          `line 3: a machine has no "mac"`,
-		"version: 1\nmachines: [{interfaces: [{\nip: b}]}]":                   `line 3: an interface has no "ip"`,
+		"version: 1\nracks: []": `line 2: an inventory has no "racks", ` +
+			`but version, install_defaults, networks, snippets, templates, boot_entries, groups and machines`,
+		"version: 1\nmachines: [{name: a,\nmac: b}]": `line 3: a machine has no "mac", ` +
+			`but name, comment, stage, hostname, group, boot_entry, cmdline, variables and interfaces`,
+		"version: 1\nmachines: [{interfaces: [{\nip: b}]}]": `line 3: an interface has no "ip", ` +
+			`but name, mac, address, fixed, gateway, mtu, dns_name, vlan, ipv6_address, ipv6_prefix, ipv6_gateway and primary`,
 		"version: 1\ngroups: [{name: a,\nname: b}]":                           `line 3: mapping key "name" already defined at line 2`,
 		"version: 1\ngroups: [{name: a}, {name: b}, {name: 'a '}, {name: a}]": "there is more than one group called a in it",
 		"version: 1\ngroups: [{name: [a]}]":                                   "line 2: this has to be text, and is a list",
@@ -192,7 +195,10 @@ func TestAFileThatCannotBeReadSaysWhy(t *testing.T) {
 func TestEveryMistakeIsSaidAtOnce(t *testing.T) {
 	t.Parallel()
 	_, err := inventoryfile.Read(strings.NewReader("version: 1\nmachines: [{mac: b}]\ngroups: [{paused: x}]\n"))
-	check.Equal(t, "two that cannot be read", err, error(inventoryfile.Problems{`line 2: a machine has no "mac"`, "line 3: this has to be true or false, and is `x`"}))
+	check.Equal(t, "two that cannot be read", err, error(inventoryfile.Problems{
+		`line 2: a machine has no "mac", but name, comment, stage, hostname, group, boot_entry, cmdline, variables and interfaces`,
+		"line 3: this has to be true or false, and is `x`",
+	}))
 	_, err = inventoryfile.Read(strings.NewReader("version: 1\ngroups: [{name: a}, {name: a}]\nmachines: [{name: b}, {name: b}]\n"))
 	check.Equal(t, "two that there are twice", err, error(inventoryfile.Problems{
 		"there is more than one group called a in it", "there is more than one machine called b in it",
