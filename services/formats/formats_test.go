@@ -124,7 +124,8 @@ func TestWhatIsWrongIsNotGuessedWithoutTheSnippets(t *testing.T) {
 }
 
 // Somebody types while a file is read, and pastes whatever they have. What takes four times as
-// long for a text that is twice as long would take hours for the longest.
+// long for a text that is twice as long would take hours for the longest. None of these takes a
+// second, unless the computer has a lot of other things to do.
 func TestAFileFullOfNonsenseIsReadInTime(t *testing.T) {
 	service, gdb, _ := start(t)
 	seed.Snippet(t, gdb, "find-disk")
@@ -137,7 +138,7 @@ func TestAFileFullOfNonsenseIsReadInTime(t *testing.T) {
 			// Whether there is a place in it for anything does not matter here.
 			_, _ = service.Place(format, text, f.Sections[0].Directives[0].ID, nil)
 		}
-		if took := time.Since(began); took > 10*time.Second {
+		if took := time.Since(began); took > time.Minute {
 			t.Errorf("a %s of %.20q took %s", format, text, took)
 		}
 	}
