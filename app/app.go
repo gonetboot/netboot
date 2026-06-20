@@ -40,6 +40,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/accounts"
@@ -198,7 +199,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			NetworkBoot: a.networkBoot,
 			Log:         book,
 			Server: general.Server{
-				Version: built.Version, StartedAt: time.Now(), Address: cfg.Addr, Engine: cfg.Database.Brand, Database: cfg.Database.Name,
+				Version: built.Version, StartedAt: db.Now(), Address: cfg.Addr, Engine: cfg.Database.Brand, Database: cfg.Database.Name,
 				Files: store.Data, Images: store.ByHand,
 			},
 		},
