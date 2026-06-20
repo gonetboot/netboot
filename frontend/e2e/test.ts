@@ -32,6 +32,10 @@ interface People {
 // everything on a server, which the other tests would not leave alone. What it is given is set besides the usual.
 type OwnServer = (settings?: Record<string, string>) => Promise<string>;
 
+// tab is the key that goes on to whatever comes next. In Safari on a Mac that takes Option as well: Tab alone goes past
+// all buttons and links there, to the next field.
+type Tab = string;
+
 async function freePort(): Promise<number> {
   const server = net.createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -41,7 +45,11 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-export const test = base.extend<{ people: People; ownServer: OwnServer }>({
+export const test = base.extend<{ people: People; ownServer: OwnServer; tab: Tab }>({
+  tab: async ({ browserName }, use) => {
+    await use(process.platform === "darwin" && browserName === "webkit" ? "Alt+Tab" : "Tab");
+  },
+
   people: async ({ playwright, baseURL, browserName, context }, use) => {
     const places: APIRequestContext[] = [];
     async function elsewhere(place: Place = {}): Promise<APIRequestContext> {

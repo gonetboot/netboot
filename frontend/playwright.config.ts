@@ -8,10 +8,13 @@ import { companyOf } from "./e2e/company";
 // The interface in real browsers, served by the real server. Each browser has one of its own, so that both can be tested
 // at the same time and may change whatever they like. Their ports are used by nothing else, so it does not matter whether
 // a server is running for development. A second checkout is tried beside the first with others (E2E_PORT).
-const port = Number(process.env.E2E_PORT ?? 18083);
+//
+// WebKit is what Safari is made with, and every browser on an iPhone.
+const port = Number(process.env.E2E_PORT ?? 28082);
 const BROWSERS = [
   { name: "chromium", device: devices["Desktop Chrome"], addr: `127.0.0.1:${port}` },
   { name: "firefox", device: devices["Desktop Firefox"], addr: `127.0.0.1:${port + 1}` },
+  { name: "webkit", device: devices["Desktop Safari"], addr: `127.0.0.1:${port + 2}` },
 ];
 
 export default defineConfig({

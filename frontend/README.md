@@ -15,10 +15,11 @@ npm run lint          # lint:fix mends what it can
 npm run format        # format:check only looks
 npm test              # test:watch goes on as you write
 npm run build
-npm run e2e           # in Chromium and Firefox, with the server that make build built
+npm run e2e           # in Chromium, Firefox and WebKit, with the server that make build built
 ```
 
-The browsers come with `npx playwright install chromium firefox`.
+The browsers come with `npx playwright install chromium firefox webkit`. The last one is what
+Safari is made with, and every browser on an iPhone.
 
 ## Where things are
 

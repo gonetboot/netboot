@@ -106,7 +106,7 @@ test-ui: frontend/node_modules/.package-lock.json ## Run the interface's checks 
 	cd frontend && npm run check
 
 .PHONY: e2e
-e2e: build ## Build everything and try it in Chromium and Firefox
+e2e: build ## Build everything and try it in Chromium, Firefox and WebKit
 	cd frontend && npm run e2e
 
 # ---- check --------------------------------------------------------------------------------
