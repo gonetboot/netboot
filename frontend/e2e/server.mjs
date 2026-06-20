@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The server that the tests in a browser use: the one that make build has built, on a new database, in a folder that is
-// not there any more afterwards: node server.mjs 127.0.0.1:18083 [company=file] [NAME=value …]. Playwright starts one for
+// not there any more afterwards: node server.mjs 127.0.0.1:28082 [company=file] [NAME=value …]. Playwright starts one for
 // each browser (playwright.config.ts) and stops it, and so does a test that needs one of its own (ownServer in test.ts).
 import { spawn } from "node:child_process";
 import { once } from "node:events";

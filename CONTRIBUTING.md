@@ -41,7 +41,7 @@ what the commit does, and the body says why.
 make build          # the server with its interface, in build/bin/netboot
 make check          # everything a change has to pass, on SQLite
 make up test-all    # the server's tests on SQLite, PostgreSQL, MySQL and MariaDB, side by side
-make e2e            # the whole of it, in Chromium and Firefox
+make e2e            # the whole of it, in Chromium, Firefox and WebKit
 ```
 
 The interface is compiled into the server, so it has to be built first. `make

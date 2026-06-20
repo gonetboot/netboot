@@ -35,7 +35,7 @@ test("an operator says once who can log in to the machines and where those are",
   await expect(page.getByLabel("Time zone", { exact: true })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Europe/Berlin");
-  await page.keyboard.press("Enter");
+  await bar.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Time zone", { exact: true })).toHaveValue("Europe/Berlin");

@@ -25,7 +25,7 @@ const parts = (page: Page): Record<"window" | "text" | "beside" | "save", Locato
   save: page.getByRole("button", { name: "Save", exact: true }),
 });
 
-test("somebody without a mouse writes in it, finds something, and gets out again", async ({ page }) => {
+test("somebody without a mouse writes in it, finds something, and gets out again", async ({ page, tab }) => {
   const { text } = parts(page);
   const made = await make(page.request, "by-keyboard");
   await page.goto(`/templates/${made.id}`);
@@ -41,9 +41,9 @@ test("somebody without a mouse writes in it, finds something, and gets out again
   await expect(text).toBeFocused();
   await page.keyboard.type("keyboard");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(page.getByRole("button", { name: "Not wrapping" })).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${tab}`);
   await expect(text).toBeFocused();
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();

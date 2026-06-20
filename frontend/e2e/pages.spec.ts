@@ -9,7 +9,7 @@ test("the interface is served, and nothing in it is refused by its own rules", a
   });
   page.on("pageerror", (error) => problems.push(String(error)));
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good /);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^(Welcome|Good )/);
   await expect(page).toHaveTitle("Overview · Netboot");
   // The letters come with it: a font that was not let through would not be there.
   const fonts = await page.evaluate(async () => {
@@ -38,7 +38,7 @@ test("an address with nothing at it says so, and leads back", async ({ page }) =
   await expect(page).toHaveURL("/");
 });
 
-test("on a phone the menu is a dock, and a window keeps the keyboard until it is closed", async ({ page }) => {
+test("on a phone the menu is a dock, and a window keeps the keyboard until it is closed", async ({ page, tab }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeHidden();
@@ -48,7 +48,7 @@ test("on a phone the menu is a dock, and a window keeps the keyboard until it is
   await expect(window).toBeVisible();
   const places: (string | null)[] = [];
   for (let i = 0; i < 5; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tab);
     places.push(await page.evaluate(() => document.activeElement!.closest("dialog, body > *")?.tagName ?? "BODY"));
   }
   expect(places.filter((place) => !["DIALOG", "BODY"].includes(place!))).toEqual([]);

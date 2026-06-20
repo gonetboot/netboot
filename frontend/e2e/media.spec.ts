@@ -9,7 +9,7 @@ import { expect, test } from "./test";
 const tileOf = (page: Page, name: string): Locator =>
   page.getByRole("main").locator(".card", { has: page.getByRole("heading", { name, exact: true }) });
 
-test("a system comes ready to boot, and all that came with it goes with it", async ({ page, people }) => {
+test("a system comes ready to boot, and all that came with it goes with it", async ({ page, people, tab }) => {
   const window = page.getByRole("dialog");
   const tile = tileOf(page, "Alpine Linux 3.24");
   const machine = await people.elsewhere();
@@ -22,8 +22,8 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
   await page.goto("/media");
   await page.getByRole("button", { name: "Get Alpine Linux" }).click();
   await expect(window).toHaveAccessibleName("Get Alpine Linux");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
+  await page.keyboard.press(tab);
   await expect(window.getByRole("radio", { name: "3.24" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(window).toContainText("Alpine Linux 3.23");

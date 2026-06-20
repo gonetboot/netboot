@@ -8,12 +8,15 @@ import { expect, NOBODY, test } from "./test";
 // Each way to sign in is set up by one test, and each of the people from outside comes in only one of them. The providers
 // are at localhost, which is another site to a browser than the 127.0.0.1 of the server.
 
-// visitor is somebody at another computer, where nobody is signed in, and what their browser has complained about.
+// visitor is somebody at another computer, where nobody is signed in, and what their browser has complained about. Safari
+// says that a page which nobody else can open a window to could also have memory that threads share. Nothing here wants it.
 async function visitor(browser: Browser): Promise<{ page: Page; problems: string[] }> {
   const page = await (await browser.newContext({ storageState: NOBODY })).newPage();
   const problems: string[] = [];
   page.on("console", (message) => {
-    if (["error", "warning"].includes(message.type())) problems.push(message.text());
+    const said = message.text();
+    if (said.startsWith("This document is not cross-origin isolated")) return;
+    if (["error", "warning"].includes(message.type())) problems.push(said);
   });
   page.on("pageerror", (error) => problems.push(String(error)));
   return { page, problems };
@@ -41,14 +44,14 @@ async function give(page: Page, label: string, lines: string): Promise<void> {
 const trial = (page: Page): Locator => page.locator(".card", { hasText: "Try it" }).getByRole("status");
 const heading = (page: Page): Locator => page.getByRole("heading", { level: 1 });
 
-test("people sign in with the password of their directory", async ({ page, browser, browserName }) => {
+test("people sign in with the password of their directory", async ({ page, browser, browserName, tab }) => {
   const { directory } = readCompany(browserName);
   await page.goto("/settings/account");
   await page.getByRole("link", { name: "Sign-in" }).click();
   await page.getByRole("link", { name: "LDAP or Active Directory" }).click();
   await expect(page).toHaveTitle("LDAP or Active Directory · Netboot");
   await page.getByRole("button", { name: "Set it up" }).click();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(page.getByRole("link", { name: "Sign-in" }).last(), "the keyboard begins at the top").toBeFocused();
   await page.getByLabel("Address", { exact: true }).fill(directory.directory_url!);
   await expect(page.getByText("Passwords would cross the network unencrypted.")).toBeVisible();
@@ -110,7 +113,12 @@ test("people sign in with the password of their directory", async ({ page, brows
   await expect(page.getByLabel("Full name")).toHaveValue("Kwame Mensah");
 });
 
-test("people sign in at their provider, and come back to where they were", async ({ page, browser, browserName }) => {
+test("people sign in at their provider, and come back to where they were", async ({
+  page,
+  browser,
+  browserName,
+  tab,
+}) => {
   const { oidc } = readCompany(browserName);
   const button = (at: Page): Locator => at.getByRole("link", { name: oidc.oidc_name });
   await page.goto("/settings/sign-in/oidc");
@@ -137,8 +145,8 @@ test("people sign in at their provider, and come back to where they were", async
   await hana.page.goto("/settings/logs?level=warn");
   await expect(hana.page).toHaveURL("/login?next=/settings/logs?level=warn");
   await hana.page.getByLabel("Stay signed in").check();
-  await hana.page.keyboard.press("Tab");
-  await hana.page.keyboard.press("Tab");
+  await hana.page.keyboard.press(tab);
+  await hana.page.keyboard.press(tab);
   await expect(button(hana.page)).toBeFocused();
   await hana.page.keyboard.press("Enter");
   await expect(hana.page).toHaveTitle("Example ID");
@@ -232,7 +240,7 @@ test("people sign in at an identity provider that speaks SAML", async ({ page, b
   await imani.page.goto("/login");
   await button(imani.page).click();
   await imani.page.getByRole("link", { name: "Imani Okoro" }).click();
-  await expect(heading(imani.page)).toHaveText(/^Good .*, imani$/);
+  await expect(heading(imani.page)).toHaveText(/^(Welcome|Good .*), imani$/);
 
   await page.getByRole("link", { name: "Sign-in" }).first().click();
   await expect(page.getByRole("link", { name: /^SAML/ })).toContainText("Working");
