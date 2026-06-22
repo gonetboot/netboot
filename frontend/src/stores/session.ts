@@ -6,6 +6,7 @@ import { computed, onScopeDispose, ref } from "vue";
 import { ApiError, call, errorMessage, onUnauthorized } from "@/api/http";
 import { RANKS, type Role } from "@/content/roles";
 import type { Source } from "@/content/sources";
+import { useUnsavedStore } from "@/stores/unsaved";
 
 // Who is signed in, as far as the page knows. The session itself is a cookie that no script can read, and that the
 // browser sends along with every request.
@@ -47,6 +48,7 @@ export const useSessionStore = defineStore("session", () => {
   const ways = ref<Way[]>([]);
   const refused = ref(""); // why, in words
   const trouble = ref(""); // why neither is known, in words
+  const ended = ref(false); // the session is over, and they are still wanted on the page that they were on
   let known = false;
   let waysAreOld = false; // somebody was signed in since they were read, who may have changed them
   let asking: Promise<void> | null = null;
@@ -104,6 +106,16 @@ export const useSessionStore = defineStore("session", () => {
   async function signIn(username: string, password: string, remember: boolean): Promise<void> {
     refused.value = "";
     me.value = await call<Me>("POST", "/auth/sign-in", { username, password, remember });
+    ended.value = false;
+  }
+
+  // lookElsewhere is for somebody whose session has ended, and who may have signed in again in another tab. It never
+  // throws: it is asked again in a moment.
+  async function lookElsewhere(): Promise<void> {
+    const door = await call<Door>("GET", "/auth").catch(() => null);
+    if (!door?.me) return;
+    me.value = door.me;
+    ended.value = false;
   }
 
   // changePassword gives whoever is signed in another password. Everywhere else they are signed out.
@@ -125,13 +137,22 @@ export const useSessionStore = defineStore("session", () => {
 
   function forget(): void {
     me.value = null;
+    ended.value = false;
     waysAreOld = true;
+  }
+
+  // end is for a session that the server knows no more. What is not saved on the page would go with whoever it is of, so
+  // then they stay who they are, until somebody signs in again.
+  const unsaved = useUnsavedStore();
+  function end(): void {
+    if (me.value && unsaved.any) ended.value = true;
+    else forget();
   }
 
   // can says whether whoever is signed in may do what takes this role.
   const can = computed(() => (role: Role) => me.value !== null && RANKS.indexOf(me.value.role) >= RANKS.indexOf(role));
 
-  onScopeDispose(onUnauthorized(forget));
+  onScopeDispose(onUnauthorized(end));
 
   return {
     me,
@@ -139,11 +160,13 @@ export const useSessionStore = defineStore("session", () => {
     ways,
     refused,
     trouble,
+    ended,
     know,
     again,
     lookAgain,
     setUp,
     signIn,
+    lookElsewhere,
     changePassword,
     signOut,
     can,

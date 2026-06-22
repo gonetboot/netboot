@@ -326,13 +326,6 @@ describe("one user", () => {
     expect(page.at(), "it asks no more once the page is gone").toBe("/settings/users/3");
   });
 
-  it("asks nobody whose session has ended", async () => {
-    const page = await open("/settings/users/2", { "PATCH /users/2": refuse(401, "Sign in first.") });
-    await page.fill("Full name", "Benjamin");
-    await page.press("Save");
-    expect(page.at()).toBe("/login?next=/settings/users/2");
-  });
-
   it("is stopped from signing in, and let in again", async () => {
     const page = await open("/settings/users/2", { "PATCH /users/2": refuse(500, "The database does not answer.") });
     await page.press("Stop them signing in…");

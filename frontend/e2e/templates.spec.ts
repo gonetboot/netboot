@@ -176,3 +176,28 @@ test("a starter file comes back, whether somebody has changed it or deleted it",
   await window.getByRole("button", { name: "Close" }).last().click();
   await expect(page.getByRole("link", { name: "opensuse-agama" })).toBeVisible();
 });
+
+test("what somebody writes outlives their session", async ({ page, people }) => {
+  const { window, text, save } = parts(page);
+  const password = await people.become("rosa");
+  const made = await page.request.post("/api/v1/templates", {
+    data: { name: "rosas-notes", format: "other", body: "one\n" },
+  });
+  await page.goto(`/templates/${((await made.json()) as { id: number }).id}`);
+  await text.press("ControlOrMeta+End");
+  await page.keyboard.type("two");
+
+  await expect(await page.request.post("/api/v1/auth/sign-out")).toBeOK();
+  await save.click();
+  await expect(window.getByRole("heading", { name: "Sign in to go on" })).toBeVisible();
+  await expect(text).toBeHidden();
+  await expect(window.getByLabel("Password")).toBeFocused();
+  await page.keyboard.type(password);
+  await page.keyboard.press("Enter");
+  await expect(window).toBeHidden();
+  await expect(text).toContainText("two");
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(text).toContainText("two");
+});

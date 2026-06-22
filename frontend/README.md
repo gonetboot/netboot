@@ -122,6 +122,7 @@ What pages are made of is in `components/`:
 | `NotRunning` | What this server is meant to run and does not, with why and a way to try again. What the menu says of that, and of bootloaders that are missing, comes from the same store, `status` |
 | `BaseEmptyState`, `BaseNothing` | A page with nothing in it, and a tile with nothing in it |
 | `DoorTile`, `SignInForm` | The tile of a page without a menu, and what somebody signs in with. The settings show both as people see them |
+| `SigningIn`, `SignInAgain` | Signing in with that form, and the window for it over a page with something that is not saved when a session ends |
 
 A page that shows what is going on reads it again every few seconds with `useKeepUp`.
 

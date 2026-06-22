@@ -35,3 +35,4 @@ release notes from pull request labels, not here.
 * [FEATURE] Metrics of how the machines are doing, how installs ended, and whether TFTP and DHCP run.
 * [FEATURE] The inventory as a file: `netboot export` writes it as YAML, and `netboot apply` has a server be what a file says, and can say first what that would change. No machine installs because of a file, unless you say that it may.
 * [FEATURE] A reference of all that a script can ask the server, with examples, in `docs/api.md`.
+* [FEATURE] What somebody has not saved yet stays on the page when their session ends, until they are signed in again.

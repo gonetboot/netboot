@@ -16,6 +16,7 @@ const props = defineProps<{
   wrong?: boolean; // because of the password
   busy?: boolean;
   next?: string; // the page that they want to go to
+  apart?: boolean; // the buttons open another tab
   shown?: boolean;
 }>();
 const username = defineModel<string>("username", { default: "" });
@@ -61,7 +62,15 @@ function leadsTo(way: Way): string | undefined {
   <template v-if="ways.length">
     <p class="nb-or">or</p>
     <div class="d-grid gap-2">
-      <a v-for="way in ways" :key="way.kind" class="btn btn-soft" :href="leadsTo(way)">{{ way.name }}</a>
+      <a
+        v-for="way in ways"
+        :key="way.kind"
+        class="btn btn-soft"
+        :href="leadsTo(way)"
+        :target="apart ? '_blank' : undefined"
+        >{{ way.name }}</a
+      >
     </div>
+    <p v-if="apart" class="form-text">That opens in another tab. Come back to this one when you are signed in.</p>
   </template>
 </template>
