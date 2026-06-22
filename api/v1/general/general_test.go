@@ -54,6 +54,7 @@ func TestAnAdminSetsHowTheServerIsReached(t *testing.T) {
 	check.Equal(t, "what it runs on", []string{got.Server.Version, got.Server.Address, got.Server.Engine, got.Server.Database},
 		[]string{apptest.Version, "127.0.0.1:0", "SQLite", "netboot.db"})
 	check.True(t, "since when", time.Since(got.Server.StartedAt) < time.Minute)
+	check.Equal(t, "the zone of that", got.Server.StartedAt.Location(), time.UTC)
 	check.True(t, "no proxy is in front of it", got.Proxy == nil)
 
 	got = apptest.Read[general](admin.Survive("PATCH", at, body{"public_url": "http://10.20.0.5:8080/"}).Is(200))
