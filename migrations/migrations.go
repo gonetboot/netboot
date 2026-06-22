@@ -43,7 +43,8 @@ func all() []*gormigrate.Migration {
 	}
 }
 
-// Up brings the database to the schema this version needs, and checks that it got there.
+// Up brings the database to the schema this version needs, and checks that it got there. One
+// that a newer version has changed is refused: what that made of it is not known here.
 //
 // Servers that start together take turns: the first does the work, and the others find
 // nothing left to do. One that is told to stop meanwhile finishes what it has begun, because
@@ -63,7 +64,7 @@ func Up(ctx context.Context, gdb *gorm.DB, log *slog.Logger) error {
 				return fmt.Errorf("bring the database up to date: %w", err)
 			}
 		}
-		return Verify(gdb)
+		return Current(gdb)
 	})
 }
 
@@ -88,24 +89,28 @@ func Pending(gdb *gorm.DB) ([]string, error) {
 	return pending, nil
 }
 
-// Current refuses a database that is not as this version has it. It is for a command beside a
-// server, which must not change what that one is running on.
+// Current refuses a database that is not as this version has it. By itself it is for a command
+// beside a server, which must not change what that one is running on.
 func Current(gdb *gorm.DB) error {
 	pending, err := Pending(gdb)
 	if err != nil {
 		return err
 	}
 	if len(pending) > 0 {
-		return errors.New("it is not up to date with this version of Netboot, which starting the server with it does")
+		return errors.New("this database is not up to date with this version of Netboot. Starting the server brings it there")
+	}
+	if err := Verify(gdb); err != nil {
+		return err
 	}
 	var ran int64
 	if err := gdb.Table(record).Count(&ran).Error; err != nil {
 		return fmt.Errorf("read which migrations have run: %w", err)
 	}
 	if int(ran) > len(all()) { // All that this version knows have, so the others are not among them.
-		return errors.New("a newer version of Netboot has changed it, and it takes that one to work with it")
+		return errors.New("a newer version of Netboot has changed this database. " +
+			"Start that one, or start this one on a copy of the database from before")
 	}
-	return Verify(gdb)
+	return nil
 }
 
 func options(gdb *gorm.DB) *gormigrate.Options {
