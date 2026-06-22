@@ -80,7 +80,8 @@ needs. There is no service anywhere that can be had without being handed it.
 * A file for each endpoint, named for what it does: `post_machine.go`,
   `get_machines.go`. `handler.go` has the types, `routes.go` the addresses.
 * Who may do what is said once, in `api/v1/routes.go`. `api/routes_test.go` has
-  every address the server answers at, so a new one needs a line there.
+  every address the server answers at, so a new one needs a line there. One that a
+  script can ask needs another in `docs/api.md`.
 * A service returns an `apierr` for what whoever asks can do something about, as a
   whole sentence, because a page shows it as it is. Any other error is wrapped and
   goes to the log.

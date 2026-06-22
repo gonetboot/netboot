@@ -221,7 +221,7 @@ is not in the file, because Netboot changes that itself after each install.
 | | |
 |---|---|
 | `/` | The interface |
-| `/api/v1/` | What the interface uses, and scripts can too |
+| `/api/v1/` | What the interface uses, and scripts can too: [docs/api.md](docs/api.md) has all of it |
 | `/media/` | The files that machines boot, for every address that may boot: a machine that starts cannot sign in |
 | `/health` | Whether it is well, for whatever watches over it |
 | `/metrics` | What Prometheus can read of it |
