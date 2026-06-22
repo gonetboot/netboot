@@ -32,6 +32,10 @@
     border-radius: px(28) px(28) 0 0;
   }
 }
+// Over a page that is out of sight there is nothing to draw a veil over.
+.nb-again::backdrop {
+  background: none;
+}
 // For a line of a script.
 .nb-window-md {
   --wide: #{px(640)};

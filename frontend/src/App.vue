@@ -7,6 +7,7 @@ import { onUnauthorized } from "@/api/http";
 import AppFrame from "@/components/AppFrame.vue";
 import AppToasts from "@/components/AppToasts.vue";
 import AppUnreached from "@/components/AppUnreached.vue";
+import SignInAgain from "@/components/SignInAgain.vue";
 import { APP_NAME } from "@/content/app";
 import { signInFirst } from "@/router/guards";
 import { useConnectionStore } from "@/stores/connection";
@@ -24,10 +25,11 @@ watchEffect(() => {
   document.title = title.value ? `${title.value} · ${APP_NAME}` : APP_NAME;
 });
 
-// A session that ends while a page is open, here or in another tab, leads to the sign-in page and back again.
+// A session that ends while a page is open, here or in another tab, leads to the sign-in page and back again. From a
+// page with something on it that is not saved it leads nowhere: they sign in over it (SignInAgain).
 onScopeDispose(
   onUnauthorized(() => {
-    if (!route.meta.door) void router.push(signInFirst(route));
+    if (!route.meta.door && !session.ended) void router.push(signInFirst(route));
   }),
 );
 
@@ -53,9 +55,11 @@ watch(
   <a class="nb-skip visually-hidden-focusable" href="#main">Skip to the page</a>
   <AppUnreached v-if="session.trouble" @retry="again" />
   <RouterView v-else-if="route.meta.door" />
-  <AppFrame v-else-if="session.me">
+  <!-- Everybody has their own: whoever signs in after somebody else sees nothing of what those had open. -->
+  <AppFrame v-else-if="session.me" :key="session.me.id" :class="{ invisible: session.ended }">
     <!-- A page for each address: going from one machine to another begins anew. -->
     <RouterView v-slot="{ Component }"><component :is="Component" :key="route.path" /></RouterView>
   </AppFrame>
+  <SignInAgain v-if="session.ended" />
   <AppToasts />
 </template>
