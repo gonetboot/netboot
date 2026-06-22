@@ -237,7 +237,7 @@ func TestACommandMakesNoDatabase(t *testing.T) {
 
 	// Nor does it change one that a server of another version may be running on.
 	check.OK(t, os.WriteFile("netboot.db", nil, 0o600))
-	both(filepath.Join(folder, "netboot.db") + ": it is not up to date with this version of Netboot")
+	both(filepath.Join(folder, "netboot.db") + ": this database is not up to date with this version of Netboot")
 
 	t.Setenv("DB_DRIVER", "postgres")
 	t.Setenv("DB_PORT", "1")

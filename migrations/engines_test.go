@@ -60,14 +60,23 @@ func TestUpMakesTheSchemaOnce(t *testing.T) {
 func TestCurrentRefusesTheDatabaseOfAnotherVersion(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.EmptyDB(t)
-	check.Fails(t, migrations.Current(gdb), "it is not up to date")
+	check.Fails(t, migrations.Current(gdb), "is not up to date")
 	check.Equal(t, "what is to be done still", pending(t, gdb), []string{"0001_baseline"})
 
 	check.OK(t, migrations.Up(t.Context(), gdb, testsupport.Logger()))
 	check.OK(t, migrations.Current(gdb))
 	check.OK(t, gdb.Exec("DROP TABLE leases").Error)
 	check.Fails(t, migrations.Current(gdb), "lacks the table leases")
+}
+
+// A server that is put back to an older version must not go to work on what it does not know.
+// No later version can teach that to the ones before it.
+func TestUpRefusesWhatANewerVersionHasChanged(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	check.OK(t, migrations.Up(t.Context(), gdb, testsupport.Logger()))
 	check.OK(t, gdb.Exec("INSERT INTO schema_migrations (id) VALUES ('0002_to_come')").Error)
+	check.Fails(t, migrations.Up(t.Context(), gdb, testsupport.Logger()), "a newer version")
 	check.Fails(t, migrations.Current(gdb), "a newer version")
 }
 

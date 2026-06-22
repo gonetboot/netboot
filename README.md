@@ -216,6 +216,31 @@ boots from its own disk first, and a file that would have another one install is
 the name of that machine. `--install` allows both. What a machine that is here already boots next
 is not in the file, because Netboot changes that itself after each install.
 
+## Backups and newer versions
+
+Three things are not to be had again when they are lost:
+
+| | |
+|---|---|
+| The database | All that people have set up, and all that happened |
+| `auth-encryption.key` in `DATA_DIR` | What the secrets of Sign-in are encrypted with, once there are any. Keep it in another place than the database |
+| `iso` and `catalogue.yaml` in `DATA_DIR` | Whatever you have put there yourself |
+
+The rest of `DATA_DIR` is what machines boot, and Media can fetch that again.
+
+PostgreSQL, MySQL and MariaDB have their own ways to make a copy. With SQLite, copy `netboot.db`
+while Netboot is stopped: while it runs, the last changes are in another file beside it. This makes
+a whole copy at any time:
+
+```bash
+sqlite3 netboot.db ".backup 'netboot-copy.db'"
+```
+
+A newer version goes in the place of the old one, with `sudo ./install.sh` or as a new container on
+the same volume, and brings the database up to date when it starts. **There is no way back from that
+but a copy of the database from before**, so make one first. An older version does not start on a
+database that a newer one has changed.
+
 ## What it answers
 
 | | |
