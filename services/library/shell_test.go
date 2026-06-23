@@ -165,6 +165,17 @@ func TestNothingIsWipedWithoutADisk(t *testing.T) {
 	check.True(t, "it stops", !through)
 }
 
+// Of a larger one Alpine would leave the rest alone, on a machine that was booted by BIOS.
+func TestAlpineUsesAllOfADiskOverTwoTerabytes(t *testing.T) {
+	t.Parallel()
+	label := lineWith(open(t).starter("alpine-install", nil), "DISKLABEL")
+	for gigabytes, want := range map[int]string{16: "", 2047: "", 2048: "gpt", 20000: "gpt"} {
+		at := sysBlock(t, []block{{name: "sda", gigabytes: gigabytes}})
+		said, _, _ := run(t, "DISK_NAME=sda\n"+strings.ReplaceAll(label, "/sys/class/block", at)+"\necho \"asks for $DISKLABEL\"\n")
+		check.Equal(t, fmt.Sprintf("with %d GB", gigabytes), said, "asks for "+want+"\n")
+	}
+}
+
 // What a system has to say it with depends on what was installed.
 func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
 	t.Parallel()
