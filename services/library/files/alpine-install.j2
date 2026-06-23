@@ -97,6 +97,10 @@ rc-update add chronyd default
 {% include "ssh-authorized-keys" %}
 lbu add /root
 
+# A machine that was booted by BIOS gets the old kind of partition table from Alpine, which
+# ends after 2 TB. A larger disk gets the new kind, or the rest of it would never be used.
+[ "$(cat "/sys/class/block/$DISK_NAME/size")" -lt 4294967296 ] || export DISKLABEL=gpt
+
 ERASE_DISKS="$DISK" ROOTFS={{ filesystem }} SWAP_SIZE=0 KERNELOPTS="quiet{% if post_kernel_options %} {{ post_kernel_options }}{% endif %}" \
   setup-disk -m sys "$DISK" || stop "setup-disk stopped, and the console says why."
 
