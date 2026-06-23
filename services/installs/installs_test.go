@@ -119,6 +119,18 @@ func (l *lab) history(m *models.Machine) []string {
 	return words
 }
 
+// afterReading does something once, in the moment after a table was next read.
+func (l *lab) afterReading(table string, do func()) {
+	l.t.Helper()
+	done := false
+	check.OK(l.t, l.db.Callback().Query().After("*").Register("test:meanwhile", func(tx *gorm.DB) {
+		if !done && !tx.DryRun && tx.Statement.Table == table {
+			done = true
+			do()
+		}
+	}))
+}
+
 // later has all that was written down so far be of so long ago.
 func (l *lab) later(d time.Duration) {
 	l.t.Helper()
@@ -302,14 +314,58 @@ func TestAFaultOfTheServerStopsNothing(t *testing.T) {
 	l.is(l.web01, states.Booting)
 }
 
-func TestWhatItBootsIsTakenAwayWhileItAsks(t *testing.T) {
+// It takes a moment to write a script. Whatever somebody decides in that moment counts, and most of
+// all that a disk is to stay as it is.
+func TestSomebodyDecidesOtherwiseWhileAMachineAsks(t *testing.T) {
 	t.Parallel()
 	l := open(t)
-	told := check.Must[installs.Told](t)(l.Boot(t.Context(), by(l.bench01), func() (string, error) {
-		return script, l.db.Model(l.bench01).UpdateColumn("boot_entry_id", nil).Error
-	}))
-	check.Equal(t, "what it is told", told.Script, script)
+	meanwhile := func(m *models.Machine, do func() error) installs.Told {
+		t.Helper()
+		asked := 0
+		return check.Must[installs.Told](t)(l.Boot(t.Context(), by(m), func() (string, error) {
+			if asked++; asked > 1 {
+				return script, nil
+			}
+			return "of before", do()
+		}))
+	}
+
+	told := meanwhile(l.web01, func() error { return l.OwnDisk(t.Context(), l.web01.ID) })
+	check.Equal(t, "it is sent to its own disk", told, installs.Told{})
+	l.is(l.web01, states.OwnDisk)
+	_, err := l.Answer(t.Context(), by(l.web01), func() (string, error) { return "answers", nil })
+	check.Code(t, err, apierr.CodeNotFound)
+	check.Equal(t, "what happened", l.history(l.web01), []string{"own_disk"})
+
+	check.OK(t, l.db.Model(l.web01).UpdateColumn("next_boot", models.BootSystem).Error)
+	told = meanwhile(l.web01, func() error { return l.db.Model(l.group).UpdateColumn("paused", true).Error })
+	check.Equal(t, "its group is switched off", told, installs.Told{Why: "Network boot is off for Web servers."})
+	check.OK(t, l.db.Model(l.group).UpdateColumn("paused", false).Error)
+
+	other := seed.Entry(t, l.db, "Rocky Linux 9", func(e *models.BootEntry) { e.TemplateID = l.debian.TemplateID })
+	told = meanwhile(l.web01, func() error { return l.db.Model(l.group).UpdateColumn("boot_entry_id", other.ID).Error })
+	check.Equal(t, "its group boots something else", told, installs.Told{Script: script})
+	check.Equal(t, "what it installs", l.installs(l.web01)[0].System, "Rocky Linux 9")
+
+	told = meanwhile(l.bench01, func() error { return l.db.Model(l.bench01).UpdateColumn("boot_entry_id", nil).Error })
+	check.Equal(t, "what it boots is taken away", told, installs.Told{Why: "It has nothing to boot."})
 	l.is(l.bench01, states.Nothing)
+}
+
+// An install that somebody asks for is not lost to a machine that comes back from the last one in
+// the same moment.
+func TestSomebodyAsksForAnInstallWhileTheMachineAsks(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	l.boots(l.web01)
+	l.answers(l.web01)
+	l.afterReading("installs", func() {
+		_, _, err := l.Install(t.Context(), l.web01.ID)
+		check.OK(t, err)
+	})
+	check.Equal(t, "what it is told", l.boots(l.web01), installs.Told{Script: script})
+	l.is(l.web01, states.Booting)
+	check.Equal(t, "how many installs", len(l.installs(l.web01)), 2)
 }
 
 func TestLookingIsNoStep(t *testing.T) {

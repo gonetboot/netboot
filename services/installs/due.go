@@ -46,11 +46,11 @@ func Due(tx *gorm.DB) ([]models.Machine, error) {
 	var due []models.Machine
 	for _, machine := range asked {
 		one := &subject{Machine: machine, entry: machine.Boots(), last: last[machine.ID]}
-		what, _, err := one.next(tx)
+		next, err := one.next(tx)
 		if err != nil {
 			return nil, err
 		}
-		if what == system && one.entry.Installs() {
+		if next.order == system && one.entry.Installs() {
 			due = append(due, machine)
 		}
 	}
