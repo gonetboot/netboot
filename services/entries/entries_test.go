@@ -357,7 +357,7 @@ func TestAnEntryThatSomethingIsSetToStays(t *testing.T) {
 	web := seed.Group(t, h.db, "Web servers", func(g *models.Group) { g.BootEntryID = &entry.ID })
 	seed.Machine(t, h.db, "web01", func(m *models.Machine) { m.GroupID = &web.ID }) // which the group has to be asked about
 	refused("the group Web servers")
-	bench := seed.Machine(t, h.db, "bench10", set)
+	seed.Machine(t, h.db, "bench10", set)
 	refused("the group Web servers and the machine bench10")
 	check.OK(t, h.db.Model(web).Update("boot_entry_id", nil).Error)
 	refused("the machine bench10")
@@ -369,14 +369,41 @@ func TestAnEntryThatSomethingIsSetToStays(t *testing.T) {
 	seed.Group(t, h.db, "B", func(g *models.Group) { g.BootEntryID = &entry.ID })
 	refused("the groups A and B and the machines bench9, bench10, bench11 and 2 more")
 
-	seed.Install(t, h.db, bench, &entry.BootEntry)
 	for _, what := range []any{&models.Group{}, &models.Machine{}} {
 		check.OK(t, h.db.Model(what).Where("boot_entry_id = ?", entry.ID).Update("boot_entry_id", nil).Error)
 	}
 	check.OK(t, h.Delete(t.Context(), entry.ID))
-	var install models.Install
-	check.OK(t, h.db.Take(&install).Error)
-	check.Equal(t, "what was once installed", install.System, "Debian 13")
+}
+
+// A machine can be set to something else once its installer has started. That still asks here for
+// its answers, and for all else.
+func TestAnEntryThatAMachineIsInstallingStays(t *testing.T) {
+	h := start(t)
+	entry, other := h.added("Debian 13", models.MethodLinux, change{}), h.added("Rocky Linux 9", models.MethodLinux, change{})
+	installs := func(name string, changes ...func(*models.Install)) *models.Install {
+		machine := seed.Machine(t, h.db, name, func(m *models.Machine) { m.BootEntryID = &other.ID })
+		return seed.Install(t, h.db, machine, &entry.BootEntry, changes...)
+	}
+	refused := func(words string) {
+		t.Helper()
+		for _, err := range []error{h.Unused(t.Context(), entry.ID), h.Delete(t.Context(), entry.ID)} {
+			check.Code(t, err, apierr.CodeInUse)
+			check.Equal(t, "what is said", err.Error(), words)
+		}
+	}
+
+	installs("web03", func(i *models.Install) { i.Outcome = models.OutcomeFinished })
+	installs("web04", func(i *models.Install) { i.StartedAt = i.StartedAt.Add(-3 * time.Hour) }) // It was switched off, or so.
+	last := installs("web10")
+	refused("web10 is installing it. Wait until that is done.")
+	next := installs("web9")
+	refused("web9 and web10 are installing it. Wait until they are done.")
+	check.OK(t, h.db.Model(&models.Install{}).Where("id IN ?", []uint64{last.ID, next.ID}).Update("outcome", models.OutcomeStopped).Error)
+	testsupport.FaultsIn(t, h.db).Each(t, func() error { return h.Delete(t.Context(), entry.ID) })
+
+	var kept []models.Install
+	check.OK(t, h.db.Find(&kept).Error)
+	check.Equal(t, "what was once installed", []any{len(kept), kept[0].System}, []any{4, "Debian 13"})
 }
 
 func TestSeveralAreDeletedTogetherOrNotAtAll(t *testing.T) {

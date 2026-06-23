@@ -14,9 +14,14 @@
 package installs
 
 import (
+	"slices"
+
 	"gorm.io/gorm"
 
+	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/names"
+	"github.com/gonetboot/netboot/services/states"
 )
 
 // Due is the machines that will install something over all that is on their disks when they next
@@ -50,4 +55,18 @@ func Due(tx *gorm.DB) ([]models.Machine, error) {
 		}
 	}
 	return due, nil
+}
+
+// At is the names of the machines that are installing one of these boot entries, and nothing when
+// there are none. One that nothing has been heard of for hours is not waited for by anybody:
+// something must have happened to it.
+func At(tx *gorm.DB, entries ...uint64) ([]string, error) {
+	at := tx.Model(&models.Install{}).Select("machine_id").Where("outcome = ? AND boot_entry_id IN ? AND started_at > ?",
+		models.OutcomeNone, entries, db.Now().Add(-states.SilentAfter))
+	var all []string
+	if err := tx.Model(&models.Machine{}).Where("id IN (?)", at).Pluck("name", &all).Error; err != nil || len(all) == 0 {
+		return nil, err
+	}
+	slices.SortFunc(all, names.Compare)
+	return all, nil
 }
