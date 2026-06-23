@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -361,14 +362,35 @@ func TestWindowsIsInstalled(t *testing.T) {
 	check.Equal(t, "what is written down then", l.happened(), []models.EventKind{models.EventBooted, models.EventStarted})
 	check.Equal(t, "its answer file", get(at), "<ComputerName>win01</ComputerName>\n")
 
+	// Its disk is wiped by then, and Windows can do nothing with the answers for something else.
+	check.OK(t, l.DB.Model(win01).UpdateColumn("boot_entry_id", l.entry.ID).Error)
+	check.Equal(t, "its answer file, once it is set to Debian", get(at), "<ComputerName>win01</ComputerName>\n")
+	check.Equal(t, "what fetches the rest", get(at+"/netboot-fetch.exe"), apptest.Fetcher)
+	get("/install/" + win01.Token + "/done?root=disk+0")
+
 	// What there is for Windows is not for others, nor for nobody.
 	l.Client().Get("/autoinstall/" + l.token() + "/netboot-fetch.exe").Is(http.StatusNotFound)
 	for _, file := range []string{"winpeshl.ini", "netboot-fetch.exe", "install.cmd"} {
 		l.Client().Get("/autoinstall/somebody/" + file).Is(http.StatusNotFound)
 	}
-	check.OK(t, l.DB.Model(win01).UpdateColumn("boot_entry_id", nil).Error)
-	answer := l.Client().Get(at + "/netboot-fetch.exe").Is(http.StatusUnprocessableEntity)
-	check.Equal(t, "what it says", string(answer.Body), "# netboot: win01 has nothing to boot.\n")
+	win02 := l.machine("win02", "52:54:00:4a:10:0d", entry)
+	check.OK(t, l.DB.Model(win02).UpdateColumn("next_boot", models.BootOwnDisk).Error)
+	answer := l.Client().Get("/autoinstall/" + win02.Token + "/netboot-fetch.exe").Is(http.StatusNotFound)
+	check.Equal(t, "what it says", string(answer.Body), "# netboot: win02 is not being installed.\n")
+}
+
+// It takes an installer a minute to start, and in that somebody can set its machine to something
+// else. That is for when it is next asked to install.
+func TestAnInstallerThatIsOnItsWayGetsItsOwnAnswers(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	ubuntu := seed.Entry(t, l.DB, "Ubuntu 24.04", l.answers("ubuntu-autoinstall", "#cloud-config\nautoinstall: {version: 1}\n"))
+	token := l.token()
+	l.boots(ask)
+	l.As(models.RoleOperator).
+		Patch(fmt.Sprintf("/api/v1/machines/%d", l.web01.ID), map[string]any{"boot_entry_id": ubuntu.ID}).Is(http.StatusOK)
+	answers := l.Client().Get("/autoinstall/" + token).Is(http.StatusOK)
+	check.Equal(t, "its answer file", string(answers.Body), "d-i netcfg/get_hostname string web01\n")
 }
 
 // Nobody has signed in here, so what went wrong inside is for the log.

@@ -28,7 +28,10 @@ import (
 // Request is a machine that asks for something.
 type Request struct {
 	Machine uint64
-	From    models.IP
+	// Token is what was in the address that it asked by. Its installer has no other way to say
+	// which machine it is, and iPXE has none.
+	Token string
+	From  models.IP
 	// Look is somebody who wants to know what the machine would be told. That is no step.
 	Look bool
 }

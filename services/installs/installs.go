@@ -98,8 +98,10 @@ func (s *Service) ByMAC(ctx context.Context, mac models.MAC) (*models.Machine, e
 
 // ByToken is the machine that a token was given to.
 func (s *Service) ByToken(ctx context.Context, token string) (*models.Machine, error) {
-	return s.by(ctx, "token = ?", token, "No machine has this address, or not any more.")
+	return s.by(ctx, "token = ?", token, notByThis)
 }
+
+const notByThis = "No machine has this address, or not any more."
 
 func (s *Service) by(ctx context.Context, what string, value any, otherwise string) (*models.Machine, error) {
 	var machine models.Machine

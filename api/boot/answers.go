@@ -20,6 +20,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/installs"
 )
@@ -60,9 +61,9 @@ func (h *Handler) written(c *gin.Context, write func(*boot.Sent, context.Context
 		return "", false
 	}
 	ctx := c.Request.Context()
-	who := installs.Request{Machine: machine.ID, From: address(c), Look: c.Request.Method == http.MethodHead}
-	text, err := h.installs.Answer(ctx, who, func() (string, error) {
-		sent, err := h.sent(c, machine)
+	who := installs.Request{Machine: machine.ID, Token: machine.Token, From: address(c), Look: c.Request.Method == http.MethodHead}
+	text, err := h.installs.Answer(ctx, who, func(entry *models.BootEntry) (string, error) {
+		sent, err := h.sent(c, machine, entry)
 		if err != nil {
 			return "", err
 		}
@@ -103,7 +104,12 @@ func (h *Handler) Fetcher(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sent, err := h.sent(c, machine)
+	entry, err := h.installs.Installing(c.Request.Context(), machine.ID)
+	if err != nil {
+		refuse(c, err)
+		return
+	}
+	sent, err := h.sent(c, machine, entry)
 	if err != nil {
 		refuse(c, err)
 		return
