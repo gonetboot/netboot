@@ -27,6 +27,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/states"
 )
@@ -220,7 +221,8 @@ func (s *Service) Change(ctx context.Context, id uint64, change Change) (*Entry,
 	return s.Get(ctx, id)
 }
 
-// Delete removes entries that nothing is set to: all of these, or none of them.
+// Delete removes entries that nothing is set to, and that nothing installs: all of these, or
+// none of them.
 func (s *Service) Delete(ctx context.Context, ids ...uint64) error {
 	var gone []string
 	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
@@ -249,7 +251,7 @@ func (s *Service) Delete(ctx context.Context, ids ...uint64) error {
 	return nil
 }
 
-// Unused refuses entries that something is set to, as Delete does, and leaves all of them.
+// Unused refuses the entries that Delete does, and leaves all of them.
 func (s *Service) Unused(ctx context.Context, ids ...uint64) error {
 	return unused(s.db.WithContext(ctx), ids)
 }
@@ -267,6 +269,9 @@ func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 
 // unused refuses to go on while something is set to one of these entries, and says what. A
 // machine that boots it through its group is not named: it is the group that has to change.
+//
+// One can also be needed by a machine that was set to something else after its installer had
+// started. That has yet to ask for its answers, or fetches the rest from here for a while.
 func unused(tx *gorm.DB, ids []uint64) error {
 	groups, err := setTo(tx, &models.Group{}, ids)
 	if err != nil {
@@ -283,11 +288,19 @@ func unused(tx *gorm.DB, ids []uint64) error {
 	if len(machines) > 0 {
 		still = append(still, named("machine", machines))
 	}
-	if still == nil {
-		return nil
+	if still != nil {
+		return apierr.InUse("It is still set for %s. Choose something else there first.", strings.Join(still, " and ")).
+			With("groups", groups).With("machines", machines)
 	}
-	return apierr.InUse("It is still set for %s. Choose something else there first.", strings.Join(still, " and ")).
-		With("groups", groups).With("machines", machines)
+	at, err := installs.At(tx, ids...)
+	if err != nil || at == nil {
+		return err
+	}
+	words := "%s are installing it. Wait until they are done."
+	if len(at) == 1 {
+		words = "%s is installing it. Wait until that is done."
+	}
+	return apierr.InUse(words, names.Some(at)).With("machines", at)
 }
 
 // setTo is the names of what is set to one of these entries itself.

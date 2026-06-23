@@ -563,6 +563,33 @@ func TestAFaultHidesNoneThatAreDue(t *testing.T) {
 	})
 }
 
+func TestWhoIsInstallingWhat(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	at := func(entries ...*models.BootEntry) string {
+		t.Helper()
+		ids := make([]uint64, len(entries))
+		for i, entry := range entries {
+			ids[i] = entry.ID
+		}
+		return strings.Join(check.Must[[]string](t)(installs.At(l.db, ids...)), " ")
+	}
+	web2 := seed.Machine(t, l.db, "web2", func(m *models.Machine) { m.GroupID, m.NextBoot = &l.group.ID, models.BootSystem })
+	check.Equal(t, "before they boot", at(l.debian), "")
+	l.boots(web2)
+	l.boots(l.web01)
+	l.answers(l.web01)
+	l.boots(l.bench01) // which installs nothing
+	check.Equal(t, "on their way, and at it", at(l.debian, l.memtest), "web01 web2")
+	check.Equal(t, "something else", at(l.memtest), "")
+	check.Equal(t, "nothing", at(), "")
+
+	check.OK(t, l.Finished(t.Context(), by(l.web01), ""))
+	check.Equal(t, "when one is done", at(l.debian), "web2")
+	l.later(3 * time.Hour)
+	check.Equal(t, "when nothing is heard of the other", at(l.debian), "")
+}
+
 func TestAMachineIsKnownByItsToken(t *testing.T) {
 	t.Parallel()
 	l := open(t)

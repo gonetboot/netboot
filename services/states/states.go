@@ -55,9 +55,9 @@ var States = []State{Nothing, Ready, CannotBoot, Booting, Installing, Silent, St
 // NeedsSomebody reports whether nothing more comes of a machine until somebody looks after it.
 func (s State) NeedsSomebody() bool { return s == CannotBoot || s == Silent || s == Stopped }
 
-// silentAfter is how long an install may go on before something must have happened to it. The
+// SilentAfter is how long an install may go on before something must have happened to it. The
 // slowest that was ever seen took a quarter of it.
-const silentAfter = 2 * time.Hour
+const SilentAfter = 2 * time.Hour
 
 // Machine is what every page shows of a machine.
 type Machine struct {
@@ -227,7 +227,7 @@ func (s *Service) follow(m *Machine, install *models.Install, usual map[uint64]t
 	if install.AnsweredAt == nil {
 		m.State = Booting
 	}
-	if taken > silentAfter {
+	if taken > SilentAfter {
 		m.State = Silent
 	}
 
