@@ -134,6 +134,34 @@ func ToOwnDisk(tx *gorm.DB, machines ...models.Machine) error {
 	return giveUp(tx.Where("machine_id IN ? AND answered_at IS NULL", idsOf(machines)))
 }
 
+// Waiting is the machines that boot what they are set to when they next ask, with what that is.
+func Waiting(tx *gorm.DB) ([]models.Machine, error) {
+	var all []models.Machine
+	err := tx.Preload("Group.BootEntry").Preload("BootEntry").Where("next_boot = ?", models.BootSystem).Order("id").Find(&all).Error
+	return all, err
+}
+
+// Settle is for whoever changes what machines boot, once that is done and in the same
+// transaction. was is those that it may be about, as they were before. Whoever asked them to
+// start something has not said that they may lose what is on their disks. So those that would
+// install by now boot from their own disks, and so do those that have nothing left to boot: they
+// would begin by themselves as soon as there is something for them again.
+func Settle(tx *gorm.DB, was []models.Machine) error {
+	asked := map[uint64]bool{} // to install
+	for _, machine := range was {
+		entry := machine.Boots()
+		asked[machine.ID] = machine.NextBoot == models.BootSystem && entry != nil && entry.Installs()
+	}
+	now, err := Several(tx, idsOf(was))
+	if err != nil {
+		return err
+	}
+	return ToOwnDisk(tx, slices.DeleteFunc(now, func(m models.Machine) bool {
+		entry := m.Boots()
+		return entry != nil && (asked[m.ID] || !entry.Installs())
+	})...)
+}
+
 // giveUp ends the installs that go on among those that a query is for.
 func giveUp(of *gorm.DB) error {
 	return of.Model(&models.Install{}).Where("outcome = ?", models.OutcomeNone).

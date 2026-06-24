@@ -61,7 +61,7 @@ func (s *Service) set(ctx context.Context, ids []uint64, kind, table string, to 
 		if err := tx.Model(&models.Machine{}).Where("id IN ?", ids).Update(kind+"_id", to).Error; err != nil {
 			return err
 		}
-		return settle(tx, was)
+		return installs.Settle(tx, was)
 	})
 	if err != nil {
 		return err

@@ -182,10 +182,34 @@ func TestAMachineWithNothingToBootGoesToItsOwnDisk(t *testing.T) {
 	check.Equal(t, "what it boots next", s.machine("web01").NextBoot, models.BootOwnDisk)
 	s.applied(read(t, web01), options{})
 	check.Equal(t, "what it boots next", s.machine("web01").NextBoot, models.BootOwnDisk)
+
+	// The same by its group, which can be all that is in the file.
+	s = start(t)
+	s.applied(read(t, installer+`
+groups: [{name: web, boot_entry: Debian}]
+machines: [{name: web01, group: web, interfaces: [{mac: "52:54:00:00:00:01"}]}]`), options{Install: true})
+	s.applied(read(t, "groups: [{name: web}]"), options{})
+	check.Equal(t, "what it boots next, without anything for its group", s.machine("web01").NextBoot, models.BootOwnDisk)
 }
 
 // What is said to install has to be what does. So machines of every kind are changed into every
 // other kind, and asked before and after.
+// What a machine boots can be another group's in the end, and nothing at all on the way there.
+func TestAMachineThatWaitsGoesOnWaitingWhereverItIsPut(t *testing.T) {
+	t.Parallel()
+	const card = `interfaces: [{mac: "52:54:00:00:00:01"}]`
+	s := start(t)
+	s.applied(read(t, installer+`
+groups: [{name: old, boot_entry: Debian}, {name: new, boot_entry: Rescue}]
+machines: [{name: web01, group: old, `+card+`}]
+`), options{Install: true})
+	s.applied(read(t, `
+groups: [{name: old}, {name: new, boot_entry: Debian}]
+machines: [{name: web01, group: new, `+card+`}]
+`), options{})
+	check.Equal(t, "what it boots next", s.machine("web01").NextBoot, models.BootSystem)
+}
+
 func TestWhatIsSaidToInstallIsWhatMachinesAreTold(t *testing.T) {
 	t.Parallel()
 	const groups = `

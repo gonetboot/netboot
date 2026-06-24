@@ -238,6 +238,26 @@ func TestOneThatIsAloneKeepsARuleThatNoIndexHolds(t *testing.T) {
 	check.Equal(t, "shelves", n, int64(1))
 }
 
+func TestATransactionAsksForATableOnlyOnce(t *testing.T) {
+	t.Parallel()
+	gdb := shelves(t)
+	faults := testsupport.FaultsIn(t, gdb)
+	check.OK(t, db.InTx(t.Context(), gdb, func(tx *gorm.DB) error {
+		check.OK(t, db.Alone(tx, "shelves"))
+		faults.At(1)
+		return db.InTx(t.Context(), tx, func(joined *gorm.DB) error { return db.Alone(joined, "shelves") })
+	}))
+	check.True(t, "it did not ask again", !faults.Off())
+
+	// The next one does, but for SQLite, where there is nothing to ask for.
+	asks := gdb.Name() != db.SQLite
+	err := db.InTx(t.Context(), gdb, func(tx *gorm.DB) error {
+		faults.At(1)
+		return db.Alone(tx, "shelves")
+	})
+	check.Equal(t, "whether it asked, and said that it did not get it", []bool{faults.Off(), err != nil}, []bool{asks, asks})
+}
+
 func TestWhatIsReadStillIsOfOneMoment(t *testing.T) {
 	t.Parallel()
 	gdb := shelves(t)

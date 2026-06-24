@@ -47,12 +47,13 @@ type (
 type here struct {
 	*groups.Service
 
-	t       *testing.T
-	db      *gorm.DB
-	log     *logbook.Book
-	debian  *models.BootEntry
-	memtest *models.BootEntry
-	rescue  *models.BootEntry
+	t        *testing.T
+	db       *gorm.DB
+	installs *installs.Service
+	log      *logbook.Book
+	debian   *models.BootEntry
+	memtest  *models.BootEntry
+	rescue   *models.BootEntry
 }
 
 func start(t *testing.T) *here {
@@ -61,8 +62,9 @@ func start(t *testing.T) *here {
 	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
 	log := slog.New(book.Keep(slog.NewTextHandler(io.Discard, nil)))
 	answers := seed.Template(t, gdb, "debian-preseed")
+	asks := installs.New(gdb, log)
 	return &here{
-		Service: groups.New(gdb, log, states.New(gdb), installs.New(gdb, log)), t: t, db: gdb, log: book,
+		Service: groups.New(gdb, log, states.New(gdb), asks), t: t, db: gdb, installs: asks, log: book,
 		debian:  seed.Entry(t, gdb, "Debian 13", func(e *models.BootEntry) { e.Icon, e.TemplateID = "debian", &answers.ID }),
 		memtest: seed.Entry(t, gdb, "Memtest86+ 7"),
 		rescue:  seed.Entry(t, gdb, "Rescue shell", func(e *models.BootEntry) { e.Kernel = "" }),
@@ -266,6 +268,39 @@ func TestWhatInstallsNothingIsStartedAndNoDiskIsLost(t *testing.T) {
 	check.Equal(t, "how many were asked", asked, 1)
 	check.Equal(t, "which not, and why", not, []installs.NotAsked{{ID: web01.ID, Name: "web01", Why: "Debian 13 would install, over all that is on its disk."}})
 	check.Equal(t, "what they do next", h.are(bench.ID), map[string]states.State{"bench01": states.Ready, "web01": states.OwnDisk})
+}
+
+// Whoever has a machine start something once has not said that it may lose what is on its disk.
+func TestNoMachineInstallsBecauseItsGroupWasChanged(t *testing.T) {
+	h := start(t)
+	group := h.added("Bench", change{BootEntryID: new(&h.memtest.ID)})
+	bench := h.machine("bench01", group, nil)
+	rack := h.machine("rack01", group, h.memtest)
+	h.machine("spare01", group, nil)
+	set := func(to *uint64) map[string]states.State {
+		t.Helper()
+		h.changed(group.ID, change{BootEntryID: &to})
+		return h.are(group.ID)
+	}
+	_, _, err := h.installs.Start(t.Context(), bench.ID, rack.ID)
+	check.OK(t, err)
+
+	h.changed(group.ID, change{Description: new("In the cellar")})
+	check.Equal(t, "as long as it only starts something", h.are(group.ID),
+		map[string]states.State{"bench01": states.Ready, "rack01": states.Ready, "spare01": states.OwnDisk})
+	check.Equal(t, "once it installs", set(&h.debian.ID),
+		map[string]states.State{"bench01": states.OwnDisk, "rack01": states.Ready, "spare01": states.OwnDisk})
+
+	// They have been asked to by now, to whatever their group installs.
+	_, _, err = h.Install(t.Context(), group.ID)
+	check.OK(t, err)
+	ubuntu := seed.Entry(t, h.db, "Ubuntu 24.04", func(e *models.BootEntry) { e.TemplateID = h.debian.TemplateID })
+	check.Equal(t, "once it installs something else", set(&ubuntu.ID),
+		map[string]states.State{"bench01": states.Ready, "rack01": states.Ready, "spare01": states.Ready})
+	check.Equal(t, "without anything", set(nil),
+		map[string]states.State{"bench01": states.Nothing, "rack01": states.Ready, "spare01": states.Nothing})
+	check.Equal(t, "and some day with something again", set(&h.debian.ID),
+		map[string]states.State{"bench01": states.OwnDisk, "rack01": states.Ready, "spare01": states.OwnDisk})
 }
 
 func TestNothingIsAskedOfAGroupThatIsOff(t *testing.T) {

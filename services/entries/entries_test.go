@@ -436,6 +436,35 @@ func TestAnAnswerFileIsChosenAndTakenAway(t *testing.T) {
 	check.True(t, "none", !got.Installs() && got.Template == nil)
 }
 
+// Whoever has a machine start something once has not said that it may lose what is on its disk.
+func TestNoMachineInstallsBecauseAnEntryIsGivenAnAnswerFile(t *testing.T) {
+	h := start(t)
+	preseed := seed.Template(t, h.db, "debian-preseed")
+	entry := h.added("Debian 13", models.MethodLinux, change{Kernel: new("/vmlinuz")})
+	web := seed.Group(t, h.db, "Web servers", func(g *models.Group) { g.BootEntryID = &entry.ID })
+	seed.Machine(t, h.db, "bench01", func(m *models.Machine) { m.BootEntryID = &entry.ID })
+	seed.Machine(t, h.db, "web01", func(m *models.Machine) { m.GroupID = &web.ID })
+	ask := func() {
+		t.Helper()
+		check.OK(t, h.db.Model(&models.Machine{}).Where("id > 0").Update("next_boot", models.BootSystem).Error)
+	}
+	set := func(to change) map[string]states.State {
+		t.Helper()
+		are := map[string]states.State{}
+		for _, m := range h.changed(entry.ID, to).Machines {
+			are[m.Name] = m.State
+		}
+		return are
+	}
+	all := func(s states.State) map[string]states.State { return map[string]states.State{"bench01": s, "web01": s} }
+
+	ask()
+	check.Equal(t, "as long as it only starts", set(change{Cmdline: new("quiet")}), all(states.Ready))
+	check.Equal(t, "once it installs", set(change{TemplateID: new(&preseed.ID)}), all(states.OwnDisk))
+	ask()
+	check.Equal(t, "those that were asked to install", set(change{Cmdline: new("auto=true")}), all(states.Ready))
+}
+
 func TestADraftIsCheckedAndNotSaved(t *testing.T) {
 	h := start(t)
 	preseed := seed.Template(t, h.db, "debian-preseed")
