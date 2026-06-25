@@ -36,14 +36,18 @@ const Again = 30 * time.Second
 func Write(tx *gorm.DB, event models.Event) error {
 	event.At, event.Person = db.Now(), actor.From(tx.Statement.Context).User
 
-	of := tx.Where("mac = ?", event.MAC)
+	of := map[string]any{"mac": event.MAC}
 	if event.MachineID != nil {
-		of = tx.Where("machine_id = ?", *event.MachineID)
+		of = map[string]any{"machine_id": *event.MachineID}
+	}
+	again := tx.Where(of).Where("happened_at > ? AND kind = ? AND person = ? AND system_name = ? AND detail = ?",
+		event.At.Add(-Again), event.Kind, event.Person, event.System, event.Detail)
+	if event.Person != "" {
+		// Somebody can change their mind and change it back, and what they said last is what holds.
+		again = again.Where("id = (?)", tx.Model(&models.Event{}).Where(of).Select("MAX(id)"))
 	}
 	var same []models.Event
-	err := of.Select("id").Where("happened_at > ? AND kind = ? AND person = ? AND system_name = ? AND detail = ?",
-		event.At.Add(-Again), event.Kind, event.Person, event.System, event.Detail).Limit(1).Find(&same).Error
-	if err != nil || len(same) > 0 {
+	if err := again.Select("id").Limit(1).Find(&same).Error; err != nil || len(same) > 0 {
 		return err
 	}
 	return tx.Omit("Machine").Create(&event).Error
