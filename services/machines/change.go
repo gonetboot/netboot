@@ -227,10 +227,11 @@ func (s *Service) Change(ctx context.Context, id uint64, change Change) (*One, e
 }
 
 // alone runs fn while nobody else adds or changes a machine. Two at once would otherwise both
-// find a name or an address free, or one of them would write back what the other has changed.
+// find a name or an address free, or one of them would write back what the other has changed. The
+// networks stay as they are as well: a machine is given an address of one, which must not go.
 func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		if err := db.Alone(tx, models.Machine{}.TableName()); err != nil {
+		if err := db.Alone(tx, models.Machine{}.TableName(), models.Network{}.TableName()); err != nil {
 			return err
 		}
 		return fn(tx)

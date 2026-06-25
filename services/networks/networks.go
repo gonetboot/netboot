@@ -151,7 +151,7 @@ func (s *Service) Change(ctx context.Context, id uint64, change Change) (*models
 // are told their gateway and all else by it, so it stays for as long as there are any.
 func (s *Service) Delete(ctx context.Context, id uint64) error {
 	var row *models.Network
-	err := db.InTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+	err := s.alone(ctx, func(tx *gorm.DB) (err error) {
 		if row, err = find(tx, id); err != nil {
 			return err
 		}
@@ -173,11 +173,12 @@ func (s *Service) Delete(ctx context.Context, id uint64) error {
 	return nil
 }
 
-// alone runs fn while nobody else adds or changes a network. No two may share an address or a
-// name, and that is seen by looking at all of them.
+// alone runs fn while nobody else adds or changes a network, or a machine. No two networks may
+// share an address or a name, and every address that a machine has must stay on one. Both are
+// seen by looking at all of them.
 func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		if err := db.Alone(tx, models.Network{}.TableName()); err != nil {
+		if err := db.Alone(tx, models.Machine{}.TableName(), models.Network{}.TableName()); err != nil {
 			return err
 		}
 		return fn(tx)

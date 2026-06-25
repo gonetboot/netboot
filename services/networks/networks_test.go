@@ -519,6 +519,31 @@ func TestOfSeveralThatOverlapOnlyOneIsAdded(t *testing.T) {
 	check.Equal(t, "how many there are", len(check.Must[[]networks.Network](t)(h.All(t.Context()))), 1)
 }
 
+// Somebody gives a machine an address on it, and is not done yet when it is to go.
+func TestANetworkStaysForAMachineThatIsJustComing(t *testing.T) {
+	h := start(t)
+	for i, goes := range []func(id uint64) error{
+		func(id uint64) error { return h.Delete(t.Context(), id) },
+		func(id uint64) error {
+			_, err := h.Change(t.Context(), id, networks.Change{Subnet: new("10.99.0.0/24")})
+			return err
+		},
+	} {
+		name, network := fmt.Sprint("web0", i), seed.Network(t, h.db, fmt.Sprint("Network ", i), fmt.Sprintf("10.3%d.0.0/24", i))
+		said := make(chan error, 1)
+		check.OK(t, h.db.Transaction(func(tx *gorm.DB) error {
+			check.OK(t, db.Alone(tx, "machines"))
+			seed.Machine(t, tx, name, seed.On("eno1", models.MAC(fmt.Sprint("52:54:00:00:00:0", i)), fmt.Sprintf("10.3%d.0.9", i)))
+			go func() { said <- goes(network.ID) }()
+			time.Sleep(50 * time.Millisecond) // which is enough for whoever does not wait
+			return nil
+		}))
+		err := <-said
+		check.True(t, "it stays", err != nil)
+		check.Contains(t, fmt.Sprint(err), name)
+	}
+}
+
 func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	h := start(t)
 	faults := testsupport.FaultsIn(t, h.db)

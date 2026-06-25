@@ -547,6 +547,24 @@ func TestAnAddressIsGivenUpSoThatItsNetworkCanGo(t *testing.T) {
 	check.OK(t, h.Vacate(t.Context()))
 }
 
+// The first machine of all is what this is about: before that MySQL has no row to hold on to.
+func TestAMachineIsNotAddedToANetworkThatIsJustGoing(t *testing.T) {
+	h := start(t)
+	said := make(chan error, 1)
+	check.OK(t, h.db.Transaction(func(tx *gorm.DB) error {
+		check.OK(t, db.Alone(tx, "machines", "networks"))
+		check.OK(t, tx.Delete(h.servers).Error)
+		go func() {
+			_, err := h.Add(t.Context(), change{Name: new("web01"), Cards: one(card{Address: "10.20.0.21", Fixed: true})})
+			said <- err
+		}()
+		time.Sleep(50 * time.Millisecond) // which is enough for whoever does not wait
+		return nil
+	}))
+	check.Code(t, <-said, apierr.CodeInvalid)
+	check.Equal(t, "how many machines there are", len(h.rows()), 0)
+}
+
 func TestAMachineThatAskedToBootIsOffTheListOnceItIsAdded(t *testing.T) {
 	h := start(t)
 	for i := range 4 {
