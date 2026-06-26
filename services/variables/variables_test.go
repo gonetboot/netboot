@@ -15,6 +15,7 @@ package variables_test
 
 import (
 	"crypto/ed25519"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -53,6 +54,40 @@ func TestWhoeverIsNearerToTheMachineHasTheLastWord(t *testing.T) {
 		"timezone": {Value: "Europe/Berlin", From: variables.FromGroup},
 		"packages": {Value: "", From: variables.FromMachine}, // which wants none
 	})
+}
+
+func TestWhereToLookForADiskIsMoreThanWhichOneItWas(t *testing.T) {
+	t.Parallel()
+	type values = map[string]string
+	for said, want := range map[string]struct {
+		levels []values
+		disk   string
+	}{
+		"by nobody":                 {[]values{{}, {}}, "none"},
+		"which one":                 {[]values{{"disk": "/dev/sda"}, {}}, "/dev/sda"},
+		"which, and then where":     {[]values{{"disk": "/dev/sda"}, {"disk_type": "nvme"}}, "none"},
+		"which, and then anywhere":  {[]values{{"disk": "/dev/sda"}, {"disk_type": "auto"}}, "none"},
+		"where, and then which one": {[]values{{"disk_type": "nvme"}, {"disk": "/dev/sda"}}, "/dev/sda"},
+		"both by one":               {[]values{{"disk": "/dev/sda"}, {"disk_type": "nvme", "disk": "/dev/sdb"}}, "/dev/sdb"},
+		"which one, and further on": {[]values{{"disk_type": "nvme"}, {"disk": "/dev/sda"}, {"locale": "de_DE.UTF-8"}}, "/dev/sda"},
+	} {
+		for _, name := range []string{"disk", "windows_disk"} {
+			var levels []variables.Level
+			for _, level := range want.levels {
+				told := maps.Clone(level)
+				if disk, names := told["disk"]; names {
+					delete(told, "disk")
+					told[name] = disk
+				}
+				levels = append(levels, variables.Level{From: variables.FromGroup, Values: told})
+			}
+			disk, named := variables.Merge(levels...)[name]
+			if !named {
+				disk.Value = "none"
+			}
+			check.Equal(t, name+", said "+said, disk.Value, want.disk)
+		}
+	}
 }
 
 func TestVariablesAreKeptAsTheyWereMeant(t *testing.T) {

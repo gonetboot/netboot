@@ -57,9 +57,17 @@ type Value struct {
 
 // Merge puts levels together, of which a later one has the last word. A value that is empty
 // is one too: a machine can do without what its group has.
+//
+// Whoever says where to look for the disk has the last word about which one it is, too. What is
+// on the disk that a group names would be lost otherwise, on a machine that is set to be
+// installed onto its only NVMe disk.
 func Merge(levels ...Level) map[string]Value {
 	all := map[string]Value{}
 	for _, level := range levels {
+		if _, looks := level.Values["disk_type"]; looks {
+			delete(all, "disk")
+			delete(all, "windows_disk")
+		}
 		for name, value := range level.Values {
 			all[name] = Value{value, level.From}
 		}

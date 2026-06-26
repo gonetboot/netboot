@@ -14,7 +14,7 @@ const props = defineProps<{ machine: MachineInFull }>();
 
 const session = useSessionStore();
 
-// A disk that is named comes before one that is looked for, whoever of the two has the last word on what.
+// Where both are told, the disk that is named is meant. It is not told where somebody nearer says to look for one.
 const disk = computed(() => {
   const windows = props.machine.boot_entry?.method === "wimboot";
   const [named, kind] = diskNames(windows).map((name) => props.machine.told.find((one) => one.name === name));
