@@ -238,6 +238,33 @@ func TestAnInstallThatStoppedIsNotTriedAgainByItself(t *testing.T) {
 	check.Equal(t, "how many installs", len(l.installs(l.web01)), 1)
 }
 
+func TestAnInstallerThatGoesOnSayingWhyDoesNotFillTheHistory(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	stops := func(n int) {
+		t.Helper()
+		for i := range n {
+			check.OK(t, l.Stopped(t.Context(), l.by(l.web01), fmt.Sprintf("Reason %d.", i+1)))
+		}
+	}
+	l.boots(l.web01)
+	stops(20)
+	check.Equal(t, "why", l.state(l.web01).Reason, "Reason 20.")
+	check.Equal(t, "what happened", l.history(l.web01), []string{
+		"booted Debian 13", "stopped Debian 13 Reason 1.", "stopped Debian 13 Reason 2.", "stopped Debian 13 Reason 3.",
+		"stopped Debian 13 Reason 4.", "stopped Debian 13 Reason 5.",
+	})
+
+	// The next install has as many.
+	l.later(time.Hour)
+	_, _, err := l.Install(t.Context(), l.web01.ID)
+	check.OK(t, err)
+	l.boots(l.web01)
+	stops(1)
+	happened := l.history(l.web01)
+	check.Equal(t, "what happened last", happened[len(happened)-1], "stopped Debian 13 Reason 1.")
+}
+
 func TestWhatAnInstallerSaysIsKeptAsText(t *testing.T) {
 	t.Parallel()
 	for said, want := range map[string]string{

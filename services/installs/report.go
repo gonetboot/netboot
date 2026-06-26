@@ -107,6 +107,11 @@ func (s *Service) Finished(ctx context.Context, r Request, onto string) error {
 	})
 }
 
+// mostReasons is how often it is written down of one install that it stopped, each time with
+// something else to say. Whoever knows the address of its answer file can go on with that for
+// ever, and after this only what was said last is kept.
+const mostReasons = 5
+
 // Stopped is an installer that says it could not go on, and why if it knows.
 //
 // What it does when anything fails says so without knowing why, after what has failed has
@@ -116,6 +121,15 @@ func (s *Service) Stopped(ctx context.Context, r Request, reason string) error {
 	return s.report(ctx, r, func(tx *gorm.DB, one *subject, install *models.Install) error {
 		if install.Outcome == models.OutcomeStopped && (reason == "" || reason == install.Reason) {
 			return nil
+		}
+		var said int64
+		if err := tx.Model(&models.Event{}).
+			Where("machine_id = ? AND kind = ? AND happened_at >= ?", one.ID, models.EventStopped, install.StartedAt).
+			Count(&said).Error; err != nil {
+			return err
+		}
+		if said >= mostReasons {
+			return tx.Model(install).UpdateColumn("reason", reason).Error
 		}
 		s.log.WarnContext(ctx, "a machine stopped installing", "machine", one.Name, "reason", reason)
 		return one.stopped(tx, r, install, reason)
