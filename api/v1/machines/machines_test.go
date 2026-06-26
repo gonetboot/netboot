@@ -204,6 +204,11 @@ func TestAnOperatorLooksAfterSeveralAtOnce(t *testing.T) {
 	}})
 	asked = apptest.Read[body](l.operator.Survive("POST", path+"/start", body{"ids": first}).Is(200))
 	check.Equal(t, "who starts", asked, body{"asked": 1.0, "not_asked": list{}})
+	seen := body{fmt.Sprint(first[0]): l.debian.ID}
+	asked = apptest.Read[body](l.operator.Survive("POST", path+"/start", body{"ids": first, "boot_entries": seen}).Is(200))
+	check.Equal(t, "who starts, when it was seen to boot something else", asked, body{"asked": 0.0, "not_asked": list{
+		body{"id": first[0], "name": "web01", "why": "It is set to Memtest86+ 7 by now."},
+	}})
 	check.Equal(t, "how they are doing then", are(), map[any]any{"web01": "ready", "web02": "ready", "web03": "ready"})
 
 	l.operator.Survive("POST", path+"/group", body{"ids": ids}).Is(204)

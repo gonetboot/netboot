@@ -13,23 +13,7 @@
 
 package machines
 
-import (
-	"github.com/gin-gonic/gin"
-
-	"github.com/gonetboot/netboot/api/v1/asked"
-	"github.com/gonetboot/netboot/middlewares/response"
-)
+import "github.com/gin-gonic/gin"
 
 // PostInstall has machines install what they boot, over all that is on their disks.
-func (h *Handler) PostInstall(c *gin.Context) {
-	var req idsRequest
-	if !picked(c, &req, &req.IDs) {
-		return
-	}
-	count, not, err := h.installs.Install(c.Request.Context(), req.IDs...)
-	if err != nil {
-		response.Fail(c, err)
-		return
-	}
-	asked.Show(c, count, not)
-}
+func (h *Handler) PostInstall(c *gin.Context) { h.ask(c, true) }

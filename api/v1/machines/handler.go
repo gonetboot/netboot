@@ -18,6 +18,7 @@ package machines
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/gonetboot/netboot/api/v1/asked"
 	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/middlewares/response"
@@ -91,6 +92,28 @@ func (r *machineRequest) change() machines.Change {
 // idsRequest is machines that something is to be done to.
 type idsRequest struct {
 	IDs []uint64 `json:"ids"`
+}
+
+// askRequest is machines that are to install or start what they boot.
+type askRequest struct {
+	idsRequest
+
+	// BootEntries is what each of them boots as far as whoever asks can tell, by its number. One
+	// that somebody has set to something else since then is left alone.
+	BootEntries map[uint64]uint64 `json:"boot_entries"`
+}
+
+func (h *Handler) ask(c *gin.Context, install bool) {
+	var req askRequest
+	if !picked(c, &req, &req.IDs) {
+		return
+	}
+	count, not, err := h.installs.AskAsSeen(c.Request.Context(), install, req.BootEntries, req.IDs...)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	asked.Show(c, count, not)
 }
 
 // mostPicked is how many machines something can be done to at once. A database takes only so

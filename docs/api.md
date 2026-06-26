@@ -103,6 +103,10 @@ POST /api/v1/machines/install
 { "ids": [1] }
 ```
 
+Somebody else can have set a machine to another system since you looked. Say what each of them boots
+as far as you know, by its `id`, and those that boot something else by now are left alone:
+`{"ids": [1, 2], "boot_entries": {"1": 1, "2": 1}}`.
+
 ## Machines
 
 | | At least | |

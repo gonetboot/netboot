@@ -13,23 +13,7 @@
 
 package machines
 
-import (
-	"github.com/gin-gonic/gin"
-
-	"github.com/gonetboot/netboot/api/v1/asked"
-	"github.com/gonetboot/netboot/middlewares/response"
-)
+import "github.com/gin-gonic/gin"
 
 // PostStart has machines start what they boot, those that install nothing by it.
-func (h *Handler) PostStart(c *gin.Context) {
-	var req idsRequest
-	if !picked(c, &req, &req.IDs) {
-		return
-	}
-	count, not, err := h.installs.Start(c.Request.Context(), req.IDs...)
-	if err != nil {
-		response.Fail(c, err)
-		return
-	}
-	asked.Show(c, count, not)
-}
+func (h *Handler) PostStart(c *gin.Context) { h.ask(c, false) }

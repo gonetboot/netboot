@@ -509,6 +509,32 @@ func TestWhatInstallsNothingIsStartedAndNoDiskIsLost(t *testing.T) {
 	check.Equal(t, "what happened", l.history(l.bench01), []string{"own_disk", "to_start Memtest86+ 7 alice"})
 }
 
+// Somebody agrees to what a page shows, and that can be some seconds old.
+func TestAMachineIsAskedForWhatItWasSeenToBoot(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	web02 := seed.Machine(t, l.db, "web02", func(m *models.Machine) { m.GroupID = &l.group.ID })
+	check.OK(t, l.OwnDisk(t.Context(), l.web01.ID, l.bench01.ID))
+	seen := map[uint64]uint64{l.web01.ID: l.debian.ID, web02.ID: l.debian.ID, l.bench01.ID: l.memtest.ID}
+
+	ubuntu := seed.Entry(t, l.db, "Ubuntu 24.04", func(e *models.BootEntry) { e.TemplateID = l.debian.TemplateID })
+	shell := seed.Entry(t, l.db, "Shell")
+	for machine, entry := range map[*models.Machine]*models.BootEntry{l.web01: ubuntu, l.bench01: shell} {
+		check.OK(t, l.db.Model(&models.Machine{ID: machine.ID}).UpdateColumn("boot_entry_id", entry.ID).Error)
+	}
+	asked, not, err := l.AskAsSeen(t.Context(), true, seen, l.web01.ID, web02.ID)
+	check.OK(t, err)
+	check.Equal(t, "how many install", asked, 1)
+	check.Equal(t, "which not, and why", not, []installs.NotAsked{{ID: l.web01.ID, Name: "web01", Why: "It is set to Ubuntu 24.04 by now."}})
+	l.is(l.web01, states.OwnDisk)
+	l.is(web02, states.Ready)
+
+	asked, not, err = l.AskAsSeen(t.Context(), false, seen, l.bench01.ID)
+	check.OK(t, err)
+	check.Equal(t, "how many start", asked, 0)
+	check.Equal(t, "why not", not[0].Why, "It is set to Shell by now.")
+}
+
 func TestThoseThatCannotBeAskedAreNamedWithWhy(t *testing.T) {
 	t.Parallel()
 	l := open(t)
