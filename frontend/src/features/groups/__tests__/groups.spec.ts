@@ -620,11 +620,10 @@ describe("having all machines of a group install", () => {
   });
 
   it("names those that stay as they are", async () => {
+    const asked = [...web(2), boots("web03", UBUNTU, "booting"), boots("web04", UBUNTU, "installing")];
     const page = await openWeb({
       machines: [
-        ...web(2),
-        boots("web03", UBUNTU, "booting"),
-        boots("web04", UBUNTU, "installing"),
+        ...asked,
         boots("web05", MEMTEST, "own_disk"),
         boots("web06", RESCUE, "cannot_boot"),
         machineOf("web07", "nothing", { ...NOTHING, id: 107 }),
@@ -648,6 +647,21 @@ describe("having all machines of a group install", () => {
       ],
       act: "Install 4 again",
     });
+
+    // Whatever has become of the group by now, it is asked of those, and that they install what it says there.
+    const changed = { id: asked[1]!.id, name: "web02", why: "It is set to Rescue shell by now." };
+    page.server.answers["POST /machines/install"] = { asked: 3, not_asked: [changed] } satisfies Asked;
+    await page.press("Install 4 again");
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", {
+      ids: asked.map(({ id }) => id),
+      boot_entries: Object.fromEntries(asked.map(({ id }, i) => [id, i < 2 ? DEBIAN.id : UBUNTU.id])),
+    });
+    expect(said()).toEqual([
+      [
+        "3 machines install at their next boot.",
+        "Restart the others. web02, web05, web06 and 2 more stay as they are.",
+      ],
+    ]);
   });
 
   it("speaks of one machine as of one", async () => {
@@ -697,9 +711,9 @@ describe("having all machines of a group install", () => {
       act: "Start all",
     });
     expect(page.app.find("dialog .btn-danger").exists()).toBe(false);
-    page.server.answers["POST /groups/3/start"] = { asked: 3, not_asked: [] } satisfies Asked;
+    page.server.answers["POST /machines/start"] = { asked: 3, not_asked: [] } satisfies Asked;
     await page.press("Start all");
-    expect(page.server.asked).toHaveBeenCalledWith("POST /groups/3/start");
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", expect.anything());
     expect(said()).toEqual([["3 machines start at their next boot.", "Restart them, and it begins."]]);
   });
 
@@ -736,19 +750,16 @@ describe("having all machines of a group install", () => {
   it.each<[Asked, [string, string]]>([
     [{ asked: 6, not_asked: [] }, ["6 machines install at their next boot.", "Restart them, and it begins."]],
     [
-      { asked: 1, not_asked: [{ id: 7, name: "web07", why: "No boot entry is set." }] },
-      ["1 machine installs at its next boot.", "Restart the others. web07 stays as it is."],
+      { asked: 1, not_asked: [{ id: WEB03.id, name: "web03", why: "It has nothing to boot." }] },
+      ["1 machine installs at its next boot.", "Restart the others. web03 stays as it is."],
     ],
+    [{ asked: 1200, not_asked: [] }, ["1,200 machines install at their next boot.", "Restart them, and it begins."]],
     [
-      { asked: 1200, not_asked: ["a", "b", "c", "d", "e"].map((name, id) => ({ id, name, why: "" })) },
-      ["1,200 machines install at their next boot.", "Restart the others. a, b, c and 2 more stay as they are."],
-    ],
-    [
-      { asked: 0, not_asked: [{ id: 7, name: "web07", why: "No boot entry is set." }] },
+      { asked: 0, not_asked: [{ id: WEB03.id, name: "web03", why: "It has nothing to boot." }] },
       ["No machine was asked.", "What they are set to has changed in the meantime."],
     ],
   ])("says who will (%#)", async (answer, words) => {
-    const page = await open("/groups/3", { "POST /groups/3/install": answer });
+    const page = await open("/groups/3", { "POST /machines/install": answer });
     await ask(page);
     page.server.answers[`${ALL}/3`] = { ...WEB, machines: [boots("web01", DEBIAN, "ready")] };
     await page.press("Install all again");
@@ -758,11 +769,11 @@ describe("having all machines of a group install", () => {
   });
 
   it("says in the window what goes wrong", async () => {
-    const off = "Network boot is off for Web servers, so nothing would happen. Switch it on first.";
-    const page = await open("/groups/3", { "POST /groups/3/install": refuse(409, off) });
+    const gone = "One of these machines is not here any more.";
+    const page = await open("/groups/3", { "POST /machines/install": refuse(404, gone) });
     await ask(page);
     await page.press("Install all again");
-    expect(page.app.get("dialog [role=alert]").text()).toBe(off);
+    expect(page.app.get("dialog [role=alert]").text()).toBe(gone);
   });
 
   it("is asked again when starting has become installing in the meantime", async () => {

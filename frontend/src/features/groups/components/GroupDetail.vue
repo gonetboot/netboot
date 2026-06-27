@@ -20,7 +20,7 @@ import { useAction } from "@/composables/useAction";
 import { useDraft } from "@/composables/useDraft";
 import { useLoad, type Load } from "@/composables/useLoad";
 import { getEntries } from "@/features/entries/api";
-import { changeGroup, installAll, sendToOwnDisks, startAll, type GroupInFull } from "@/features/groups/api";
+import { changeGroup, sendToOwnDisks, type GroupInFull } from "@/features/groups/api";
 import DeleteGroup from "@/features/groups/components/DeleteGroup.vue";
 import GroupFacts from "@/features/groups/components/GroupFacts.vue";
 import GroupMachines from "@/features/groups/components/GroupMachines.vue";
@@ -202,7 +202,7 @@ function deleted(): void {
     v-if="asking"
     :machines="group.machines"
     :plan="plan"
-    :group="{ name: group.name, ask: (installs) => (installs ? installAll : startAll)(group.id) }"
+    :group="group.name"
     :unsaved="form.changed.value > 0"
     @close="asking = false"
     @asked="emit('changed')"

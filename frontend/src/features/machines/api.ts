@@ -148,9 +148,15 @@ export interface Asked {
   not_asked: (Named & { why: string })[];
 }
 // The one has those install that do, over what is on their disks. The other has those start what they boot that only start,
-// and wipes nothing.
-export const install = (ids: number[]): Promise<Asked> => call("POST", "/machines/install", { ids });
-export const start = (ids: number[]): Promise<Asked> => call("POST", "/machines/start", { ids });
+// and wipes nothing. Somebody agrees to that by what the page shows, so it is said what each of them boots there: the server
+// leaves alone what was set to something else in the meantime.
+type Shown = Pick<Machine, "id" | "boot_entry_id">;
+const asShown = (machines: Shown[]): unknown => ({
+  ids: machines.map(({ id }) => id),
+  boot_entries: Object.fromEntries(machines.map(({ id, boot_entry_id }) => [id, boot_entry_id])),
+});
+export const install = (machines: Shown[]): Promise<Asked> => call("POST", "/machines/install", asShown(machines));
+export const start = (machines: Shown[]): Promise<Asked> => call("POST", "/machines/start", asShown(machines));
 export const toOwnDisks = (ids: number[]): Promise<void> => call("POST", "/machines/own-disk", { ids });
 
 // Without an entry each boots what its group does, and without a group it is in none.

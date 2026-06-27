@@ -8,6 +8,7 @@ import { openApp, settled, type Opened } from "@/__tests__/app";
 import { refuse, signedIn, type Answer } from "@/__tests__/server";
 import {
   answersFor,
+  asShown,
   at,
   BENCH01,
   CEPH01,
@@ -489,7 +490,7 @@ describe("a machine that is pressed", () => {
     const page = await open("/machines", { "POST /machines/start": asked });
     await press(page, "bench01");
     await page.press("Boot Memtest86+ 7 once");
-    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", { ids: [BENCH01.id] });
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", asShown(BENCH01));
     page.server.answers["POST /machines/start"] = {
       asked: 0,
       not_asked: [{ id: 1, name: "bench01", why: "It has nothing to boot." }],
@@ -705,7 +706,7 @@ describe("picking several machines", () => {
       ],
     };
     await page.press("Install again");
-    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", ids(CEPH01, WEB01));
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", asShown(CEPH01, WEB01));
     expect(said()).toEqual([["2 machines install at their next boot.", "Restart them, and it begins."]]);
     expect([bar(page), page.app.find("dialog").exists()]).toEqual(["2 picked", false]);
 
@@ -783,7 +784,7 @@ describe("picking several machines", () => {
       "web05 and bench01 start it the next time they boot. Nothing happens until you restart them.",
     ]);
     await page.press("Start it");
-    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", ids(WEB05, BENCH01));
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", asShown(WEB05, BENCH01));
   });
 
   it("begins again when one of them is gone", async () => {

@@ -18,6 +18,12 @@ import { toTheSecond } from "@/utils/time";
 export const at = (hour: number, minute = 0, second = 0): string =>
   new Date(2000, 11, 23, hour, minute, second).toISOString();
 
+// asShown is what is sent of machines that are to install or start what they boot: which, and what that is on the page.
+export const asShown = (...machines: Listed[]): unknown => ({
+  ids: machines.map(({ id }) => id),
+  boot_entries: Object.fromEntries(machines.map(({ id, boot_entry_id }) => [id, boot_entry_id])),
+});
+
 // ---- what there is on this server
 
 export const entry = (id: number, name: string, icon: string, more: Partial<BootEntry> = {}): BootEntry => ({
