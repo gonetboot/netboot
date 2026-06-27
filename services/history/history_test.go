@@ -90,6 +90,27 @@ func TestTheSameThingAgainAtOnceIsStillTheSame(t *testing.T) {
 	check.Equal(t, "a while later", len(events(t, gdb)), 7)
 }
 
+func TestTheLastWordIsWrittenDownThoughItWasSaidBefore(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	web01, web02 := seed.Machine(t, gdb, "web01"), seed.Machine(t, gdb, "web02")
+	alice := gdb.WithContext(actor.With(t.Context(), actor.Actor{User: "alice"}))
+	for _, kind := range []models.EventKind{
+		models.EventToInstall, models.EventToInstall, models.EventOwnDisk, models.EventToInstall, models.EventToInstall,
+	} {
+		check.OK(t, history.Write(alice, models.Event{Kind: kind, MachineID: &web01.ID}))
+		check.OK(t, history.Write(alice, models.Event{Kind: models.EventOwnDisk, MachineID: &web02.ID}))
+	}
+	said := map[uint64][]models.EventKind{}
+	for _, event := range events(t, gdb) {
+		said[*event.MachineID] = append(said[*event.MachineID], event.Kind)
+	}
+	check.Equal(t, "what was said", said, map[uint64][]models.EventKind{
+		web01.ID: {models.EventToInstall, models.EventOwnDisk, models.EventToInstall},
+		web02.ID: {models.EventOwnDisk},
+	})
+}
+
 func TestWhatHappenedLongAgoIsForgotten(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)

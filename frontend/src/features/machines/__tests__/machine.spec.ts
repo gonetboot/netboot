@@ -9,6 +9,7 @@ import { refuse, signedIn, type Answer } from "@/__tests__/server";
 import type { MachineEvent } from "@/api/types";
 import {
   answersFor,
+  asShown,
   at,
   BENCH01,
   card,
@@ -467,7 +468,7 @@ describe("a machine that stopped", () => {
     });
     become(page, inFull({ ...BENCH01, id: 3, name: "ceph02", state: "ready" }));
     await page.press("Boot Memtest86+ 7 once");
-    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", { ids: [3] });
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", asShown(other));
     expect(hero(page)[0]).toBe("ceph02Next boot");
   });
 
@@ -662,7 +663,7 @@ describe("the next boot of a machine", () => {
     await choose(page, "Installs Debian 13");
     become(page, inFull({ ...WEB01, state: "ready" }));
     await page.press("Install again");
-    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", { ids: [5] });
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", asShown(WEB01));
     expect(said()).toEqual([["web01 installs at its next boot.", "Restart it, and it begins."]]);
     expect([page.at(), dialog(page).exists(), chosen(page)]).toEqual(["/machines/5", false, "Installs Debian 13"]);
     expect(choices(page)[0]).toBe("Starts from its own diskNothing is installed.");
@@ -679,7 +680,7 @@ describe("the next boot of a machine", () => {
     expect(chosen(page)).toBe("Starts from its own disk");
     become(page, inFull({ ...BENCH01, state: "ready" }));
     await choose(page, "Boots Memtest86+ 7");
-    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", { ids: [1] });
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", asShown(BENCH01));
     expect(chosen(page)).toBe("Boots Memtest86+ 7");
     expect(said().map(([words]) => words)).toEqual([
       "bench01 boots from its own disk.",

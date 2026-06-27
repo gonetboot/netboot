@@ -210,7 +210,7 @@ func (s *Service) Change(ctx context.Context, id uint64, change Change) (*One, e
 				return err
 			}
 		}
-		if err := settle(tx, was); err != nil {
+		if err := installs.Settle(tx, was); err != nil {
 			return err
 		}
 		// Whoever chooses something for a machine that had nothing wants it to boot that.
@@ -226,32 +226,12 @@ func (s *Service) Change(ctx context.Context, id uint64, change Change) (*One, e
 	return s.Get(ctx, id)
 }
 
-// settle has those of some machines boot from their own disks that would install something now
-// and nobody asked to. They waited to start what installs nothing, or had nothing to boot, and
-// have been set to boot something else since they were as was says.
-func settle(tx *gorm.DB, was []models.Machine) error {
-	ids, installed := make([]uint64, len(was)), map[uint64]bool{}
-	for i, machine := range was {
-		ids[i], installed[machine.ID] = machine.ID, machine.Boots() != nil && machine.Boots().Installs()
-	}
-	now, err := installs.Several(tx, ids)
-	if err != nil {
-		return err
-	}
-	var back []models.Machine
-	for _, machine := range now {
-		if entry := machine.Boots(); entry == nil || entry.Installs() && !installed[machine.ID] {
-			back = append(back, machine)
-		}
-	}
-	return installs.ToOwnDisk(tx, back...)
-}
-
 // alone runs fn while nobody else adds or changes a machine. Two at once would otherwise both
-// find a name or an address free, or one of them would write back what the other has changed.
+// find a name or an address free, or one of them would write back what the other has changed. The
+// networks stay as they are as well: a machine is given an address of one, which must not go.
 func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		if err := db.Alone(tx, models.Machine{}.TableName()); err != nil {
+		if err := db.Alone(tx, models.Machine{}.TableName(), models.Network{}.TableName()); err != nil {
 			return err
 		}
 		return fn(tx)

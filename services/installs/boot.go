@@ -28,7 +28,10 @@ import (
 // Request is a machine that asks for something.
 type Request struct {
 	Machine uint64
-	From    models.IP
+	// Token is what was in the address that it asked by. Its installer has no other way to say
+	// which machine it is, and iPXE has none.
+	Token string
+	From  models.IP
 	// Look is somebody who wants to know what the machine would be told. That is no step.
 	Look bool
 }
@@ -43,7 +46,7 @@ type Told struct {
 	Trouble bool
 }
 
-// order is what has been decided to tell a machine.
+// order is what a machine is to do.
 type order int
 
 const (
@@ -52,36 +55,62 @@ const (
 	stop          // its own disk, because something went wrong
 )
 
+// decision is what a machine is told, for as long as nobody decides something else.
+type decision struct {
+	order
+	why   string
+	entry uint64 // what it is set to boot, if anything
+}
+
 // Boot tells a machine what to boot. script writes the one for what it is set to, and is
 // asked only when that is what it is told.
 func (s *Service) Boot(ctx context.Context, r Request, script func() (string, error)) (Told, error) {
+	for {
+		told, holds, err := s.boot(ctx, r, script)
+		if err != nil {
+			return Told{}, err
+		}
+		if holds {
+			return told, nil
+		}
+	}
+}
+
+// boot does so, and reports whether it still holds when it is written down. It takes a moment to
+// write a script, and somebody may just then have the machine start from its own disk, or have
+// it boot something else. No machine is wiped that somebody has just said it of.
+func (s *Service) boot(ctx context.Context, r Request, script func() (string, error)) (told Told, holds bool, err error) {
 	tx := s.db.WithContext(ctx)
 	one, err := find(tx, r.Machine)
 	if err != nil {
-		return Told{}, err
+		return told, false, err
 	}
-	what, why, err := one.next(tx)
+	decided, err := one.next(tx)
 	if err != nil {
-		return Told{}, err
+		return told, false, err
 	}
-	var told Told
+	what, why := decided.order, decided.why
 	if what == system {
 		if told.Script, err = script(); err != nil {
 			if apierr.CodeOf(err) == "" {
-				return Told{}, err // which is the server's fault, and may be gone in a minute
+				return told, false, err // which is the server's fault, and may be gone in a minute
 			}
 			what, why = stop, apierr.Message(err)
 		}
 	}
 	told.Why, told.Trouble = why, what == stop
 	if r.Look {
-		return told, nil
+		return told, true, nil
 	}
 
 	err = db.InTx(ctx, s.db, func(tx *gorm.DB) error {
 		now := db.Now()
 		one, err := hold(tx, r.Machine, "last_boot_at", now)
 		if err != nil {
+			return err
+		}
+		next, err := one.next(tx)
+		if holds = err == nil && next == decided; !holds {
 			return err
 		}
 		switch what {
@@ -93,10 +122,10 @@ func (s *Service) Boot(ctx context.Context, r Request, script func() (string, er
 			return one.start(tx, r, now, why)
 		}
 	})
-	if err == nil && what == stop {
+	if err == nil && holds && what == stop {
 		s.log.WarnContext(ctx, "a machine was sent to its own disk", "machine", one.Name, "reason", why)
 	}
-	return told, err
+	return told, holds, err
 }
 
 const (
@@ -105,26 +134,35 @@ const (
 )
 
 // next decides what a machine is told when it asks what to boot.
-func (one *subject) next(tx *gorm.DB) (order, string, error) {
+func (one *subject) next(tx *gorm.DB) (decision, error) {
+	told := func(what order, why string) (decision, error) {
+		if one.entry == nil {
+			return decision{order: what, why: why}, nil
+		}
+		return decision{what, why, one.entry.ID}, nil
+	}
 	if install := one.running(); install != nil && install.AnsweredAt != nil {
-		return stop, cameBack, nil
+		return told(stop, cameBack)
 	}
 	if !one.Asked() {
-		if again, err := one.justBooted(tx); err != nil || again {
-			return system, "", err
+		again, err := one.justBooted(tx)
+		switch {
+		case err != nil:
+			return decision{}, err
+		case again:
+			return told(system, "")
+		case one.NextBoot == models.BootSystem:
+			return told(ownDisk, "Network boot is off for "+one.Group.Name+".")
 		}
-		if one.NextBoot == models.BootSystem {
-			return ownDisk, "Network boot is off for " + one.Group.Name + ".", nil
-		}
-		return ownDisk, "", nil
+		return told(ownDisk, "")
 	}
 	if one.entry == nil {
-		return ownDisk, nothing, nil
+		return told(ownDisk, nothing)
 	}
 	if one.entry.Lacks() != nil {
-		return ownDisk, one.entry.Name + " is not finished, and cannot be started.", nil
+		return told(ownDisk, one.entry.Name+" is not finished, and cannot be started.")
 	}
-	return system, "", nil
+	return told(system, "")
 }
 
 // justBooted reports whether a machine was given a script a moment ago that it is given only
@@ -143,12 +181,8 @@ func (one *subject) justBooted(tx *gorm.DB) (bool, error) {
 // until it has asked for its answer file it can begin anew as often as it likes: nothing is
 // on its disk yet. What does not install is given once.
 func (one *subject) begin(tx *gorm.DB, r Request, now time.Time) error {
-	entry := one.entry
-	if entry == nil {
-		return nil // somebody took it away in this very moment
-	}
-	event := models.Event{Kind: models.EventBooted, Address: r.From, System: entry.Name}
-	if !entry.Installs() {
+	event := models.Event{Kind: models.EventBooted, Address: r.From, System: one.entry.Name}
+	if !one.entry.Installs() {
 		if err := one.toOwnDisk(tx, map[string]any{}); err != nil {
 			return err
 		}

@@ -17,15 +17,15 @@ export function useAtOnce(done: () => void): {
 } {
   const toasts = useToastsStore();
 
-  const { run, busy, error } = useAction(async ({ id, name, system }: Machine, to: NonNullable<Deed["does"]>) => {
+  const { run, busy, error } = useAction(async (machine: Machine, to: NonNullable<Deed["does"]>) => {
     if (to === "own_disk") {
-      await toOwnDisks([id]);
-      toasts.done(...keepingDisks([{ id, name }]));
+      await toOwnDisks([machine.id]);
+      toasts.done(...keepingDisks([machine]));
       return;
     }
-    const { not_asked } = await start([id]);
+    const { not_asked } = await start([machine]);
     if (not_asked[0]) toasts.failed("Nothing would happen.", not_asked[0].why);
-    else toasts.done(`${name} starts ${system} at its next boot.`, "Its own disk after that.");
+    else toasts.done(`${machine.name} starts ${machine.system} at its next boot.`, "Its own disk after that.");
   });
 
   async function ask(machine: Machine, to: NonNullable<Deed["does"]>): Promise<void> {

@@ -65,19 +65,23 @@ func open(t *testing.T) *lab {
 	return l
 }
 
-func by(m *models.Machine) installs.Request { return installs.Request{Machine: m.ID, From: from} }
+// by is a machine that asks for something, and knows its own address if it needs that.
+func (l *lab) by(m *models.Machine) installs.Request {
+	l.t.Helper()
+	return installs.Request{Machine: m.ID, Token: l.row(m).Token, From: from}
+}
 
 const script = "#!ipxe\nboot\n"
 
 // boots has a machine ask what to boot, and says what it was told: a script, or why not.
 func (l *lab) boots(m *models.Machine) installs.Told {
 	l.t.Helper()
-	return check.Must[installs.Told](l.t)(l.Boot(l.t.Context(), by(m), func() (string, error) { return script, nil }))
+	return check.Must[installs.Told](l.t)(l.Boot(l.t.Context(), l.by(m), func() (string, error) { return script, nil }))
 }
 
 func (l *lab) answers(m *models.Machine) {
 	l.t.Helper()
-	text := check.Must[string](l.t)(l.Answer(l.t.Context(), by(m), func() (string, error) { return "answers", nil }))
+	text := check.Must[string](l.t)(l.Answer(l.t.Context(), l.by(m), func(*models.BootEntry) (string, error) { return "answers", nil }))
 	check.Equal(l.t, "its answer file", text, "answers")
 }
 
@@ -119,6 +123,18 @@ func (l *lab) history(m *models.Machine) []string {
 	return words
 }
 
+// afterReading does something once, in the moment after a table was next read.
+func (l *lab) afterReading(table string, do func()) {
+	l.t.Helper()
+	done := false
+	check.OK(l.t, l.db.Callback().Query().After("*").Register("test:meanwhile", func(tx *gorm.DB) {
+		if !done && !tx.DryRun && tx.Statement.Table == table {
+			done = true
+			do()
+		}
+	}))
+}
+
 // later has all that was written down so far be of so long ago.
 func (l *lab) later(d time.Duration) {
 	l.t.Helper()
@@ -141,7 +157,7 @@ func TestAMachineIsFollowedThroughAnInstall(t *testing.T) {
 	l.answers(l.web01) // it asks several times
 
 	l.later(7 * time.Minute)
-	check.OK(t, l.Finished(t.Context(), by(l.web01), "/dev/nvme0n1p2"))
+	check.OK(t, l.Finished(t.Context(), l.by(l.web01), "/dev/nvme0n1p2"))
 	l.is(l.web01, states.Installed)
 
 	check.Equal(t, "from then on it starts from its own disk", l.boots(l.web01), installs.Told{})
@@ -193,7 +209,8 @@ func TestAnInstallThatNothingWasHeardOfIsNotBegunAgainByItself(t *testing.T) {
 	check.Equal(t, "why", l.state(l.web01).Reason, why)
 	check.Equal(t, "what it is told from then on", l.boots(l.web01), installs.Told{})
 	check.Equal(t, "what happened", l.history(l.web01), []string{"booted Debian 13", "started Debian 13", "stopped Debian 13 " + why, "own_disk"})
-	check.Code(t, l.Installing(t.Context(), l.web01.ID), apierr.CodeNotFound)
+	_, err := l.Installing(t.Context(), l.web01.ID)
+	check.Code(t, err, apierr.CodeNotFound)
 }
 
 func TestAnInstallThatStoppedIsNotTriedAgainByItself(t *testing.T) {
@@ -201,9 +218,9 @@ func TestAnInstallThatStoppedIsNotTriedAgainByItself(t *testing.T) {
 	l := open(t)
 	l.boots(l.web01)
 	l.answers(l.web01)
-	check.OK(t, l.Stopped(t.Context(), by(l.web01), " This machine has 2 disks.\nName one. "))
-	check.OK(t, l.Stopped(t.Context(), by(l.web01), ""))                                    // which knows nothing
-	check.OK(t, l.Stopped(t.Context(), by(l.web01), "This machine has 2 disks. Name one.")) // or the same
+	check.OK(t, l.Stopped(t.Context(), l.by(l.web01), " This machine has 2 disks.\nName one. "))
+	check.OK(t, l.Stopped(t.Context(), l.by(l.web01), ""))                                    // which knows nothing
+	check.OK(t, l.Stopped(t.Context(), l.by(l.web01), "This machine has 2 disks. Name one.")) // or the same
 
 	is := l.state(l.web01)
 	check.Equal(t, "how it is doing", is.State, states.Stopped)
@@ -214,11 +231,38 @@ func TestAnInstallThatStoppedIsNotTriedAgainByItself(t *testing.T) {
 	})
 
 	// An installer can be wrong about itself, and what it says last counts.
-	check.OK(t, l.Stopped(t.Context(), by(l.web01), "The disk is full."))
+	check.OK(t, l.Stopped(t.Context(), l.by(l.web01), "The disk is full."))
 	check.Equal(t, "why", l.state(l.web01).Reason, "The disk is full.")
-	check.OK(t, l.Finished(t.Context(), by(l.web01), ""))
+	check.OK(t, l.Finished(t.Context(), l.by(l.web01), ""))
 	l.is(l.web01, states.Installed)
 	check.Equal(t, "how many installs", len(l.installs(l.web01)), 1)
+}
+
+func TestAnInstallerThatGoesOnSayingWhyDoesNotFillTheHistory(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	stops := func(n int) {
+		t.Helper()
+		for i := range n {
+			check.OK(t, l.Stopped(t.Context(), l.by(l.web01), fmt.Sprintf("Reason %d.", i+1)))
+		}
+	}
+	l.boots(l.web01)
+	stops(20)
+	check.Equal(t, "why", l.state(l.web01).Reason, "Reason 20.")
+	check.Equal(t, "what happened", l.history(l.web01), []string{
+		"booted Debian 13", "stopped Debian 13 Reason 1.", "stopped Debian 13 Reason 2.", "stopped Debian 13 Reason 3.",
+		"stopped Debian 13 Reason 4.", "stopped Debian 13 Reason 5.",
+	})
+
+	// The next install has as many.
+	l.later(time.Hour)
+	_, _, err := l.Install(t.Context(), l.web01.ID)
+	check.OK(t, err)
+	l.boots(l.web01)
+	stops(1)
+	happened := l.history(l.web01)
+	check.Equal(t, "what happened last", happened[len(happened)-1], "stopped Debian 13 Reason 1.")
 }
 
 func TestWhatAnInstallerSaysIsKeptAsText(t *testing.T) {
@@ -229,7 +273,7 @@ func TestWhatAnInstallerSaysIsKeptAsText(t *testing.T) {
 		strings.Repeat("a", 499) + "é and more": strings.Repeat("a", 499) + "…",
 	} {
 		l := open(t)
-		check.OK(t, l.Stopped(t.Context(), by(l.web01), said))
+		check.OK(t, l.Stopped(t.Context(), l.by(l.web01), said))
 		check.Equal(t, "why", l.state(l.web01).Reason, want)
 	}
 }
@@ -244,7 +288,7 @@ func TestWhatDoesNotInstallIsStartedOnce(t *testing.T) {
 	check.Equal(t, "the next time", l.boots(l.bench01), installs.Told{})
 	check.Equal(t, "how many installs", len(l.installs(l.bench01)), 0)
 	check.Equal(t, "what happened", l.history(l.bench01), []string{"booted Memtest86+ 7", "own_disk"})
-	_, err := l.Answer(t.Context(), by(l.bench01), func() (string, error) { return "", nil })
+	_, err := l.Answer(t.Context(), l.by(l.bench01), func(*models.BootEntry) (string, error) { return "", nil })
 	check.Code(t, err, apierr.CodeNotFound)
 }
 
@@ -273,7 +317,7 @@ func TestAScriptThatCannotBeWrittenStopsTheInstall(t *testing.T) {
 	l := open(t)
 	wrong := func() (string, error) { return "", apierr.Invalid("Line 3 is not finished.") }
 	for _, machine := range []*models.Machine{l.web01, l.bench01} {
-		told := check.Must[installs.Told](t)(l.Boot(t.Context(), by(machine), wrong))
+		told := check.Must[installs.Told](t)(l.Boot(t.Context(), l.by(machine), wrong))
 		check.Equal(t, "what it is told", told, installs.Told{Why: "Line 3 is not finished.", Trouble: true})
 		l.is(machine, states.Stopped)
 		check.Equal(t, "why", l.state(machine).Reason, "Line 3 is not finished.")
@@ -281,7 +325,7 @@ func TestAScriptThatCannotBeWrittenStopsTheInstall(t *testing.T) {
 
 	l = open(t)
 	l.boots(l.web01)
-	_, err := l.Answer(t.Context(), by(l.web01), wrong)
+	_, err := l.Answer(t.Context(), l.by(l.web01), func(*models.BootEntry) (string, error) { return wrong() })
 	check.Code(t, err, apierr.CodeInvalid)
 	l.is(l.web01, states.Stopped)
 	check.Equal(t, "why", l.state(l.web01).Reason, "Line 3 is not finished.")
@@ -293,34 +337,124 @@ func TestAFaultOfTheServerStopsNothing(t *testing.T) {
 	l := open(t)
 	fault := errors.New("the disk is gone")
 	broken := func() (string, error) { return "", fault }
-	_, err := l.Boot(t.Context(), by(l.web01), broken)
+	_, err := l.Boot(t.Context(), l.by(l.web01), broken)
 	check.True(t, "it is said", errors.Is(err, fault))
 	l.is(l.web01, states.Ready)
 	l.boots(l.web01)
-	_, err = l.Answer(t.Context(), by(l.web01), broken)
+	_, err = l.Answer(t.Context(), l.by(l.web01), func(*models.BootEntry) (string, error) { return broken() })
 	check.True(t, "it is said", errors.Is(err, fault))
 	l.is(l.web01, states.Booting)
 }
 
-func TestWhatItBootsIsTakenAwayWhileItAsks(t *testing.T) {
+// It takes a moment to write a script. Whatever somebody decides in that moment counts, and most of
+// all that a disk is to stay as it is.
+func TestSomebodyDecidesOtherwiseWhileAMachineAsks(t *testing.T) {
 	t.Parallel()
 	l := open(t)
-	told := check.Must[installs.Told](t)(l.Boot(t.Context(), by(l.bench01), func() (string, error) {
-		return script, l.db.Model(l.bench01).UpdateColumn("boot_entry_id", nil).Error
-	}))
-	check.Equal(t, "what it is told", told.Script, script)
+	meanwhile := func(m *models.Machine, do func() error) installs.Told {
+		t.Helper()
+		asked := 0
+		return check.Must[installs.Told](t)(l.Boot(t.Context(), l.by(m), func() (string, error) {
+			if asked++; asked > 1 {
+				return script, nil
+			}
+			return "of before", do()
+		}))
+	}
+
+	told := meanwhile(l.web01, func() error { return l.OwnDisk(t.Context(), l.web01.ID) })
+	check.Equal(t, "it is sent to its own disk", told, installs.Told{})
+	l.is(l.web01, states.OwnDisk)
+	_, err := l.Answer(t.Context(), l.by(l.web01), func(*models.BootEntry) (string, error) { return "answers", nil })
+	check.Code(t, err, apierr.CodeNotFound)
+	check.Equal(t, "what happened", l.history(l.web01), []string{"own_disk"})
+
+	check.OK(t, l.db.Model(l.web01).UpdateColumn("next_boot", models.BootSystem).Error)
+	told = meanwhile(l.web01, func() error { return l.db.Model(l.group).UpdateColumn("paused", true).Error })
+	check.Equal(t, "its group is switched off", told, installs.Told{Why: "Network boot is off for Web servers."})
+	check.OK(t, l.db.Model(l.group).UpdateColumn("paused", false).Error)
+
+	other := seed.Entry(t, l.db, "Rocky Linux 9", func(e *models.BootEntry) { e.TemplateID = l.debian.TemplateID })
+	told = meanwhile(l.web01, func() error { return l.db.Model(l.group).UpdateColumn("boot_entry_id", other.ID).Error })
+	check.Equal(t, "its group boots something else", told, installs.Told{Script: script})
+	check.Equal(t, "what it installs", l.installs(l.web01)[0].System, "Rocky Linux 9")
+
+	told = meanwhile(l.bench01, func() error { return l.db.Model(l.bench01).UpdateColumn("boot_entry_id", nil).Error })
+	check.Equal(t, "what it boots is taken away", told, installs.Told{Why: "It has nothing to boot."})
 	l.is(l.bench01, states.Nothing)
+}
+
+// An install that somebody asks for is not lost to a machine that comes back from the last one in
+// the same moment.
+func TestSomebodyAsksForAnInstallWhileTheMachineAsks(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	l.boots(l.web01)
+	l.answers(l.web01)
+	l.afterReading("installs", func() {
+		_, _, err := l.Install(t.Context(), l.web01.ID)
+		check.OK(t, err)
+	})
+	check.Equal(t, "what it is told", l.boots(l.web01), installs.Told{Script: script})
+	l.is(l.web01, states.Booting)
+	check.Equal(t, "how many installs", len(l.installs(l.web01)), 2)
+}
+
+// What somebody asks for while an installer is at work gives the machine another address, and
+// that installer still has the old one.
+func TestWhatAnOldInstallerSaysIsNotAboutTheNextInstall(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	l.boots(l.web01)
+	l.answers(l.web01)
+	old := l.by(l.web01)
+	_, _, err := l.Install(t.Context(), l.web01.ID)
+	check.OK(t, err)
+
+	_, asked := l.Answer(t.Context(), old, func(*models.BootEntry) (string, error) { return "answers", nil })
+	for _, err := range []error{l.Finished(t.Context(), old, ""), l.Stopped(t.Context(), old, "No disk."), asked} {
+		check.Code(t, err, apierr.CodeNotFound)
+	}
+	l.is(l.web01, states.Ready)
+	check.Equal(t, "what it boots", l.boots(l.web01).Script, script)
+}
+
+// An installer can do nothing with the answers for another system, and its machine can be set to
+// one before it has asked for them.
+func TestAnInstallerGetsTheAnswersForWhatItInstalls(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	l.boots(l.web01)
+	rocky := seed.Entry(t, l.db, "Rocky Linux 9", func(e *models.BootEntry) { e.TemplateID = l.debian.TemplateID })
+	check.OK(t, l.db.Model(l.group).UpdateColumn("boot_entry_id", rocky.ID).Error)
+	answered := func() (name string, err error) {
+		_, err = l.Answer(t.Context(), l.by(l.web01), func(entry *models.BootEntry) (string, error) {
+			name = entry.Name
+			return "answers", nil
+		})
+		return name, err
+	}
+	for range 2 {
+		check.Equal(t, "what the answers are for", check.Must[string](t)(answered()), "Debian 13")
+	}
+	check.Equal(t, "what it installs", l.installs(l.web01)[0].System, "Debian 13")
+	testsupport.FaultsIn(t, l.db).Each(t, func() error { _, err := l.Installing(t.Context(), l.web01.ID); return err })
+
+	check.OK(t, l.db.Model(&models.Install{}).Where("machine_id = ?", l.web01.ID).UpdateColumn("boot_entry_id", nil).Error)
+	_, err := answered()
+	check.Code(t, err, apierr.CodeNotFound)
+	check.Fails(t, err, "has been deleted")
 }
 
 func TestLookingIsNoStep(t *testing.T) {
 	t.Parallel()
 	l := open(t)
-	look := by(l.web01)
+	look := l.by(l.web01)
 	look.Look = true
 	told := check.Must[installs.Told](t)(l.Boot(t.Context(), look, func() (string, error) { return script, nil }))
 	check.Equal(t, "what it would be told", told.Script, script)
-	check.Must[string](t)(l.Answer(t.Context(), look, func() (string, error) { return "", nil }))
-	_, err := l.Answer(t.Context(), look, func() (string, error) { return "", apierr.Invalid("No.") })
+	check.Must[string](t)(l.Answer(t.Context(), look, func(*models.BootEntry) (string, error) { return "", nil }))
+	_, err := l.Answer(t.Context(), look, func(*models.BootEntry) (string, error) { return "", apierr.Invalid("No.") })
 	check.Code(t, err, apierr.CodeInvalid)
 	l.is(l.web01, states.Ready)
 	check.Equal(t, "what happened", l.history(l.web01), []string{})
@@ -333,10 +467,10 @@ func TestAnInstallThatBeganElsewhereIsFollowedToo(t *testing.T) {
 	l := open(t)
 	l.answers(l.web01)
 	l.is(l.web01, states.Installing)
-	check.OK(t, l.Finished(t.Context(), by(l.web01), ""))
+	check.OK(t, l.Finished(t.Context(), l.by(l.web01), ""))
 	l.is(l.web01, states.Installed)
-	check.Code(t, l.Finished(t.Context(), by(l.web01), ""), apierr.CodeNotFound)
-	check.Code(t, l.Stopped(t.Context(), by(l.web01), ""), apierr.CodeNotFound)
+	check.Code(t, l.Finished(t.Context(), l.by(l.web01), ""), apierr.CodeNotFound)
+	check.Code(t, l.Stopped(t.Context(), l.by(l.web01), ""), apierr.CodeNotFound)
 }
 
 func TestSomebodyAsksForAnInstall(t *testing.T) {
@@ -373,6 +507,32 @@ func TestWhatInstallsNothingIsStartedAndNoDiskIsLost(t *testing.T) {
 	l.is(l.bench01, states.Ready)
 	l.is(l.web01, states.OwnDisk)
 	check.Equal(t, "what happened", l.history(l.bench01), []string{"own_disk", "to_start Memtest86+ 7 alice"})
+}
+
+// Somebody agrees to what a page shows, and that can be some seconds old.
+func TestAMachineIsAskedForWhatItWasSeenToBoot(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	web02 := seed.Machine(t, l.db, "web02", func(m *models.Machine) { m.GroupID = &l.group.ID })
+	check.OK(t, l.OwnDisk(t.Context(), l.web01.ID, l.bench01.ID))
+	seen := map[uint64]uint64{l.web01.ID: l.debian.ID, web02.ID: l.debian.ID, l.bench01.ID: l.memtest.ID}
+
+	ubuntu := seed.Entry(t, l.db, "Ubuntu 24.04", func(e *models.BootEntry) { e.TemplateID = l.debian.TemplateID })
+	shell := seed.Entry(t, l.db, "Shell")
+	for machine, entry := range map[*models.Machine]*models.BootEntry{l.web01: ubuntu, l.bench01: shell} {
+		check.OK(t, l.db.Model(&models.Machine{ID: machine.ID}).UpdateColumn("boot_entry_id", entry.ID).Error)
+	}
+	asked, not, err := l.AskAsSeen(t.Context(), true, seen, l.web01.ID, web02.ID)
+	check.OK(t, err)
+	check.Equal(t, "how many install", asked, 1)
+	check.Equal(t, "which not, and why", not, []installs.NotAsked{{ID: l.web01.ID, Name: "web01", Why: "It is set to Ubuntu 24.04 by now."}})
+	l.is(l.web01, states.OwnDisk)
+	l.is(web02, states.Ready)
+
+	asked, not, err = l.AskAsSeen(t.Context(), false, seen, l.bench01.ID)
+	check.OK(t, err)
+	check.Equal(t, "how many start", asked, 0)
+	check.Equal(t, "why not", not[0].Why, "It is set to Shell by now.")
 }
 
 func TestThoseThatCannotBeAskedAreNamedWithWhy(t *testing.T) {
@@ -431,7 +591,7 @@ func TestSomebodySendsMachinesToTheirOwnDisks(t *testing.T) {
 	check.OK(t, l.OwnDisk(ben, l.web01.ID, web02.ID, web03.ID))
 	l.is(l.web01, states.OwnDisk)  // it had not begun
 	l.is(web02, states.Installing) // and this one had
-	check.OK(t, l.Finished(t.Context(), by(web02), ""))
+	check.OK(t, l.Finished(t.Context(), l.by(web02), ""))
 	l.is(web02, states.Installed)
 	check.Equal(t, "what happened", l.history(l.web01), []string{"booted Debian 13", "own_disk ben"})
 	check.Equal(t, "nothing happened to one that did so anyway", l.history(web03), []string{})
@@ -584,7 +744,7 @@ func TestWhoIsInstallingWhat(t *testing.T) {
 	check.Equal(t, "something else", at(l.memtest), "")
 	check.Equal(t, "nothing", at(), "")
 
-	check.OK(t, l.Finished(t.Context(), by(l.web01), ""))
+	check.OK(t, l.Finished(t.Context(), l.by(l.web01), ""))
 	check.Equal(t, "when one is done", at(l.debian), "web2")
 	l.later(3 * time.Hour)
 	check.Equal(t, "when nothing is heard of the other", at(l.debian), "")
@@ -630,35 +790,42 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	l := open(t)
 	faults := testsupport.FaultsIn(t, l.db)
 	written := func() (string, error) { return script, nil }
-	boot := func(m *models.Machine) func() error {
-		return func() error { _, err := l.Boot(t.Context(), by(m), written); return err }
+	// each does something for a machine that knows its address, over and over until it works.
+	each := func(m *models.Machine, do func(installs.Request) error) {
+		t.Helper()
+		who := l.by(m)
+		faults.Each(t, func() error { return do(who) })
 	}
-	answer := func() error { _, err := l.Answer(t.Context(), by(l.web01), written); return err }
+	boot := func(who installs.Request) error { _, err := l.Boot(t.Context(), who, written); return err }
+	answer := func(who installs.Request) error {
+		_, err := l.Answer(t.Context(), who, func(*models.BootEntry) (string, error) { return written() })
+		return err
+	}
 	ask := func(_ int, _ []installs.NotAsked, err error) error { return err }
 
 	faults.Each(t, func() error { return l.Bootloader(t.Context(), l.web01.ID) })
-	faults.Each(t, boot(l.bench01))
-	faults.Each(t, boot(l.bench01)) // once more at once
-	faults.Each(t, boot(l.web01))
-	faults.Each(t, answer)
-	faults.Each(t, boot(l.web01)) // came back
+	each(l.bench01, boot)
+	each(l.bench01, boot) // once more at once
+	each(l.web01, boot)
+	each(l.web01, answer)
+	each(l.web01, boot) // came back
 	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID, l.bench01.ID)) })
-	faults.Each(t, answer)
-	faults.Each(t, func() error { return l.Stopped(t.Context(), by(l.web01), "No disk.") })
+	each(l.web01, answer)
+	each(l.web01, func(who installs.Request) error { return l.Stopped(t.Context(), who, "No disk.") })
 	faults.Each(t, func() error { return l.DidFinish(t.Context(), l.web01.ID) })
-	faults.Each(t, boot(l.web01)) // from its own disk
+	each(l.web01, boot) // from its own disk
 	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID)) })
 	faults.Each(t, func() error { return l.OwnDisk(t.Context(), l.web01.ID) })
 	faults.Each(t, func() error { return ask(l.Start(t.Context(), l.bench01.ID)) })
 	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID)) })
-	faults.Each(t, func() error {
-		_, err := l.Answer(t.Context(), by(l.web01), func() (string, error) { return "", apierr.Invalid("No.") })
+	each(l.web01, func(who installs.Request) error {
+		_, err := l.Answer(t.Context(), who, func(*models.BootEntry) (string, error) { return "", apierr.Invalid("No.") })
 		if apierr.CodeOf(err) == apierr.CodeInvalid {
 			return nil
 		}
 		return err
 	})
-	faults.Each(t, func() error { return l.Finished(t.Context(), by(l.web01), "") })
+	each(l.web01, func(who installs.Request) error { return l.Finished(t.Context(), who, "") })
 	token := l.row(l.web01).Token
 	faults.Each(t, func() error { _, err := l.ByToken(t.Context(), token); return err })
 	faults.Each(t, func() error { _, err := l.ByMAC(t.Context(), "52:54:00:4a:10:0b"); return err })

@@ -2,7 +2,6 @@
 
 import { call } from "@/api/http";
 import type { Machine, MachineEvent, Named } from "@/api/types";
-import type { Asked } from "@/features/machines/api";
 import type { Values } from "@/utils/values";
 
 // Machines that boot the same, set in one place. Everybody may look, and operators say what that is.
@@ -41,10 +40,6 @@ export const changeGroup = (id: number, changes: GroupRequest): Promise<GroupInF
   call("PATCH", `/groups/${id}`, changes);
 export const deleteGroup = (id: number): Promise<void> => call("DELETE", `/groups/${id}`);
 
-// The one has those install that do, over what is on their disks. The other has those start what they boot that only start,
-// and wipes nothing.
-export const installAll = (id: number): Promise<Asked> => call("POST", `/groups/${id}/install`);
-export const startAll = (id: number): Promise<Asked> => call("POST", `/groups/${id}/start`);
 export const sendToOwnDisks = (id: number): Promise<void> => call("POST", `/groups/${id}/own-disk`);
 
 // lately is the last that happened to any machine in a group.

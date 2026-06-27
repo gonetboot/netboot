@@ -23,34 +23,52 @@ import (
 	"github.com/gonetboot/netboot/models"
 )
 
-// installing refuses whatever is only for a machine that is at it. An answer file can have a
-// password in it, and nothing needs it before or after.
+// installing is the number of what a machine installs. It refuses whatever is only for a machine
+// that is at it: an answer file can have a password in it, and nothing needs it before or after.
 //
 // A machine that was asked to install counts, even without having been given its boot script:
 // it may have come by its installer in another way.
-func (one *subject) installing() error {
-	if one.running() != nil || (one.Asked() && one.entry != nil && one.entry.Installs()) {
-		return nil
+func (one *subject) installing() (entry *uint64, err error) {
+	if install := one.running(); install != nil {
+		return install.BootEntryID, nil
 	}
-	return apierr.NotFound("%s is not being installed.", one.Name)
+	if one.Asked() && one.entry != nil && one.entry.Installs() {
+		return &one.entry.ID, nil
+	}
+	return nil, apierr.NotFound("%s is not being installed.", one.Name)
 }
 
-// Installing refuses what a machine asks for that is not being installed.
-func (s *Service) Installing(ctx context.Context, id uint64) error {
-	one, err := find(s.db.WithContext(ctx), id)
+// Installing is what a machine installs, which can be something else than what it is set to by
+// now: its installer is that of the system that it was started with, and can do nothing with
+// the answers for another one. It refuses a machine that is not being installed.
+func (s *Service) Installing(ctx context.Context, id uint64) (*models.BootEntry, error) {
+	tx := s.db.WithContext(ctx)
+	one, err := find(tx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return one.installing()
+	number, err := one.installing()
+	if err != nil {
+		return nil, err
+	}
+	var entry models.BootEntry
+	if number != nil {
+		err = tx.Take(&entry, *number).Error
+	}
+	if number == nil || db.IsNotFound(err) {
+		return nil, apierr.NotFound("What %s installs has been deleted.", one.Name)
+	}
+	return &entry, err
 }
 
-// Answer gives a machine the file that answers its installer, which write writes. From here
-// on its disk is being written to.
-func (s *Service) Answer(ctx context.Context, r Request, write func() (string, error)) (string, error) {
-	if err := s.Installing(ctx, r.Machine); err != nil {
+// Answer gives a machine the file that answers its installer, which write writes for what the
+// machine installs. From here on its disk is being written to.
+func (s *Service) Answer(ctx context.Context, r Request, write func(*models.BootEntry) (string, error)) (string, error) {
+	entry, err := s.Installing(ctx, r.Machine)
+	if err != nil {
 		return "", err
 	}
-	text, wrong := write()
+	text, wrong := write(entry)
 	if r.Look || (wrong != nil && apierr.CodeOf(wrong) == "") {
 		return text, wrong
 	}
@@ -61,7 +79,7 @@ func (s *Service) Answer(ctx context.Context, r Request, write func() (string, e
 		return "", wrong
 	}
 
-	err := s.report(ctx, r, func(tx *gorm.DB, one *subject, install *models.Install) error {
+	err = s.report(ctx, r, func(tx *gorm.DB, one *subject, install *models.Install) error {
 		if install.AnsweredAt != nil {
 			return nil // it asks as often as it needs to
 		}
@@ -89,6 +107,11 @@ func (s *Service) Finished(ctx context.Context, r Request, onto string) error {
 	})
 }
 
+// mostReasons is how often it is written down of one install that it stopped, each time with
+// something else to say. Whoever knows the address of its answer file can go on with that for
+// ever, and after this only what was said last is kept.
+const mostReasons = 5
+
 // Stopped is an installer that says it could not go on, and why if it knows.
 //
 // What it does when anything fails says so without knowing why, after what has failed has
@@ -98,6 +121,15 @@ func (s *Service) Stopped(ctx context.Context, r Request, reason string) error {
 	return s.report(ctx, r, func(tx *gorm.DB, one *subject, install *models.Install) error {
 		if install.Outcome == models.OutcomeStopped && (reason == "" || reason == install.Reason) {
 			return nil
+		}
+		var said int64
+		if err := tx.Model(&models.Event{}).
+			Where("machine_id = ? AND kind = ? AND happened_at >= ?", one.ID, models.EventStopped, install.StartedAt).
+			Count(&said).Error; err != nil {
+			return err
+		}
+		if said >= mostReasons {
+			return tx.Model(install).UpdateColumn("reason", reason).Error
 		}
 		s.log.WarnContext(ctx, "a machine stopped installing", "machine", one.Name, "reason", reason)
 		return one.stopped(tx, r, install, reason)
@@ -119,6 +151,9 @@ func (one *subject) stopped(tx *gorm.DB, r Request, install *models.Install, rea
 
 // report has something written down about the install that a machine is at. One that stopped
 // can still be reported about: an installer may say why later on, and may even finish.
+//
+// The machine may have been given another address since it was found by this one, because
+// somebody has asked for another install. What the old installer says is not about that.
 func (s *Service) report(ctx context.Context, r Request, write func(*gorm.DB, *subject, *models.Install) error) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
 		now := db.Now()
@@ -126,10 +161,13 @@ func (s *Service) report(ctx context.Context, r Request, write func(*gorm.DB, *s
 		if err != nil {
 			return err
 		}
+		if one.Token != r.Token {
+			return apierr.NotFound(notByThis)
+		}
 		if one.last != nil && one.last.Outcome == models.OutcomeStopped && !one.Asked() {
 			return write(tx, one, one.last)
 		}
-		if err := one.installing(); err != nil {
+		if _, err := one.installing(); err != nil {
 			return err
 		}
 		install := one.running()

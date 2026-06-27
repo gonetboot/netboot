@@ -199,26 +199,49 @@ func (s *Service) Draft(ctx context.Context, id uint64, change Change) (*models.
 	return entry, check(tx, entry)
 }
 
-// Change changes one.
+// Change changes one. One that is given an answer file installs from then on, and no machine does
+// so because of that which nobody has asked to: see installs.Settle.
 func (s *Service) Change(ctx context.Context, id uint64, change Change) (*Entry, error) {
-	var name string
-	err := s.alone(ctx, func(tx *gorm.DB) error {
-		entry, err := find(tx, id)
+	return s.change(ctx, id, func(tx *gorm.DB) (name string, err error) {
+		waiting, err := installs.Waiting(tx)
 		if err != nil {
-			return err
+			return "", err
 		}
-		change.put(entry)
-		if err := check(tx, entry); err != nil {
-			return err
+		if name, err = save(tx, id, change); err != nil {
+			return "", err
 		}
-		name = entry.Name
-		return tx.Select("*").Omit("Template").Updates(entry).Error
+		return name, installs.Settle(tx, waiting)
+	})
+}
+
+// Put is the same for whoever sees to what the machines boot next.
+func (s *Service) Put(ctx context.Context, id uint64, change Change) (*Entry, error) {
+	return s.change(ctx, id, func(tx *gorm.DB) (string, error) { return save(tx, id, change) })
+}
+
+func (s *Service) change(ctx context.Context, id uint64, do func(*gorm.DB) (string, error)) (*Entry, error) {
+	var name string
+	err := s.alone(ctx, func(tx *gorm.DB) (err error) {
+		name, err = do(tx)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	s.log.InfoContext(ctx, "a boot entry was changed", "boot_entry", name)
 	return s.Get(ctx, id)
+}
+
+func save(tx *gorm.DB, id uint64, change Change) (name string, err error) {
+	entry, err := find(tx, id)
+	if err != nil {
+		return "", err
+	}
+	change.put(entry)
+	if err := check(tx, entry); err != nil {
+		return "", err
+	}
+	return entry.Name, tx.Select("*").Omit("Template").Updates(entry).Error
 }
 
 // Delete removes entries that nothing is set to, and that nothing installs: all of these, or
@@ -257,10 +280,11 @@ func (s *Service) Unused(ctx context.Context, ids ...uint64) error {
 }
 
 // alone runs fn while nobody else adds or changes an entry. Two at once would otherwise both
-// find a name free, or one of them would write back what the other has just changed.
+// find a name free, or one of them would write back what the other has just changed. No machine
+// and no group is set to another one meanwhile: whether they install hangs on this one.
 func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		if err := db.Alone(tx, models.BootEntry{}.TableName()); err != nil {
+		if err := db.Alone(tx, models.Machine{}.TableName(), models.Group{}.TableName(), models.BootEntry{}.TableName()); err != nil {
 			return err
 		}
 		return fn(tx)

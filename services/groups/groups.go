@@ -174,26 +174,49 @@ func (s *Service) Draft(ctx context.Context, id uint64, change Change) (*models.
 	return group, check(tx, group)
 }
 
-// Change changes one.
+// Change changes one. No machine installs because of that which nobody has asked to: see
+// installs.Settle.
 func (s *Service) Change(ctx context.Context, id uint64, change Change) (*Group, error) {
-	var name string
-	err := s.alone(ctx, func(tx *gorm.DB) error {
-		group, err := find(tx, id)
+	return s.change(ctx, id, func(tx *gorm.DB) (name string, err error) {
+		waiting, err := installs.Waiting(tx)
 		if err != nil {
-			return err
+			return "", err
 		}
-		change.put(group)
-		if err := check(tx, group); err != nil {
-			return err
+		if name, err = save(tx, id, change); err != nil {
+			return "", err
 		}
-		name = group.Name
-		return tx.Select("*").Omit("BootEntry").Updates(group).Error
+		return name, installs.Settle(tx, waiting)
+	})
+}
+
+// Put is the same for whoever sees to what the machines boot next.
+func (s *Service) Put(ctx context.Context, id uint64, change Change) (*Group, error) {
+	return s.change(ctx, id, func(tx *gorm.DB) (string, error) { return save(tx, id, change) })
+}
+
+func (s *Service) change(ctx context.Context, id uint64, do func(*gorm.DB) (string, error)) (*Group, error) {
+	var name string
+	err := s.alone(ctx, func(tx *gorm.DB) (err error) {
+		name, err = do(tx)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	s.log.InfoContext(ctx, "a group was changed", "group", name)
 	return s.Get(ctx, id)
+}
+
+func save(tx *gorm.DB, id uint64, change Change) (name string, err error) {
+	group, err := find(tx, id)
+	if err != nil {
+		return "", err
+	}
+	change.put(group)
+	if err := check(tx, group); err != nil {
+		return "", err
+	}
+	return group.Name, tx.Select("*").Omit("BootEntry").Updates(group).Error
 }
 
 // Delete removes one that nobody is in.
@@ -218,10 +241,11 @@ func (s *Service) Delete(ctx context.Context, id uint64) error {
 }
 
 // alone runs fn while nobody else adds or changes a group. Two at once would otherwise both
-// find a name free, or one of them would write back what the other has just changed.
+// find a name free, or one of them would write back what the other has just changed. No machine
+// is changed meanwhile either: what it boots next hangs on its group.
 func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		if err := db.Alone(tx, models.Group{}.TableName()); err != nil {
+		if err := db.Alone(tx, models.Machine{}.TableName(), models.Group{}.TableName()); err != nil {
 			return err
 		}
 		return fn(tx)

@@ -117,8 +117,7 @@ type applying struct {
 	cards   []models.Interface  // of all machines, as they were
 	due     map[models.MAC]bool // each of them, and whether its machine was about to install
 	without map[uint64]bool     // the machines that had to give up an address for now
-	added   map[uint64]bool     // the machines that are new
-	moved   []uint64            // and all that are not what they were
+	added   []uint64            // the machines that are new
 
 	report   Report
 	problems Problems
@@ -164,12 +163,7 @@ func (a *applying) all(f *File) error {
 
 // alone has everybody wait who wants to write to any of this, until all of the file is here.
 func (a *applying) alone() error {
-	for _, table := range []string{"machines", "machine_groups", "boot_entries", "templates", "settings", "networks"} {
-		if err := db.Alone(a.tx, table); err != nil {
-			return err
-		}
-	}
-	return nil
+	return db.Alone(a.tx, "machines", "machine_groups", "boot_entries", "templates", "settings", "networks")
 }
 
 // before looks at what the machines have, and which of them are about to install.
@@ -287,16 +281,14 @@ func (a *applying) putMachines(all *lot[Machine], networksRefused bool) error {
 	if err != nil {
 		return err
 	}
-	a.added = map[uint64]bool{}
 	for n, i := range those {
 		id := kept[n].ID
 		if all.is[i] == nil {
 			a.did(Change{Did: Added, Kind: all.kind, Name: is[id].called()})
-			a.added[id] = true
+			a.added = append(a.added, id)
 		} else {
 			all.became(all.is[i].is, is[id])
 		}
-		a.moved = append(a.moved, id)
 	}
 	return nil
 }
@@ -387,33 +379,28 @@ func (a *applying) setDefaults(to map[string]string) error {
 	return nil
 }
 
-// boot says what the machines boot next for which that follows from the file. Those that it has
-// nothing to boot for any more go to their own disks, or they would begin by themselves as soon
-// as somebody finds something else for them.
+// boot says what the machines boot next for which that follows from the file. Those that have
+// nothing to boot by now go to their own disks, or they would begin by themselves as soon as
+// somebody finds something else for them. That can be any that waited, by what became of their
+// groups.
 func (a *applying) boot() error {
-	if a.moved == nil {
-		return nil
-	}
-	all, err := installs.Several(a.tx, a.moved)
+	waiting, err := installs.Waiting(a.tx)
 	if err != nil {
 		return err
 	}
-	var asks, nothing []models.Machine
-	for _, machine := range all {
-		switch {
-		case machine.Boots() == nil:
-			nothing = append(nothing, machine)
-		case a.added[machine.ID] && (machine.Group == nil || !machine.Group.Paused):
-			asks = append(asks, machine)
-		}
-	}
+	nothing := slices.DeleteFunc(waiting, func(m models.Machine) bool { return m.Boots() != nil })
 	if err := installs.ToOwnDisk(a.tx, nothing...); err != nil {
 		return err
 	}
+	asks, err := installs.Several(a.tx, a.added)
+	if err != nil {
+		return err
+	}
+	asks = slices.DeleteFunc(asks, func(m models.Machine) bool { return m.Boots() == nil || m.Group != nil && m.Group.Paused })
 	if a.options.Install {
 		return installs.Ask(a.tx, asks...)
 	}
-	if asks != nil {
+	if len(asks) > 0 {
 		a.report.OwnDisk = installs.Called(asks)
 	}
 	return nil

@@ -114,7 +114,7 @@ func (a *applying) entry(file []BootEntry, on *entries.Service) *lot[BootEntry] 
 			row, err := on.Draft(a.ctx, id, change(to))
 			return as(entryOf, row, err)
 		},
-		save:   func(id uint64, to BootEntry) error { return save(a.ctx, id, change(to), on.Add, on.Change) },
+		save:   func(id uint64, to BootEntry) error { return save(a.ctx, id, change(to), on.Add, on.Put) },
 		remove: func(id uint64) error { return on.Delete(a.ctx, id) },
 		keep: func(to *BootEntry, is BootEntry) {
 			if to.Slug == "" {
@@ -122,7 +122,7 @@ func (a *applying) entry(file []BootEntry, on *entries.Service) *lot[BootEntry] 
 			}
 		},
 		aside: func(was *has[BootEntry], _ BootEntry) error {
-			_, err := on.Change(a.ctx, was.id, entries.Change{Slug: new(fmt.Sprintf("aside-%d", was.id))})
+			_, err := on.Put(a.ctx, was.id, entries.Change{Slug: new(fmt.Sprintf("aside-%d", was.id))})
 			return err
 		},
 	}
@@ -141,7 +141,7 @@ func (a *applying) group(file []Group, on *groups.Service) *lot[Group] {
 			row, err := on.Draft(a.ctx, id, change(to))
 			return as(groupOf, row, err)
 		},
-		save:   func(id uint64, to Group) error { return save(a.ctx, id, change(to), on.Add, on.Change) },
+		save:   func(id uint64, to Group) error { return save(a.ctx, id, change(to), on.Add, on.Put) },
 		remove: func(id uint64) error { return on.Delete(a.ctx, id) },
 	}
 }

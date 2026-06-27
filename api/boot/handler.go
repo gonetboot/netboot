@@ -63,8 +63,9 @@ func (h *Handler) base(c *gin.Context) string {
 	return cmp.Or(h.settings.Now().PublicURL, middlewares.Address(c))
 }
 
-func (h *Handler) sent(c *gin.Context, machine *models.Machine) (*boot.Sent, error) {
-	return h.writer.For(c.Request.Context(), plan.For{Machine: machine.ID}, h.base(c))
+// sent is what a machine is sent to boot something, or without that what it is set to.
+func (h *Handler) sent(c *gin.Context, machine *models.Machine, entry *models.BootEntry) (*boot.Sent, error) {
+	return h.writer.For(c.Request.Context(), plan.For{Machine: machine.ID, Entry: entry}, h.base(c))
 }
 
 // address is where a machine asks from.

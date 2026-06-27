@@ -42,7 +42,7 @@ var sqliteWrites sync.Mutex
 // Given a handle that is in a transaction already, fn joins that one.
 func InTx(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
 	if _, joined := gdb.Statement.ConnPool.(gorm.TxCommitter); joined {
-		return fn(gdb.WithContext(ctx))
+		return fn(gdb.WithContext(context.WithValue(ctx, held{}, gdb.Statement.Context.Value(held{}))))
 	}
 	if gdb.Name() == SQLite {
 		sqliteWrites.Lock()
@@ -54,7 +54,7 @@ func InTx(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error {
 		if err = pause(ctx, attempt); err != nil {
 			return err
 		}
-		if err = gdb.WithContext(ctx).Transaction(fn); !isBusy(err) {
+		if err = gdb.WithContext(context.WithValue(ctx, held{}, map[string]bool{})).Transaction(fn); !isBusy(err) {
 			return err
 		}
 	}
@@ -68,11 +68,33 @@ func Still(ctx context.Context, gdb *gorm.DB, fn func(tx *gorm.DB) error) error 
 	return gdb.WithContext(ctx).Transaction(fn, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 }
 
-// Alone has a transaction be the only one that writes to a table until it is done. It is for a
-// rule that no index can hold: two that look at the same moment would both find it kept.
+// held is where a transaction keeps which tables it is alone with, in its context.
+type held struct{}
+
+// Alone has a transaction be the only one that writes to some tables until it is done. It is for
+// a rule that no index can hold: two that look at the same moment would both find it kept.
 //
 // It comes first in the transaction. MySQL goes on seeing what was there when it first looked.
-func Alone(tx *gorm.DB, table string) error {
+// Whoever needs several has machines first, which is in all rules that are about more than one
+// table: two that took them in another order would wait for each other. One that has a table
+// already does not ask for it again.
+func Alone(tx *gorm.DB, tables ...string) error {
+	has, _ := tx.Statement.Context.Value(held{}).(map[string]bool)
+	for _, table := range tables {
+		if has[table] {
+			continue
+		}
+		if err := alone(tx, table); err != nil {
+			return err
+		}
+		if has != nil {
+			has[table] = true
+		}
+	}
+	return nil
+}
+
+func alone(tx *gorm.DB, table string) error {
 	switch tx.Name() {
 	case Postgres:
 		return tx.Exec("LOCK TABLE ? IN SHARE ROW EXCLUSIVE MODE", clause.Table{Name: table}).Error

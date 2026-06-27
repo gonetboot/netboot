@@ -66,7 +66,7 @@ func (h *Handler) script(c *gin.Context) (string, error) {
 	response.Note(c, "machine", machine.Name)
 	who := installs.Request{Machine: machine.ID, From: address(c), Look: looks}
 	told, err := h.installs.Boot(ctx, who, func() (string, error) {
-		sent, err := h.sent(c, machine)
+		sent, err := h.sent(c, machine, nil)
 		if err != nil {
 			return "", err
 		}

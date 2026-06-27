@@ -33,7 +33,8 @@ func (h *Handler) Done(c *gin.Context) {
 	if !disk.MatchString(onto) {
 		onto = ""
 	}
-	if err := h.installs.Finished(c.Request.Context(), installs.Request{Machine: machine.ID, From: address(c)}, onto); err != nil {
+	who := installs.Request{Machine: machine.ID, Token: machine.Token, From: address(c)}
+	if err := h.installs.Finished(c.Request.Context(), who, onto); err != nil {
 		refuse(c, err)
 		return
 	}
@@ -50,7 +51,7 @@ func (h *Handler) Failed(c *gin.Context) {
 	if !ok {
 		return
 	}
-	who := installs.Request{Machine: machine.ID, From: address(c)}
+	who := installs.Request{Machine: machine.ID, Token: machine.Token, From: address(c)}
 	if err := h.installs.Stopped(c.Request.Context(), who, c.Query("reason")); err != nil {
 		refuse(c, err)
 		return
