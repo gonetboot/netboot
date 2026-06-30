@@ -203,6 +203,41 @@ func TestTheTokenOfAMachineIsNotInTheLog(t *testing.T) {
 	check.Contains(t, log.String(), "machine=web01")
 }
 
+// Whoever sends a request can make any part of it as long as they like, before anybody has asked
+// who they are.
+func TestALongRequestIsAShortLineInTheLog(t *testing.T) {
+	t.Parallel()
+	var log bytes.Buffer
+	server := check.Must[*app.App](t)(app.New(t.Context(), config.Config{DataDir: t.TempDir()}, bare, testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{}))
+	long := strings.Repeat("A", 200_000)
+	ask := func(method, path, body string) *http.Request {
+		return httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+	}
+	with := ask(http.MethodGet, "/api/nothing", "")
+	with.Host = long
+	for _, header := range []string{"User-Agent", "X-Request-ID", "X-Forwarded-For", "Authorization", "Cookie"} {
+		with.Header.Set(header, long)
+	}
+	for what, c := range map[string]struct {
+		request *http.Request
+		status  int
+	}{
+		"its method":         {ask(long, "/health", ""), http.StatusMethodNotAllowed},
+		"its address":        {ask(http.MethodGet, "/api/"+long, ""), http.StatusNotFound},
+		"a file it wants":    {ask(http.MethodGet, "/media/"+long, ""), http.StatusNotFound},
+		"what it asks about": {ask(http.MethodGet, "/boot.ipxe?mac="+long, ""), http.StatusOK},
+		"a field it has":     {ask(http.MethodPost, "/api/v1/auth/sign-in", `{"`+long+`":1}`), http.StatusBadRequest},
+		"what is around it":  {with, http.StatusNotFound},
+	} {
+		log.Reset()
+		answer := httptest.NewRecorder()
+		server.ServeHTTP(answer, c.request)
+		check.Equal(t, what+": how it is answered", answer.Code, c.status)
+		check.True(t, what+": it has a line", strings.Contains(log.String(), "msg=request"))
+		check.True(t, fmt.Sprintf("%s: that is short, and not of %d letters", what, log.Len()), log.Len() < 2000)
+	}
+}
+
 func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
 	t.Parallel()
 	var log bytes.Buffer

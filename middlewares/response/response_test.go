@@ -103,6 +103,19 @@ func TestFailSaysWhatAClientMayKnow(t *testing.T) {
 	check.Contains(t, got.Body.String(), `"fields":{"name":"A name is needed."}`)
 }
 
+func TestWhatIsLongIsCutWhereALetterEnds(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{"": "", "four": "four", "fives": "five…", "éé": "éé", "aéé": "aé…"} {
+		check.Equal(t, text, response.Cut(text, 4), want)
+	}
+	var log bytes.Buffer
+	ask(t, "/things", "", func(c *gin.Context) {
+		response.Begin(c, "r-1", slog.New(slog.NewTextHandler(&log, nil)))
+		response.Fail(c, errors.New(strings.Repeat("a", 5000)))
+	})
+	check.True(t, "so is a fault of the server in its log", log.Len() < 1500 && strings.Contains(log.String(), "a…"))
+}
+
 func TestBind(t *testing.T) {
 	t.Parallel()
 	type thing struct {
