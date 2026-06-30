@@ -16,6 +16,7 @@ package metrics
 
 import (
 	"log/slog"
+	"net/http"
 	"runtime"
 	"strconv"
 	"strings"
@@ -84,9 +85,21 @@ func (m *Metrics) Count() gin.HandlerFunc {
 		if route == "" {
 			route = "none"
 		}
-		m.requests.WithLabelValues(c.Request.Method, route, strconv.Itoa(c.Writer.Status())).Inc()
-		m.duration.WithLabelValues(c.Request.Method, route).Observe(time.Since(began).Seconds())
+		method := methodOf(c.Request)
+		m.requests.WithLabelValues(method, route, strconv.Itoa(c.Writer.Status())).Inc()
+		m.duration.WithLabelValues(method, route).Observe(time.Since(began).Seconds())
 	}
+}
+
+// methodOf is the method of a request, or other for one that nothing here is ever asked with.
+// Anybody can make up as many as they like of those, and each would have a series of its own for
+// as long as the server runs.
+func methodOf(r *http.Request) string {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return r.Method
+	}
+	return "other"
 }
 
 // Serve answers with all of it, to whoever may read it with the token they give. What cannot be

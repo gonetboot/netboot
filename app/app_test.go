@@ -85,6 +85,22 @@ func TestMetrics(t *testing.T) {
 	closed.With("Authorization", "Bearer a token").Get("/metrics").Is(http.StatusOK)
 }
 
+// What is counted once is kept for as long as the server runs, and whoever asks for something can
+// make up a method for it, of any length.
+func TestMethodsThatThereAreNotAreCountedAsOne(t *testing.T) {
+	t.Parallel()
+	client := apptest.Start(t).Client()
+	for _, method := range []string{"BREW", "get", strings.Repeat("X", 10_000)} {
+		client.Do(method, "/health", nil).Is(http.StatusMethodNotAllowed)
+	}
+	client.Do(http.MethodOptions, "/health", nil).Is(http.StatusMethodNotAllowed)
+	got := string(client.Get("/metrics").Is(http.StatusOK).Body)
+	check.Contains(t, got, `netboot_http_requests_total{method="other",route="none",status="405"} 3`)
+	check.Contains(t, got, `netboot_http_request_duration_seconds_count{method="other",route="none"} 3`)
+	check.Contains(t, got, `netboot_http_requests_total{method="OPTIONS",route="none",status="405"} 1`)
+	check.Lacks(t, got, "BREW")
+}
+
 func TestTheMetricsSayHowTheMachinesAreDoing(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t, func(c *config.Config) {
