@@ -144,15 +144,21 @@ func (l left) conditions() map[string]string {
 	}
 }
 
-// goesOnWith reports whether an answer is the rest of what is here.
-func (l left) goesOnWith(response *http.Response) bool {
+// goesOnWith reports whether an answer goes on from what is here, and keeps how large it says
+// that the whole file is.
+func (l *left) goesOnWith(response *http.Response) bool {
 	var from, to, all int64
 	n, err := fmt.Sscanf(response.Header.Get("Content-Range"), "bytes %d-%d/%d", &from, &to, &all)
-	return response.StatusCode == http.StatusPartialContent && err == nil && n == 3 &&
-		from == l.here && (l.Bytes == 0 || all == l.Bytes)
+	if response.StatusCode != http.StatusPartialContent || err != nil || n != 3 || from != l.here || (l.Bytes != 0 && all != l.Bytes) {
+		return false
+	}
+	l.Bytes = all
+	return true
 }
 
-// rest writes down what comes. The size of the file is known at its end at the latest.
+// rest writes down what comes. The size of the file is known at its end at the latest. If it was
+// known before and this is not all of it, there is more to ask for: an answer may have less than
+// was asked for.
 func (l *left) rest(ctx context.Context, body io.Reader, path string, tell func(here, all int64)) (err error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o640) //nolint:gosec // whoever calls this says where
 	if err != nil {
@@ -174,6 +180,9 @@ func (l *left) rest(ctx context.Context, body io.Reader, path string, tell func(
 		l.here += int64(n)
 		tell(l.here, l.Bytes)
 		if errors.Is(readErr, io.EOF) {
+			if l.Bytes != 0 && l.here != l.Bytes {
+				return broke(ctx, io.ErrUnexpectedEOF)
+			}
 			l.Bytes = l.here
 			return nil
 		}

@@ -49,6 +49,7 @@ type mirror struct {
 	body    string
 	headers map[string]string
 	cut     int  // after how many bytes it ends each connection, if it does
+	part    int  // how much it sends at most to whoever asks for the rest, if it has a limit
 	whole   bool // it sends all of it whatever it is asked for
 	asked   []string
 }
@@ -73,6 +74,9 @@ func (m *mirror) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.asked = append(m.asked, line)
 	if m.whole {
 		r.Header = http.Header{}
+	}
+	if from, err := strconv.Atoi(strings.Trim(r.Header.Get("Range"), "bytes=-")); err == nil && m.part > 0 {
+		r.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, from+m.part-1))
 	}
 	for name, value := range m.headers {
 		w.Header().Set(name, value)
@@ -257,6 +261,39 @@ func TestAServerThatEndsEveryConnectionIsAskedAgain(t *testing.T) {
 	check.Equal(t, "how much came", told, "5242880 of 5242880")
 	check.True(t, "it is the file", contents(t, path) == m.body)
 	check.Equal(t, "how often it was asked", len(m.requests()), 3)
+}
+
+// Whoever is asked for the rest of a file may send less of it than that, and say so.
+func TestAPartOfTheRestIsNotTheRest(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("0123456789", 100)
+	for name, headers := range map[string]map[string]string{
+		"a file": {"Last-Modified": changed},
+		"one of which nobody said how large it is": {"Last-Modified": changed, "Content-Encoding": "identity"},
+	} {
+		m, path := newMirror(t, body), newPath(t)
+		m.headers, m.cut = headers, 400
+		_, err := saved(t, m.URL, path)
+		check.Fails(t, err, "The other side closed the connection.")
+		m.change(func() { m.cut, m.part = 0, 350 })
+		told, err := saved(t, m.URL, path)
+		check.Fails(t, err, "The other side closed the connection.")
+		check.Equal(t, name+": how far it came", told, "750 of 1000")
+		check.True(t, name+": that is not all of it", !fetch.Whole(path))
+		told, err = saved(t, m.URL, path)
+		check.OK(t, err)
+		check.Equal(t, name+": how much there is then", told, "1000 of 1000")
+		check.Equal(t, name+": what is there", contents(t, path), body)
+		check.Equal(t, name+": what was asked for", m.requests(), []string{"GET bytes=400- " + changed, "GET bytes=750- " + changed})
+	}
+
+	m, path := newMirror(t, strings.Repeat("0123456789abcdef", 5<<20/16)), newPath(t)
+	m.cut, m.part = 2<<20, 1<<20
+	told, err := saved(t, m.URL, path)
+	check.OK(t, err)
+	check.Equal(t, "how much comes of a large one", told, "5242880 of 5242880")
+	check.True(t, "it is the file", contents(t, path) == m.body)
+	check.Equal(t, "how often that was asked for", len(m.requests()), 4)
 }
 
 func TestWhatIsNotTheFileIsRefused(t *testing.T) {
