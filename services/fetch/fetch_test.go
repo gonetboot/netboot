@@ -348,6 +348,36 @@ func TestNothingIsFetchedFromWhereOnlyThisServerGets(t *testing.T) {
 	check.Equal(t, "what was asked for meanwhile", m.requests(), []string(nil))
 }
 
+func TestWhatIsAskedForOverHTTPSComesOverIt(t *testing.T) {
+	t.Parallel()
+	plain := newMirror(t, "a kernel")
+	unencrypted := strings.Replace(plain.URL, "127.0.0.1", "localhost", 1)
+	sends := func(to string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, to, http.StatusFound) }
+	}
+	secure := httptest.NewTLSServer(sends(unencrypted + "/linux"))
+	t.Cleanup(secure.Close)
+	client := fetch.New(true).Trust(secure)
+	path := newPath(t)
+	save := func(address string) error {
+		return client.Save(t.Context(), address, path, func(int64, int64) {})
+	}
+
+	const says = "127.0.0.1 sends on to http://localhost, which is not encrypted: anybody on the way could change the file."
+	check.Fails(t, save(secure.URL+"/linux"), says)
+	_, err := client.Size(t.Context(), secure.URL+"/linux")
+	check.Fails(t, err, says)
+	check.Code(t, err, apierr.CodeUnavailable)
+	check.Equal(t, "what the other was asked", plain.requests(), []string(nil))
+	check.Equal(t, "what is left of it", len(check.Must[[]os.DirEntry](t)(os.ReadDir(filepath.Dir(path)))), 0)
+
+	// It does not make an address worse that was not encrypted to begin with.
+	through := httptest.NewServer(sends(secure.URL + "/linux"))
+	t.Cleanup(through.Close)
+	check.OK(t, save(through.URL))
+	check.Equal(t, "what comes from there", contents(t, path), "a kernel")
+}
+
 func TestAnAddressIsLookedAt(t *testing.T) {
 	t.Parallel()
 	got, err := fetch.Address(" https://files.example.net/a.iso?token=1 ")
