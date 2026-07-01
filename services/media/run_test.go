@@ -196,7 +196,7 @@ func TestADiskThatGetsFullIsSaidAndWhatCameIsKept(t *testing.T) {
 	image := filepath.Join(h.incoming(got.ID), "came", "image")
 	h.mirror.change(func() { h.mirror.cut = 0 })
 	h.Store.Room(func(string) (int64, int64, error) {
-		if fetch.Whole(image) {
+		if fetch.Whole(rocky.From.What, image) {
 			return 0, 1, nil
 		}
 		return 10 * size, 1, nil

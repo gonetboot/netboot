@@ -336,7 +336,7 @@ func (s *Service) image(j *job) (string, error) {
 	case models.MediaUpload:
 		return image, s.receive(j, image)
 	default:
-		if fetch.Whole(image) {
+		if fetch.Whole(from.From, image) {
 			return image, nil // It came before, and only what is made of it did not.
 		}
 		_, err := s.fetch(j, map[string]string{theImage: from.From}, j.unpacks())

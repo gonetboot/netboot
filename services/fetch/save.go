@@ -192,8 +192,11 @@ func (l *left) rest(ctx context.Context, body io.Reader, path string, tell func(
 	}
 }
 
-// Whole reports whether all of a file is at a path that Save was given.
-func Whole(path string) bool { return read(path).whole() }
+// Whole reports whether all of the file at an address is at a path already, where Save has put it.
+func Whole(address, path string) bool {
+	had := read(path)
+	return had.Address == address && had.whole()
+}
 
 // Forget deletes what Save has left at a path.
 func Forget(path string) error {

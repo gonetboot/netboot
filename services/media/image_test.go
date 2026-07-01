@@ -284,6 +284,26 @@ func TestAnImageComesFromAnAddress(t *testing.T) {
 	check.Equal(t, "how much it says that is", wrong.Came, int64(0))
 }
 
+// What came from one address is kept when something else goes wrong, and is not what somebody
+// means who gives another.
+func TestAnotherAddressIsAsked(t *testing.T) {
+	h := start(t)
+	arm := texts{".disk/info": `Debian GNU/Linux 13.1.0 "Trixie" - Official arm64 DVD`, "install.a64/vmlinuz": "a kernel for Arm", "install.a64/initrd.gz": "an initrd"}
+	h.mirror.files["/files/arm64.iso"], h.mirror.files["/files/amd64.iso"] = string(disc.Linux.Image(arm)), string(disc.Linux.Image(debianDVD))
+	at := func(name string) media.From {
+		return media.From{Source: models.MediaAddress, What: h.mirror.URL + "/files/" + name}
+	}
+	h.is(h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchAArch64, From: at("arm64.iso")}), models.MediaReady, "")
+	got := h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: at("arm64.iso")})
+	h.is(got, models.MediaFailed, "This image is for aarch64, and Debian 13 (aarch64) is here already, or on its way.")
+
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, new(at("amd64.iso"))))
+	got = h.ended(got.ID)
+	h.is(got, models.MediaReady, "")
+	check.Equal(t, "what machines boot", h.files()["debian-13-x86_64/install.amd/vmlinuz"], "a kernel")
+	check.Equal(t, "where it says that is from", got.Origin.From, h.mirror.URL+"/files/amd64.iso")
+}
+
 // sending is an image that somebody uploads, a part at a time.
 type sending struct {
 	parts chan []byte

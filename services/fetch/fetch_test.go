@@ -141,7 +141,8 @@ func TestAFileIsFetchedOnce(t *testing.T) {
 	check.OK(t, err)
 	check.Equal(t, "what came", contents(t, path), "a kernel")
 	check.Equal(t, "how much was told of", told, "8 of 8")
-	check.True(t, "it is known to be all of it", fetch.Whole(path))
+	check.True(t, "it is known to be all of it", fetch.Whole(m.URL, path))
+	check.True(t, "and to be from there", !fetch.Whole(m.URL+"/another", path))
 
 	told, err = saved(t, m.URL, path)
 	check.OK(t, err)
@@ -162,7 +163,7 @@ func TestAFileIsFetchedOnce(t *testing.T) {
 
 	check.OK(t, fetch.Forget(path))
 	check.OK(t, fetch.Forget(path))
-	check.True(t, "nothing is left of it", !fetch.Whole(path))
+	check.True(t, "nothing is left of it", !fetch.Whole(m.URL, path))
 	check.Equal(t, "nor beside it", len(check.Must[[]os.DirEntry](t)(os.ReadDir(filepath.Dir(path)))), 0)
 }
 
@@ -184,7 +185,7 @@ func TestAFetchThatBrokeOffGoesOn(t *testing.T) {
 		check.Fails(t, err, "The other side closed the connection.")
 		check.Code(t, err, apierr.CodeUnavailable)
 		check.Equal(t, name+": how far it came", told, "400 of 1000")
-		check.True(t, name+": that is not all of it", !fetch.Whole(path))
+		check.True(t, name+": that is not all of it", !fetch.Whole(m.URL, path))
 
 		m.change(func() { m.cut = 0 })
 		told, err = saved(t, m.URL, path)
@@ -279,7 +280,7 @@ func TestAPartOfTheRestIsNotTheRest(t *testing.T) {
 		told, err := saved(t, m.URL, path)
 		check.Fails(t, err, "The other side closed the connection.")
 		check.Equal(t, name+": how far it came", told, "750 of 1000")
-		check.True(t, name+": that is not all of it", !fetch.Whole(path))
+		check.True(t, name+": that is not all of it", !fetch.Whole(m.URL, path))
 		told, err = saved(t, m.URL, path)
 		check.OK(t, err)
 		check.Equal(t, name+": how much there is then", told, "1000 of 1000")
@@ -348,7 +349,7 @@ func TestAFileWithoutASizeIsKnownAtItsEnd(t *testing.T) {
 	told, err := saved(t, server.URL, path)
 	check.OK(t, err)
 	check.Equal(t, "what was told", told, "15 of 0")
-	check.True(t, "it is whole", fetch.Whole(path))
+	check.True(t, "it is whole", fetch.Whole(server.URL, path))
 }
 
 func TestNothingIsFetchedFromWhereOnlyThisServerGets(t *testing.T) {
@@ -482,7 +483,7 @@ func TestWhoeverEndsAFetchSaysWhy(t *testing.T) {
 		}
 	})
 	check.True(t, "it is what they said", errors.Is(err, full))
-	check.True(t, "what came is still there", len(contents(t, path)) > 0 && !fetch.Whole(path))
+	check.True(t, "what came is still there", len(contents(t, path)) > 0 && !fetch.Whole(m.URL, path))
 	err = fetch.New(true).Save(ctx, m.URL, path, func(int64, int64) {})
 	check.True(t, "and nothing new is begun", errors.Is(err, full))
 }
