@@ -284,6 +284,44 @@ func TestAnImageComesFromAnAddress(t *testing.T) {
 	check.Equal(t, "how much it says that is", wrong.Came, int64(0))
 }
 
+// The next image can keep its kernel somewhere else. Machines are still told to load it from where
+// it was.
+func TestWhatBootEntriesLoadHasToBeInTheNextOne(t *testing.T) {
+	h := start(t)
+	got := h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: h.byHand("dvd.iso", disc.Linux.Image(debianDVD))})
+	h.is(got, models.MediaReady, "")
+	first := h.files()
+	next := h.byHand("small.iso", disc.Linux.Image(texts{
+		".disk/info": `Debian GNU/Linux 13.2.0 "Trixie" - Official amd64 NETINST`, "linux": "a newer kernel", "initrd.gz": "a newer initrd",
+	}))
+	const here, elsewhere = "/media/debian-13-x86_64/", "http://10.20.0.9/linux"
+	for _, c := range []struct {
+		entry models.BootEntry
+		lacks string
+	}{
+		{h.entry(got.EntryID), "install.amd/vmlinuz"},
+		{models.BootEntry{Kernel: elsewhere, Initrds: []string{here + "initrd.gz", "/media/Debian-13-x86_64/Install.amd/initrd%2Egz"}}, "Install.amd/initrd.gz"},
+		{models.BootEntry{Image: here + "image.iso"}, "image.iso"},
+		{models.BootEntry{Files: texts{"bcd": here + "boot/bcd", "boot.wim": elsewhere}}, "boot/bcd"},
+		{models.BootEntry{Kernel: here + "linux", Cmdline: "repo=/media/another/repo,disc=" + here + "disc.cpio quiet"}, "disc.cpio"},
+		{models.BootEntry{Script: "#!ipxe\nkernel " + here + "linux\ninitrd {{ base_url }}" + here + "install.amd/initrd.gz?of=web01\nboot\n"}, "install.amd/initrd.gz"},
+		{models.BootEntry{Kernel: here + "LINUX", Initrds: []string{here + "initrd%2Egz"}, Cmdline: "repo={{ base_url }}" + here + " not=" + here + "yet"}, ""},
+	} {
+		check.OK(t, h.db.Model(&models.BootEntry{ID: *got.EntryID}).Select("kernel", "initrds", "cmdline", "image", "files", "script").Updates(c.entry).Error)
+		check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+		now := h.ended(got.ID)
+		if c.lacks != "" {
+			h.is(now, models.MediaFailed, "The boot entry Debian 13 loads "+here+c.lacks+", and what came has no such file. Change the boot entry first.")
+			check.Equal(t, "what machines can fetch", h.files(), first)
+			check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
+			continue
+		}
+		h.is(now, models.MediaReady, "")
+		check.Equal(t, "what machines load then", h.files()["debian-13-x86_64/linux"], "a newer kernel")
+	}
+	check.Equal(t, "what they can boot", h.entries(), []string{"Debian 13"})
+}
+
 // What came from one address is kept when something else goes wrong, and is not what somebody
 // means who gives another.
 func TestAnotherAddressIsAsked(t *testing.T) {

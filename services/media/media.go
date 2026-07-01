@@ -144,7 +144,7 @@ func (s *Service) Get(ctx context.Context, id uint64) (*System, error) {
 	system, by := s.asItIs(*row, jobs[id]), uses[row.Slug]
 	system.EntryID, system.Machines = by.boots(), by.machines(fleet)
 	for _, one := range by {
-		if one.boots {
+		if one.boots() {
 			system.Entries = append(system.Entries, models.BootEntry{ID: one.id, Name: one.name})
 		}
 	}

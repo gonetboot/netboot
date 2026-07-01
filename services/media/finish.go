@@ -17,6 +17,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path"
 	"slices"
 	"strings"
 
@@ -24,6 +26,7 @@ import (
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
+	"github.com/gonetboot/netboot/services/images"
 )
 
 // finish has machines fetch what came of a system, and boot it.
@@ -36,6 +39,9 @@ func (s *Service) finish(j *job, system catalogue.System, r *result) error {
 			return err
 		}
 	} else {
+		if err := s.suffices(j); err != nil {
+			return err
+		}
 		if err := s.insist(j, func(ctx context.Context) error { return s.bring(ctx, j, r) }); err != nil {
 			return err
 		}
@@ -54,6 +60,45 @@ func (s *Service) finish(j *job, system catalogue.System, r *result) error {
 	}
 	if err := s.Store.forget(m.ID); err != nil {
 		s.Log.WarnContext(j.ctx, "what is not needed any more of a system could not be deleted", "system", m.Name, "error", err)
+	}
+	return nil
+}
+
+// suffices refuses what came of a system when a boot entry loads something that this does not
+// have. Machines would stop at that, on a screen that nobody looks at.
+func (s *Service) suffices(j *job) error {
+	var by usedBy
+	err := s.insist(j, func(ctx context.Context) error {
+		uses, err := s.uses(ctx)
+		by = uses[j.media.Slug]
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	tree, err := images.Open(s.Store.onItsWay(j.media.ID, made))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tree.Close() }()
+	for _, entry := range by {
+		needs := entry.loads
+		for _, name := range entry.mentions {
+			if s.Store.hands(j.media.Slug, name) {
+				needs = append(needs, name)
+			}
+		}
+		for _, name := range needs {
+			file, err := tree.Open(name)
+			if errors.Is(err, fs.ErrNotExist) {
+				return apierr.Conflict("The boot entry %s loads %s, and what came has no such file. Change the boot entry first.",
+					entry.name, at+path.Join(j.media.Slug, name))
+			}
+			if err != nil {
+				return err
+			}
+			_ = file.Close()
+		}
 	}
 	return nil
 }

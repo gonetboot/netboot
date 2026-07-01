@@ -91,6 +91,16 @@ func (s *Store) Open(name string) (*os.File, error) {
 	return file.(*os.File), nil // The tree is a folder, which has nothing else.
 }
 
+// hands reports whether machines can fetch a file of a system.
+func (s *Store) hands(slug, name string) bool {
+	file, err := s.Open(slug + "/" + name)
+	if err != nil {
+		return false
+	}
+	_ = file.Close()
+	return true
+}
+
 // Editions is what the image of Windows can install that a file is of. The file is one as a
 // boot entry has it, such as /media/windows-11-x86_64/sources/boot.wim. One that is not here
 // is of no image.
