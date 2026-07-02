@@ -18,6 +18,7 @@ package leases
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -45,6 +46,12 @@ const (
 	offeredFor = 2 * time.Minute
 	// asideFor is how long nobody is given an address that something else answers to.
 	asideFor = 24 * time.Hour
+
+	// knownFor is how long it is on record which address a machine had. One that is away for some
+	// weeks has it again when it comes back.
+	knownFor = 90 * 24 * time.Hour
+	// lapsedFor is the same for an offer that nobody took, and for what was set aside.
+	lapsedFor = 24 * time.Hour
 )
 
 // Service gives them out. It is where services/dhcp has them from.
@@ -159,6 +166,18 @@ func (s *Service) Decline(ctx context.Context, mac net.HardwareAddr, address net
 			"address", address, "mac", mac.String())
 	}
 	return aside.Error
+}
+
+// Prune forgets who had an address so long ago that it does not matter any more.
+func (s *Service) Prune(ctx context.Context) error {
+	now := db.Now()
+	err := s.db.WithContext(ctx).
+		Where("expires_at < ? OR (expires_at < ? AND state <> ?)", now.Add(-knownFor), now.Add(-lapsedFor), models.LeaseTaken).
+		Delete(&models.Lease{}).Error
+	if err != nil {
+		return fmt.Errorf("forget who had an address long ago: %w", err)
+	}
+	return nil
 }
 
 // about is what is known of a machine that asks. There is none for one that is on no network

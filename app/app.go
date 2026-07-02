@@ -82,6 +82,7 @@ type App struct {
 	accounts    *accounts.Service
 	ways        *ways.Service
 	history     *history.Service
+	leases      *leases.Service
 	media       *media.Service
 	settings    *settings.Service
 	templates   *templates.Service
@@ -149,6 +150,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		Entries: boots, Templates: answers, Machines: doing,
 	})
 	everything := overview.New(gdb, doing, grouped, unknown, kept)
+	addresses := leases.New(gdb, log, own)
 	renderer := render.New(answers.Snippet)
 	writer := boot.New(plans, renderer, store.Editions, built.WindowsPE)
 	a := &App{
@@ -158,11 +160,12 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		accounts:  accounts.New(gdb, log, others.Directory()),
 		ways:      others,
 		history:   history.New(gdb, doing),
+		leases:    addresses,
 		media:     kept,
 		settings:  set,
 		templates: answers,
 		networkBoot: networkboot.New(networkboot.Options{
-			DB: gdb, Log: log, Settings: set, Addresses: leases.New(gdb, log, own), Installs: installing, Strangers: unknown,
+			DB: gdb, Log: log, Settings: set, Addresses: addresses, Installs: installing, Strangers: unknown,
 			TFTPAddr: cfg.Ports.TFTP, DHCPAddr: cfg.Ports.DHCP, ProxyAddr: cfg.Ports.DHCPProxy,
 			Dir: store.Media, Addr: cfg.Addr,
 			Own: func() []netip.Addr { return computerAddresses(log) },
@@ -328,7 +331,7 @@ func (a *App) Run(ctx context.Context) error {
 // keepUp does what has to be done now and then: when the server starts, and once a day.
 func (a *App) keepUp(ctx context.Context) {
 	for {
-		for _, prune := range []func(context.Context) error{a.accounts.Prune, a.history.Prune} {
+		for _, prune := range []func(context.Context) error{a.accounts.Prune, a.history.Prune, a.leases.Prune} {
 			if err := prune(ctx); err != nil && ctx.Err() == nil {
 				a.log.Warn("could not tidy up", "error", err)
 			}

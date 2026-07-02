@@ -352,19 +352,23 @@ func TestARunningServerForgetsWhatHappenedLongAgo(t *testing.T) {
 	gdb := testsupport.OpenDB(t)
 	server, err := app.New(t.Context(), config.Config{Addr: freeAddress(t)}, bare, gdb, testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
-	check.OK(t, gdb.Create(&models.Event{At: db.Now().Add(-2 * history.KeptFor), Kind: models.EventStranger}).Error)
+	long := db.Now().Add(-2 * history.KeptFor)
+	check.OK(t, gdb.Create(&models.Event{At: long, Kind: models.EventStranger}).Error)
+	lab := seed.Network(t, gdb, "Lab", "10.20.0.0/24")
+	seed.Lease(t, gdb, lab, "10.20.0.150", "52:54:00:4a:20:01", func(l *models.Lease) { l.ExpiresAt = long })
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- server.Run(ctx) }()
 
-	left := int64(1)
+	var events, leases int64
 	for range 100 {
-		if check.OK(t, gdb.Model(&models.Event{}).Count(&left).Error); left == 0 {
+		check.OK(t, gdb.Model(&models.Event{}).Count(&events).Error)
+		if check.OK(t, gdb.Model(&models.Lease{}).Count(&leases).Error); events+leases == 0 {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	check.Equal(t, "what is left of it", left, int64(0))
+	check.Equal(t, "what is left of it", []int64{events, leases}, []int64{0, 0})
 	stop()
 	check.OK(t, <-done)
 }

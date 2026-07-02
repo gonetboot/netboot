@@ -510,6 +510,32 @@ func TestAnAddressThatSomethingElseAnswersToIsNobodysForADay(t *testing.T) {
 	check.Equal(t, "what is left a day later", h.offered(two), "10.20.0.150")
 }
 
+// Nobody else is given the address of a machine that is away, as long as there are others. But
+// whoever has once asked for one is not kept in mind for good.
+func TestWhatWasGivenOutLongAgoIsForgotten(t *testing.T) {
+	h := start(t)
+	h.network("10.20.0.150", "10.20.0.199")
+	const day = 24
+	mac := func(n int) models.MAC { return models.MAC(fmt.Sprintf("52:54:00:4a:60:%02x", n)) }
+	for n, had := range []struct {
+		over  int // in hours
+		state models.LeaseState
+	}{
+		{30 * day, models.LeaseTaken}, {100 * day, models.LeaseTaken}, {-1, models.LeaseTaken},
+		{2, models.LeaseOffered}, {2 * day, models.LeaseOffered}, {-1, models.LeaseAside}, {2 * day, models.LeaseAside},
+	} {
+		addr := h.takes(mac(n))
+		check.OK(t, h.db.Model(&models.Lease{}).Where("address = ?", addr).Update("state", had.state).Error)
+		h.over(addr, had.over)
+	}
+	testsupport.FaultsIn(t, h.db).Each(t, func() error { return h.Prune(t.Context()) })
+	var left []string
+	check.OK(t, h.db.Model(&models.Lease{}).Order("id").Pluck("address", &left).Error)
+	check.Equal(t, "what is on record still", left, []string{"10.20.0.150", "10.20.0.152", "10.20.0.153", "10.20.0.155"})
+	check.Equal(t, "what is given out to the next", h.offered(one), "10.20.0.151")
+	check.Equal(t, "what a machine gets that was away for a month", h.offered(mac(0)), "10.20.0.150")
+}
+
 func TestAMachineThatFindsSomebodyAtItsOwnAddressIsStillGivenIt(t *testing.T) {
 	h := start(t)
 	h.network("", "")
