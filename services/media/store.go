@@ -47,7 +47,8 @@ type Store struct {
 	tree     images.Tree
 	swapping sync.RWMutex // held while one folder takes the place of another
 
-	room func(folder string) (free, all int64, err error)
+	room  func(folder string) (free, all int64, err error)
+	flush func(folder string) error
 }
 
 // OpenStore makes the folders that are not there. byHand is where images are put by hand, if
@@ -61,7 +62,7 @@ func OpenStore(data, byHand string) (*Store, error) {
 	s := &Store{
 		Data: data, Media: filepath.Join(data, "media"), ByHand: filepath.Join(data, "iso"),
 		incoming: filepath.Join(data, "incoming"),
-		room:     room,
+		room:     room, flush: flush,
 	}
 	folders := []string{s.Media, s.incoming, s.ByHand}
 	if byHand != "" {

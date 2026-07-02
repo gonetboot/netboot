@@ -33,6 +33,11 @@ import (
 func (s *Service) finish(j *job, system catalogue.System, r *result) error {
 	m := j.media
 	from := s.Store.onItsWay(m.ID, made)
+	// The power can fail as soon as somebody reads that it is here. What is only in the memory by
+	// then would be lost, and nobody would notice that before a machine does.
+	if err := s.Store.flush(from); err != nil {
+		return err
+	}
 	if system.Bootloader {
 		// Somebody may have put files of their own beside these.
 		if err := moveAll(r.names, from, s.Store.folder(m.Slug)); err != nil {
@@ -52,6 +57,8 @@ func (s *Service) finish(j *job, system catalogue.System, r *result) error {
 			return err
 		}
 	}
+	// It is written down by now, but not that this is its place. When that fails, it is here all the same.
+	_ = s.Store.flush(s.Store.folder(m.Slug))
 	m.Origin, m.Again = m.Coming(), nil
 	m.Files, m.Bytes, m.Note = r.files, r.bytes, strings.Join(r.notes, " ")
 	m.State, m.Came, m.All, m.EndedAt = models.MediaReady, j.came, j.all, new(db.Now())

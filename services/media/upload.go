@@ -18,6 +18,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/gonetboot/netboot/apierr"
@@ -75,8 +76,11 @@ func (s *Service) receive(j *job, to string) error {
 		return apierr.Unavailable("Nothing of the image has come. A proxy in front of this server has to pass it on as it comes, and not only at the end.")
 	case u := <-j.uploads:
 		err := s.take(j, u, to)
-		u.done <- err
-		return err
+		u.done <- err // They have done all that they can, and need not wait for the disk.
+		if err != nil {
+			return err
+		}
+		return s.Store.flush(filepath.Dir(to)) // If the power fails now, nobody has to send it again.
 	}
 }
 

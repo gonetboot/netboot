@@ -28,12 +28,16 @@ func (s *Service) Patience(silence, pause time.Duration) { s.silence, s.pause = 
 // Room has a store be on a disk with so much room.
 func (s *Store) Room(room func(folder string) (free, all int64, err error)) { s.room = room }
 
+// Flush has a store be on a disk that writes down what is in a folder like this.
+func (s *Store) Flush(flush func(folder string) error) { s.flush = flush }
+
 // Amount is bytes in words, and Reason is what somebody is told of an error. InMemory is how
-// many gigabytes it takes to install what is that large.
+// many gigabytes it takes to install what is that large. WriteDown is what every disk does.
 var (
-	Amount   = amount
-	Reason   = reason
-	InMemory = inMemory
+	Amount    = amount
+	Reason    = reason
+	InMemory  = inMemory
+	WriteDown = flush
 )
 
 // Pace is how fast something comes.

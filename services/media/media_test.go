@@ -260,6 +260,7 @@ func (h *here) reload() {
 		Templates: templates.New(h.db, log, &library.Library{}),
 	})
 	h.Patience(10*time.Second, time.Millisecond)
+	h.Store.Flush(func(string) error { return nil }) // A disk that others write to as well can take its time.
 }
 
 // runs has it run, and returns what stops it.

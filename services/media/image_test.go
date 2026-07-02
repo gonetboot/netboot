@@ -14,6 +14,7 @@
 package media_test
 
 import (
+	"cmp"
 	"io"
 	"os"
 	"path/filepath"
@@ -395,6 +396,12 @@ func TestAnImageIsUploaded(t *testing.T) {
 	added := h.announce(media.Want{System: "rocky", Version: "9", Arch: models.ArchX8664}, `C:\Users\alice\rocky.iso`, len(image))
 	check.Equal(t, "where it is from", added.Origin, models.Origin{Source: models.MediaUpload, From: "rocky.iso", By: "alice"})
 	check.Equal(t, "how much there is", *added.Progress, media.Progress{All: int64(len(image))})
+	answered, first := make(chan struct{}), ""
+	h.Store.Flush(func(folder string) error {
+		<-answered // Whoever sends it need not wait for the disk.
+		first = cmp.Or(first, filepath.Base(folder))
+		return nil
+	})
 
 	body, sent := newSending(), make(chan error, 1)
 	go func() { sent <- h.Receive(h.as("alice"), added.ID, int64(len(image)), body) }()
@@ -405,8 +412,10 @@ func TestAnImageIsUploaded(t *testing.T) {
 	body.parts <- image[6000:]
 	close(body.parts)
 	check.OK(t, <-sent)
+	close(answered)
 	got := h.ended(added.ID)
 	h.is(got, models.MediaReady, "")
+	check.Equal(t, "what the disk has before anything is made of it", first, "came")
 	check.Equal(t, "what is here", len(h.files()), len(rockyDVD))
 	check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
 }

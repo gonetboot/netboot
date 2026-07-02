@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -217,6 +218,46 @@ func TestADiskThatGetsFullIsSaidAndWhatCameIsKept(t *testing.T) {
 	h.is(h.ended(got.ID), models.MediaReady, "")
 	check.Equal(t, "nobody is asked for it again", h.mirror.requests(), []string(nil))
 	check.Equal(t, "how much is taken by what is here", check.Must[int64](t)(h.Taken(t.Context())), h.now(got.ID).Bytes)
+}
+
+// The power can fail as soon as a page says that something is here. What is only in the memory
+// then is lost, and nobody finds that out before a machine does.
+func TestWhatIsHereIsOnTheDisk(t *testing.T) {
+	h := start(t)
+	var asked []string
+	var written []texts
+	var disk error
+	h.Store.Flush(func(folder string) error {
+		asked, written = append(asked, check.Must[string](t)(filepath.Rel(h.data, folder))), append(written, below(t, folder))
+		var coming int64
+		check.OK(t, h.db.Model(&models.Media{}).Where("state = ?", models.MediaComing).Count(&coming).Error)
+		check.Equal(t, "how many are not here until then", coming, int64(1))
+		return disk
+	})
+	got := h.got(debian)
+	h.is(got, models.MediaReady, "")
+	all := texts{"boot/vmlinuz": kernel, "boot/initrd.gz": initrd}
+	check.Equal(t, "what the disk has by then", written, []texts{all, all})
+	check.Equal(t, "at first, and in the end", asked, []string{filepath.Join("incoming", strconv.FormatUint(got.ID, 10), "made"), filepath.Join("media", got.Slug)})
+
+	written = nil
+	h.Wait(check.Must[*media.System](t)(h.AddBootloaders(h.as("alice"))).ID)
+	all = texts{"undionly.kpxe": "for a BIOS", "snponly.efi": "for UEFI", "wimboot": "for Windows"}
+	check.Equal(t, "it has the bootloaders too", written, []texts{all, all})
+
+	h.mirror.change(func() { h.mirror.files["/debian/amd64/linux"] = "a newer kernel" })
+	disk = errors.New("an I/O error")
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.is(h.ended(got.ID), models.MediaFailed, "Something went wrong on this server. Its log says what.")
+	check.Equal(t, "what machines boot still", h.files()["debian-13-x86_64/boot/vmlinuz"], kernel)
+}
+
+func TestTheDiskSaysWhatItCouldNotWriteDown(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	put(t, folder, texts{"a/b/kernel": "a kernel", "initrd": "an initrd"})
+	check.OK(t, media.WriteDown(folder))
+	check.True(t, "a folder that is not there", media.WriteDown(filepath.Join(folder, "none")) != nil)
 }
 
 func TestTheDiskSaysThatItIsFull(t *testing.T) {

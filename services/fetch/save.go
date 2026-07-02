@@ -184,7 +184,7 @@ func (l *left) rest(ctx context.Context, body io.Reader, path string, tell func(
 				return broke(ctx, io.ErrUnexpectedEOF)
 			}
 			l.Bytes = l.here
-			return nil
+			return file.Sync() // Whoever finds all of it here takes it as it is, also after a power cut.
 		}
 		if readErr != nil {
 			return broke(ctx, readErr)
