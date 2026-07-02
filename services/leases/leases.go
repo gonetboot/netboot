@@ -100,13 +100,13 @@ func (s *Service) give(
 		if err := db.Alone(tx, models.Lease{}.TableName()); err != nil {
 			return err
 		}
-		if b, err = s.open(tx, a.network); err != nil {
+		if b, err = s.open(tx, a); err != nil {
 			return err
 		}
 		if address, err = find(b, a); err != nil || !address.IsValid() {
 			return err
 		}
-		return b.write(tx, a, address, state, lasts)
+		return b.write(a, address, state, lasts)
 	})
 	if err != nil || !address.IsValid() {
 		return nil, err
