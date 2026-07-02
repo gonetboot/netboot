@@ -81,8 +81,8 @@ func (b *book) free(a *asker, addr netip.Addr) bool {
 }
 
 // choose is the address that a machine is offered, if there is one for it. In this order: its
-// own, the one that it had, the one that it asks for, one that nobody has had, and last the one
-// whose time ran out longest ago.
+// own, the one that it had, the one that it asks for, one that nobody has had, the one whose
+// time ran out longest ago, and last the one that was set aside longest ago.
 func (b *book) choose(a *asker) (netip.Addr, error) {
 	if own := a.own(); own.IsValid() {
 		return own, nil
@@ -95,8 +95,7 @@ func (b *book) choose(a *asker) (netip.Addr, error) {
 	return b.another(a.network)
 }
 
-// another is an address of the range that nobody has had, or else the one whose time ran out
-// longest ago.
+// another is an address of the range that nobody has had, or else one that is nobody's now.
 func (b *book) another(on *models.Network) (netip.Addr, error) {
 	if !on.GivesOut() {
 		return netip.Addr{}, nil
@@ -119,7 +118,10 @@ func (b *book) another(on *models.Network) (netip.Addr, error) {
 			return addr, nil
 		}
 	}
-	err := b.tx.Model(&models.Lease{}).Where("network_id = ? AND expires_at <= ?", on.ID, b.now).Order("expires_at, id").Pluck("address", &over).Error
+	// What was set aside comes last, as its time is yet to run out. What answered to it may have
+	// gone since, and a machine that still finds it there says so.
+	err := b.tx.Model(&models.Lease{}).Where("network_id = ? AND (expires_at <= ? OR state = ?)", on.ID, b.now, models.LeaseAside).
+		Order("expires_at, id").Pluck("address", &over).Error
 	if err != nil {
 		return netip.Addr{}, err
 	}

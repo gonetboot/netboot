@@ -62,7 +62,7 @@ const (
 	LeaseOffered LeaseState = "offered" // held for a moment, while whoever asked decides
 	LeaseTaken   LeaseState = "taken"
 	// LeaseAside is an address that something else on the network answered to. Nobody is given
-	// it for a while.
+	// it for a while, unless no other is left.
 	LeaseAside LeaseState = "aside"
 )
 

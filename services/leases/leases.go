@@ -44,7 +44,8 @@ const (
 	// offeredFor is how long an address is kept for a machine that was offered it. Firmware can
 	// take its time.
 	offeredFor = 2 * time.Minute
-	// asideFor is how long nobody is given an address that something else answers to.
+	// asideFor is how long nobody is given an address that something else answers to, unless no
+	// other is left.
 	asideFor = 24 * time.Hour
 
 	// knownFor is how long it is on record which address a machine had. One that is away for some

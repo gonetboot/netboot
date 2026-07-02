@@ -494,7 +494,7 @@ func TestOnlyWhoHasAnAddressCanGiveItUp(t *testing.T) {
 
 func TestAnAddressThatSomethingElseAnswersToIsNobodysForADay(t *testing.T) {
 	h := start(t)
-	h.network("10.20.0.150", "10.20.0.151")
+	h.network("10.20.0.150", "10.20.0.152")
 	h.takes(one)
 	check.OK(t, h.Decline(t.Context(), hardware(one), netip.MustParseAddr("10.20.0.150")))
 	lease := h.written("10.20.0.150")
@@ -505,9 +505,26 @@ func TestAnAddressThatSomethingElseAnswersToIsNobodysForADay(t *testing.T) {
 	})
 
 	check.Equal(t, "what the machine gets", h.offered(one, wants("10.20.0.150")), "10.20.0.151")
-	check.Equal(t, "what is left", h.offered(two), "")
+	check.Equal(t, "what the next one gets", h.offered(two, wants("10.20.0.150")), "10.20.0.152")
 	h.over("10.20.0.150", 0)
-	check.Equal(t, "what is left a day later", h.offered(two), "10.20.0.150")
+	check.Equal(t, "what is left a day later", h.offered(three), "10.20.0.150")
+}
+
+// A machine that turns down everything would have the whole range set aside, and nobody else could
+// boot for a day.
+func TestWhatWasSetAsideIsBetterThanNothing(t *testing.T) {
+	h := start(t)
+	h.network("10.20.0.150", "10.20.0.152")
+	h.machine("web01", web01, "10.20.0.151")
+	for _, addr := range []string{"10.20.0.150", "10.20.0.152"} {
+		check.Equal(t, "what it is offered", h.takes(one), addr)
+		check.OK(t, h.Decline(t.Context(), hardware(one), netip.MustParseAddr(addr)))
+	}
+	check.OK(t, h.db.Model(&models.Lease{}).Where("address = ?", "10.20.0.150").Update("expires_at", db.Now().Add(time.Hour)).Error)
+	check.Equal(t, "what was set aside longest ago", h.offered(two), "10.20.0.150")
+	check.Equal(t, "what is left after that", h.offered(three), "10.20.0.152")
+	check.Equal(t, "what it can have", h.takes(two), "10.20.0.150")
+	check.Equal(t, "what is left in the end", h.offered("52:54:00:4a:20:04"), "")
 }
 
 // Nobody else is given the address of a machine that is away, as long as there are others. But
