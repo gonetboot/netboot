@@ -21,9 +21,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
@@ -63,6 +66,40 @@ func TestWhatWasOnItsWayGoesOnAfterAStop(t *testing.T) {
 	check.Equal(t, "whose it is", h.now(added.ID).Origin.By, "alice")
 	check.Equal(t, "what nobody waits for is deleted", h.onItsWay(), texts{})
 	stop()
+}
+
+// A page says that a system is here a moment before all that it came with is put away.
+func TestWhatIsGotAgainAtOnceIsLeftAloneByTheLastTime(t *testing.T) {
+	h := start(t)
+	here, rest := make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	check.OK(t, h.db.Callback().Update().After("*").Register("test:here", func(tx *gorm.DB) {
+		if row, ok := tx.Statement.Dest.(*models.Media); ok && row.State == models.MediaReady {
+			first.Do(func() {
+				close(here)
+				<-rest
+			})
+		}
+	}))
+	added := check.Must[*media.System](t)(h.Add(h.as("alice"), debian))
+	<-here
+	halfway, goOn := h.mirror.holds()
+	again := make(chan error, 1)
+	go func() {
+		_, err := h.Again(h.as("ben"), added.ID, nil)
+		again <- err
+	}()
+	for h.now(added.ID).State != models.MediaComing {
+		time.Sleep(time.Millisecond)
+	}
+	close(rest)
+	halfway()
+	check.OK(t, <-again)
+	goOn()
+	got := h.ended(added.ID)
+	h.is(got, models.MediaReady, "")
+	check.Equal(t, "who got it in the end", got.Origin.By, "ben")
+	check.Equal(t, "what machines can fetch", len(h.files()), 2)
 }
 
 // row has the database say of a system that it is on its way.

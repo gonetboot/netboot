@@ -199,6 +199,9 @@ func (s *Service) begin(ctx context.Context, slug string, becomes func(there *mo
 	}
 	from := row.Coming().Shown()
 	s.Log.InfoContext(ctx, "a system is on its way", "system", row.Name, "from", string(from.Source)+" "+from.From)
+	if last := s.allJobs()[row.ID]; last != nil {
+		<-last.ended // Its row said so sooner. It is putting away what it came with, and would do that with this too.
+	}
 	j := newJob(ctx, *row)
 	if j.from() == models.MediaUpload {
 		j.uploads = make(chan upload, 1)
