@@ -323,6 +323,24 @@ func TestWhatBootEntriesLoadHasToBeInTheNextOne(t *testing.T) {
 	check.Equal(t, "what they can boot", h.entries(), []string{"Debian 13"})
 }
 
+// A large image does not come twice because of something that it has nothing to do with.
+func TestAnImageIsKeptUntilTheSystemIsHere(t *testing.T) {
+	h := start(t)
+	h.mirror.files["/files/ubuntu.iso"] = string(disc.Linux.Image(ubuntuServer))
+	own := seed.Entry(t, h.db, "Our Ubuntu", boots("/media/ubuntu-24.04-x86_64/casper/hwe-vmlinuz"))
+	from := media.From{Source: models.MediaAddress, What: h.mirror.URL + "/files/ubuntu.iso"}
+	got := h.got(media.Want{System: "ubuntu", Version: "24.04", Arch: models.ArchX8664, From: from})
+	check.Equal(t, "how it is at first", got.State, models.MediaFailed)
+
+	check.OK(t, h.db.Model(own).Update("kernel", "/media/ubuntu-24.04-x86_64/casper/vmlinuz").Error)
+	h.mirror.change(func() {})
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "nobody is asked for it again", h.mirror.requests(), []string(nil))
+	check.Equal(t, "what machines install from", h.files()["ubuntu-24.04-x86_64/image.iso"], h.mirror.files["/files/ubuntu.iso"])
+	check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
+}
+
 // What came from one address is kept when something else goes wrong, and is not what somebody
 // means who gives another.
 func TestAnotherAddressIsAsked(t *testing.T) {

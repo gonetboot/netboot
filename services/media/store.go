@@ -258,16 +258,25 @@ func (s *Store) sweep(but []uint64) error {
 	return err
 }
 
-// moveAll moves files from one folder to another. Each takes the place of one of its name, and
-// what else is there stays.
-func moveAll(names []string, from, to string) error {
+// place gives files of one folder their place in another. Each takes that of one of its name,
+// and what else is there stays.
+func place(names []string, from, to string, how func(from, to string) error) error {
 	for _, name := range names {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(to, name)), 0o750); err != nil {
 			return err
 		}
-		if err := os.Rename(filepath.Join(from, name), filepath.Join(to, name)); err != nil {
+		if err := how(filepath.Join(from, name), filepath.Join(to, name)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// lend has a file be at another place as well. So it is still where it came to if nothing comes
+// of the rest, and does not have to come again. A disk that cannot do that has it moved.
+func lend(from, to string) error {
+	if os.Link(from, to) == nil {
+		return nil
+	}
+	return os.Rename(from, to)
 }

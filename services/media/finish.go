@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -40,7 +41,7 @@ func (s *Service) finish(j *job, system catalogue.System, r *result) error {
 	}
 	if system.Bootloader {
 		// Somebody may have put files of their own beside these.
-		if err := moveAll(r.names, from, s.Store.folder(m.Slug)); err != nil {
+		if err := place(r.names, from, s.Store.folder(m.Slug), os.Rename); err != nil {
 			return err
 		}
 	} else {

@@ -241,6 +241,7 @@ func TestABootEntryThatWantsOtherFilesIsNamed(t *testing.T) {
 	got := h.got(debian)
 	h.is(got, models.MediaFailed, "The boot entry Our Debian loads /media/debian-13-x86_64/install.amd/vmlinuz, and what came has no such file. Change the boot entry first.")
 	check.Equal(t, "what is here", []any{h.files(), h.entries()}, []any{texts{}, []string{"Our Debian"}})
+	check.Equal(t, "what is kept of it, each with where it is from", len(h.onItsWay()), 4)
 
 	check.OK(t, h.db.Model(own).Update("kernel", "/media/debian-13-x86_64/boot/vmlinuz").Error)
 	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))

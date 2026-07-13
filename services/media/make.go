@@ -114,7 +114,7 @@ func (s *Service) fromMirror(j *job, release catalogue.Release) (*result, error)
 		if r.bytes, err = s.fetch(j, d.Files, false); err != nil {
 			return nil, err
 		}
-		return r, moveAll(r.names, from, to)
+		return r, place(r.names, from, to, lend)
 	}
 	if _, err = s.fetch(j, map[string]string{theImage: d.URL}, true); err != nil {
 		return nil, err
@@ -376,7 +376,7 @@ func (s *Service) keepWhole(j *job, image string, r *result) error {
 	r.files++
 	r.bytes += info.Size()
 	if j.from() != models.MediaServer {
-		return os.Rename(image, to)
+		return lend(image, to)
 	}
 	file, err := os.Open(image) //nolint:gosec // it is one of those that Images has found
 	if err != nil {
