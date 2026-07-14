@@ -22,12 +22,16 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/media"
+	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/disc"
 	"github.com/gonetboot/netboot/testsupport/seed"
@@ -371,6 +375,34 @@ func TestMachinesFinishInstallingFromTheImageThatTheyBeganWith(t *testing.T) {
 	check.Equal(t, "what machines can fetch then", h.files()["rocky-9-x86_64/BaseOS/repodata/repomd.xml"], "newer packages")
 	check.Contains(t, strings.Join(h.said(), "\n"),
 		`a system waits until machines are done that install from what is here of it system="Rocky Linux 9" machines="web9 and web10"`)
+}
+
+func TestNothingIsReplacedWhileNobodyCanSayWhoInstalls(t *testing.T) {
+	h := start(t)
+	var away atomic.Bool
+	check.OK(t, h.db.Callback().Query().Before("*").Register("test:away", func(tx *gorm.DB) {
+		if away.Load() && tx.Statement.Table == "machines" {
+			_ = tx.AddError(testsupport.ErrDatabase)
+		}
+	}))
+	image := h.byHand("tool.iso", []byte("the first"))
+	got := h.got(media.Want{System: "other", Name: "A tool", Version: "1", Icon: "memory", Arch: models.ArchX8664, From: image})
+	h.is(got, models.MediaReady, "")
+	h.byHand("tool.iso", []byte("the second"))
+	done := h.installs("web01", *got.EntryID)
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.waits(got.ID, "web01")
+
+	away.Store(true)
+	for !strings.Contains(strings.Join(h.said(), "\n"), "the database did not answer for a system that is on its way, and is asked again") {
+		time.Sleep(time.Millisecond)
+	}
+	check.Equal(t, "what machines can fetch meanwhile", h.files(), texts{"a-tool-1-x86_64/image.iso": "the first"})
+	away.Store(false)
+	h.waits(got.ID, "web01")
+	done()
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "what they can fetch then", h.files(), texts{"a-tool-1-x86_64/image.iso": "the second"})
 }
 
 // What a system from its mirror has here is only what a machine starts from. It has that in a few
