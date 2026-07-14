@@ -85,6 +85,22 @@ func TestMetrics(t *testing.T) {
 	closed.With("Authorization", "Bearer a token").Get("/metrics").Is(http.StatusOK)
 }
 
+// What is counted once is kept for as long as the server runs, and whoever asks for something can
+// make up a method for it, of any length.
+func TestMethodsThatThereAreNotAreCountedAsOne(t *testing.T) {
+	t.Parallel()
+	client := apptest.Start(t).Client()
+	for _, method := range []string{"BREW", "get", strings.Repeat("X", 10_000)} {
+		client.Do(method, "/health", nil).Is(http.StatusMethodNotAllowed)
+	}
+	client.Do(http.MethodOptions, "/health", nil).Is(http.StatusMethodNotAllowed)
+	got := string(client.Get("/metrics").Is(http.StatusOK).Body)
+	check.Contains(t, got, `netboot_http_requests_total{method="other",route="none",status="405"} 3`)
+	check.Contains(t, got, `netboot_http_request_duration_seconds_count{method="other",route="none"} 3`)
+	check.Contains(t, got, `netboot_http_requests_total{method="OPTIONS",route="none",status="405"} 1`)
+	check.Lacks(t, got, "BREW")
+}
+
 func TestTheMetricsSayHowTheMachinesAreDoing(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t, func(c *config.Config) {
@@ -185,6 +201,41 @@ func TestTheTokenOfAMachineIsNotInTheLog(t *testing.T) {
 	ask(http.MethodDelete, "/install/:token/done")
 	ask(http.MethodGet, "/boot.ipxe?mac=52:54:00:4a:10:0b")
 	check.Contains(t, log.String(), "machine=web01")
+}
+
+// Whoever sends a request can make any part of it as long as they like, before anybody has asked
+// who they are.
+func TestALongRequestIsAShortLineInTheLog(t *testing.T) {
+	t.Parallel()
+	var log bytes.Buffer
+	server := check.Must[*app.App](t)(app.New(t.Context(), config.Config{DataDir: t.TempDir()}, bare, testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{}))
+	long := strings.Repeat("A", 200_000)
+	ask := func(method, path, body string) *http.Request {
+		return httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+	}
+	with := ask(http.MethodGet, "/api/nothing", "")
+	with.Host = long
+	for _, header := range []string{"User-Agent", "X-Request-ID", "X-Forwarded-For", "Authorization", "Cookie"} {
+		with.Header.Set(header, long)
+	}
+	for what, c := range map[string]struct {
+		request *http.Request
+		status  int
+	}{
+		"its method":         {ask(long, "/health", ""), http.StatusMethodNotAllowed},
+		"its address":        {ask(http.MethodGet, "/api/"+long, ""), http.StatusNotFound},
+		"a file it wants":    {ask(http.MethodGet, "/media/"+long, ""), http.StatusNotFound},
+		"what it asks about": {ask(http.MethodGet, "/boot.ipxe?mac="+long, ""), http.StatusOK},
+		"a field it has":     {ask(http.MethodPost, "/api/v1/auth/sign-in", `{"`+long+`":1}`), http.StatusBadRequest},
+		"what is around it":  {with, http.StatusNotFound},
+	} {
+		log.Reset()
+		answer := httptest.NewRecorder()
+		server.ServeHTTP(answer, c.request)
+		check.Equal(t, what+": how it is answered", answer.Code, c.status)
+		check.True(t, what+": it has a line", strings.Contains(log.String(), "msg=request"))
+		check.True(t, fmt.Sprintf("%s: that is short, and not of %d letters", what, log.Len()), log.Len() < 2000)
+	}
 }
 
 func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
@@ -301,19 +352,23 @@ func TestARunningServerForgetsWhatHappenedLongAgo(t *testing.T) {
 	gdb := testsupport.OpenDB(t)
 	server, err := app.New(t.Context(), config.Config{Addr: freeAddress(t)}, bare, gdb, testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
-	check.OK(t, gdb.Create(&models.Event{At: db.Now().Add(-2 * history.KeptFor), Kind: models.EventStranger}).Error)
+	long := db.Now().Add(-2 * history.KeptFor)
+	check.OK(t, gdb.Create(&models.Event{At: long, Kind: models.EventStranger}).Error)
+	lab := seed.Network(t, gdb, "Lab", "10.20.0.0/24")
+	seed.Lease(t, gdb, lab, "10.20.0.150", "52:54:00:4a:20:01", func(l *models.Lease) { l.ExpiresAt = long })
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- server.Run(ctx) }()
 
-	left := int64(1)
+	var events, leases int64
 	for range 100 {
-		if check.OK(t, gdb.Model(&models.Event{}).Count(&left).Error); left == 0 {
+		check.OK(t, gdb.Model(&models.Event{}).Count(&events).Error)
+		if check.OK(t, gdb.Model(&models.Lease{}).Count(&leases).Error); events+leases == 0 {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	check.Equal(t, "what is left of it", left, int64(0))
+	check.Equal(t, "what is left of it", []int64{events, leases}, []int64{0, 0})
 	stop()
 	check.OK(t, <-done)
 }

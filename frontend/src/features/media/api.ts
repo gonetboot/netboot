@@ -39,6 +39,7 @@ export interface System extends Origin {
   all: number; // or 0, while nobody knows
   unpacking: boolean; // all of it came, and these two are about what is in it
   seconds_left: number | null;
+  waiting_for: string[]; // the machines that still install from what is here, which stays until they are done
   started_at: string;
   ended_at: string | null;
 

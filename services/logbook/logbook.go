@@ -31,8 +31,7 @@ const (
 	// kept is how many lines there are at most, which is a few hours of a busy server.
 	kept = 5000
 
-	// longest is how much of a line is kept. An address somebody asks for is part of one, and
-	// may be as long as they like.
+	// longest is how much of a line is kept. Some have a whole stack on them.
 	longest = 2000
 )
 

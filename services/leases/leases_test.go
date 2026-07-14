@@ -273,6 +273,48 @@ func TestAMachineThatComesBackGetsTheAddressThatItHad(t *testing.T) {
 	check.Equal(t, "the first again, also when it asks for another", h.offered(one, wants("10.20.0.199")), "10.20.0.150")
 }
 
+func TestAMachineHasAnAddressOnEachNetworkThatItIsOn(t *testing.T) {
+	h := start(t)
+	h.network("10.20.0.150", "10.20.0.199")
+	seed.Network(t, h.db, "Lab", "10.40.0.0/24", ranged("10.40.0.150", "10.40.0.199"))
+	h.takes(two)
+	check.Equal(t, "what it has at first", h.takes(one), "10.20.0.151")
+	check.Equal(t, "what it is offered elsewhere", h.offered(one, on("10.40.0.5"), wants("10.20.0.151")), "10.40.0.150")
+	for range 20 {
+		check.Equal(t, "what it is offered when it is back", h.offered(one, wants("10.40.0.150")), "10.20.0.151")
+	}
+}
+
+// A server can have given out many thousands of addresses, and every machine that boots asks for
+// its own twice over.
+func TestWhoIsKnownIsFoundWithoutReadingAboutAllOthers(t *testing.T) {
+	h := start(t)
+	network := h.network("10.20.0.10", "10.20.0.250")
+	h.machine("web01", web01, "10.20.0.7")
+	for i := range 50 {
+		seed.Lease(t, h.db, network, fmt.Sprintf("10.20.0.%d", 100+i), models.MAC(fmt.Sprintf("52:54:00:4a:50:%02x", i)))
+	}
+	had := h.takes(one)
+	var read int64
+	check.OK(t, h.db.Callback().Query().After("*").Register("test:read", func(tx *gorm.DB) {
+		if _, locks := tx.Statement.Clauses["FOR"]; !locks {
+			read += tx.RowsAffected
+		}
+	}))
+	for what, ask := range map[string]func() string{
+		"one of ours":                    func() string { return h.offered(web01) },
+		"one that comes back":            func() string { return h.offered(one) },
+		"one that asks for what is free": func() string { return h.offered(two, wants("10.20.0.240")) },
+		"one that wants to have its longer": func() string {
+			return address(check.Must[*dhcp.Grant](t)(h.Confirm(t.Context(), asks(one, wants(had)))))
+		},
+	} {
+		read = 0
+		check.True(t, what+" has an address", ask() != "")
+		check.True(t, fmt.Sprintf("for %s the database is asked for few rows, and not for %d", what, read), read < 20)
+	}
+}
+
 func TestARangeThatIsUsedUpGivesOutWhatRanOutLongestAgo(t *testing.T) {
 	h := start(t)
 	h.network("10.20.0.150", "10.20.0.152")
@@ -452,7 +494,7 @@ func TestOnlyWhoHasAnAddressCanGiveItUp(t *testing.T) {
 
 func TestAnAddressThatSomethingElseAnswersToIsNobodysForADay(t *testing.T) {
 	h := start(t)
-	h.network("10.20.0.150", "10.20.0.151")
+	h.network("10.20.0.150", "10.20.0.152")
 	h.takes(one)
 	check.OK(t, h.Decline(t.Context(), hardware(one), netip.MustParseAddr("10.20.0.150")))
 	lease := h.written("10.20.0.150")
@@ -463,9 +505,52 @@ func TestAnAddressThatSomethingElseAnswersToIsNobodysForADay(t *testing.T) {
 	})
 
 	check.Equal(t, "what the machine gets", h.offered(one, wants("10.20.0.150")), "10.20.0.151")
-	check.Equal(t, "what is left", h.offered(two), "")
+	check.Equal(t, "what the next one gets", h.offered(two, wants("10.20.0.150")), "10.20.0.152")
 	h.over("10.20.0.150", 0)
-	check.Equal(t, "what is left a day later", h.offered(two), "10.20.0.150")
+	check.Equal(t, "what is left a day later", h.offered(three), "10.20.0.150")
+}
+
+// A machine that turns down everything would have the whole range set aside, and nobody else could
+// boot for a day.
+func TestWhatWasSetAsideIsBetterThanNothing(t *testing.T) {
+	h := start(t)
+	h.network("10.20.0.150", "10.20.0.152")
+	h.machine("web01", web01, "10.20.0.151")
+	for _, addr := range []string{"10.20.0.150", "10.20.0.152"} {
+		check.Equal(t, "what it is offered", h.takes(one), addr)
+		check.OK(t, h.Decline(t.Context(), hardware(one), netip.MustParseAddr(addr)))
+	}
+	check.OK(t, h.db.Model(&models.Lease{}).Where("address = ?", "10.20.0.150").Update("expires_at", db.Now().Add(time.Hour)).Error)
+	check.Equal(t, "what was set aside longest ago", h.offered(two), "10.20.0.150")
+	check.Equal(t, "what is left after that", h.offered(three), "10.20.0.152")
+	check.Equal(t, "what it can have", h.takes(two), "10.20.0.150")
+	check.Equal(t, "what is left in the end", h.offered("52:54:00:4a:20:04"), "")
+}
+
+// Nobody else is given the address of a machine that is away, as long as there are others. But
+// whoever has once asked for one is not kept in mind for good.
+func TestWhatWasGivenOutLongAgoIsForgotten(t *testing.T) {
+	h := start(t)
+	h.network("10.20.0.150", "10.20.0.199")
+	const day = 24
+	mac := func(n int) models.MAC { return models.MAC(fmt.Sprintf("52:54:00:4a:60:%02x", n)) }
+	for n, had := range []struct {
+		over  int // in hours
+		state models.LeaseState
+	}{
+		{30 * day, models.LeaseTaken}, {100 * day, models.LeaseTaken}, {-1, models.LeaseTaken},
+		{2, models.LeaseOffered}, {2 * day, models.LeaseOffered}, {-1, models.LeaseAside}, {2 * day, models.LeaseAside},
+	} {
+		addr := h.takes(mac(n))
+		check.OK(t, h.db.Model(&models.Lease{}).Where("address = ?", addr).Update("state", had.state).Error)
+		h.over(addr, had.over)
+	}
+	testsupport.FaultsIn(t, h.db).Each(t, func() error { return h.Prune(t.Context()) })
+	var left []string
+	check.OK(t, h.db.Model(&models.Lease{}).Order("id").Pluck("address", &left).Error)
+	check.Equal(t, "what is on record still", left, []string{"10.20.0.150", "10.20.0.152", "10.20.0.153", "10.20.0.155"})
+	check.Equal(t, "what is given out to the next", h.offered(one), "10.20.0.151")
+	check.Equal(t, "what a machine gets that was away for a month", h.offered(mac(0)), "10.20.0.150")
 }
 
 func TestAMachineThatFindsSomebodyAtItsOwnAddressIsStillGivenIt(t *testing.T) {

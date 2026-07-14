@@ -49,6 +49,7 @@ type mirror struct {
 	body    string
 	headers map[string]string
 	cut     int  // after how many bytes it ends each connection, if it does
+	part    int  // how much it sends at most to whoever asks for the rest, if it has a limit
 	whole   bool // it sends all of it whatever it is asked for
 	asked   []string
 }
@@ -73,6 +74,9 @@ func (m *mirror) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.asked = append(m.asked, line)
 	if m.whole {
 		r.Header = http.Header{}
+	}
+	if from, err := strconv.Atoi(strings.Trim(r.Header.Get("Range"), "bytes=-")); err == nil && m.part > 0 {
+		r.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, from+m.part-1))
 	}
 	for name, value := range m.headers {
 		w.Header().Set(name, value)
@@ -137,7 +141,8 @@ func TestAFileIsFetchedOnce(t *testing.T) {
 	check.OK(t, err)
 	check.Equal(t, "what came", contents(t, path), "a kernel")
 	check.Equal(t, "how much was told of", told, "8 of 8")
-	check.True(t, "it is known to be all of it", fetch.Whole(path))
+	check.True(t, "it is known to be all of it", fetch.Whole(m.URL, path))
+	check.True(t, "and to be from there", !fetch.Whole(m.URL+"/another", path))
 
 	told, err = saved(t, m.URL, path)
 	check.OK(t, err)
@@ -158,7 +163,7 @@ func TestAFileIsFetchedOnce(t *testing.T) {
 
 	check.OK(t, fetch.Forget(path))
 	check.OK(t, fetch.Forget(path))
-	check.True(t, "nothing is left of it", !fetch.Whole(path))
+	check.True(t, "nothing is left of it", !fetch.Whole(m.URL, path))
 	check.Equal(t, "nor beside it", len(check.Must[[]os.DirEntry](t)(os.ReadDir(filepath.Dir(path)))), 0)
 }
 
@@ -180,7 +185,7 @@ func TestAFetchThatBrokeOffGoesOn(t *testing.T) {
 		check.Fails(t, err, "The other side closed the connection.")
 		check.Code(t, err, apierr.CodeUnavailable)
 		check.Equal(t, name+": how far it came", told, "400 of 1000")
-		check.True(t, name+": that is not all of it", !fetch.Whole(path))
+		check.True(t, name+": that is not all of it", !fetch.Whole(m.URL, path))
 
 		m.change(func() { m.cut = 0 })
 		told, err = saved(t, m.URL, path)
@@ -259,6 +264,39 @@ func TestAServerThatEndsEveryConnectionIsAskedAgain(t *testing.T) {
 	check.Equal(t, "how often it was asked", len(m.requests()), 3)
 }
 
+// Whoever is asked for the rest of a file may send less of it than that, and say so.
+func TestAPartOfTheRestIsNotTheRest(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("0123456789", 100)
+	for name, headers := range map[string]map[string]string{
+		"a file": {"Last-Modified": changed},
+		"one of which nobody said how large it is": {"Last-Modified": changed, "Content-Encoding": "identity"},
+	} {
+		m, path := newMirror(t, body), newPath(t)
+		m.headers, m.cut = headers, 400
+		_, err := saved(t, m.URL, path)
+		check.Fails(t, err, "The other side closed the connection.")
+		m.change(func() { m.cut, m.part = 0, 350 })
+		told, err := saved(t, m.URL, path)
+		check.Fails(t, err, "The other side closed the connection.")
+		check.Equal(t, name+": how far it came", told, "750 of 1000")
+		check.True(t, name+": that is not all of it", !fetch.Whole(m.URL, path))
+		told, err = saved(t, m.URL, path)
+		check.OK(t, err)
+		check.Equal(t, name+": how much there is then", told, "1000 of 1000")
+		check.Equal(t, name+": what is there", contents(t, path), body)
+		check.Equal(t, name+": what was asked for", m.requests(), []string{"GET bytes=400- " + changed, "GET bytes=750- " + changed})
+	}
+
+	m, path := newMirror(t, strings.Repeat("0123456789abcdef", 5<<20/16)), newPath(t)
+	m.cut, m.part = 2<<20, 1<<20
+	told, err := saved(t, m.URL, path)
+	check.OK(t, err)
+	check.Equal(t, "how much comes of a large one", told, "5242880 of 5242880")
+	check.True(t, "it is the file", contents(t, path) == m.body)
+	check.Equal(t, "how often that was asked for", len(m.requests()), 4)
+}
+
 func TestWhatIsNotTheFileIsRefused(t *testing.T) {
 	t.Parallel()
 	page := "<!DOCTYPE html><html><body>Sign in to this network</body></html>"
@@ -311,7 +349,7 @@ func TestAFileWithoutASizeIsKnownAtItsEnd(t *testing.T) {
 	told, err := saved(t, server.URL, path)
 	check.OK(t, err)
 	check.Equal(t, "what was told", told, "15 of 0")
-	check.True(t, "it is whole", fetch.Whole(path))
+	check.True(t, "it is whole", fetch.Whole(server.URL, path))
 }
 
 func TestNothingIsFetchedFromWhereOnlyThisServerGets(t *testing.T) {
@@ -346,6 +384,36 @@ func TestNothingIsFetchedFromWhereOnlyThisServerGets(t *testing.T) {
 		check.Fails(t, err, c.says)
 	}
 	check.Equal(t, "what was asked for meanwhile", m.requests(), []string(nil))
+}
+
+func TestWhatIsAskedForOverHTTPSComesOverIt(t *testing.T) {
+	t.Parallel()
+	plain := newMirror(t, "a kernel")
+	unencrypted := strings.Replace(plain.URL, "127.0.0.1", "localhost", 1)
+	sends := func(to string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, to, http.StatusFound) }
+	}
+	secure := httptest.NewTLSServer(sends(unencrypted + "/linux"))
+	t.Cleanup(secure.Close)
+	client := fetch.New(true).Trust(secure)
+	path := newPath(t)
+	save := func(address string) error {
+		return client.Save(t.Context(), address, path, func(int64, int64) {})
+	}
+
+	const says = "127.0.0.1 sends on to http://localhost, which is not encrypted: anybody on the way could change the file."
+	check.Fails(t, save(secure.URL+"/linux"), says)
+	_, err := client.Size(t.Context(), secure.URL+"/linux")
+	check.Fails(t, err, says)
+	check.Code(t, err, apierr.CodeUnavailable)
+	check.Equal(t, "what the other was asked", plain.requests(), []string(nil))
+	check.Equal(t, "what is left of it", len(check.Must[[]os.DirEntry](t)(os.ReadDir(filepath.Dir(path)))), 0)
+
+	// It does not make an address worse that was not encrypted to begin with.
+	through := httptest.NewServer(sends(secure.URL + "/linux"))
+	t.Cleanup(through.Close)
+	check.OK(t, save(through.URL))
+	check.Equal(t, "what comes from there", contents(t, path), "a kernel")
 }
 
 func TestAnAddressIsLookedAt(t *testing.T) {
@@ -415,7 +483,7 @@ func TestWhoeverEndsAFetchSaysWhy(t *testing.T) {
 		}
 	})
 	check.True(t, "it is what they said", errors.Is(err, full))
-	check.True(t, "what came is still there", len(contents(t, path)) > 0 && !fetch.Whole(path))
+	check.True(t, "what came is still there", len(contents(t, path)) > 0 && !fetch.Whole(m.URL, path))
 	err = fetch.New(true).Save(ctx, m.URL, path, func(int64, int64) {})
 	check.True(t, "and nothing new is begun", errors.Is(err, full))
 }

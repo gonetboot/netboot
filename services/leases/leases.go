@@ -18,6 +18,7 @@ package leases
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -43,8 +44,15 @@ const (
 	// offeredFor is how long an address is kept for a machine that was offered it. Firmware can
 	// take its time.
 	offeredFor = 2 * time.Minute
-	// asideFor is how long nobody is given an address that something else answers to.
+	// asideFor is how long nobody is given an address that something else answers to, unless no
+	// other is left.
 	asideFor = 24 * time.Hour
+
+	// knownFor is how long it is on record which address a machine had. One that is away for some
+	// weeks has it again when it comes back.
+	knownFor = 90 * 24 * time.Hour
+	// lapsedFor is the same for an offer that nobody took, and for what was set aside.
+	lapsedFor = 24 * time.Hour
 )
 
 // Service gives them out. It is where services/dhcp has them from.
@@ -100,13 +108,13 @@ func (s *Service) give(
 		if err := db.Alone(tx, models.Lease{}.TableName()); err != nil {
 			return err
 		}
-		if b, err = s.open(tx, a.network); err != nil {
+		if b, err = s.open(tx, a); err != nil {
 			return err
 		}
 		if address, err = find(b, a); err != nil || !address.IsValid() {
 			return err
 		}
-		return b.write(tx, a, address, state, lasts)
+		return b.write(a, address, state, lasts)
 	})
 	if err != nil || !address.IsValid() {
 		return nil, err
@@ -159,6 +167,18 @@ func (s *Service) Decline(ctx context.Context, mac net.HardwareAddr, address net
 			"address", address, "mac", mac.String())
 	}
 	return aside.Error
+}
+
+// Prune forgets who had an address so long ago that it does not matter any more.
+func (s *Service) Prune(ctx context.Context) error {
+	now := db.Now()
+	err := s.db.WithContext(ctx).
+		Where("expires_at < ? OR (expires_at < ? AND state <> ?)", now.Add(-knownFor), now.Add(-lapsedFor), models.LeaseTaken).
+		Delete(&models.Lease{}).Error
+	if err != nil {
+		return fmt.Errorf("forget who had an address long ago: %w", err)
+	}
+	return nil
 }
 
 // about is what is known of a machine that asks. There is none for one that is on no network

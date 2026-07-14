@@ -13,11 +13,21 @@
 
 package fetch
 
-import "time"
+import (
+	"net/http"
+	"net/http/httptest"
+	"time"
+)
 
 // Patience has a client wait for so long, and not for minutes.
 func (c *Client) Patience(silence time.Duration) *Client {
 	c.silence = silence
+	return c
+}
+
+// Trust has a client take the certificate that a server of a test has.
+func (c *Client) Trust(server *httptest.Server) *Client {
+	c.transport.(*http.Transport).TLSClientConfig = server.Client().Transport.(*http.Transport).TLSClientConfig
 	return c
 }
 

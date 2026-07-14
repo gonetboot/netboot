@@ -134,7 +134,7 @@ func TestWhatIsStoppedAtTheVeryEndLeavesNothingEither(t *testing.T) {
 		}
 	}))
 	goOn()
-	for !strings.Contains(strings.Join(h.said(), "\n"), "the database did not keep what became of a system, and is asked again") {
+	for !strings.Contains(strings.Join(h.said(), "\n"), "the database did not answer for a system that is on its way, and is asked again") {
 		time.Sleep(time.Millisecond)
 	}
 	check.Equal(t, "what is here by then", []any{len(h.files()), h.entries()}, []any{2, []string{"Debian 13"}})

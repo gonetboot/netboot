@@ -119,6 +119,27 @@ describe("the media", () => {
     expect(asked(page, ALL)).toBe(before + 1);
   });
 
+  it("say whom one waits for before it takes the place of another", async () => {
+    const waiting = (...waiting_for: string[]): SystemInFull =>
+      systemOf(1, "Rocky Linux 9", {
+        source: "server",
+        from: "rocky-9.6.iso",
+        state: "coming",
+        again: { source: "server", from: "rocky-9.7.iso", by: "ben" },
+        came: 9.8e9,
+        all: 9.8e9,
+        unpacking: true,
+        waiting_for,
+      });
+    const page = await open([waiting("web01")]);
+    expect(words(page, "Rocky Linux 9")).toBe(
+      "Rocky Linux 9 9.8 of 9.8 GB unpacked Waiting for web01 to finish installing from the files that are here now.",
+    );
+    page.server.answers[ALL] = { items: [waiting("web01", "web02", "web03", "web04", "web05")] };
+    await later(1500);
+    expect(words(page, "Rocky Linux 9")).toContain("Waiting for web01, web02, web03 and 2 more to finish installing");
+  });
+
   it("say what can be got, and lead to getting it", async () => {
     const page = await open([DEBIAN]);
     const shop = tile(page, "Get another");
@@ -331,6 +352,11 @@ describe("stopping a system that is on its way", () => {
     [
       { came: 1e6, all: 48e6, unpacking: true, files: 2 },
       "All of it came, and it is being unpacked.",
+      "The one that is here stays Machines go on booting it.",
+    ],
+    [
+      { came: 48e6, all: 48e6, unpacking: true, waiting_for: ["web01", "web02"], files: 2 },
+      "All of it came, and it waits for web01 and web02 to finish installing.",
       "The one that is here stays Machines go on booting it.",
     ],
   ])("says what is lost by it (%#)", async (more, says, machines) => {

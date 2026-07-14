@@ -25,33 +25,43 @@ import (
 	"github.com/gonetboot/netboot/services/dhcp"
 )
 
-// book is who has which address of a network, at one moment.
+// book is who has which address of a network, at one moment. As a network can have very many, it
+// is only read as far as somebody asks.
 type book struct {
+	tx    *gorm.DB
 	now   time.Time
 	given map[netip.Addr]models.Lease // also those whose time is over
 	kept  map[netip.Addr]bool         // are somebody's own, and so are given to nobody who asks
 }
 
-func (s *Service) open(tx *gorm.DB, on *models.Network) (*book, error) {
-	b := &book{now: db.Now(), given: map[netip.Addr]models.Lease{}, kept: map[netip.Addr]bool{on.Gateway.Addr: true}}
+// open reads all that there is to know of the addresses that a machine is given before any
+// other: its own, the one that it had, and the one that it asks for.
+func (s *Service) open(tx *gorm.DB, a *asker) (*book, error) {
+	b := &book{tx: tx, now: db.Now(), given: map[netip.Addr]models.Lease{}, kept: map[netip.Addr]bool{a.network.Gateway.Addr: true}}
 	for _, addr := range s.own() {
 		b.kept[addr] = true
 	}
-	var machines []models.IP
-	if err := tx.Model(&models.Interface{}).Where("address IS NOT NULL").Pluck("address", &machines).Error; err != nil {
-		return nil, err
-	}
-	for _, addr := range machines {
-		b.kept[addr.Addr] = true
-	}
+	first := []models.IP{{Addr: a.own()}, {Addr: a.Wants}}
 	var leases []models.Lease
-	if err := tx.Where("network_id = ?", on.ID).Find(&leases).Error; err != nil {
+	err := tx.Where("(network_id = ? AND mac = ?) OR (network_id = ? AND address IN ?)", a.network.ID, a.mac, a.network.ID, first).Find(&leases).Error
+	if err != nil {
 		return nil, err
 	}
 	for _, lease := range leases {
 		b.given[lease.Address.Addr] = lease
+		first = append(first, lease.Address)
 	}
-	return b, nil
+	return b, b.keep("address IN ?", first)
+}
+
+// keep reads which addresses machines have as their own.
+func (b *book) keep(which string, values ...any) error {
+	var machines []models.IP
+	err := b.tx.Model(&models.Interface{}).Where(which, values...).Pluck("address", &machines).Error
+	for _, addr := range machines {
+		b.kept[addr.Addr] = true
+	}
+	return err
 }
 
 // had is the address that a machine was given last.
@@ -71,8 +81,8 @@ func (b *book) free(a *asker, addr netip.Addr) bool {
 }
 
 // choose is the address that a machine is offered, if there is one for it. In this order: its
-// own, the one that it had, the one that it asks for, one that nobody has had, and last the one
-// whose time ran out longest ago.
+// own, the one that it had, the one that it asks for, one that nobody has had, the one whose
+// time ran out longest ago, and last the one that was set aside longest ago.
 func (b *book) choose(a *asker) (netip.Addr, error) {
 	if own := a.own(); own.IsValid() {
 		return own, nil
@@ -82,20 +92,45 @@ func (b *book) choose(a *asker) (netip.Addr, error) {
 			return addr, nil
 		}
 	}
-	var oldest netip.Addr
-	for addr := a.network.RangeFrom.Addr; a.network.InRange(addr); addr = addr.Next() {
-		if !b.free(a, addr) {
-			continue
-		}
-		lease, given := b.given[addr]
-		if !given {
+	return b.another(a.network)
+}
+
+// another is an address of the range that nobody has had, or else one that is nobody's now.
+func (b *book) another(on *models.Network) (netip.Addr, error) {
+	if !on.GivesOut() {
+		return netip.Addr{}, nil
+	}
+	if err := b.keep("address IS NOT NULL"); err != nil {
+		return netip.Addr{}, err
+	}
+	// These are the addresses of all networks. An index has them together, and does not say which
+	// are of this one, so that would take far longer to find out.
+	var had, over []models.IP
+	if err := b.tx.Model(&models.Lease{}).Pluck("address", &had).Error; err != nil {
+		return netip.Addr{}, err
+	}
+	known := make(map[netip.Addr]bool, len(had))
+	for _, addr := range had {
+		known[addr.Addr] = true
+	}
+	for addr := on.RangeFrom.Addr; on.InRange(addr); addr = addr.Next() {
+		if !known[addr] && !b.kept[addr] {
 			return addr, nil
 		}
-		if !oldest.IsValid() || lease.ExpiresAt.Before(b.given[oldest].ExpiresAt) {
-			oldest = addr
+	}
+	// What was set aside comes last, as its time is yet to run out. What answered to it may have
+	// gone since, and a machine that still finds it there says so.
+	err := b.tx.Model(&models.Lease{}).Where("network_id = ? AND (expires_at <= ? OR state = ?)", on.ID, b.now, models.LeaseAside).
+		Order("expires_at, id").Pluck("address", &over).Error
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	for _, addr := range over {
+		if on.InRange(addr.Addr) && !b.kept[addr.Addr] {
+			return addr.Addr, nil
 		}
 	}
-	return oldest, nil
+	return netip.Addr{}, nil
 }
 
 // allow is the address that a machine wants, if it can have it. It is refused one that is not
@@ -120,11 +155,11 @@ func (b *book) allow(a *asker) (netip.Addr, error) {
 }
 
 // write has a machine have an address, and no other one on this network.
-func (b *book) write(tx *gorm.DB, a *asker, addr netip.Addr, state models.LeaseState, lasts time.Duration) error {
+func (b *book) write(a *asker, addr netip.Addr, state models.LeaseState, lasts time.Duration) error {
 	lease := b.given[addr]
 	if lease.MAC != a.mac {
 		// It takes the place of what the machine had before, and of whoever had the address.
-		err := tx.Where("network_id = ? AND (mac = ? OR address = ?)", a.network.ID, a.mac, addr.String()).Delete(&models.Lease{}).Error
+		err := b.tx.Where("network_id = ? AND (mac = ? OR address = ?)", a.network.ID, a.mac, addr.String()).Delete(&models.Lease{}).Error
 		if err != nil {
 			return err
 		}
@@ -134,5 +169,5 @@ func (b *book) write(tx *gorm.DB, a *asker, addr netip.Addr, state models.LeaseS
 	}
 	lease.Hostname = cmp.Or(a.Hostname, lease.Hostname)
 	lease.State, lease.ExpiresAt = state, b.now.Add(lasts)
-	return tx.Save(&lease).Error
+	return b.tx.Save(&lease).Error
 }

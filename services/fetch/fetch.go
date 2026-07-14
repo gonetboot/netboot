@@ -126,8 +126,14 @@ func (c *Client) ask(ctx context.Context, method, address string, headers map[st
 	// this server through to.
 	host := request.URL.Hostname()
 	client := http.Client{Transport: c.transport, CheckRedirect: func(next *http.Request, before []*http.Request) error {
+		first, last := before[0].URL, before[len(before)-1].URL
 		if len(before) >= mostRedirects {
-			return apierr.Unavailable("%s sends from one address to the next, and never to the file.", before[0].URL.Hostname())
+			return apierr.Unavailable("%s sends from one address to the next, and never to the file.", first.Hostname())
+		}
+		// Nothing but HTTPS vouches for a file, because none is compared with a checksum.
+		if first.Scheme == "https" && next.URL.Scheme != "https" {
+			return apierr.Unavailable("%s sends on to %s://%s, which is not encrypted: anybody on the way could change the file.",
+				last.Hostname(), next.URL.Scheme, next.URL.Hostname())
 		}
 		host = next.URL.Hostname()
 		return nil

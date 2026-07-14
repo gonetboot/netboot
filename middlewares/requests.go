@@ -33,6 +33,13 @@ import (
 // requestIDHeader is where a request's number is read from and sent back in.
 const requestIDHeader = "X-Request-ID"
 
+// How much of its method and its path is in the log, in bytes. No method that there is has more
+// letters, and hardly any file that a machine fetches.
+const (
+	longestMethod = 20
+	longestPath   = 500
+)
+
 // Begin gives every request a number and a logger that puts it on each line.
 //
 // A number the request came with is kept, so that what was begun at a proxy can be followed
@@ -44,7 +51,10 @@ func Begin(log *slog.Logger) gin.HandlerFunc {
 			id = rand.Text()
 		}
 		c.Header(requestIDHeader, id)
-		response.Begin(c, id, log.With("method", c.Request.Method, "path", machines.ReplaceAllString(c.Request.URL.Path, "$1…")))
+		response.Begin(c, id, log.With(
+			"method", response.Cut(c.Request.Method, longestMethod),
+			"path", response.Cut(machines.ReplaceAllString(c.Request.URL.Path, "$1…"), longestPath),
+		))
 		c.Next()
 	}
 }

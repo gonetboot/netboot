@@ -14,18 +14,24 @@
 package media_test
 
 import (
+	"cmp"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/media"
+	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/disc"
 	"github.com/gonetboot/netboot/testsupport/seed"
@@ -284,6 +290,169 @@ func TestAnImageComesFromAnAddress(t *testing.T) {
 	check.Equal(t, "how much it says that is", wrong.Came, int64(0))
 }
 
+// The next image can keep its kernel somewhere else. Machines are still told to load it from where
+// it was.
+func TestWhatBootEntriesLoadHasToBeInTheNextOne(t *testing.T) {
+	h := start(t)
+	got := h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: h.byHand("dvd.iso", disc.Linux.Image(debianDVD))})
+	h.is(got, models.MediaReady, "")
+	first := h.files()
+	next := h.byHand("small.iso", disc.Linux.Image(texts{
+		".disk/info": `Debian GNU/Linux 13.2.0 "Trixie" - Official amd64 NETINST`, "linux": "a newer kernel", "initrd.gz": "a newer initrd",
+	}))
+	const here, elsewhere = "/media/debian-13-x86_64/", "http://10.20.0.9/linux"
+	for _, c := range []struct {
+		entry models.BootEntry
+		lacks string
+	}{
+		{h.entry(got.EntryID), "install.amd/vmlinuz"},
+		{models.BootEntry{Kernel: elsewhere, Initrds: []string{here + "initrd.gz", "/media/Debian-13-x86_64/Install.amd/initrd%2Egz"}}, "Install.amd/initrd.gz"},
+		{models.BootEntry{Image: here + "image.iso"}, "image.iso"},
+		{models.BootEntry{Files: texts{"bcd": here + "boot/bcd", "boot.wim": elsewhere}}, "boot/bcd"},
+		{models.BootEntry{Kernel: here + "linux", Cmdline: "repo=/media/another/repo,disc=" + here + "disc.cpio quiet"}, "disc.cpio"},
+		{models.BootEntry{Script: "#!ipxe\nkernel " + here + "linux\ninitrd {{ base_url }}" + here + "install.amd/initrd.gz?of=web01\nboot\n"}, "install.amd/initrd.gz"},
+		{models.BootEntry{Kernel: here + "LINUX", Initrds: []string{here + "initrd%2Egz"}, Cmdline: "repo={{ base_url }}" + here + " not=" + here + "yet"}, ""},
+	} {
+		check.OK(t, h.db.Model(&models.BootEntry{ID: *got.EntryID}).Select("kernel", "initrds", "cmdline", "image", "files", "script").Updates(c.entry).Error)
+		check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+		now := h.ended(got.ID)
+		if c.lacks != "" {
+			h.is(now, models.MediaFailed, "The boot entry Debian 13 loads "+here+c.lacks+", and what came has no such file. Change the boot entry first.")
+			check.Equal(t, "what machines can fetch", h.files(), first)
+			check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
+			continue
+		}
+		h.is(now, models.MediaReady, "")
+		check.Equal(t, "what machines load then", h.files()["debian-13-x86_64/linux"], "a newer kernel")
+	}
+	check.Equal(t, "what they can boot", h.entries(), []string{"Debian 13"})
+}
+
+// An installer fetches its packages for as long as it takes, and the next image has others.
+func TestMachinesFinishInstallingFromTheImageThatTheyBeganWith(t *testing.T) {
+	h := start(t)
+	got := h.got(media.Want{System: "rocky", Version: "9", Arch: models.ArchX8664, From: h.byHand("rocky-9.6.iso", disc.Linux.Image(rockyDVD))})
+	h.is(got, models.MediaReady, "")
+	first, second := h.files(), maps.Clone(rockyDVD)
+	second["BaseOS/repodata/repomd.xml"] = "newer packages"
+	next := h.byHand("rocky-9.7.iso", disc.Linux.Image(second))
+	menu := seed.Entry(t, h.db, "A menu", func(e *models.BootEntry) {
+		e.Kernel, e.Method, e.Script = "", models.MethodScript, "#!ipxe\nkernel {{ base_url }}/media/rocky-9-x86_64/images/pxeboot/vmlinuz\n"
+	})
+	web10, web9 := h.installs("web10", *got.EntryID), h.installs("web9", menu.ID)
+	h.installs("web11", seed.Entry(t, h.db, "Another system").ID)
+	// Nothing has been heard of this one for hours.
+	h.installs("web12", *got.EntryID, func(i *models.Install) { i.StartedAt = i.StartedAt.Add(-3 * time.Hour) })
+
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+	now := h.waits(got.ID, "web9", "web10")
+	h.is(now, models.MediaComing, "")
+	check.Equal(t, "how long that takes", now.Progress.Left, time.Duration(0))
+	check.Equal(t, "what machines can fetch meanwhile", h.files(), first)
+	check.Code(t, h.Delete(h.as("alice"), got.ID), apierr.CodeInUse)
+	web9()
+	h.waits(got.ID, "web10")
+
+	// Somebody can leave it at what is here.
+	check.OK(t, h.Cancel(h.as("alice"), got.ID))
+	now = h.now(got.ID)
+	h.is(now, models.MediaReady, "")
+	check.Equal(t, "it is as it was", []any{now.Origin.From, now.Again, h.files(), h.onItsWay()},
+		[]any{"rocky-9.6.iso", (*models.Origin)(nil), first, texts{}})
+
+	// What the boot entries load can change while it waits.
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+	h.waits(got.ID, "web10")
+	own := seed.Entry(t, h.db, "Our Rocky", boots("/media/rocky-9-x86_64/our/vmlinuz"))
+	h.is(h.ended(got.ID), models.MediaFailed,
+		"The boot entry Our Rocky loads /media/rocky-9-x86_64/our/vmlinuz, and what came has no such file. Change the boot entry first.")
+	check.OK(t, h.db.Delete(own).Error)
+
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+	h.waits(got.ID, "web10")
+	web10()
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "what machines can fetch then", h.files()["rocky-9-x86_64/BaseOS/repodata/repomd.xml"], "newer packages")
+	check.Contains(t, strings.Join(h.said(), "\n"),
+		`a system waits until machines are done that install from what is here of it system="Rocky Linux 9" machines="web9 and web10"`)
+}
+
+func TestNothingIsReplacedWhileNobodyCanSayWhoInstalls(t *testing.T) {
+	h := start(t)
+	var away atomic.Bool
+	check.OK(t, h.db.Callback().Query().Before("*").Register("test:away", func(tx *gorm.DB) {
+		if away.Load() && tx.Statement.Table == "machines" {
+			_ = tx.AddError(testsupport.ErrDatabase)
+		}
+	}))
+	image := h.byHand("tool.iso", []byte("the first"))
+	got := h.got(media.Want{System: "other", Name: "A tool", Version: "1", Icon: "memory", Arch: models.ArchX8664, From: image})
+	h.is(got, models.MediaReady, "")
+	h.byHand("tool.iso", []byte("the second"))
+	done := h.installs("web01", *got.EntryID)
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.waits(got.ID, "web01")
+
+	away.Store(true)
+	for !strings.Contains(strings.Join(h.said(), "\n"), "the database did not answer for a system that is on its way, and is asked again") {
+		time.Sleep(time.Millisecond)
+	}
+	check.Equal(t, "what machines can fetch meanwhile", h.files(), texts{"a-tool-1-x86_64/image.iso": "the first"})
+	away.Store(false)
+	h.waits(got.ID, "web01")
+	done()
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "what they can fetch then", h.files(), texts{"a-tool-1-x86_64/image.iso": "the second"})
+}
+
+// What a system from its mirror has here is only what a machine starts from. It has that in a few
+// seconds.
+func TestNobodyIsWaitedForWhoStartedFromTheFilesOfAMirror(t *testing.T) {
+	h := start(t)
+	got := h.got(debian)
+	h.installs("web01", *got.EntryID)
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.is(h.ended(got.ID), models.MediaReady, "")
+}
+
+// A large image does not come twice because of something that it has nothing to do with.
+func TestAnImageIsKeptUntilTheSystemIsHere(t *testing.T) {
+	h := start(t)
+	h.mirror.files["/files/ubuntu.iso"] = string(disc.Linux.Image(ubuntuServer))
+	own := seed.Entry(t, h.db, "Our Ubuntu", boots("/media/ubuntu-24.04-x86_64/casper/hwe-vmlinuz"))
+	from := media.From{Source: models.MediaAddress, What: h.mirror.URL + "/files/ubuntu.iso"}
+	got := h.got(media.Want{System: "ubuntu", Version: "24.04", Arch: models.ArchX8664, From: from})
+	check.Equal(t, "how it is at first", got.State, models.MediaFailed)
+
+	check.OK(t, h.db.Model(own).Update("kernel", "/media/ubuntu-24.04-x86_64/casper/vmlinuz").Error)
+	h.mirror.change(func() {})
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "nobody is asked for it again", h.mirror.requests(), []string(nil))
+	check.Equal(t, "what machines install from", h.files()["ubuntu-24.04-x86_64/image.iso"], h.mirror.files["/files/ubuntu.iso"])
+	check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
+}
+
+// What came from one address is kept when something else goes wrong, and is not what somebody
+// means who gives another.
+func TestAnotherAddressIsAsked(t *testing.T) {
+	h := start(t)
+	arm := texts{".disk/info": `Debian GNU/Linux 13.1.0 "Trixie" - Official arm64 DVD`, "install.a64/vmlinuz": "a kernel for Arm", "install.a64/initrd.gz": "an initrd"}
+	h.mirror.files["/files/arm64.iso"], h.mirror.files["/files/amd64.iso"] = string(disc.Linux.Image(arm)), string(disc.Linux.Image(debianDVD))
+	at := func(name string) media.From {
+		return media.From{Source: models.MediaAddress, What: h.mirror.URL + "/files/" + name}
+	}
+	h.is(h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchAArch64, From: at("arm64.iso")}), models.MediaReady, "")
+	got := h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: at("arm64.iso")})
+	h.is(got, models.MediaFailed, "This image is for aarch64, and Debian 13 (aarch64) is here already, or on its way.")
+
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, new(at("amd64.iso"))))
+	got = h.ended(got.ID)
+	h.is(got, models.MediaReady, "")
+	check.Equal(t, "what machines boot", h.files()["debian-13-x86_64/install.amd/vmlinuz"], "a kernel")
+	check.Equal(t, "where it says that is from", got.Origin.From, h.mirror.URL+"/files/amd64.iso")
+}
+
 // sending is an image that somebody uploads, a part at a time.
 type sending struct {
 	parts chan []byte
@@ -337,6 +506,12 @@ func TestAnImageIsUploaded(t *testing.T) {
 	added := h.announce(media.Want{System: "rocky", Version: "9", Arch: models.ArchX8664}, `C:\Users\alice\rocky.iso`, len(image))
 	check.Equal(t, "where it is from", added.Origin, models.Origin{Source: models.MediaUpload, From: "rocky.iso", By: "alice"})
 	check.Equal(t, "how much there is", *added.Progress, media.Progress{All: int64(len(image))})
+	answered, first := make(chan struct{}), ""
+	h.Store.Flush(func(folder string) error {
+		<-answered // Whoever sends it need not wait for the disk.
+		first = cmp.Or(first, filepath.Base(folder))
+		return nil
+	})
 
 	body, sent := newSending(), make(chan error, 1)
 	go func() { sent <- h.Receive(h.as("alice"), added.ID, int64(len(image)), body) }()
@@ -347,8 +522,10 @@ func TestAnImageIsUploaded(t *testing.T) {
 	body.parts <- image[6000:]
 	close(body.parts)
 	check.OK(t, <-sent)
+	close(answered)
 	got := h.ended(added.ID)
 	h.is(got, models.MediaReady, "")
+	check.Equal(t, "what the disk has before anything is made of it", first, "came")
 	check.Equal(t, "what is here", len(h.files()), len(rockyDVD))
 	check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
 }

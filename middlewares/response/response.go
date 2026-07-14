@@ -21,6 +21,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -79,15 +80,18 @@ func notNil[T any](items []T) []T {
 	return items
 }
 
+// longestError is how much of an error is in the log, in bytes. Many repeat what was asked for.
+const longestError = 1000
+
 // Reason is what went wrong, to a client. One that is not for clients to know goes to the
 // log, with the number of the request that the client is given. Why a request was refused is
 // on the line that it has in the log anyway.
 func Reason(c *gin.Context, err error) *apierr.Error {
-	e := forClient(err)
+	e, said := forClient(err), Cut(err.Error(), longestError)
 	if e.Code == apierr.CodeInternal {
-		Logger(c).Error("request failed", "error", err)
+		Logger(c).Error("request failed", "error", said)
 	} else {
-		Note(c, "error", err)
+		Note(c, "error", said)
 	}
 	return e
 }
@@ -132,6 +136,15 @@ const (
 func Begin(c *gin.Context, id string, log *slog.Logger) {
 	c.Set(keyRequestID, id)
 	c.Set(keyLogger, log.With("request_id", id))
+}
+
+// Cut is as many bytes of a text as are worth a place in the log. Whoever sends a request can
+// make what is in it as long as they like, and there would be room for nothing else.
+func Cut(text string, longest int) string {
+	if len(text) <= longest {
+		return text
+	}
+	return strings.ToValidUTF8(text[:longest], "") + "…"
 }
 
 // Note puts something on every line that a request has in the log from here on.

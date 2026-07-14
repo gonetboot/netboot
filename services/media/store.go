@@ -47,7 +47,8 @@ type Store struct {
 	tree     images.Tree
 	swapping sync.RWMutex // held while one folder takes the place of another
 
-	room func(folder string) (free, all int64, err error)
+	room  func(folder string) (free, all int64, err error)
+	flush func(folder string) error
 }
 
 // OpenStore makes the folders that are not there. byHand is where images are put by hand, if
@@ -61,7 +62,7 @@ func OpenStore(data, byHand string) (*Store, error) {
 	s := &Store{
 		Data: data, Media: filepath.Join(data, "media"), ByHand: filepath.Join(data, "iso"),
 		incoming: filepath.Join(data, "incoming"),
-		room:     room,
+		room:     room, flush: flush,
 	}
 	folders := []string{s.Media, s.incoming, s.ByHand}
 	if byHand != "" {
@@ -89,6 +90,16 @@ func (s *Store) Open(name string) (*os.File, error) {
 		return nil, err
 	}
 	return file.(*os.File), nil // The tree is a folder, which has nothing else.
+}
+
+// hands reports whether machines can fetch a file of a system.
+func (s *Store) hands(slug, name string) bool {
+	file, err := s.Open(slug + "/" + name)
+	if err != nil {
+		return false
+	}
+	_ = file.Close()
+	return true
 }
 
 // Editions is what the image of Windows can install that a file is of. The file is one as a
@@ -247,16 +258,25 @@ func (s *Store) sweep(but []uint64) error {
 	return err
 }
 
-// moveAll moves files from one folder to another. Each takes the place of one of its name, and
-// what else is there stays.
-func moveAll(names []string, from, to string) error {
+// place gives files of one folder their place in another. Each takes that of one of its name,
+// and what else is there stays.
+func place(names []string, from, to string, how func(from, to string) error) error {
 	for _, name := range names {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(to, name)), 0o750); err != nil {
 			return err
 		}
-		if err := os.Rename(filepath.Join(from, name), filepath.Join(to, name)); err != nil {
+		if err := how(filepath.Join(from, name), filepath.Join(to, name)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// lend has a file be at another place as well. So it is still where it came to if nothing comes
+// of the rest, and does not have to come again. A disk that cannot do that has it moved.
+func lend(from, to string) error {
+	if os.Link(from, to) == nil {
+		return nil
+	}
+	return os.Rename(from, to)
 }

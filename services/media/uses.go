@@ -16,6 +16,7 @@ package media
 import (
 	"context"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,16 +33,20 @@ import (
 type use struct {
 	id   uint64
 	name string
-	// boots is set when its files are what it loads. Otherwise it only mentions them, as a
-	// script does that lets somebody choose from several systems.
-	boots bool
+	// loads is the files of that system that it starts from, and mentions what its command line
+	// and its script have of it. Not all of that needs to be a file.
+	loads, mentions []string
 }
+
+// boots reports whether it is made for that system. One that only mentions it may be a script
+// that lets somebody choose from several.
+func (u use) boots() bool { return u.loads != nil }
 
 type usedBy []use // the oldest first
 
 // mentioned finds what is of this server in a command line and in a script. What has a host
 // before it is somebody else's.
-var mentioned = regexp.MustCompile(`(?:^|[\s"'=}])` + at + `([A-Za-z0-9._-]+)`)
+var mentioned = regexp.MustCompile(`(?:^|[\s"'=}])` + at + `([A-Za-z0-9._-]+)([^\s"'=}]*)`)
 
 // uses is all boot entries that have something of a system here, by the slug of that.
 func (s *Service) uses(ctx context.Context) (map[string]usedBy, error) {
@@ -56,23 +61,42 @@ func uses(tx *gorm.DB) (map[string]usedBy, error) {
 	}
 	uses := map[string]usedBy{}
 	for _, e := range all {
-		found := map[string]bool{} // each slug, and whether its files are loaded
+		found := map[string]*use{} // by the slug
+		of := func(slug string) *use {
+			slug = strings.ToLower(slug)
+			if found[slug] == nil {
+				found[slug] = &use{id: e.ID, name: e.Name}
+			}
+			return found[slug]
+		}
 		for _, text := range []string{e.Cmdline, e.Script} {
 			for _, match := range mentioned.FindAllStringSubmatch(text, -1) {
-				found[strings.ToLower(match[1])] = false
+				one := of(match[1])
+				one.mentions = append(one.mentions, within(match[2]))
 			}
 		}
-		for _, file := range slices.Concat([]string{e.Kernel, e.Image}, e.Initrds, slices.Collect(maps.Values(e.Files))) {
+		for _, file := range slices.Concat([]string{e.Kernel, e.Image}, e.Initrds, slices.Sorted(maps.Values(e.Files))) {
 			if name, here := strings.CutPrefix(file, at); here {
-				slug, _, _ := strings.Cut(name, "/")
-				found[strings.ToLower(slug)] = true
+				slug, name, _ := strings.Cut(name, "/")
+				one := of(slug)
+				one.loads = append(one.loads, within(name))
 			}
 		}
-		for slug, loaded := range found {
-			uses[slug] = append(uses[slug], use{id: e.ID, name: e.Name, boots: loaded})
+		for slug, one := range found {
+			uses[slug] = append(uses[slug], *one)
 		}
 	}
 	return uses, nil
+}
+
+// within is what a file is called in the folder of its system that machines ask for at the end
+// of an address.
+func within(address string) string {
+	name, _, _ := strings.Cut(address, "?")
+	if plain, err := url.PathUnescape(name); err == nil {
+		name = plain
+	}
+	return strings.Trim(name, "/")
 }
 
 // Missing is a system whose files boot entries load, and that is not here.
@@ -98,7 +122,7 @@ func MissingFor(tx *gorm.DB, known *catalogue.Catalogue) ([]Missing, error) {
 	for _, slug := range slices.Sorted(maps.Keys(used)) {
 		one := Missing{Slug: slug}
 		for _, by := range used[slug] {
-			if by.boots {
+			if by.boots() {
 				one.Entries = append(one.Entries, by.name)
 			}
 		}
@@ -138,7 +162,7 @@ func (u usedBy) ids() []uint64 { return append(u.those(true), u.those(false)...)
 func (u usedBy) those(boots bool) []uint64 {
 	var ids []uint64
 	for _, one := range u {
-		if one.boots == boots {
+		if one.boots() == boots {
 			ids = append(ids, one.id)
 		}
 	}

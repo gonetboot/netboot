@@ -15,14 +15,19 @@ package media_test
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
@@ -62,6 +67,40 @@ func TestWhatWasOnItsWayGoesOnAfterAStop(t *testing.T) {
 	check.Equal(t, "whose it is", h.now(added.ID).Origin.By, "alice")
 	check.Equal(t, "what nobody waits for is deleted", h.onItsWay(), texts{})
 	stop()
+}
+
+// A page says that a system is here a moment before all that it came with is put away.
+func TestWhatIsGotAgainAtOnceIsLeftAloneByTheLastTime(t *testing.T) {
+	h := start(t)
+	here, rest := make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	check.OK(t, h.db.Callback().Update().After("*").Register("test:here", func(tx *gorm.DB) {
+		if row, ok := tx.Statement.Dest.(*models.Media); ok && row.State == models.MediaReady {
+			first.Do(func() {
+				close(here)
+				<-rest
+			})
+		}
+	}))
+	added := check.Must[*media.System](t)(h.Add(h.as("alice"), debian))
+	<-here
+	halfway, goOn := h.mirror.holds()
+	again := make(chan error, 1)
+	go func() {
+		_, err := h.Again(h.as("ben"), added.ID, nil)
+		again <- err
+	}()
+	for h.now(added.ID).State != models.MediaComing {
+		time.Sleep(time.Millisecond)
+	}
+	close(rest)
+	halfway()
+	check.OK(t, <-again)
+	goOn()
+	got := h.ended(added.ID)
+	h.is(got, models.MediaReady, "")
+	check.Equal(t, "who got it in the end", got.Origin.By, "ben")
+	check.Equal(t, "what machines can fetch", len(h.files()), 2)
 }
 
 // row has the database say of a system that it is on its way.
@@ -151,6 +190,43 @@ func TestAnUploadDoesNotOutliveAStop(t *testing.T) {
 	stop()
 }
 
+// The server can stop while an image waits for machines that install. Nobody has to send it again
+// after that.
+func TestWhatWaitsForMachinesGoesOnAfterAStop(t *testing.T) {
+	h := start(t)
+	stop := h.runs()
+	image := string(disc.Linux.Image(ubuntuServer))
+	got := h.got(media.Want{System: "ubuntu", Version: "24.04", Arch: models.ArchX8664, From: h.byHand("ubuntu.iso", []byte(image))})
+	h.is(got, models.MediaReady, "")
+	done := h.installs("web01", *got.EntryID)
+
+	newer := maps.Clone(ubuntuServer)
+	newer["casper/a.squashfs"] = "the rest, but newer"
+	next := string(disc.Linux.Image(newer))
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &media.From{Source: models.MediaUpload, What: "newer.iso", Bytes: int64(len(next))}))
+	body := newSending()
+	go func() {
+		body.parts <- []byte(next)
+		close(body.parts)
+	}()
+	check.OK(t, h.Receive(h.as("alice"), got.ID, int64(len(next)), body))
+	h.waits(got.ID, "web01")
+	stop()
+	h.is(h.now(got.ID), models.MediaComing, "")
+	check.Equal(t, "what machines install from", h.files()["ubuntu-24.04-x86_64/image.iso"], image)
+
+	h.reload()
+	stop = h.runs()
+	for h.now(got.ID).Progress.WaitingFor == nil {
+		time.Sleep(time.Millisecond)
+	}
+	done()
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "what they install from then", h.files()["ubuntu-24.04-x86_64/image.iso"], next)
+	check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
+	stop()
+}
+
 func TestThereHasToBeRoomOnTheDisk(t *testing.T) {
 	h := start(t)
 	const gb = 1_000_000_000
@@ -196,7 +272,7 @@ func TestADiskThatGetsFullIsSaidAndWhatCameIsKept(t *testing.T) {
 	image := filepath.Join(h.incoming(got.ID), "came", "image")
 	h.mirror.change(func() { h.mirror.cut = 0 })
 	h.Store.Room(func(string) (int64, int64, error) {
-		if fetch.Whole(image) {
+		if fetch.Whole(rocky.From.What, image) {
 			return 0, 1, nil
 		}
 		return 10 * size, 1, nil
@@ -217,6 +293,46 @@ func TestADiskThatGetsFullIsSaidAndWhatCameIsKept(t *testing.T) {
 	h.is(h.ended(got.ID), models.MediaReady, "")
 	check.Equal(t, "nobody is asked for it again", h.mirror.requests(), []string(nil))
 	check.Equal(t, "how much is taken by what is here", check.Must[int64](t)(h.Taken(t.Context())), h.now(got.ID).Bytes)
+}
+
+// The power can fail as soon as a page says that something is here. What is only in the memory
+// then is lost, and nobody finds that out before a machine does.
+func TestWhatIsHereIsOnTheDisk(t *testing.T) {
+	h := start(t)
+	var asked []string
+	var written []texts
+	var disk error
+	h.Store.Flush(func(folder string) error {
+		asked, written = append(asked, check.Must[string](t)(filepath.Rel(h.data, folder))), append(written, below(t, folder))
+		var coming int64
+		check.OK(t, h.db.Model(&models.Media{}).Where("state = ?", models.MediaComing).Count(&coming).Error)
+		check.Equal(t, "how many are not here until then", coming, int64(1))
+		return disk
+	})
+	got := h.got(debian)
+	h.is(got, models.MediaReady, "")
+	all := texts{"boot/vmlinuz": kernel, "boot/initrd.gz": initrd}
+	check.Equal(t, "what the disk has by then", written, []texts{all, all})
+	check.Equal(t, "at first, and in the end", asked, []string{filepath.Join("incoming", strconv.FormatUint(got.ID, 10), "made"), filepath.Join("media", got.Slug)})
+
+	written = nil
+	h.Wait(check.Must[*media.System](t)(h.AddBootloaders(h.as("alice"))).ID)
+	all = texts{"undionly.kpxe": "for a BIOS", "snponly.efi": "for UEFI", "wimboot": "for Windows"}
+	check.Equal(t, "it has the bootloaders too", written, []texts{all, all})
+
+	h.mirror.change(func() { h.mirror.files["/debian/amd64/linux"] = "a newer kernel" })
+	disk = errors.New("an I/O error")
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.is(h.ended(got.ID), models.MediaFailed, "Something went wrong on this server. Its log says what.")
+	check.Equal(t, "what machines boot still", h.files()["debian-13-x86_64/boot/vmlinuz"], kernel)
+}
+
+func TestTheDiskSaysWhatItCouldNotWriteDown(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	put(t, folder, texts{"a/b/kernel": "a kernel", "initrd": "an initrd"})
+	check.OK(t, media.WriteDown(folder))
+	check.True(t, "a folder that is not there", media.WriteDown(filepath.Join(folder, "none")) != nil)
 }
 
 func TestTheDiskSaysThatItIsFull(t *testing.T) {

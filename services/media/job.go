@@ -50,6 +50,7 @@ type job struct {
 	came, all int64
 	unpacking *Progress
 	pace      pace
+	waits     []string
 }
 
 func (j *job) from() models.MediaSource { return j.media.Coming().Source }
@@ -77,6 +78,13 @@ func (j *job) unpack(came, all int64) {
 	j.pace.add(time.Now(), came)
 }
 
+// waitFor says which machines have to be done first, once all of it came.
+func (j *job) waitFor(machines []string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.waits = machines
+}
+
 func (j *job) progress() *Progress {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -85,6 +93,7 @@ func (j *job) progress() *Progress {
 		p = *j.unpacking
 	}
 	p.Left = j.pace.left(time.Now(), p.Came, p.All)
+	p.WaitingFor = j.waits
 	return &p
 }
 
@@ -176,15 +185,15 @@ func reason(err error) string {
 	}
 }
 
-// insist has the database keep something, and asks again for as long as it cannot. What came
-// in an hour is not to be lost because the database was away for a minute.
-func (s *Service) insist(j *job, keep func(ctx context.Context) error) error {
+// insist asks the database for something, or to keep it, again and again for as long as it cannot.
+// What came in an hour is not to be lost because the database was away for a minute.
+func (s *Service) insist(j *job, ask func(ctx context.Context) error) error {
 	for {
-		err := keep(context.WithoutCancel(j.ctx))
+		err := ask(context.WithoutCancel(j.ctx))
 		if err == nil || apierr.CodeOf(err) != "" {
 			return err
 		}
-		s.Log.WarnContext(j.ctx, "the database did not keep what became of a system, and is asked again", "system", j.media.Name, "error", err)
+		s.Log.WarnContext(j.ctx, "the database did not answer for a system that is on its way, and is asked again", "system", j.media.Name, "error", err)
 		select {
 		case <-j.ctx.Done():
 			return context.Cause(j.ctx)

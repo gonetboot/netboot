@@ -234,6 +234,22 @@ func TestABootEntryThatBootsTheseFilesIsKept(t *testing.T) {
 	check.Equal(t, "what machines can boot", h.entries(), []string{"Our Debian"})
 }
 
+// Boot entries can be here before the system is, out of another server or the hand of somebody.
+func TestABootEntryThatWantsOtherFilesIsNamed(t *testing.T) {
+	h := start(t)
+	own := seed.Entry(t, h.db, "Our Debian", boots("/media/debian-13-x86_64/install.amd/vmlinuz"))
+	got := h.got(debian)
+	h.is(got, models.MediaFailed, "The boot entry Our Debian loads /media/debian-13-x86_64/install.amd/vmlinuz, and what came has no such file. Change the boot entry first.")
+	check.Equal(t, "what is here", []any{h.files(), h.entries()}, []any{texts{}, []string{"Our Debian"}})
+	check.Equal(t, "what is kept of it, each with where it is from", len(h.onItsWay()), 4)
+
+	check.OK(t, h.db.Model(own).Update("kernel", "/media/debian-13-x86_64/boot/vmlinuz").Error)
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	got = h.ended(got.ID)
+	h.is(got, models.MediaReady, "")
+	check.Equal(t, "what boots it", *got.EntryID, own.ID)
+}
+
 func TestABootEntryGetsANameThatIsFree(t *testing.T) {
 	h := start(t)
 	seed.Entry(t, h.db, "debian 13", func(e *models.BootEntry) { e.Kernel = "http://10.20.0.9/media/debian-13-x86_64/vmlinuz" })
