@@ -4,7 +4,7 @@ import type { Arch } from "@/content/methods";
 import type { Bootloaders, Offer, Origin, Release, System } from "@/features/media/api";
 import { amount, amountOf } from "@/utils/bytes";
 import { roughly } from "@/utils/time";
-import { capital, count, listed } from "@/utils/words";
+import { capital, count, listed, some } from "@/utils/words";
 
 // What is said of the systems.
 
@@ -42,9 +42,12 @@ export function howFar({ came, all, unpacking }: System): string {
   return came ? `${amount(came)} so far` : "It has just begun";
 }
 
-// howLong is how long the rest takes, once that can be told.
-export const howLong = ({ seconds_left }: System): string =>
-  seconds_left === null ? "On its way" : `${capital(roughly(seconds_left))} left`;
+// howLong is how long the rest takes, once that can be told, or who has to be done first.
+export function howLong({ seconds_left, waiting_for }: System): string {
+  if (waiting_for.length) return `Waiting for ${toFinish(waiting_for)} from the files that are here now.`;
+  return seconds_left === null ? "On its way" : `${capital(roughly(seconds_left))} left`;
+}
+export const toFinish = (machines: string[]): string => `${some(machines)} to finish installing`;
 
 // percentOf is how much of one that is, or nothing while nobody knows.
 export const percentOf = ({ came, all }: System): number | undefined =>
@@ -57,8 +60,8 @@ export const kept = (system: System): boolean =>
 // stopped is what became of one that did not get here.
 export function stopped(system: System): string {
   if (here(system)) return `Getting ${system.name} again did not work`;
-  const some = system.came > 0 && system.came < system.all;
-  return some ? `${system.name} stopped at ${amountOf(system.came, system.all)}` : `${system.name} is not here`;
+  const partly = system.came > 0 && system.came < system.all;
+  return partly ? `${system.name} stopped at ${amountOf(system.came, system.all)}` : `${system.name} is not here`;
 }
 
 // versionsOf is which versions there are of a system. Of one that is always the newest there is a word for that.

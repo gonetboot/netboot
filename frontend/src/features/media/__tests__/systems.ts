@@ -32,6 +32,7 @@ export function systemOf(id: number, name: string, more: Partial<SystemInFull> =
     all: 48e6,
     unpacking: false,
     seconds_left: null,
+    waiting_for: [],
     started_at: "2000-11-30T20:12:00Z",
     ended_at: "2000-11-30T20:13:00Z",
     boot_entry_id: id,

@@ -6,7 +6,7 @@ import AskWindow, { type Change } from "@/components/AskWindow.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
 import { useAction } from "@/composables/useAction";
 import { cancelSystem, type System } from "@/features/media/api";
-import { here, percentOf } from "@/features/media/words";
+import { here, percentOf, toFinish } from "@/features/media/words";
 import { useToastsStore } from "@/stores/toasts";
 import { useUploadsStore } from "@/stores/uploads";
 import { amount, amountOf } from "@/utils/bytes";
@@ -29,7 +29,8 @@ const { run, busy, error } = useAction(async () => {
 });
 
 const says = computed(() => {
-  const { came, all, unpacking } = props.system;
+  const { came, all, unpacking, waiting_for } = props.system;
+  if (waiting_for.length) return `All of it came, and it waits for ${toFinish(waiting_for)}.`;
   if (unpacking) return "All of it came, and it is being unpacked.";
   if (!came) return "Nothing of it is here yet.";
   return all ? `${amountOf(came, all).replace(" of ", " of its ")} are here.` : `${amount(came)} of it are here.`;
