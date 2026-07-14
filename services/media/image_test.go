@@ -16,6 +16,7 @@ package media_test
 import (
 	"cmp"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -321,6 +322,65 @@ func TestWhatBootEntriesLoadHasToBeInTheNextOne(t *testing.T) {
 		check.Equal(t, "what machines load then", h.files()["debian-13-x86_64/linux"], "a newer kernel")
 	}
 	check.Equal(t, "what they can boot", h.entries(), []string{"Debian 13"})
+}
+
+// An installer fetches its packages for as long as it takes, and the next image has others.
+func TestMachinesFinishInstallingFromTheImageThatTheyBeganWith(t *testing.T) {
+	h := start(t)
+	got := h.got(media.Want{System: "rocky", Version: "9", Arch: models.ArchX8664, From: h.byHand("rocky-9.6.iso", disc.Linux.Image(rockyDVD))})
+	h.is(got, models.MediaReady, "")
+	first, second := h.files(), maps.Clone(rockyDVD)
+	second["BaseOS/repodata/repomd.xml"] = "newer packages"
+	next := h.byHand("rocky-9.7.iso", disc.Linux.Image(second))
+	menu := seed.Entry(t, h.db, "A menu", func(e *models.BootEntry) {
+		e.Kernel, e.Method, e.Script = "", models.MethodScript, "#!ipxe\nkernel {{ base_url }}/media/rocky-9-x86_64/images/pxeboot/vmlinuz\n"
+	})
+	web10, web9 := h.installs("web10", *got.EntryID), h.installs("web9", menu.ID)
+	h.installs("web11", seed.Entry(t, h.db, "Another system").ID)
+	// Nothing has been heard of this one for hours.
+	h.installs("web12", *got.EntryID, func(i *models.Install) { i.StartedAt = i.StartedAt.Add(-3 * time.Hour) })
+
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+	now := h.waits(got.ID, "web9", "web10")
+	h.is(now, models.MediaComing, "")
+	check.Equal(t, "how long that takes", now.Progress.Left, time.Duration(0))
+	check.Equal(t, "what machines can fetch meanwhile", h.files(), first)
+	check.Code(t, h.Delete(h.as("alice"), got.ID), apierr.CodeInUse)
+	web9()
+	h.waits(got.ID, "web10")
+
+	// Somebody can leave it at what is here.
+	check.OK(t, h.Cancel(h.as("alice"), got.ID))
+	now = h.now(got.ID)
+	h.is(now, models.MediaReady, "")
+	check.Equal(t, "it is as it was", []any{now.Origin.From, now.Again, h.files(), h.onItsWay()},
+		[]any{"rocky-9.6.iso", (*models.Origin)(nil), first, texts{}})
+
+	// What the boot entries load can change while it waits.
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+	h.waits(got.ID, "web10")
+	own := seed.Entry(t, h.db, "Our Rocky", boots("/media/rocky-9-x86_64/our/vmlinuz"))
+	h.is(h.ended(got.ID), models.MediaFailed,
+		"The boot entry Our Rocky loads /media/rocky-9-x86_64/our/vmlinuz, and what came has no such file. Change the boot entry first.")
+	check.OK(t, h.db.Delete(own).Error)
+
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
+	h.waits(got.ID, "web10")
+	web10()
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "what machines can fetch then", h.files()["rocky-9-x86_64/BaseOS/repodata/repomd.xml"], "newer packages")
+	check.Contains(t, strings.Join(h.said(), "\n"),
+		`a system waits until machines are done that install from what is here of it system="Rocky Linux 9" machines="web9 and web10"`)
+}
+
+// What a system from its mirror has here is only what a machine starts from. It has that in a few
+// seconds.
+func TestNobodyIsWaitedForWhoStartedFromTheFilesOfAMirror(t *testing.T) {
+	h := start(t)
+	got := h.got(debian)
+	h.installs("web01", *got.EntryID)
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.is(h.ended(got.ID), models.MediaReady, "")
 }
 
 // A large image does not come twice because of something that it has nothing to do with.

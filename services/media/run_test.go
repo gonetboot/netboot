@@ -15,6 +15,7 @@ package media_test
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -186,6 +187,43 @@ func TestAnUploadDoesNotOutliveAStop(t *testing.T) {
 		h.Wait(added.ID)
 	}
 	h.is(h.now(added.ID), models.MediaReady, "")
+	stop()
+}
+
+// The server can stop while an image waits for machines that install. Nobody has to send it again
+// after that.
+func TestWhatWaitsForMachinesGoesOnAfterAStop(t *testing.T) {
+	h := start(t)
+	stop := h.runs()
+	image := string(disc.Linux.Image(ubuntuServer))
+	got := h.got(media.Want{System: "ubuntu", Version: "24.04", Arch: models.ArchX8664, From: h.byHand("ubuntu.iso", []byte(image))})
+	h.is(got, models.MediaReady, "")
+	done := h.installs("web01", *got.EntryID)
+
+	newer := maps.Clone(ubuntuServer)
+	newer["casper/a.squashfs"] = "the rest, but newer"
+	next := string(disc.Linux.Image(newer))
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &media.From{Source: models.MediaUpload, What: "newer.iso", Bytes: int64(len(next))}))
+	body := newSending()
+	go func() {
+		body.parts <- []byte(next)
+		close(body.parts)
+	}()
+	check.OK(t, h.Receive(h.as("alice"), got.ID, int64(len(next)), body))
+	h.waits(got.ID, "web01")
+	stop()
+	h.is(h.now(got.ID), models.MediaComing, "")
+	check.Equal(t, "what machines install from", h.files()["ubuntu-24.04-x86_64/image.iso"], image)
+
+	h.reload()
+	stop = h.runs()
+	for h.now(got.ID).Progress.WaitingFor == nil {
+		time.Sleep(time.Millisecond)
+	}
+	done()
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	check.Equal(t, "what they install from then", h.files()["ubuntu-24.04-x86_64/image.iso"], next)
+	check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
 	stop()
 }
 

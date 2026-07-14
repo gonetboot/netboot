@@ -115,7 +115,7 @@ func TestAnOperatorGetsASystemAndRemovesIt(t *testing.T) {
 	check.Equal(t, "what it says in the end", without(got, "id", "from", "started_at", "ended_at", "boot_entry_id"), body{
 		"name": "Debian 13", "slug": "debian-13-x86_64", "system": "debian", "version": "13", "arch": "x86_64", "icon": "debian",
 		"source": "mirror", "by": "alice", "files": 2.0, "bytes": 1400.0, "note": "",
-		"state": "ready", "reason": "", "again": nil, "came": 1400.0, "all": 1400.0, "unpacking": false, "seconds_left": nil,
+		"state": "ready", "reason": "", "again": nil, "came": 1400.0, "all": 1400.0, "unpacking": false, "seconds_left": nil, "waiting_for": list{},
 		"machine_count": 0.0, "machines": list{}, "groups": list{}, "boot_entries": list{body{"id": entry, "name": "Debian 13"}},
 	})
 	operator.Post(at, body{"system": "debian", "version": "13", "arch": "x86_64", "source": "mirror"}).Is(409)
@@ -262,6 +262,36 @@ func TestAnImageIsUploaded(t *testing.T) {
 	check.True(t, "machines get what was sent", bytes.Equal(operator.Get("/media/memtest86-7-x86_64/image.iso").Is(200).Body, image))
 
 	operator.Do("PUT", one+"/image", "once more").Is(409)
+}
+
+func TestTheNextImageWaitsForWhoStillInstallsFromThisOne(t *testing.T) {
+	t.Parallel()
+	server, data := serving(t)
+	operator := server.As(models.RoleOperator)
+	image := filepath.Join(data, "iso", "tool.iso")
+	check.OK(t, os.WriteFile(image, []byte("the first"), 0o600))
+	want := body{"system": "other", "name": "A tool", "version": "1", "arch": "x86_64", "icon": "memory", "source": "server", "from": "tool.iso"}
+	one := fmt.Sprint(at, "/", apptest.Read[body](operator.Post(at, want).Is(202))["id"])
+	got := ended(operator, one)
+	check.Equal(t, "whom it waits for", got["waiting_for"], any(list{}))
+	entry := &models.BootEntry{ID: uint64(got["boot_entry_id"].(float64)), Name: "A tool 1"}
+	for _, name := range []string{"web10", "web9"} {
+		seed.Install(t, server.DB, seed.Machine(t, server.DB, name), entry)
+	}
+
+	check.OK(t, os.WriteFile(image, []byte("the second one"), 0o600))
+	got = apptest.Read[body](operator.Post(one+"/again", body{}).Is(202))
+	for got["state"] == "coming" && len(got["waiting_for"].(list)) == 0 {
+		time.Sleep(time.Millisecond)
+		got = apptest.Read[body](operator.Get(one).Is(200))
+	}
+	check.Equal(t, "what it says meanwhile", []any{got["state"], got["came"], got["all"], got["seconds_left"], got["waiting_for"]},
+		[]any{"coming", 14.0, 14.0, nil, list{"web9", "web10"}})
+	check.Equal(t, "what machines get", string(operator.Get("/media/a-tool-1-x86_64/image.iso").Is(200).Body), "the first")
+	operator.Delete(one).Is(409)
+	operator.Post(one+"/cancel", nil).Is(204)
+	got = apptest.Read[body](operator.Get(one).Is(200))
+	check.Equal(t, "how it is after that", []any{got["state"], got["bytes"], got["waiting_for"]}, []any{"ready", 9.0, list{}})
 }
 
 func TestAnUploadSaysHowLargeItIs(t *testing.T) {

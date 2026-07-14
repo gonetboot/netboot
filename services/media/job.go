@@ -50,6 +50,7 @@ type job struct {
 	came, all int64
 	unpacking *Progress
 	pace      pace
+	waits     []string
 }
 
 func (j *job) from() models.MediaSource { return j.media.Coming().Source }
@@ -77,6 +78,13 @@ func (j *job) unpack(came, all int64) {
 	j.pace.add(time.Now(), came)
 }
 
+// waitFor says which machines have to be done first, once all of it came.
+func (j *job) waitFor(machines []string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.waits = machines
+}
+
 func (j *job) progress() *Progress {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -85,6 +93,7 @@ func (j *job) progress() *Progress {
 		p = *j.unpacking
 	}
 	p.Left = j.pace.left(time.Now(), p.Came, p.All)
+	p.WaitingFor = j.waits
 	return &p
 }
 

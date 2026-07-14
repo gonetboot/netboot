@@ -26,6 +26,9 @@ type Progress struct {
 	Unpacking bool
 	// Left is about how long that still takes, and 0 as long as nobody can tell.
 	Left time.Duration
+	// WaitingFor is the machines that still install from what is here. Until they are done, what
+	// came does not take its place.
+	WaitingFor []string
 }
 
 const (

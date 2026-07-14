@@ -291,6 +291,10 @@ With a `template_id`, a machine that boots it installs by itself. Its answer fil
 | `GET /media/bootloaders` | viewer | What machines load first, and what is missing of it |
 | `POST /media/bootloaders` | operator | Get the bootloaders. It goes on after the answer |
 
+While a system is `coming`, `came` and `all` say how much of it is here in bytes, and `seconds_left`
+how long the rest takes, when that can be told. An image that is to take the place of another waits
+for the machines that still install from the one that is here, and `waiting_for` has their names.
+
 `source` says where a system comes from:
 
 | `source` | | `from` |

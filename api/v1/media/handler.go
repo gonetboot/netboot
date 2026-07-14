@@ -65,20 +65,24 @@ type progress struct {
 	All         int64 `json:"all"`       // or 0, when nobody knows
 	Unpacking   bool  `json:"unpacking"` // all of it came, and these two are about what is in it
 	SecondsLeft *int  `json:"seconds_left"`
+	// WaitingFor is the machines that still install from what is here. What came takes its place
+	// when they are done.
+	WaitingFor []string `json:"waiting_for"`
 }
 
 func toSystem(s *media.System) system {
 	row := system{
 		ID: s.ID, Name: s.Name, Slug: s.Slug, System: s.System, Version: s.Version, Arch: s.Arch, Icon: s.Icon,
 		Origin: s.Origin.Shown(), Files: s.Files, Bytes: s.Bytes, Note: s.Note,
-		State: s.State, Reason: s.Reason, Came: s.Came, All: s.All, StartedAt: s.StartedAt, EndedAt: s.EndedAt,
+		State: s.State, Reason: s.Reason, Came: s.Came, All: s.All, WaitingFor: []string{}, StartedAt: s.StartedAt, EndedAt: s.EndedAt,
 		BootEntryID: s.EntryID, MachineCount: len(s.Machines),
 	}
 	if s.Again != nil {
 		row.Again = new(s.Again.Shown())
 	}
 	if now := s.Progress; now != nil {
-		row.progress = progress{Came: now.Came, All: now.All, Unpacking: now.Unpacking}
+		row.Came, row.All, row.Unpacking = now.Came, now.All, now.Unpacking
+		row.WaitingFor = append(row.WaitingFor, now.WaitingFor...)
 		if now.Left > 0 {
 			row.SecondsLeft = new(int(math.Ceil(now.Left.Seconds())))
 		}

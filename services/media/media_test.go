@@ -47,6 +47,7 @@ import (
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/disc"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 // inTests lies over the catalogue, so that everything a test gets comes from its own mirror.
@@ -312,6 +313,34 @@ func (h *here) comes(id uint64, bytes int64) *media.System {
 			return now
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// waits returns once all of a system came, and it waits for these machines.
+func (h *here) waits(id uint64, machines ...string) *media.System {
+	h.t.Helper()
+	for {
+		now := h.now(id)
+		if now.Progress == nil {
+			h.t.Fatalf("%s waits for nobody: it is %s %s", now.Name, now.State, now.Reason)
+		}
+		if slices.Equal(now.Progress.WaitingFor, machines) {
+			return now
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// installs has a machine be in the middle of installing what a boot entry boots, though it is set
+// to another one by now. done is for when it is through with that.
+func (h *here) installs(name string, entry uint64, changes ...func(*models.Install)) (done func()) {
+	h.t.Helper()
+	other := seed.Entry(h.t, h.db, "What "+name+" boots next")
+	machine := seed.Machine(h.t, h.db, name, func(m *models.Machine) { m.BootEntryID = &other.ID })
+	install := seed.Install(h.t, h.db, machine, &models.BootEntry{ID: entry, Name: "Something"}, changes...)
+	return func() {
+		h.t.Helper()
+		check.OK(h.t, h.db.Model(install).Update("outcome", models.OutcomeFinished).Error)
 	}
 }
 
