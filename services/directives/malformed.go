@@ -146,8 +146,8 @@ func notYAML(sample string) (int, string) {
 	}
 	said := yamlLine.FindStringSubmatch(err.Error())
 	lines := strings.SplitAfter(sample, "\n")
-	before, _ := strconv.Atoi(said[1]) // Digits, or nothing at all.
-	before = max(0, before-1)
+	before, _ := strconv.Atoi(said[1])           // Digits, or nothing at all.
+	before = min(max(0, before-1), len(lines)-1) // To YAML a line can end with more than these do.
 	for good := min(got, len(lines)-1); good > got-5 && good >= 0; good-- {
 		if _, err := parse(strings.Join(lines[:good], "")); err == nil {
 			before = good

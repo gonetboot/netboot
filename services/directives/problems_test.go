@@ -129,6 +129,15 @@ func TestSectionsOfAKickstart(t *testing.T) {
 	check.True(t, "nobody gets a thousand of them", len(read(t, f, strings.Repeat("%end\n", 1000)).Problems) < 200)
 }
 
+// YAML knows more ways to end a line than anybody else, and counts them.
+func TestAMistakeAfterAnOddLineEndIsSaidToo(t *testing.T) {
+	f := format(t, "cloud-init")
+	for _, end := range []string{"\u2028", "\u2029", "\u0085", "\r"} {
+		text := "a: 'b\n" + end + "\n\n\n\n" + strings.Repeat(end, 4)
+		check.True(t, fmt.Sprintf("something is said of %q", text), len(read(t, f, text).Problems) > 0)
+	}
+}
+
 func TestALineThatTakesTheNextOneWithIt(t *testing.T) {
 	f := format(t, "preseed")
 	const joined = "The next line becomes a part of this one. A tag at the end of a line takes the line break with it. Leave an empty line after it."
