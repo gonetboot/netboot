@@ -44,8 +44,9 @@ func isBusy(err error) bool {
 		return e.SQLState() == serializationFailure || e.SQLState() == deadlockDetected
 	}
 	if e, ok := errors.AsType[*mysql.MySQLError](err); ok {
-		const lockWaitTimeout, deadlock = 1205, 1213
-		return e.Number == lockWaitTimeout || e.Number == deadlock
+		// The last is MariaDB's, for a row that somebody else changed since this one first looked.
+		const lockWaitTimeout, deadlock, changedSince = 1205, 1213, 1020
+		return e.Number == lockWaitTimeout || e.Number == deadlock || e.Number == changedSince
 	}
 	if e, ok := errors.AsType[*engine.Error](err); ok {
 		// The low byte is the error, and what is above it says which kind of it.
