@@ -176,6 +176,42 @@ func TestAlpineUsesAllOfADiskOverTwoTerabytes(t *testing.T) {
 	}
 }
 
+// A key can have options before it, and any words behind it. The commands of a preseed stand
+// between quotes, and one more of those ended them: nothing that came after was run, and the
+// install never said that it was done.
+func TestEveryKeyArrivesAsItIs(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	keys := strings.Join([]string{
+		"ssh-ed25519 AAAAC3Nz+/= alice@example.net", "ssh-ed25519 AAAAC3Nz Alice's laptop, 100% `hers`",
+		`from="10.0.0.0/8",command="/usr/bin/backup $HOME" ssh-ed25519 AAAAC3Nz backup`,
+	}, "\n")
+	const include = `{% include "ssh-authorized-keys" %}`
+	for _, body := range []string{include, `sh -c '{% filter oneline %}` + include + `{% endfilter %}'`} {
+		home := t.TempDir()
+		_, _, through := run(t, strings.ReplaceAll(l.filled(body, told{"root_authorized_keys": keys}), "/root/", home+"/"))
+		check.True(t, "it goes on", through)
+		check.Equal(t, "the keys", string(check.Must[[]byte](t)(os.ReadFile(filepath.Join(home, ".ssh", "authorized_keys")))), keys+"\n")
+	}
+
+	// A kickstart can have them by a command of its own, which is read by the rules of a shell.
+	line := lineWith(l.filled("sshkey '{{ root_authorized_keys | replace(\"'\", \"'\\\"'\\\"'\") }}'", told{"root_authorized_keys": strings.Split(keys, "\n")[1]}), "sshkey")
+	_, called, _ := run(t, line, "sshkey")
+	check.Equal(t, "the key", called, "sshkey "+strings.Split(keys, "\n")[1]+"\n")
+}
+
+// The hash of a password is full of dollars, and behind each the shell sees the name of a variable
+// that nobody has set. What was left of it let nobody in.
+func TestArchGetsThePasswordAsItIs(t *testing.T) {
+	t.Parallel()
+	const hash, from, to = "$6$k3yS4lt$QvJ9wPzR0s1t2u3v4w5x6y7z8", "arch-chroot /mnt /bin/bash -e <<", "\nCHROOT\n"
+	text := open(t).starter("arch-install", told{"root_password_crypted": hash})
+	block := from + between(t, text, from, to) + to
+	out, err := exec.CommandContext(t.Context(), "/bin/bash", "-c", "arch-chroot() { cat; }\n"+block).CombinedOutput()
+	check.OK(t, err)
+	check.Equal(t, "what is run in the new system", lineWith(string(out), "usermod"), "usermod -p '"+hash+"' root")
+}
+
 // What a system has to say it with depends on what was installed.
 func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
 	t.Parallel()

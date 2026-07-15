@@ -65,7 +65,7 @@ genfstab -U /mnt >> /mnt/etc/fstab
 # The network the machine comes up on, by MAC where its page has one.
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}
-cat > "/mnt/etc/systemd/network/20-{{ name }}.network" <<NETWORK
+cat > "/mnt/etc/systemd/network/20-{{ name }}.network" <<'NETWORK'
 [Match]
 {% if iface.mac_address %}
 MACAddress={{ iface.mac_address }}
@@ -98,7 +98,7 @@ DHCP=yes
 NETWORK
 {% endfor %}
 
-arch-chroot /mnt /bin/bash -e <<CHROOT
+arch-chroot /mnt /bin/bash -e <<'CHROOT'
 ln -sf "/usr/share/zoneinfo/{{ timezone | default("UTC") }}" /etc/localtime
 hwclock --systohc || true
 echo "{{ locale | default("en_US.UTF-8") }} UTF-8" >> /etc/locale.gen

@@ -6,12 +6,16 @@
 #
 # This appends rather than replaces, so a key put there by an earlier step —
 # the installer's own, or one from another snippet — is kept.
+#
+# A key can have options before it and any words behind it, with quotes in them.
+# octal is what gets those through the quotes here, and through the ones that a
+# preseed has around all of this.
 {% if root_authorized_keys %}
 mkdir -p /root/.ssh
 chmod 700 /root/.ssh
 {% for key in root_authorized_keys.splitlines() %}
 {% if key.strip() %}
-printf "%s\n" "{{ key.strip() }}" >> /root/.ssh/authorized_keys
+printf "{{ key.strip() | octal }}\n" >> /root/.ssh/authorized_keys
 {% endif %}
 {% endfor %}
 chmod 600 /root/.ssh/authorized_keys

@@ -237,8 +237,6 @@ func TestWhatIsSaidOnceIsHeardInEveryFile(t *testing.T) {
 	}
 }
 
-// An installer asks for all of the card it came over but how large its frames are. So a
-// machine on a network with large ones dropped them once it was installed.
 // Where nobody has said what root's password is, no password lets anybody in. The systems that
 // lock it by themselves are told nothing about it.
 func TestNobodyGetsInWithoutAPassword(t *testing.T) {
@@ -259,6 +257,8 @@ func TestNobodyGetsInWithoutAPassword(t *testing.T) {
 	}
 }
 
+// An installer asks for all of the card it came over but how large its frames are. So a
+// machine on a network with large ones dropped them once it was installed.
 func TestTheFirstCardKeepsItsMTU(t *testing.T) {
 	t.Parallel()
 	l := open(t)
@@ -272,6 +272,20 @@ func TestTheFirstCardKeepsItsMTU(t *testing.T) {
 	line := lineWith(l.windowsPE(nil), "NlMtuBytes")
 	l.has("what Windows runs first", line, ">> %FIRST% echo powershell", "-NlMtuBytes 9000", "MacAddress -eq '52-54-00-4a-10-0b'")
 	check.True(t, "its quotes are closed", strings.Count(line, `"`)%2 == 0 && !strings.Contains(line, "%%"))
+}
+
+// A card with a gateway of its own answers by that, out of a table that is only its own. Debian 13
+// has no file any more in which such a table could be given a name.
+func TestASecondCardHasATableOfItsOwn(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	check.OK(t, l.db.Model(&models.Network{}).Where("name = ?", "Storage").UpdateColumn("gateway", "10.30.0.1").Error)
+	debian, rocky := l.starter("debian-preseed", nil), l.starter("rhel-kickstart", nil)
+	l.has("debian-preseed", debian,
+		"post-up ip route add 10.30.0.0/24 dev eno2 src 10.30.0.21 table 102", "post-up ip route add default via 10.30.0.1 dev eno2 table 102",
+		"post-up ip rule add from 10.30.0.21/32 table 102", "post-up ip rule add to 10.30.0.21/32 table 102")
+	l.hasNot("debian-preseed", lineWith(debian, "late_command"), "rt_tables", "table eno2")
+	l.has("rhel-kickstart", rocky, "route1=0.0.0.0/0,10.30.0.1", "route1_options=table=102", "from 10.30.0.21/32 table 102")
 }
 
 // A network can lead nowhere, and then it has neither a gateway nor name servers. An installer
@@ -483,6 +497,10 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 		"windows_image": "4", "ntp_server": "time.example.com", "root_authorized_keys": "ssh-ed25519 AAAA one\nssh-ed25519 BBBB two",
 	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`, "net start sshd", "%%ProgramData%%",
 		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two")
+
+	// What means something to a batch file is written so that it does not.
+	l.has("a key with options", l.windowsPE(told{"root_authorized_keys": `from="10.0.0.0/8" ssh-ed25519 AAAA R&D <100%> Alice's^`}),
+		`administrators_authorized_keys echo from=^"10.0.0.0/8^" ssh-ed25519 AAAA R^&D ^<100%%^> Alice's^^`+"\r\n")
 }
 
 // Windows PE has little in it. What comes after a pipe to something that it does not have is

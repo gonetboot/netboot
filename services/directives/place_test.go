@@ -173,7 +173,8 @@ func TestALineTakesItsOwnConditionAlong(t *testing.T) {
 func TestALoopThatADirectiveWritesIsItsOwn(t *testing.T) {
 	f := format(t, "kickstart")
 	keys := with(t, f, "", "sshkey", nil)
-	check.Contains(t, keys, "{% for key in root_authorized_keys.splitlines() %}\nsshkey --username=root \"{{ key }}\"\n{% endfor %}\n")
+	check.Contains(t, keys, "{% for key in root_authorized_keys.splitlines() %}\nsshkey --username=root '{{ key.strip() | replace(")
+	check.Contains(t, keys, "}}'\n{% endfor %}\n")
 	becomes(t, f, keys, "sshkey", keys)
 	becomes(t, f, "sshkey --username=root \"ssh-rsa A\"\ntext\n", "sshkey", keys+"text\n")
 }

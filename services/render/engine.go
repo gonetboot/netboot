@@ -52,6 +52,7 @@ func newEngine() *exec.Environment {
 	called.Set("range", count)
 
 	filters := exec.NewFilterSet(map[string]exec.FilterFunction{}).Update(builtins.Filters)
+	must(filters.Register("octal", onString(octal)))
 	must(filters.Register("oneline", onString(oneline)))
 	must(filters.Register("slug", onString(names.Slug)))
 
