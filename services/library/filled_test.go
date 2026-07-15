@@ -237,8 +237,6 @@ func TestWhatIsSaidOnceIsHeardInEveryFile(t *testing.T) {
 	}
 }
 
-// An installer asks for all of the card it came over but how large its frames are. So a
-// machine on a network with large ones dropped them once it was installed.
 // Where nobody has said what root's password is, no password lets anybody in. The systems that
 // lock it by themselves are told nothing about it.
 func TestNobodyGetsInWithoutAPassword(t *testing.T) {
@@ -259,6 +257,8 @@ func TestNobodyGetsInWithoutAPassword(t *testing.T) {
 	}
 }
 
+// An installer asks for all of the card it came over but how large its frames are. So a
+// machine on a network with large ones dropped them once it was installed.
 func TestTheFirstCardKeepsItsMTU(t *testing.T) {
 	t.Parallel()
 	l := open(t)
@@ -497,6 +497,10 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 		"windows_image": "4", "ntp_server": "time.example.com", "root_authorized_keys": "ssh-ed25519 AAAA one\nssh-ed25519 BBBB two",
 	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`, "net start sshd", "%%ProgramData%%",
 		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two")
+
+	// What means something to a batch file is written so that it does not.
+	l.has("a key with options", l.windowsPE(told{"root_authorized_keys": `from="10.0.0.0/8" ssh-ed25519 AAAA R&D <100%> Alice's^`}),
+		`administrators_authorized_keys echo from=^"10.0.0.0/8^" ssh-ed25519 AAAA R^&D ^<100%%^> Alice's^^`+"\r\n")
 }
 
 // Windows PE has little in it. What comes after a pipe to something that it does not have is

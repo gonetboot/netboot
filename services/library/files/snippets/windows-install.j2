@@ -147,7 +147,7 @@ rem SSH, for the keys in root_authorized_keys. Windows Server has it, and leaves
 mkdir W:\ProgramData\ssh
 {% for key in root_authorized_keys.splitlines() %}
 {% if key.strip() %}
->> W:\ProgramData\ssh\administrators_authorized_keys echo {{ key.strip() }}
+>> W:\ProgramData\ssh\administrators_authorized_keys echo {{ key.strip() | replace("^", "^^") | replace('"', '^"') | replace("&", "^&") | replace("|", "^|") | replace("<", "^<") | replace(">", "^>") | replace("%", "%%") }}
 {% endif %}
 {% endfor %}
 >> %FIRST% echo icacls "%%ProgramData%%\ssh\administrators_authorized_keys" /inheritance:r /grant *S-1-5-32-544:F /grant *S-1-5-18:F

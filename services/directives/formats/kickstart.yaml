@@ -219,7 +219,7 @@ directives:
     insert: |
       {% if root_authorized_keys %}
       {% for key in root_authorized_keys.splitlines() %}
-      sshkey --username=root "{{ key }}"
+      sshkey --username=root '{{ key.strip() | replace("'", "'\"'\"'") }}'
       {% endfor %}
       {% endif %}
 
