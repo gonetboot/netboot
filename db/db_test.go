@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/testsupport"
@@ -236,6 +237,33 @@ func TestOneThatIsAloneKeepsARuleThatNoIndexHolds(t *testing.T) {
 	var n int64
 	check.OK(t, gdb.Model(&shelf{}).Count(&n).Error)
 	check.Equal(t, "shelves", n, int64(1))
+}
+
+// Somebody else can change a row between when it is looked at and when it is taken. MySQL shows it
+// as it is by then to whoever takes it, and MariaDB has them begin again.
+func TestARowThatIsTakenIsAsItIsByThen(t *testing.T) {
+	t.Parallel()
+	gdb := shelves(t)
+	if gdb.Name() == db.SQLite {
+		t.Skip("there, nobody else writes meanwhile")
+	}
+	connect(t, gdb, 2)
+	check.OK(t, gdb.Create(&shelf{ID: 1, Name: "poems"}).Error)
+	var taken shelf
+	changed := false
+	check.OK(t, db.InTx(t.Context(), gdb, func(tx *gorm.DB) error {
+		var seen shelf
+		if err := tx.First(&seen, 1).Error; err != nil {
+			return err
+		}
+		if !changed {
+			changed = true
+			check.OK(t, gdb.Model(&shelf{ID: 1}).Update("name", "plays").Error)
+		}
+		taken = shelf{}
+		return tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&taken, 1).Error
+	}))
+	check.Equal(t, "what it is called", taken.Name, "plays")
 }
 
 func TestATransactionAsksForATableOnlyOnce(t *testing.T) {

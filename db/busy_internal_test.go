@@ -40,6 +40,7 @@ func TestIsBusy(t *testing.T) {
 		"MySQL, a deadlock":             {&mysql.MySQLError{Number: 1213}, true},
 		"MySQL, waited too long":        {&mysql.MySQLError{Number: 1205}, true},
 		"MySQL, a duplicate":            {&mysql.MySQLError{Number: 1062}, false},
+		"MariaDB, changed since":        {&mysql.MySQLError{Number: 1020}, true},
 	} {
 		if got := isBusy(c.err); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
