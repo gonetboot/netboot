@@ -176,6 +176,18 @@ func TestAlpineUsesAllOfADiskOverTwoTerabytes(t *testing.T) {
 	}
 }
 
+// The hash of a password is full of dollars, and behind each the shell sees the name of a variable
+// that nobody has set. What was left of it let nobody in.
+func TestArchGetsThePasswordAsItIs(t *testing.T) {
+	t.Parallel()
+	const hash, from, to = "$6$k3yS4lt$QvJ9wPzR0s1t2u3v4w5x6y7z8", "arch-chroot /mnt /bin/bash -e <<", "\nCHROOT\n"
+	text := open(t).starter("arch-install", told{"root_password_crypted": hash})
+	block := from + between(t, text, from, to) + to
+	out, err := exec.CommandContext(t.Context(), "/bin/bash", "-c", "arch-chroot() { cat; }\n"+block).CombinedOutput()
+	check.OK(t, err)
+	check.Equal(t, "what is run in the new system", lineWith(string(out), "usermod"), "usermod -p '"+hash+"' root")
+}
+
 // What a system has to say it with depends on what was installed.
 func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
 	t.Parallel()
