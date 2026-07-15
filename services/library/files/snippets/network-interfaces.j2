@@ -9,7 +9,8 @@
 # addresses on two networks sends every reply out of the default gateway, and
 # only one of its addresses answers from anywhere that is not directly attached.
 # The rules say: a packet from this address leaves by this interface, and a
-# packet to it comes back the same way.
+# packet to it comes back the same way. The tables go by their numbers, because
+# the file that gives them names is not in /etc any more since Debian 13.
 #
 # The interface it installed over is set up by the installer itself, except for
 # its MTU, which it has no question for. So that one is added to what it wrote,
@@ -22,6 +23,7 @@ sed -i -E "/^iface lo /!s/^(iface ([^ ]+) inet .*)/\1\n    post-up ip link set d
 {% endfor %}
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}
+{% set table = 100 + loop.index %}
 {% if not iface.primary and iface.ip_address %}
 printf "%s\n" "" >> /etc/network/interfaces
 printf "%s\n" "auto {{ name }}" >> /etc/network/interfaces
@@ -31,11 +33,10 @@ printf "%s\n" "    address {{ iface.ip_address }}/{{ iface.prefix }}" >> /etc/ne
 printf "%s\n" "    mtu {{ iface.mtu }}" >> /etc/network/interfaces
 {% endif %}
 {% if iface.if_gateway and iface.network_cidr %}
-printf "%s\n" "{{ 100 + loop.index }} {{ name }}" >> /etc/iproute2/rt_tables
-printf "%s\n" "    post-up ip route add {{ iface.network_cidr }} dev {{ name }} src {{ iface.ip_address }} table {{ name }}" >> /etc/network/interfaces
-printf "%s\n" "    post-up ip route add default via {{ iface.if_gateway }} dev {{ name }} table {{ name }}" >> /etc/network/interfaces
-printf "%s\n" "    post-up ip rule add from {{ iface.ip_address }}/32 table {{ name }}" >> /etc/network/interfaces
-printf "%s\n" "    post-up ip rule add to {{ iface.ip_address }}/32 table {{ name }}" >> /etc/network/interfaces
+printf "%s\n" "    post-up ip route add {{ iface.network_cidr }} dev {{ name }} src {{ iface.ip_address }} table {{ table }}" >> /etc/network/interfaces
+printf "%s\n" "    post-up ip route add default via {{ iface.if_gateway }} dev {{ name }} table {{ table }}" >> /etc/network/interfaces
+printf "%s\n" "    post-up ip rule add from {{ iface.ip_address }}/32 table {{ table }}" >> /etc/network/interfaces
+printf "%s\n" "    post-up ip rule add to {{ iface.ip_address }}/32 table {{ table }}" >> /etc/network/interfaces
 {% endif %}
 {% endif %}
 {% endfor %}

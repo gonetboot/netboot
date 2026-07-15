@@ -274,6 +274,20 @@ func TestTheFirstCardKeepsItsMTU(t *testing.T) {
 	check.True(t, "its quotes are closed", strings.Count(line, `"`)%2 == 0 && !strings.Contains(line, "%%"))
 }
 
+// A card with a gateway of its own answers by that, out of a table that is only its own. Debian 13
+// has no file any more in which such a table could be given a name.
+func TestASecondCardHasATableOfItsOwn(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	check.OK(t, l.db.Model(&models.Network{}).Where("name = ?", "Storage").UpdateColumn("gateway", "10.30.0.1").Error)
+	debian, rocky := l.starter("debian-preseed", nil), l.starter("rhel-kickstart", nil)
+	l.has("debian-preseed", debian,
+		"post-up ip route add 10.30.0.0/24 dev eno2 src 10.30.0.21 table 102", "post-up ip route add default via 10.30.0.1 dev eno2 table 102",
+		"post-up ip rule add from 10.30.0.21/32 table 102", "post-up ip rule add to 10.30.0.21/32 table 102")
+	l.hasNot("debian-preseed", lineWith(debian, "late_command"), "rt_tables", "table eno2")
+	l.has("rhel-kickstart", rocky, "route1=0.0.0.0/0,10.30.0.1", "route1_options=table=102", "from 10.30.0.21/32 table 102")
+}
+
 // A network can lead nowhere, and then it has neither a gateway nor name servers. An installer
 // that is told that there is one, and not where, stops at that.
 func TestAMachineOnAClosedOffNetworkIsToldOfNoWayOut(t *testing.T) {
