@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -138,7 +139,8 @@ func TestTheStatusSaysWhatRuns(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- server.App.Run(ctx) }()
-	defer func() { stop(); check.OK(t, <-done) }()
+	end := sync.OnceFunc(func() { stop(); check.OK(t, <-done) })
+	defer end()
 
 	viewer := server.As(models.RoleViewer)
 	var tftp, dhcp body
@@ -150,5 +152,7 @@ func TestTheStatusSaysWhatRuns(t *testing.T) {
 	check.True(t, "it says why TFTP does not", tftp["why"] != "" && len(tftp["ports"].(list)) == 0)
 	check.Equal(t, "how many ports DHCP has", len(dhcp["ports"].(list)), 1)
 	check.Equal(t, "what it gives out", []any{dhcp["mode"], dhcp["in_use"], dhcp["addresses"]}, []any{"server", 1.0, 50.0})
+
+	end() // or what fails now could be something that the server asks for by itself
 	viewer.Survive("GET", "/api/v1/status", nil)
 }
