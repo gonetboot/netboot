@@ -130,6 +130,7 @@ func forClient(err error) *apierr.Error {
 const (
 	keyRequestID = "netboot.request_id"
 	keyLogger    = "netboot.logger"
+	keyMay       = "netboot.may"
 )
 
 // Begin gives a request its number and its logger.

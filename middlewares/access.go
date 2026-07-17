@@ -14,6 +14,7 @@
 package middlewares
 
 import (
+	"context"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -25,8 +26,41 @@ import (
 	"github.com/gonetboot/netboot/services/actor"
 )
 
-// keyCaller is where who a request is from is kept.
-const keyCaller = "netboot.caller"
+// keyAdmission is where how a request got in is kept.
+const keyAdmission = "netboot.admission"
+
+// admission is how a request got in: what it showed, whose that is, and the rules that let
+// them pass. With those, all of it can be asked again.
+type admission struct {
+	service    *accounts.Service
+	credential string
+	byCookie   bool
+	rules      []rule
+
+	caller *accounts.Caller
+}
+
+// rule is why somebody may not, or nothing for whoever may.
+type rule func(caller *accounts.Caller) error
+
+// ask looks up who it is, as they are now, and goes through the rules that there are so far.
+func (a *admission) ask(ctx context.Context, c *gin.Context) error {
+	caller, err := a.service.Who(ctx, a.credential)
+	if err != nil {
+		if a.byCookie && apierr.CodeOf(err) == apierr.CodeUnauthorized {
+			ClearSession(c)
+		}
+		return err
+	}
+	for _, mayNot := range a.rules {
+		if err := mayNot(caller); err != nil {
+			return err
+		}
+	}
+	a.caller = caller
+	c.Request = c.Request.WithContext(actor.With(c.Request.Context(), caller.Actor()))
+	return nil
+}
 
 // OwnPages refuses what the page of another site asks for: see foreign. It is for what
 // anybody may do. Who does it for everything else.
@@ -48,29 +82,25 @@ func Who(service *accounts.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// A request that sends a token goes by that alone. It is not let in after all because it
 		// came from a browser somebody is signed in with.
-		credential, byCookie := bearer(c), false
-		if credential == "" {
-			credential = cookieOf(c)
-			byCookie = credential != ""
+		a := &admission{service: service, credential: bearer(c)}
+		if a.credential == "" {
+			a.credential = cookieOf(c)
+			a.byCookie = a.credential != ""
 		}
-		if credential == "" {
+		if a.credential == "" {
 			response.Fail(c, apierr.Unauthorized("Sign in first, or send an API token as a bearer token."))
 			return
 		}
-		if byCookie && foreign(c) {
+		if a.byCookie && foreign(c) {
 			response.Fail(c, notFromHere())
 			return
 		}
-		caller, err := service.Who(c.Request.Context(), credential)
-		if err != nil {
-			if byCookie && apierr.CodeOf(err) == apierr.CodeUnauthorized {
-				ClearSession(c)
-			}
+		if err := a.ask(c.Request.Context(), c); err != nil {
 			response.Fail(c, err)
 			return
 		}
-		c.Set(keyCaller, caller)
-		c.Request = c.Request.WithContext(actor.With(c.Request.Context(), caller.Actor()))
+		c.Set(keyAdmission, a)
+		response.AskAgain(c, func(ctx context.Context) error { return a.ask(ctx, c) })
 	}
 }
 
@@ -103,40 +133,57 @@ func bearer(c *gin.Context) string {
 }
 
 // Caller is who a request is from. It is for handlers behind Who.
-func Caller(c *gin.Context) *accounts.Caller {
-	return c.MustGet(keyCaller).(*accounts.Caller) //nolint:forcetypeassert // only Who sets it
+func Caller(c *gin.Context) *accounts.Caller { return admitted(c).caller }
+
+func admitted(c *gin.Context) *admission {
+	return c.MustGet(keyAdmission).(*admission) //nolint:forcetypeassert // only Who sets it
 }
 
 // SeesSecrets reports whether the caller may read passwords and keys that machines are told.
 // That is whoever could also change them, so a token that may only look does not.
 func SeesSecrets(c *gin.Context) bool { return Caller(c).Role.AtLeast(models.RoleOperator) }
 
+// only refuses whoever a rule is against, and has the rule asked again with the rest.
+func only(mayNot rule) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		a := admitted(c)
+		if err := mayNot(a.caller); err != nil {
+			response.Fail(c, err)
+			return
+		}
+		a.rules = append(a.rules, mayNot)
+	}
+}
+
 // OwnPassword refuses somebody whose password was chosen by somebody else, until they have
 // chosen their own.
 func OwnPassword() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if Caller(c).User.MustChangePassword {
-			response.Fail(c, apierr.PasswordChange())
+	return only(func(caller *accounts.Caller) error {
+		if caller.User.MustChangePassword {
+			return apierr.PasswordChange()
 		}
-	}
+		return nil
+	})
 }
 
 // AtLeast refuses whoever may do less than a role.
 func AtLeast(role models.Role) gin.HandlerFunc {
 	who := map[models.Role]string{models.RoleOperator: "operators and admins", models.RoleAdmin: "admins"}[role]
-	return func(c *gin.Context) {
-		if !Caller(c).Role.AtLeast(role) {
-			response.Fail(c, apierr.Forbidden("This is for %s.", who))
+	return only(func(caller *accounts.Caller) error {
+		if !caller.Role.AtLeast(role) {
+			return apierr.Forbidden("This is for %s.", who)
 		}
-	}
+		return nil
+	})
 }
 
 // InPerson refuses an API token. With what is behind this, a token could make itself another
 // one or an account, and then revoking it would not help.
 func InPerson() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if !Caller(c).InPerson() {
-			response.Fail(c, apierr.Forbidden("An API token can’t do this. It takes somebody who is signed in."))
+	return only(func(caller *accounts.Caller) error {
+		if !caller.InPerson() {
+			return apierr.Forbidden("An API token can’t do this. It takes somebody who is signed in.")
 		}
-	}
+		return nil
+	})
 }

@@ -15,6 +15,7 @@ package api_test
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -23,6 +24,8 @@ import (
 
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/config"
+	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
@@ -252,6 +255,75 @@ func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
 		check.Equal(t, name+", before they have a password of their own, may be used",
 			!refused(ask(server.SignedIn(newcomer))), slices.Contains(beforeAPassword, name))
 	}
+}
+
+// How long a request takes to come is up to whoever sends it, and they can have been stopped by
+// the end of that. Whatever reads one has to ask about them again.
+func TestNothingIsDoneForWhoWasStoppedWhileTheySentIt(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	waited := 0
+	for name, who := range addresses {
+		method, path, _ := strings.Cut(name, " ")
+		if who.role == 0 || method == http.MethodGet {
+			continue
+		}
+		user, read := server.Somebody(who.role), false
+		answer := server.SignedIn(user).Do(method, strings.ReplaceAll(path, ":id", "4040404"), apptest.Slowly("{}", func() {
+			read = true
+			check.OK(t, server.DB.Model(user).Update("disabled", true).Error)
+		}))
+		if read {
+			waited++
+			check.Equal(t, name, answer.Status, http.StatusUnauthorized)
+		}
+	}
+	check.True(t, "most that change anything read what that is", waited > 30)
+}
+
+func TestWhatLetARequestInIsAskedAgainAtItsEnd(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	admin := server.As(models.RoleAdmin)
+	one := func(user *models.User) string { return fmt.Sprint("/api/v1/users/", user.ID) }
+	const out = "You are not signed in any more. Sign in again."
+	for name, c := range map[string]struct {
+		meanwhile func(user *models.User)
+		status    int
+		says      string
+	}{
+		"nothing-happens":  {func(*models.User) {}, 201, ""},
+		"they-are-stopped": {func(u *models.User) { admin.Patch(one(u), map[string]any{"disabled": true}).Is(200) }, 401, out},
+		"they-are-deleted": {func(u *models.User) { admin.Delete(one(u)).Is(204) }, 401, out},
+		"their-password-is-reset": {func(u *models.User) {
+			admin.Post(one(u)+"/password", map[string]any{"password": "maple harbor lantern"}).Is(204)
+		}, 401, out},
+		"they-may-do-less": {func(u *models.User) { admin.Patch(one(u), map[string]any{"role": "operator"}).Is(200) }, 403, "This is for admins."},
+		"somebody-else-has-chosen-their-password": {func(u *models.User) {
+			check.OK(t, server.DB.Model(u).Update("must_change_password", true).Error)
+		}, 403, "Choose a password of your own first."},
+	} {
+		user := server.Somebody(models.RoleAdmin)
+		answer := server.SignedIn(user).Post("/api/v1/users", apptest.Slowly(
+			fmt.Sprintf(`{"username":%q,"role":"admin","password":"maple harbor lantern"}`, name), func() { c.meanwhile(user) }))
+		check.Equal(t, name+": the answer", answer.Status, c.status)
+		if c.says != "" {
+			check.Equal(t, name+": why", apptest.Read[response.ErrorBody](answer).Error, c.says)
+		}
+		check.Equal(t, name+": the browser forgets its session", len(answer.Header["Set-Cookie"]) > 0, c.status == 401)
+		var made int64
+		check.OK(t, server.DB.Model(&models.User{}).Where("username = ?", name).Count(&made).Error)
+		check.Equal(t, name+": what was made", made == 1, c.status == 201)
+	}
+
+	script := server.Script(models.RoleOperator)
+	script.Post("/api/v1/groups", apptest.Slowly(`{"name":"Web servers"}`, func() {
+		check.OK(t, server.DB.Model(&models.APIToken{}).Where("revoked_at IS NULL").Update("revoked_at", db.Now()).Error)
+	})).Is(401)
+	check.Equal(t, "the groups there are", string(admin.Get("/api/v1/groups").Is(200).Body), `{"items":[]}`)
+
+	// Nobody has this server read anything who has not said who they are.
+	server.Client().Post("/api/v1/users", apptest.Slowly("{}", func() { t.Error("this was read") })).Is(401)
 }
 
 func refused(status int) bool {

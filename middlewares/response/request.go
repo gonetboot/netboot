@@ -14,6 +14,7 @@
 package response
 
 import (
+	"context"
 	"encoding"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -36,7 +37,8 @@ import (
 // that is uploaded is read by its own handler, and not by Bind.
 const largestBody = 6*models.BodySize + 1<<20
 
-// Bind reads the body of a request. When it cannot, it says why and answers false.
+// Bind reads the body of a request. When it cannot, or whoever sent it may not any more, it
+// says why and answers false.
 //
 // A field that is not one of the request's is refused: whoever misspells one is better told so
 // than left to wonder why nothing changed.
@@ -51,7 +53,24 @@ func Bind(c *gin.Context, into any) bool {
 		Fail(c, whyNot(err))
 		return false
 	}
+	if err := StillMay(c.Request.Context(), c); err != nil {
+		Fail(c, err)
+		return false
+	}
 	return true
+}
+
+// AskAgain keeps how to ask once more whether whoever a request is from may do what it is for.
+func AskAgain(c *gin.Context, may func(ctx context.Context) error) { c.Set(keyMay, may) }
+
+// StillMay asks that, and is why not. It is for when the body of a request is here: how long
+// that takes is up to whoever sends it, who may have been stopped meanwhile. Nobody is asked
+// about what anybody may do.
+func StillMay(ctx context.Context, c *gin.Context) error {
+	if may, asked := c.Value(keyMay).(func(context.Context) error); asked {
+		return may(ctx)
+	}
+	return nil
 }
 
 func whyNot(err error) *apierr.Error {

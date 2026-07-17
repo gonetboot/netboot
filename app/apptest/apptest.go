@@ -209,13 +209,15 @@ func (a *Answer) Browser() *Client {
 	return a.from.With("Cookie", cookie.Name+"="+cookie.Value)
 }
 
-// Do sends a request. A body that is not text already goes as JSON.
+// Do sends a request. A body that is no text yet, and none to be read as it comes, goes as JSON.
 func (c *Client) Do(method, path string, body any) *Answer {
 	t := c.server.t
 	t.Helper()
 	var reader io.Reader = http.NoBody
 	switch b := body.(type) {
 	case nil:
+	case io.Reader:
+		reader = b
 	case string:
 		reader = bytes.NewBufferString(b)
 	default:
@@ -233,6 +235,20 @@ func (c *Client) Do(method, path string, body any) *Answer {
 		Status: recorder.Code, Header: recorder.Header(), Body: recorder.Body.Bytes(),
 		t: t, from: c, cookies: recorder.Result().Cookies(), //nolint:bodyclose // it is not a real one
 	}
+}
+
+// Slowly is a body that comes in two parts, with something done between them.
+func Slowly(body string, meanwhile func()) io.Reader {
+	half := len(body) / 2
+	return io.MultiReader(strings.NewReader(body[:half]), between(meanwhile), strings.NewReader(body[half:]))
+}
+
+// between is what has nothing in it to read, and does something when somebody tries.
+type between func()
+
+func (b between) Read([]byte) (int, error) {
+	b()
+	return 0, io.EOF
 }
 
 // Survive asks for something while the database fails, at each statement it takes in turn,

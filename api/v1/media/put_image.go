@@ -14,6 +14,7 @@
 package media
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"time"
@@ -32,7 +33,11 @@ const toAnswer = 30 * time.Second
 type image struct {
 	io.Reader
 	*http.ResponseController
+	request *gin.Context
 }
+
+// StillMay is why whoever sends it may not any more.
+func (i image) StillMay(ctx context.Context) error { return response.StillMay(ctx, i.request) }
 
 // PutImage takes the image of a system that was added as one to be uploaded. The body is the
 // image itself. The answer comes once all of it is here, and what is made of it then, the
@@ -47,7 +52,7 @@ func (h *Handler) PutImage(c *gin.Context) {
 		return
 	}
 	connection := http.NewResponseController(c.Writer)
-	err := h.media.Receive(c.Request.Context(), id, c.Request.ContentLength, image{c.Request.Body, connection})
+	err := h.media.Receive(c.Request.Context(), id, c.Request.ContentLength, image{c.Request.Body, connection, c})
 	_ = connection.SetWriteDeadline(time.Now().Add(toAnswer)) // What is no connection has none.
 	if err != nil {
 		response.Fail(c, err)
