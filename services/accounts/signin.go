@@ -53,10 +53,16 @@ type Signed struct {
 // A name nobody has, a wrong password and an account that is locked are answered alike, and
 // take as long. Told apart, they would say who has an account, and to somebody guessing at a
 // locked one, which guess was right.
-func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (*Signed, error) {
+func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (signed *Signed, err error) {
 	if wait := s.tries.take(from.Address, s.now()); wait > 0 {
 		return nil, tooMany(wait)
 	}
+	defer func() {
+		// It is not for them to pay for what goes wrong here, unless they did not wait for it.
+		if err != nil && apierr.CodeOf(err) == "" && ctx.Err() == nil {
+			s.tries.putBack(from.Address)
+		}
+	}()
 	user, err := s.byName(ctx, with.Username)
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
@@ -72,7 +78,7 @@ func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (*S
 		s.sayRefused(ctx, user, from)
 		return nil, dontGoTogether()
 	}
-	signed, err := s.begin(ctx, s.db, user, with.Remember, from)
+	signed, err = s.begin(ctx, s.db, user, with.Remember, from)
 	switch apierr.CodeOf(err) {
 	case apierr.CodeUnauthorized:
 		s.sayRefused(ctx, user, from)

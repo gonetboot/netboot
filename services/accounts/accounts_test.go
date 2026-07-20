@@ -15,6 +15,7 @@ package accounts_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -238,6 +239,28 @@ func TestOneAddressHasOnlySoManyTries(t *testing.T) {
 	}
 	h.later(time.Hour)
 	check.OK(t, try("2001:db8::1", "alice"))
+}
+
+func TestADatabaseThatIsAwayCostsNobodyATry(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleViewer)
+	faults := testsupport.FaultsIn(t, h.db)
+	for range 12 {
+		faults.At(1)
+		_, err := h.signIn("alice", password)
+		check.Code(t, err, "")
+	}
+	h.in("alice")
+
+	// Whoever does not wait for the answer has tried all the same.
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	for range 10 {
+		_, err := h.SignIn(gone, accounts.Credentials{Username: "alice", Password: "a guess at it"}, home)
+		check.True(t, "they went", errors.Is(err, context.Canceled))
+	}
+	_, err := h.signIn("alice", password)
+	check.Code(t, err, apierr.CodeTooMany)
 }
 
 func TestWhoMayNotSignInAnyMoreIsOutAtOnce(t *testing.T) {
