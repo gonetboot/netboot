@@ -265,6 +265,54 @@ func TestASessionOfWhoMayNotSignInIsNone(t *testing.T) {
 	h.out(token)
 }
 
+// A request that was let in can take a while to get this far, and what comes of it is there for
+// longer than a session.
+func TestWhoWasShutOutMakesNothingThatLasts(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleAdmin)
+	alice, stop := h.in("alice"), accounts.UserChange{Disabled: new(true)}
+	for name, shutOut := range map[string]func(there *accounts.Signed) error{
+		"signed-out": func(there *accounts.Signed) error {
+			return h.EndSession(t.Context(), &there.Caller, there.Session.ID)
+		},
+		"stopped": func(there *accounts.Signed) error {
+			_, err := h.ChangeUser(t.Context(), &alice.Caller, there.User.ID, stop)
+			return err
+		},
+		"given-a-password": func(there *accounts.Signed) error {
+			return h.ResetPassword(t.Context(), &alice.Caller, there.User.ID, "copper kettle morning")
+		},
+		"deleted": func(there *accounts.Signed) error { return h.DeleteUser(t.Context(), &alice.Caller, there.User.ID) },
+	} {
+		h.add(name, models.RoleOperator)
+		there := h.in(name)
+		check.OK(t, shutOut(there))
+		_, _, err := h.MakeToken(t.Context(), &there.Caller, accounts.NewToken{Name: "script", Role: models.RoleViewer})
+		check.Code(t, err, apierr.CodeUnauthorized)
+		check.Contains(t, err.Error(), "not signed in any more")
+		check.Code(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern"), apierr.CodeUnauthorized)
+	}
+
+	// Of two at the same moment one is first, and no token is left of either.
+	for i := range 8 {
+		name := fmt.Sprint("ben-", i)
+		h.add(name, models.RoleOperator)
+		there := h.in(name)
+		var group sync.WaitGroup
+		group.Go(func() {
+			_, _, _ = h.MakeToken(t.Context(), &there.Caller, accounts.NewToken{Name: "script", Role: models.RoleViewer})
+		})
+		group.Go(func() {
+			_, err := h.ChangeUser(t.Context(), &alice.Caller, there.User.ID, stop)
+			check.OK(t, err)
+		})
+		group.Wait()
+	}
+	var left int64
+	check.OK(t, h.db.Model(&models.APIToken{}).Where("revoked_at IS NULL").Count(&left).Error)
+	check.Equal(t, "how many tokens there are that work once somebody may come back", left, int64(0))
+}
+
 func TestASessionEndsByItself(t *testing.T) {
 	h := start(t)
 	h.add("alice", models.RoleViewer)

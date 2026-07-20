@@ -82,7 +82,17 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 	if err := wrong.Err(); err != nil {
 		return err
 	}
-	if err := s.setPassword(ctx, who.User.ID, next, false, who.Session.ID); err != nil {
+	hash, err := hashPassword(ctx, next)
+	if err != nil {
+		return err
+	}
+	err = db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+		if err := s.stillIn(tx, who); err != nil {
+			return err
+		}
+		return s.setPassword(tx, who.User.ID, hash, false, who.Session.ID)
+	})
+	if err != nil {
 		return err
 	}
 	s.log.InfoContext(ctx, "a password was changed", "user", who.User.Username)
@@ -107,25 +117,23 @@ func (s *Service) ResetPassword(ctx context.Context, by *Caller, id uint64, pass
 	if err := wrong.Err(); err != nil {
 		return err
 	}
-	if err := s.setPassword(ctx, id, password, true); err != nil {
+	hash, err := hashPassword(ctx, password)
+	if err != nil {
+		return err
+	}
+	if err := db.InTx(ctx, s.db, func(tx *gorm.DB) error { return s.setPassword(tx, id, hash, true) }); err != nil {
 		return err
 	}
 	s.log.InfoContext(ctx, "a password was reset", "user", user.Username)
 	return nil
 }
 
-func (s *Service) setPassword(ctx context.Context, userID uint64, password string, chosenForThem bool, staySignedIn ...uint64) error {
-	hash, err := hashPassword(ctx, password)
+func (s *Service) setPassword(tx *gorm.DB, userID uint64, hash string, chosenForThem bool, staySignedIn ...uint64) error {
+	err := tx.Model(&models.User{ID: userID}).Updates(map[string]any{
+		"password_hash": hash, "must_change_password": chosenForThem, "failed_sign_ins": 0, "locked_until": nil,
+	}).Error
 	if err != nil {
 		return err
 	}
-	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		err := tx.Model(&models.User{ID: userID}).Updates(map[string]any{
-			"password_hash": hash, "must_change_password": chosenForThem, "failed_sign_ins": 0, "locked_until": nil,
-		}).Error
-		if err != nil {
-			return err
-		}
-		return s.shutOut(tx, userID, staySignedIn...)
-	})
+	return s.shutOut(tx, userID, staySignedIn...)
 }

@@ -119,6 +119,17 @@ func findUser(tx *gorm.DB, id uint64) (*models.User, error) {
 	return &user, nil
 }
 
+// hold takes somebody's account for the rest of a transaction, and reads it as it is then. Its
+// row is written to first, though nothing in it changes: whatever else is done with it at the
+// same moment has to wait then.
+func hold(tx *gorm.DB, id uint64) (*models.User, error) {
+	err := tx.Model(&models.User{}).Where("id = ?", id).UpdateColumn("last_sign_in_at", gorm.Expr("last_sign_in_at")).Error
+	if err != nil {
+		return nil, err
+	}
+	return findUser(tx, id)
+}
+
 // UserChange is what is to be different about somebody. What is nothing stays as it is.
 type UserChange struct {
 	FullName *string

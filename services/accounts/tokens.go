@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
@@ -93,7 +95,14 @@ func (s *Service) MakeToken(ctx context.Context, who *Caller, want NewToken) (st
 		at := want.ExpiresAt.UTC().Truncate(time.Millisecond)
 		token.ExpiresAt = &at
 	}
-	if err := s.db.WithContext(ctx).Omit("User").Create(&token).Error; err != nil {
+	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+		if err := s.stillIn(tx, who); err != nil {
+			return err
+		}
+		token.ID = 0 // From a try that was undone.
+		return tx.Omit("User").Create(&token).Error
+	})
+	if err != nil {
 		return "", nil, err
 	}
 	s.log.InfoContext(ctx, "an API token was made", "token", name, "role", want.Role)
