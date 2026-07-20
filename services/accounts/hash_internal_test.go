@@ -63,6 +63,10 @@ func TestAnOldHashIsRenewedWhenItsPasswordIsUsed(t *testing.T) {
 	now := check.Must[*models.User](t)(s.User(t.Context(), user.ID))
 	check.Contains(t, now.PasswordHash, "$m=64,t=1,p=1$")
 	check.Must[*Signed](t)(s.SignIn(t.Context(), Credentials{Username: "alice", Password: "correct horse battery"}, Client{}))
+
+	// Somebody can have been given another password while this one was made again.
+	s.renewHash(t.Context(), &user, "correct horse battery")
+	check.Equal(t, "what is kept then", check.Must[*models.User](t)(s.User(t.Context(), user.ID)).PasswordHash, now.PasswordHash)
 }
 
 func TestNobodyWaitsForAPasswordTheyGaveUpOn(t *testing.T) {

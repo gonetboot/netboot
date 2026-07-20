@@ -65,22 +65,26 @@ func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (*S
 		return s.signInThere(ctx, user, with, from)
 	}
 	right, err := s.checkPassword(ctx, user, with.Password)
-	switch {
-	case err != nil:
+	if err != nil {
 		return nil, err
-	case !right:
+	}
+	if !right {
 		s.sayRefused(ctx, user, from)
 		return nil, dontGoTogether()
-	case user.Disabled:
-		// Whoever gets this far has shown that the account is theirs, and can be told.
-		s.log.InfoContext(ctx, "a sign-in was refused, to an account that is stopped", "user", user.Username, "from", from.Address)
-		return nil, stopped()
 	}
 	signed, err := s.begin(ctx, s.db, user, with.Remember, from)
+	switch apierr.CodeOf(err) {
+	case apierr.CodeUnauthorized:
+		s.sayRefused(ctx, user, from)
+	case apierr.CodeForbidden:
+		// Whoever gets this far has shown that the account is theirs, and can be told.
+		s.log.InfoContext(ctx, "a sign-in was refused, to an account that is stopped", "user", user.Username, "from", from.Address)
+	}
 	if err != nil {
 		return nil, err
 	}
 	s.tries.giveBack(from.Address)
+	s.renewHash(ctx, user, with.Password)
 	return signed, nil
 }
 
@@ -115,11 +119,7 @@ func (s *Service) checkPassword(ctx context.Context, user *models.User, password
 		return false, err
 	}
 	right, err = passwordIs(ctx, password, user.PasswordHash)
-	switch {
-	case err != nil:
-	case right:
-		s.renewHash(ctx, user, password)
-	default:
+	if err == nil && !right {
 		err = s.countWrong(ctx, user)
 	}
 	return right, err
@@ -154,7 +154,13 @@ func (s *Service) renewHash(ctx context.Context, user *models.User, password str
 	}
 	hash, err := hashPassword(ctx, password)
 	if err == nil {
-		err = s.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", user.ID).UpdateColumn("password_hash", hash).Error
+		err = db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+			is, err := hold(tx, user.ID)
+			if err != nil || is.PasswordHash != user.PasswordHash {
+				return err // They have another password by now.
+			}
+			return tx.Model(is).UpdateColumn("password_hash", hash).Error
+		})
 	}
 	if err != nil {
 		// They are who they say they are all the same.
@@ -162,7 +168,9 @@ func (s *Service) renewHash(ctx context.Context, user *models.User, password str
 	}
 }
 
-// begin gives somebody who has shown who they are a session.
+// begin gives somebody who has shown who they are a session. To check a password takes a while,
+// in which they can have been given another, and whoever came with the old one was signed out
+// then. So it still has to be the one that was checked.
 func (s *Service) begin(ctx context.Context, gdb *gorm.DB, user *models.User, remember bool, from Client) (*Signed, error) {
 	now := s.now()
 	cookie, digest := credential.New(credential.Session)
@@ -179,20 +187,29 @@ func (s *Service) begin(ctx context.Context, gdb *gorm.DB, user *models.User, re
 	if remember {
 		session.ExpiresAt = now.Add(rememberFor)
 	}
-	err := db.InTx(ctx, gdb, func(tx *gorm.DB) error {
-		session.ID = 0 // From a try that was undone.
-		if err := tx.Omit("User").Create(&session).Error; err != nil {
+	var is *models.User
+	err := db.InTx(ctx, gdb, func(tx *gorm.DB) (err error) {
+		is, err = hold(tx, user.ID)
+		switch {
+		case apierr.CodeOf(err) == apierr.CodeNotFound, err == nil && is.PasswordHash != user.PasswordHash:
+			return dontGoTogether()
+		case err != nil:
+			return err
+		case is.Disabled:
+			return stopped()
+		}
+		err = tx.Model(is).UpdateColumns(map[string]any{"last_sign_in_at": now, "failed_sign_ins": 0, "locked_until": nil}).Error
+		if err != nil {
 			return err
 		}
-		return tx.Model(&models.User{}).Where("id = ?", user.ID).
-			UpdateColumns(map[string]any{"last_sign_in_at": now, "failed_sign_ins": 0, "locked_until": nil}).Error
+		session.ID = 0 // From a try that was undone.
+		return tx.Omit("User").Create(&session).Error
 	})
 	if err != nil {
 		return nil, err
 	}
-	user.LastSignInAt = &now
-	s.log.InfoContext(ctx, "signed in", "user", user.Username, "from", from.Address, "with", user.Source)
-	return &Signed{Credential: cookie, User: *user, Session: &session, Role: user.Role}, nil
+	s.log.InfoContext(ctx, "signed in", "user", is.Username, "from", from.Address, "with", is.Source)
+	return &Signed{Credential: cookie, User: *is, Session: &session, Role: is.Role}, nil
 }
 
 // cut keeps as much of a text as a column holds, and no half letters.

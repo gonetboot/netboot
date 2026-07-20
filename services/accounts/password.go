@@ -52,6 +52,9 @@ func plural(n int, word string) string {
 	return word + "s"
 }
 
+// notYourPassword is said of the one that somebody has to know to have another.
+const notYourPassword = "This is not your password."
+
 // ChangePassword gives somebody another password, who knows the one they have. Everywhere
 // else they are signed out, and their tokens stop working: a password is mostly changed in a
 // hurry, and whoever knew the old one may have used it.
@@ -73,7 +76,7 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 		if err := s.countWrong(ctx, &who.User); err != nil {
 			return err
 		}
-		wrong.Add("current", "This is not your password.")
+		wrong.Add("current", notYourPassword)
 	}
 	checkNewPassword(wrong, "password", next)
 	if right && current == next {
@@ -87,10 +90,15 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 		return err
 	}
 	err = db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		if err := s.stillIn(tx, who); err != nil {
+		user, err := s.stillIn(tx, who)
+		if err != nil {
 			return err
 		}
-		return s.setPassword(tx, who.User.ID, hash, false, who.Session.ID)
+		if user.PasswordHash != who.User.PasswordHash { // It was changed since that one was checked.
+			wrong.Add("current", notYourPassword)
+			return wrong.Err()
+		}
+		return s.setPassword(tx, user.ID, hash, false, who.Session.ID)
 	})
 	if err != nil {
 		return err

@@ -70,13 +70,13 @@ func notSignedIn() error {
 // stillIn holds the account of somebody who is signed in, and refuses them if they are not any
 // more. It is for what outlasts their session. They can have been shut out since the request
 // was let in, and whoever did that takes it that nothing of theirs is left.
-func (s *Service) stillIn(tx *gorm.DB, who *Caller) error {
+func (s *Service) stillIn(tx *gorm.DB, who *Caller) (*models.User, error) {
 	user, err := hold(tx, who.User.ID)
 	if apierr.CodeOf(err) == apierr.CodeNotFound {
-		return notSignedIn()
+		return nil, notSignedIn()
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var sessions []uint64
 	err = tx.Model(&models.Session{}).Where("id = ?", who.Session.ID).
@@ -84,7 +84,7 @@ func (s *Service) stillIn(tx *gorm.DB, who *Caller) error {
 	if err == nil && (len(sessions) == 0 || shut(user)) {
 		err = notSignedIn()
 	}
-	return err
+	return user, err
 }
 
 // note writes down when a session or a token was used. A request is not refused because that

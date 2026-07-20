@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -89,6 +90,18 @@ func (h *here) signIn(name, password string) (*accounts.Signed, error) {
 func (h *here) in(name string) *accounts.Signed {
 	h.t.Helper()
 	return check.Must[*accounts.Signed](h.t)(h.signIn(name, password))
+}
+
+// meanwhile has something done while the next password is checked: right after the account that
+// it is of was looked up.
+func (h *here) meanwhile(do func()) {
+	h.t.Helper()
+	var done atomic.Bool
+	check.OK(h.t, h.db.Callback().Query().After("gorm:query").Replace("test:meanwhile", func(tx *gorm.DB) {
+		if _, user := tx.Statement.Dest.(*models.User); user && !done.Swap(true) {
+			do()
+		}
+	}))
 }
 
 // said is what has been written in the log that has this in it.
@@ -569,6 +582,39 @@ func TestAPasswordIsChangedByWhoKnowsIt(t *testing.T) {
 	_, err = h.signIn("alice", password)
 	check.Code(t, err, apierr.CodeUnauthorized)
 	check.Must[*accounts.Signed](t)(h.signIn("alice", next))
+}
+
+// Whoever changes their password because somebody else has it signs everybody else out. That is
+// to hold for who was about to come in with the old one.
+func TestAPasswordIsOfNoUseOnceItWasChanged(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleAdmin)
+	h.add("ben", models.RoleViewer)
+	alice, ben := h.in("alice"), h.in("ben")
+
+	const next = "maple harbor lantern"
+	h.meanwhile(func() { check.OK(t, h.ChangePassword(t.Context(), &ben.Caller, password, next)) })
+	_, err := h.signIn("ben", password)
+	check.Code(t, err, apierr.CodeUnauthorized)
+	check.Equal(t, "what is said", err.Error(), "That name and that password don’t go together.")
+	check.Equal(t, "where he is signed in", len(check.Must[[]models.Session](t)(h.Sessions(t.Context(), &ben.Caller))), 1)
+
+	// His other page was opened before, and does not know of it.
+	check.Field(t, h.ChangePassword(t.Context(), &ben.Caller, password, "copper kettle morning"), "current", "not your password")
+	ben = check.Must[*accounts.Signed](t)(h.signIn("ben", next))
+
+	h.meanwhile(func() {
+		_, err := h.ChangeUser(t.Context(), &alice.Caller, ben.User.ID, accounts.UserChange{Disabled: new(true)})
+		check.OK(t, err)
+	})
+	_, err = h.signIn("ben", next)
+	check.Code(t, err, apierr.CodeForbidden)
+	h.add("carla", models.RoleViewer)
+	h.meanwhile(func() {
+		check.OK(t, h.db.Where("username = ?", "carla").Delete(&models.User{}).Error)
+	})
+	_, err = h.signIn("carla", password)
+	check.Code(t, err, apierr.CodeUnauthorized)
 }
 
 func TestAnOpenBrowserIsNoPlaceToGuessIn(t *testing.T) {

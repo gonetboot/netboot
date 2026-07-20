@@ -96,7 +96,7 @@ func (s *Service) MakeToken(ctx context.Context, who *Caller, want NewToken) (st
 		token.ExpiresAt = &at
 	}
 	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		if err := s.stillIn(tx, who); err != nil {
+		if _, err := s.stillIn(tx, who); err != nil {
 			return err
 		}
 		token.ID = 0 // From a try that was undone.
