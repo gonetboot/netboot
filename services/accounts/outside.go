@@ -74,6 +74,13 @@ func (s *Service) LetIn(ctx context.Context, who Outsider, remember bool, from C
 		if err := to.write(tx); err != nil || to.refused != nil {
 			return err
 		}
+		// A directory knows people by several names, and what was wrong before this may have been
+		// tried by another one.
+		if to.user.FailedSignIns > 0 {
+			if err := setLock(tx, to.user.ID, 0, nil); err != nil {
+				return err
+			}
+		}
 		signed, err = s.begin(ctx, tx, to.user, remember, from)
 		return err
 	})

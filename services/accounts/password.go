@@ -62,24 +62,21 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 	if who.User.Source != models.SourceLocal {
 		return apierr.Conflict("Your organisation looks after your password, so it is not changed here.")
 	}
-	if who.User.Locked(s.now()) {
-		minutes := int(math.Ceil(who.User.LockedUntil.Sub(s.now()).Minutes()))
-		return apierr.TooMany("Too many wrong passwords. Try again in %d %s.", minutes, plural(minutes, "minute"))
-	}
-	wrong := apierr.Fields{}
-	right, err := passwordIs(ctx, current, who.User.PasswordHash)
+	// Counted as at the door, or an open browser would be a place to guess in peace.
+	g, err := s.checkPassword(ctx, &who.User, current)
 	if err != nil {
 		return err
 	}
-	if !right {
-		// Counted as at the door, or an open browser would be a place to guess in peace.
-		if err := s.countWrong(ctx, &who.User); err != nil {
-			return err
-		}
+	if g.locked {
+		minutes := int(math.Ceil(g.user.LockedUntil.Sub(s.now()).Minutes()))
+		return apierr.TooMany("Too many wrong passwords. Try again in %d %s.", minutes, plural(minutes, "minute"))
+	}
+	wrong := apierr.Fields{}
+	if !g.right {
 		wrong.Add("current", notYourPassword)
 	}
 	checkNewPassword(wrong, "password", next)
-	if right && current == next {
+	if g.right && current == next {
 		wrong.Add("password", "This is the password you have now.")
 	}
 	if err := wrong.Err(); err != nil {
@@ -94,7 +91,7 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 		if err != nil {
 			return err
 		}
-		if user.PasswordHash != who.User.PasswordHash { // It was changed since that one was checked.
+		if user.PasswordHash != g.user.PasswordHash { // It was changed since that one was checked.
 			wrong.Add("current", notYourPassword)
 			return wrong.Err()
 		}

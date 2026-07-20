@@ -26,13 +26,6 @@ import (
 	"github.com/gonetboot/netboot/services/credential"
 )
 
-// How many wrong passwords in a row lock an account, and for how long. It opens by itself,
-// because otherwise anybody could lock anybody out for good.
-const (
-	wrongToLock = 10
-	lockedFor   = 15 * time.Minute
-)
-
 // Credentials is what somebody signs in with.
 type Credentials struct {
 	Username string
@@ -70,15 +63,15 @@ func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (si
 	if (user == nil || user.Source != models.SourceLocal) && s.directory.Attached() {
 		return s.signInThere(ctx, user, with, from)
 	}
-	right, err := s.checkPassword(ctx, user, with.Password)
+	g, err := s.checkPassword(ctx, user, with.Password)
 	if err != nil {
 		return nil, err
 	}
-	if !right {
+	if !g.right {
 		s.sayRefused(ctx, user, from)
 		return nil, dontGoTogether()
 	}
-	signed, err = s.begin(ctx, s.db, user, with.Remember, from)
+	signed, err = s.begin(ctx, s.db, g.user, with.Remember, from)
 	switch apierr.CodeOf(err) {
 	case apierr.CodeUnauthorized:
 		s.sayRefused(ctx, user, from)
@@ -90,7 +83,7 @@ func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (si
 		return nil, err
 	}
 	s.tries.giveBack(from.Address)
-	s.renewHash(ctx, user, with.Password)
+	s.renewHash(ctx, g.user, with.Password)
 	return signed, nil
 }
 
@@ -115,41 +108,6 @@ func dontGoTogether() error {
 
 func stopped() error {
 	return apierr.Forbidden("This account can’t sign in here any more. Ask whoever looks after Netboot.")
-}
-
-// checkPassword says whether a password is that of an account, which is none where nobody has
-// the name.
-func (s *Service) checkPassword(ctx context.Context, user *models.User, password string) (right bool, err error) {
-	if user == nil || user.PasswordHash == "" || user.Locked(s.now()) {
-		_, err := passwordIs(ctx, password, nobodysHash())
-		return false, err
-	}
-	right, err = passwordIs(ctx, password, user.PasswordHash)
-	if err == nil && !right {
-		err = s.countWrong(ctx, user)
-	}
-	return right, err
-}
-
-// countWrong counts a wrong password, and locks the account when there have been enough. The
-// database does the counting: guesses sent at once would otherwise all be counted as one.
-func (s *Service) countWrong(ctx context.Context, user *models.User) error {
-	var locked bool
-	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		row := func() *gorm.DB { return tx.Model(&models.User{}).Where("id = ?", user.ID) }
-		if err := row().UpdateColumn("failed_sign_ins", gorm.Expr("failed_sign_ins + 1")).Error; err != nil {
-			return err
-		}
-		// Counted from the beginning after a lock, so that one more mistake is not a new one.
-		result := row().Where("failed_sign_ins >= ?", wrongToLock).
-			UpdateColumns(map[string]any{"locked_until": s.now().Add(lockedFor), "failed_sign_ins": 0})
-		locked = result.RowsAffected > 0
-		return result.Error
-	})
-	if locked {
-		s.log.WarnContext(ctx, "an account is locked after too many wrong passwords", "user", user.Username, "for", lockedFor)
-	}
-	return err
 }
 
 // renewHash makes the hash again when it cost less than one does now. This is the only time
@@ -204,8 +162,7 @@ func (s *Service) begin(ctx context.Context, gdb *gorm.DB, user *models.User, re
 		case is.Disabled:
 			return stopped()
 		}
-		err = tx.Model(is).UpdateColumns(map[string]any{"last_sign_in_at": now, "failed_sign_ins": 0, "locked_until": nil}).Error
-		if err != nil {
+		if err := tx.Model(is).UpdateColumn("last_sign_in_at", now).Error; err != nil {
 			return err
 		}
 		session.ID = 0 // From a try that was undone.

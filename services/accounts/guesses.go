@@ -1,0 +1,139 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package accounts
+
+import (
+	"context"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/models"
+)
+
+// How many wrong passwords in a row lock an account, and for how long. It opens by itself,
+// because otherwise anybody could lock anybody out for good.
+const (
+	wrongToLock = 10
+	lockedFor   = 15 * time.Minute
+)
+
+// guess is a password that somebody tries. It counts as a wrong one from before it is looked at.
+// Of many that are sent at once, those after the tenth would otherwise be looked at as well while
+// the first are being counted, and one of them can be the right one.
+type guess struct {
+	// user is whose account it is tried at, as that was when it was counted. Where nobody has the
+	// name there is none, and in a directory it is counted by the name that was typed then.
+	user *models.User
+	name string
+
+	right  bool
+	locked bool // There were too many before it, so it is not looked at.
+	last   bool // It is one too many, unless it is right.
+}
+
+// checkPassword says whether a password is that of an account, which is none where nobody has
+// the name.
+func (s *Service) checkPassword(ctx context.Context, user *models.User, password string) (guess, error) {
+	var g guess
+	nobodys := nobodysHash() // The first time, that waits for its turn as well.
+	err := inTurn(ctx, func() (err error) {
+		if user != nil && user.PasswordHash != "" {
+			if g, err = s.count(ctx, user.ID); err != nil {
+				return err
+			}
+		}
+		if g.user == nil || g.locked {
+			passwordIs(password, nobodys)
+			return nil
+		}
+		g.right = passwordIs(password, g.user.PasswordHash)
+		return nil
+	})
+	if err == nil {
+		err = s.settle(ctx, g)
+	}
+	return g, err
+}
+
+// count writes down that a wrong password was tried at an account, before anybody has looked at
+// whether it was.
+func (s *Service) count(ctx context.Context, userID uint64) (guess, error) {
+	var g guess
+	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+		user, err := hold(tx, userID)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		g = guess{user: user, locked: user.Locked(now), last: user.FailedSignIns+1 >= wrongToLock}
+		switch {
+		case g.locked:
+			return nil
+		case g.last:
+			// Counted from the beginning after a lock, so that one more mistake is not a new one.
+			return setLock(tx, userID, 0, new(now.Add(lockedFor)))
+		default:
+			return setLock(tx, userID, user.FailedSignIns+1, nil)
+		}
+	})
+	if apierr.CodeOf(err) == apierr.CodeNotFound {
+		return guess{}, nil // They were removed since somebody looked.
+	}
+	return g, err
+}
+
+// settle is for once it is known whether a guess was right. If it was, those before it were
+// mistakes, and the count begins again, whether or not whoever made it is still there.
+func (s *Service) settle(ctx context.Context, g guess) error {
+	switch {
+	case g.right && g.user == nil:
+		s.names.giveBack(g.name)
+	case g.right:
+		return setLock(s.db.WithContext(context.WithoutCancel(ctx)), g.user.ID, 0, nil)
+	case g.last && !g.locked:
+		s.log.WarnContext(ctx, "an account is locked after too many wrong passwords", "user", g.user.Username, "for", lockedFor)
+	}
+	return nil
+}
+
+// takeBack has a guess not count, because nobody could say whether it was right.
+func (s *Service) takeBack(ctx context.Context, g guess) error {
+	if g.user == nil {
+		s.names.putBack(g.name)
+		return nil
+	}
+	err := db.InTx(context.WithoutCancel(ctx), s.db, func(tx *gorm.DB) error {
+		user, err := hold(tx, g.user.ID)
+		if err != nil {
+			return err
+		}
+		counted := user.FailedSignIns
+		if user.Locked(s.now()) {
+			counted = wrongToLock
+		}
+		return setLock(tx, user.ID, max(counted-1, 0), nil)
+	})
+	if apierr.CodeOf(err) == apierr.CodeNotFound {
+		return nil
+	}
+	return err
+}
+
+func setLock(tx *gorm.DB, userID uint64, failed int, until *time.Time) error {
+	return tx.Model(&models.User{}).Where("id = ?", userID).
+		UpdateColumns(map[string]any{"failed_sign_ins": failed, "locked_until": until}).Error
+}

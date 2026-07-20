@@ -29,8 +29,8 @@ func TestAPasswordIsKeptAsWhatCannotBeReadBack(t *testing.T) {
 	two := check.Must[string](t)(hashPassword(t.Context(), "correct horse battery"))
 	check.True(t, "the same password is kept differently each time", one != two)
 	check.Contains(t, one, "$argon2id$v=19$m=64,t=1,p=1$")
-	check.True(t, "it is the one", check.Must[bool](t)(passwordIs(t.Context(), "correct horse battery", one)))
-	check.True(t, "another is not", !check.Must[bool](t)(passwordIs(t.Context(), "correct horse batterz", one)))
+	check.True(t, "it is the one", passwordIs("correct horse battery", one))
+	check.True(t, "another is not", !passwordIs("correct horse batterz", one))
 }
 
 func TestAHashThatCannotBeReadIsNobodysPassword(t *testing.T) {
@@ -41,9 +41,7 @@ func TestAHashThatCannotBeReadIsNobodysPassword(t *testing.T) {
 		"$argon2id$v=19$m=64,t=1,p=1$AAAA$AAAA",                                        // too short a hash
 		"$argon2id$v=19$m=64,t=0,p=1$AAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", // which argon2 panics on
 	} {
-		right, err := passwordIs(t.Context(), "", written)
-		check.OK(t, err)
-		check.True(t, "nothing is right for "+written, !right)
+		check.True(t, "nothing is right for "+written, !passwordIs("", written))
 		check.True(t, "and it is not made again", !cheaper(written))
 	}
 }
@@ -55,7 +53,7 @@ func TestAnOldHashIsRenewedWhenItsPasswordIsUsed(t *testing.T) {
 	s := New(testsupport.OpenDB(t), testsupport.Logger(), nil)
 	const old = "$argon2id$v=19$m=32,t=1,p=1$" // half of what it costs now
 	salt := []byte("0123456789abcdef")
-	hash := check.Must[[]byte](t)(cost{memory: 32, passes: 1, threads: 1}.hash(t.Context(), "correct horse battery", salt))
+	hash := cost{memory: 32, passes: 1, threads: 1}.hash("correct horse battery", salt)
 	user := models.User{Username: "alice", Role: models.RoleViewer, Source: models.SourceLocal, PasswordHash: old + encoded(salt) + "$" + encoded(hash)}
 	check.OK(t, s.db.Create(&user).Error)
 
@@ -99,13 +97,8 @@ func TestAHashIsMadeForWhoeverTheDirectoryTurnsAway(t *testing.T) {
 	t.Parallel()
 	ctx, leave := context.WithCancel(t.Context())
 	s := New(testsupport.OpenDB(t), testsupport.Logger(), saysNo(leave))
-	nobodysHash()
-	for range cap(hashing) {
-		hashing <- struct{}{}
-	}
+	goOn := Busy()
 	_, err := s.SignIn(ctx, Credentials{Username: "nobody", Password: "a guess at it"}, Client{})
-	for range cap(hashing) {
-		<-hashing
-	}
+	goOn()
 	check.True(t, "they went while it waited for its turn to be made", errors.Is(err, context.Canceled))
 }

@@ -93,13 +93,14 @@ func (h *here) in(name string) *accounts.Signed {
 	return check.Must[*accounts.Signed](h.t)(h.signIn(name, password))
 }
 
-// meanwhile has something done while the next password is checked: right after the account that
-// it is of was looked up.
+// meanwhile has something done right after the next password was seen to be right, and before
+// anything comes of that.
 func (h *here) meanwhile(do func()) {
 	h.t.Helper()
 	var done atomic.Bool
-	check.OK(h.t, h.db.Callback().Query().After("gorm:query").Replace("test:meanwhile", func(tx *gorm.DB) {
-		if _, user := tx.Statement.Dest.(*models.User); user && !done.Swap(true) {
+	check.OK(h.t, h.db.Callback().Update().After("gorm:update").Replace("test:meanwhile", func(tx *gorm.DB) {
+		// It is written down by itself, and all else about an account is together with something.
+		if _, together := tx.Statement.ConnPool.(gorm.TxCommitter); !together && tx.Statement.Table == "users" && !done.Swap(true) {
 			do()
 		}
 	}))
@@ -326,7 +327,9 @@ func TestWhoWasShutOutMakesNothingThatLasts(t *testing.T) {
 		_, _, err := h.MakeToken(t.Context(), &there.Caller, accounts.NewToken{Name: "script", Role: models.RoleViewer})
 		check.Code(t, err, apierr.CodeUnauthorized)
 		check.Contains(t, err.Error(), "not signed in any more")
-		check.Code(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern"), apierr.CodeUnauthorized)
+		check.True(t, name+": they have no say in their password", h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern") != nil)
+		_, err = h.signIn(name, "maple harbor lantern")
+		check.Code(t, err, apierr.CodeUnauthorized)
 	}
 
 	// Of two at the same moment one is first, and no token is left of either.
@@ -622,20 +625,23 @@ func TestAPasswordIsOfNoUseOnceItWasChanged(t *testing.T) {
 	check.Equal(t, "what is said", err.Error(), "That name and that password don’t go together.")
 	check.Equal(t, "where he is signed in", len(check.Must[[]models.Session](t)(h.Sessions(t.Context(), &ben.Caller))), 1)
 
-	// His other page was opened before, and does not know of it.
-	check.Field(t, h.ChangePassword(t.Context(), &ben.Caller, password, "copper kettle morning"), "current", "not your password")
-	ben = check.Must[*accounts.Signed](t)(h.signIn("ben", next))
+	// He may have two pages open, and send both.
+	const other = "copper kettle morning"
+	h.meanwhile(func() { check.OK(t, h.ChangePassword(t.Context(), &ben.Caller, next, other)) })
+	check.Field(t, h.ChangePassword(t.Context(), &ben.Caller, next, password), "current", "not your password")
+	check.Must[*accounts.Signed](t)(h.signIn("ben", other))
 
 	h.meanwhile(func() {
 		_, err := h.ChangeUser(t.Context(), &alice.Caller, ben.User.ID, accounts.UserChange{Disabled: new(true)})
 		check.OK(t, err)
 	})
-	_, err = h.signIn("ben", next)
+	_, err = h.signIn("ben", other)
 	check.Code(t, err, apierr.CodeForbidden)
-	h.add("carla", models.RoleViewer)
-	h.meanwhile(func() {
-		check.OK(t, h.db.Where("username = ?", "carla").Delete(&models.User{}).Error)
-	})
+	carla := h.add("carla", models.RoleViewer)
+	h.meanwhile(func() { check.OK(t, h.DeleteUser(t.Context(), &alice.Caller, carla.ID)) })
+	_, err = h.signIn("carla", password)
+	check.Code(t, err, apierr.CodeUnauthorized)
+	h.meanwhile(func() { t.Error("nobody is there whose password this could be") })
 	_, err = h.signIn("carla", password)
 	check.Code(t, err, apierr.CodeUnauthorized)
 }
