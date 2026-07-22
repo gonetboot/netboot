@@ -326,14 +326,13 @@ func TestAPasswordThatIsTriedOutCountsAsAnyOther(t *testing.T) {
 		check.OK(t, h.TakeTry(home))
 		h.EndTry(home, signin.Failed)
 	}
-	h.EndTry(home, signin.Passed)
+	// Nobody has more of them by asking in between where nobody answers, or where everything is
+	// right.
 	for range 9 {
-		check.OK(t, h.TakeTry(home))
-	}
-	// Nobody can have more of them by asking where nobody answers in between.
-	for range 9 {
-		check.OK(t, h.TakeTry(home))
-		h.EndTry(home, signin.NotReached)
+		for _, went := range []signin.State{signin.NotReached, signin.Passed} {
+			check.OK(t, h.TakeTry(home))
+			h.EndTry(home, went)
+		}
 	}
 	check.OK(t, h.TakeTry(home))
 	check.Code(t, h.TakeTry(home), apierr.CodeTooMany)

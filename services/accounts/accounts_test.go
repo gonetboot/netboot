@@ -234,12 +234,42 @@ func TestOneAddressHasOnlySoManyTries(t *testing.T) {
 	check.OK(t, try("2001:db8:0:1::1", "alice"))
 
 	h.later(30 * time.Second)
-	check.OK(t, try("2001:db8::2", "alice"))
-	for range 9 { // Whoever got in has all of their tries again.
-		check.Code(t, try("2001:db8::1", "nobody"), apierr.CodeUnauthorized)
+	for range 3 { // Whoever got in has that try again.
+		check.OK(t, try("2001:db8::2", "alice"))
 	}
+	check.Code(t, try("2001:db8::1", "nobody"), apierr.CodeUnauthorized)
+	check.Code(t, try("2001:db8::1", "alice"), apierr.CodeTooMany)
 	h.later(time.Hour)
 	check.OK(t, try("2001:db8::1", "alice"))
+}
+
+// Somebody with an account of their own could otherwise try one password on all the others, and
+// sign in to that whenever they have no try left.
+func TestWhoGetsInHasOnlyTheirOwnTriesBack(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleViewer)
+	const there = "192.0.2.77"
+	others := func(most int) (n int) {
+		t.Helper()
+		for ; apierr.CodeOf(h.from(there, "somebody else", "a guess")) == apierr.CodeUnauthorized; n++ {
+			check.True(t, "there is an end to it", n < most)
+		}
+		return n
+	}
+	for range 8 {
+		check.Code(t, h.from(there, "alice", "her mistake"), apierr.CodeUnauthorized)
+	}
+	check.OK(t, h.from(there, "alice", password))
+	check.Equal(t, "how many are left for others", others(10), 10)
+	h.later(time.Hour)
+
+	// What has come back by itself is not given back once more.
+	for _, name := range []string{"alice", "alice", "ben", "ben", "ben"} {
+		check.Code(t, h.from(there, name, "a guess"), apierr.CodeUnauthorized)
+	}
+	h.later(time.Minute)
+	check.OK(t, h.from(there, "alice", password))
+	check.Equal(t, "how many are left beside those on ben", others(10), 7)
 }
 
 func TestADatabaseThatIsAwayCostsNobodyATry(t *testing.T) {

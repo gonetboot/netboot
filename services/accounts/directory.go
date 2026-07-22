@@ -49,7 +49,8 @@ type Directory interface {
 // nobody a try, because then somebody else would have none left for an account that is kept
 // here. How often it can be asked in vain is counted by itself.
 func (s *Service) signInThere(ctx context.Context, user *models.User, with Credentials, from Client) (*Signed, error) {
-	g, err := s.countThere(ctx, user, typedName(with.Username))
+	name := typedName(with.Username)
+	g, err := s.countThere(ctx, user, name)
 	if err != nil {
 		return nil, err
 	}
@@ -61,18 +62,18 @@ func (s *Service) signInThere(ctx context.Context, user *models.User, with Crede
 		return nil, dontGoTogether()
 	}
 	var who Outsider
-	wait := s.unanswered.take(from.Address, s.now())
+	wait := s.unanswered.take(from.Address, name, s.now())
 	if wait == 0 {
 		who, err = s.askThere(ctx, with)
 	}
 	if wait > 0 || apierr.CodeOf(err) == apierr.CodeUnavailable {
-		s.tries.putBack(from.Address)
+		s.tries.putBack(from.Address, name, s.now())
 		if wait > 0 {
 			err = tooMany(wait)
 		}
 		return nil, cmp.Or(s.takeBack(ctx, g), err)
 	}
-	s.unanswered.putBack(from.Address)
+	s.unanswered.putBack(from.Address, name, s.now())
 	if err != nil && apierr.CodeOf(err) == "" {
 		return nil, err // They have gone, or it is a fault of ours.
 	}
@@ -98,7 +99,7 @@ func (s *Service) signInThere(ctx context.Context, user *models.User, with Crede
 	if err != nil {
 		return nil, err
 	}
-	s.tries.giveBack(from.Address)
+	s.tries.giveBack(from.Address, name, s.now())
 	return signed, nil
 }
 
@@ -109,7 +110,7 @@ func (s *Service) countThere(ctx context.Context, user *models.User, name string
 		g, err = s.count(ctx, user.ID)
 	}
 	if err == nil && g.user == nil {
-		g = guess{name: name, locked: s.names.take(name, s.now()) > 0}
+		g = guess{name: name, locked: s.names.take(name, name, s.now()) > 0}
 	}
 	return g, err
 }
@@ -186,24 +187,23 @@ func (s *Service) addFromDirectory(ctx context.Context, name string) (*models.Us
 	return made.user, nil
 }
 
+// triedOut is what a password is tried on where the directory is set up, whosever it is.
+const triedOut = "the settings"
+
 // TakeTry is for whoever tries a password out where the directory is set up. It is counted as at
 // the door, and EndTry says how it went.
 func (s *Service) TakeTry(from Client) error {
-	if wait := s.tries.take(from.Address, s.now()); wait > 0 {
+	if wait := s.tries.take(from.Address, triedOut, s.now()); wait > 0 {
 		return tooMany(wait)
 	}
 	return nil
 }
 
-// EndTry gives all of the tries back for a password that was right, as at the door, and only the
-// one for a password that nobody was asked about.
+// EndTry gives that one back when the password was right, or nobody was asked about it. The
+// others stay spent: the settings can also be those of a directory that says yes to anybody.
 func (s *Service) EndTry(from Client, went signin.State) {
-	switch went {
-	case signin.Passed:
-		s.tries.giveBack(from.Address)
-	case signin.NotReached:
-		s.tries.putBack(from.Address)
-	case signin.Failed:
+	if went != signin.Failed {
+		s.tries.putBack(from.Address, triedOut, s.now())
 	}
 }
 

@@ -101,7 +101,7 @@ func (s *Service) count(ctx context.Context, userID uint64) (guess, error) {
 func (s *Service) settle(ctx context.Context, g guess) error {
 	switch {
 	case g.right && g.user == nil:
-		s.names.giveBack(g.name)
+		s.names.giveBack(g.name, g.name, s.now())
 	case g.right:
 		return setLock(s.db.WithContext(context.WithoutCancel(ctx)), g.user.ID, 0, nil)
 	case g.last && !g.locked:
@@ -113,7 +113,7 @@ func (s *Service) settle(ctx context.Context, g guess) error {
 // takeBack has a guess not count, because nobody could say whether it was right.
 func (s *Service) takeBack(ctx context.Context, g guess) error {
 	if g.user == nil {
-		s.names.putBack(g.name)
+		s.names.putBack(g.name, g.name, s.now())
 		return nil
 	}
 	err := db.InTx(context.WithoutCancel(ctx), s.db, func(tx *gorm.DB) error {
