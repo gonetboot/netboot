@@ -59,7 +59,10 @@ func (s *Service) MakeFirst(ctx context.Context, username, password string, from
 	if err != nil {
 		return nil, err
 	}
-	if setup.Needed && !setup.Open {
+	switch { // before anything is worked out for whoever asks, who can be anybody
+	case !setup.Needed:
+		return nil, setUpAlready()
+	case !setup.Open:
 		return nil, apierr.Forbidden("Setup has closed. Start the server again to open it.")
 	}
 	user, err := newUser(ctx, NewUser{Username: username, Password: password, Role: models.RoleAdmin})
@@ -79,17 +82,20 @@ func (s *Service) MakeFirst(ctx context.Context, username, password string, from
 	return signed, err
 }
 
+func setUpAlready() error {
+	return apierr.NotFound("Netboot is set up already. Sign in instead.")
+}
+
 // setupClaim is the name of a setting that is there only while the first account is made.
 const setupClaim = "setup"
 
 // makeFirst keeps the first account, and only one of several at once. Each writes the same
 // setting first, so that the second waits for the first to be done and then finds its account.
 func (s *Service) makeFirst(tx *gorm.DB, user *models.User) error {
-	done := apierr.NotFound("Netboot is set up already. Sign in instead.")
 	claim := models.Setting{Name: setupClaim}
 	if err := tx.Create(&claim).Error; err != nil {
 		if db.IsDuplicateKey(err) {
-			return done
+			return setUpAlready()
 		}
 		return err
 	}
@@ -98,7 +104,7 @@ func (s *Service) makeFirst(tx *gorm.DB, user *models.User) error {
 		return err
 	}
 	if anybody {
-		return done
+		return setUpAlready()
 	}
 	user.ID = 0 // From a try that was undone.
 	if err := tx.Create(user).Error; err != nil {

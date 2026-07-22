@@ -733,6 +733,19 @@ func TestTheFirstAccountIsMadeOnce(t *testing.T) {
 	check.Equal(t, "from then on", setup, accounts.Setup{})
 }
 
+// A hash takes much memory and a place that somebody else waits for, and anybody can ask to be
+// the first.
+func TestNothingIsWorkedOutForWhoComesTooLateToBeTheFirst(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleAdmin)
+	defer accounts.Busy()()
+	soon, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := h.MakeFirst(soon, "mallory", password, home)
+	check.Code(t, err, apierr.CodeNotFound)
+	check.Contains(t, err.Error(), "set up already")
+}
+
 func TestSetupClosesByItself(t *testing.T) {
 	h := start(t)
 	h.later(31 * time.Minute)
