@@ -24,6 +24,7 @@ const user = (id: number, username: string, more: Partial<User> = {}): User => (
   source: "local",
   disabled: false,
   locked_until: null,
+  locked_from: "",
   must_change_password: false,
   last_sign_in_at: at(12, 23),
   created_at: at(9, 20),
@@ -33,7 +34,7 @@ const SELF = user(1, "alice", { full_name: "Alice Moreau", role: "admin" });
 const BEN = user(2, "ben", { full_name: "Ben Okafor" });
 const DMITRI = user(4, "dmitri", { role: "viewer", last_sign_in_at: at(12, 2), locked_until: at(12, 23, 14, 47) });
 const ERIN = user(5, "erin", { disabled: true, last_sign_in_at: null, email: "" });
-const CARLA = user(3, "carla", { source: "oidc", locked_until: at(12, 23, 14, 47) });
+const CARLA = user(3, "carla", { source: "directory", locked_until: at(12, 23, 14, 47) });
 
 const list = (...items: User[]): object => ({ items, total: items.length });
 const ways = (...on: Source[]): object => ({
@@ -54,6 +55,7 @@ const open = (address: string, more: Record<string, Answer> = {}): Promise<Opene
   });
 const said = (): string[] => useToastsStore().items.map((one) => one.words);
 const plain = (words: string): string => words.replace(/\s+/g, " ").trim();
+const note = (page: Opened): string => plain(page.app.get("main .alert p").text()).replace("14:47", "2:47 PM");
 const bar = (page: Opened): string => (page.app.find(".nb-save").exists() ? page.app.get(".nb-save p").text() : "");
 
 describe("the users", () => {
@@ -370,8 +372,9 @@ describe("one user", () => {
       }),
     });
     expect(page.app.get("h1").text()).toBe("dmitriLocked");
-    expect(plain(page.app.get("main .alert p").text())).toMatch(
-      /^Ten wrong passwords in a row\. It opens by itself at (2:47 PM|14:47), or at once if you reset the password\.$/,
+    expect(note(page)).toBe(
+      "Ten wrong passwords in a row, from where they have never signed in. Until 2:47 PM they can sign in only from " +
+        "where they have before, or from anywhere if you reset the password.",
     );
     await page.press("Reset it…");
     expect(page.app.get("dialog h2").text()).toBe("Reset dmitri’s password");
@@ -395,11 +398,24 @@ describe("one user", () => {
   it("has no password here when somebody else keeps it, and is told where their role comes from", async () => {
     const page = await open("/settings/users/3");
     expect(page.app.text()).not.toContain("Reset");
-    expect(plain(page.app.get("main .alert p").text())).toMatch(/It opens by itself at (2:47 PM|14:47)\.$/);
+    expect(note(page)).toMatch(/ Until 2:47 PM they can sign in only from where they have before\.$/);
     expect(page.app.text()).toContain("Set again from their groups each time they sign in");
-    expect(page.app.get(".nb-facts dd").text()).toBe("OpenID Connect");
+    expect(page.app.get(".nb-facts dd").text()).toBe("The directory");
     await page.press("Delete…");
-    expect(page.app.get("dialog p").text()).toContain("If OpenID Connect still lets them in, they are added again");
+    expect(page.app.get("dialog p").text()).toContain("If the directory still lets them in, they are added again");
+  });
+
+  it("is locked out of a single place, when the wrong passwords come from where they are themselves", async () => {
+    const there = { locked_from: "10.20.0.7" };
+    const page = await open("/settings/users/4", {
+      "GET /users/3": { ...CARLA, ...there },
+      "GET /users/4": { ...DMITRI, ...there },
+    });
+    const says = "Ten wrong passwords in a row from 10.20.0.7. It opens there by itself at 2:47 PM";
+    expect(note(page)).toBe(`${says}, or at once if you reset the password.`);
+    await page.router.push("/settings/users/3");
+    await settled();
+    expect(note(page)).toBe(`${says}.`);
   });
 
   it("has not signed in yet", async () => {
