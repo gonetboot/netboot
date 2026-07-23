@@ -31,7 +31,7 @@ func (h *Handler) PostPassword(c *gin.Context) {
 	if !response.Bind(c, &req) {
 		return
 	}
-	if err := h.accounts.ChangePassword(c.Request.Context(), middlewares.Caller(c), req.Current, req.Password); err != nil {
+	if err := h.accounts.ChangePassword(c.Request.Context(), middlewares.Caller(c), req.Current, req.Password, clientOf(c)); err != nil {
 		response.Fail(c, err)
 		return
 	}

@@ -15,6 +15,7 @@ package accounts_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -29,16 +30,22 @@ import (
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
-// failed is how many wrong passwords in a row were tried at an account, which is 10 while it is
-// locked.
-func (h *here) failed(name string) int {
+// failed is how many wrong passwords in a row count at somebody's account, or at a place of theirs
+// if one is named. It is 10 while that is locked.
+func (h *here) failed(name, place string) int {
 	h.t.Helper()
 	var user models.User
 	check.OK(h.t, h.db.Where("username = ?", name).Take(&user).Error)
-	if user.Locked(h.now) {
+	is := user.Lock
+	if place != "" {
+		var one models.Place
+		check.OK(h.t, h.db.Where("user_id = ? AND address = ?", user.ID, place).Take(&one).Error)
+		is = one.Lock
+	}
+	if is.Locked(h.now) {
 		return 10
 	}
-	return user.FailedSignIns
+	return is.FailedSignIns
 }
 
 // Somebody can send any number of guesses at once, and only a few are looked at in the same
@@ -65,10 +72,11 @@ func TestAnAccountThatIsLockedMeanwhileIsLockedForWhoeverWaits(t *testing.T) {
 	goOn()
 	check.Code(t, <-refused, apierr.CodeUnauthorized)
 
-	// A browser that was let in while the account was open is told that it is not.
-	check.Code(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern"), apierr.CodeTooMany)
+	// A browser that has moved since it was let in is told so, and by when.
+	moved := accounts.Client{Address: "192.0.2.77"}
+	check.Code(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern", moved), apierr.CodeTooMany)
 	h.later(15 * time.Minute)
-	check.OK(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern"))
+	check.OK(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern", moved))
 }
 
 func TestGuessesThatADirectoryHasNotAnsweredCountAlready(t *testing.T) {
@@ -95,9 +103,27 @@ func TestGuessesThatADirectoryHasNotAnsweredCountAlready(t *testing.T) {
 	close(h.directory.hold)
 	waiting.Wait()
 	check.Equal(t, "how many it was asked about", h.directory.times(), 10)
-	check.Equal(t, "how many count", h.failed("carla"), 10)
+	check.Equal(t, "how many count", h.failed("carla", ""), 10)
 	h.later(15 * time.Minute)
 	check.OK(t, h.from("198.51.100.20", "carla", theirPassword))
+}
+
+func TestWhatTheDirectoryCouldNotSayLeavesTheCountAsItWas(t *testing.T) {
+	h := start(t)
+	h.add("alice", models.RoleAdmin)
+	h.directory.has("carla", models.RoleOperator)
+	check.OK(t, h.from("192.0.2.77", "carla", theirPassword))
+	for address, place := range map[string]string{"192.0.2.77": "192.0.2.77", "192.0.2.78": ""} {
+		for wrong := range 10 {
+			h.later(time.Minute) // The address has another try then, and nothing else is different.
+			h.directory.says = signin.Unavailable("The directory", errors.New("refused"))
+			check.Code(t, h.from(address, "carla", "a guess"), apierr.CodeUnavailable)
+			check.Equal(t, "how many count", h.failed("carla", place), wrong)
+			h.directory.says = nil
+			check.Code(t, h.from(address, "carla", "a guess"), apierr.CodeUnauthorized)
+		}
+		check.Equal(t, "how many count in the end", h.failed("carla", place), 10)
+	}
 }
 
 func TestWhoIsRemovedWhileTheDirectoryIsAskedCountsForNothing(t *testing.T) {
@@ -128,12 +154,13 @@ func TestTheRightPasswordBeginsTheCountAgain(t *testing.T) {
 		for i := range times {
 			check.Code(t, h.from(fmt.Sprint("198.51.100.", i), "ben", "not his password"), apierr.CodeUnauthorized)
 		}
-		check.Equal(t, "how many there were", h.failed("ben"), times)
+		check.Equal(t, "how many there were", h.failed("ben", ""), times)
 	}
+	moved := accounts.Client{Address: "192.0.2.77"}
 	wrong(9)
-	check.Field(t, h.ChangePassword(t.Context(), &there.Caller, password, "short"), "password", "It has 5 characters")
+	check.Field(t, h.ChangePassword(t.Context(), &there.Caller, password, "short", moved), "password", "It has 5 characters")
 	wrong(9)
 	check.OK(t, h.db.Model(ben).Update("disabled", true).Error)
-	check.Code(t, h.from("192.0.2.77", "ben", password), apierr.CodeForbidden)
+	check.Code(t, h.from(moved.Address, "ben", password), apierr.CodeForbidden)
 	wrong(9)
 }

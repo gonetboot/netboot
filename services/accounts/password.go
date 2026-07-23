@@ -58,17 +58,17 @@ const notYourPassword = "This is not your password."
 // ChangePassword gives somebody another password, who knows the one they have. Everywhere
 // else they are signed out, and their tokens stop working: a password is mostly changed in a
 // hurry, and whoever knew the old one may have used it.
-func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next string) error {
+func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next string, from Client) error {
 	if who.User.Source != models.SourceLocal {
 		return apierr.Conflict("Your organisation looks after your password, so it is not changed here.")
 	}
 	// Counted as at the door, or an open browser would be a place to guess in peace.
-	g, err := s.checkPassword(ctx, &who.User, current)
+	g, err := s.checkPassword(ctx, &who.User, current, from)
 	if err != nil {
 		return err
 	}
 	if g.locked {
-		minutes := int(math.Ceil(g.user.LockedUntil.Sub(s.now()).Minutes()))
+		minutes := int(math.Ceil(g.at.LockedUntil.Sub(s.now()).Minutes()))
 		return apierr.TooMany("Too many wrong passwords. Try again in %d %s.", minutes, plural(minutes, "minute"))
 	}
 	wrong := apierr.Fields{}
@@ -105,7 +105,7 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 }
 
 // ResetPassword gives somebody a password they have to change, for when they have lost
-// theirs. It opens an account that is locked.
+// theirs. It opens an account that is locked, and all the places that it is used from.
 func (s *Service) ResetPassword(ctx context.Context, by *Caller, id uint64, password string) error {
 	if by.User.ID == id {
 		return apierr.Conflict("Change your own password on your profile, where the one you have is asked for.")
@@ -137,6 +137,12 @@ func (s *Service) setPassword(tx *gorm.DB, userID uint64, hash string, chosenFor
 	err := tx.Model(&models.User{ID: userID}).Updates(map[string]any{
 		"password_hash": hash, "must_change_password": chosenForThem, "failed_sign_ins": 0, "locked_until": nil,
 	}).Error
+	if err != nil {
+		return err
+	}
+	// What was wrong before says nothing about this one, wherever it was tried.
+	err = tx.Model(&models.Place{}).Where("user_id = ?", userID).
+		UpdateColumns(map[string]any{"failed_sign_ins": 0, "locked_until": nil}).Error
 	if err != nil {
 		return err
 	}

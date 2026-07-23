@@ -50,7 +50,7 @@ type Directory interface {
 // here. How often it can be asked in vain is counted by itself.
 func (s *Service) signInThere(ctx context.Context, user *models.User, with Credentials, from Client) (*Signed, error) {
 	name := typedName(with.Username)
-	g, err := s.countThere(ctx, user, name)
+	g, err := s.countThere(ctx, user, name, from)
 	if err != nil {
 		return nil, err
 	}
@@ -105,9 +105,9 @@ func (s *Service) signInThere(ctx context.Context, user *models.User, with Crede
 
 // countThere counts a password that the directory is about to be asked about: at the account of
 // whose name it is, and by the name where nobody has come with that yet.
-func (s *Service) countThere(ctx context.Context, user *models.User, name string) (g guess, err error) {
+func (s *Service) countThere(ctx context.Context, user *models.User, name string, from Client) (g guess, err error) {
 	if user != nil && user.Source == models.SourceDirectory {
-		g, err = s.count(ctx, user.ID)
+		g, err = s.count(ctx, user.ID, from)
 	}
 	if err == nil && g.user == nil {
 		g = guess{name: name, locked: s.names.take(name, name, s.now()) > 0}

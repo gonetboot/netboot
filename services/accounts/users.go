@@ -99,13 +99,19 @@ func (s *Service) Users(ctx context.Context, limit, offset int) ([]models.User, 
 		return nil, 0, err
 	}
 	var users []models.User
-	err := s.db.WithContext(ctx).Order("username").Limit(limit).Offset(offset).Find(&users).Error
+	err := s.withLocked(s.db.WithContext(ctx)).Order("username").Limit(limit).Offset(offset).Find(&users).Error
 	return users, total, err
 }
 
 // User is one of them.
 func (s *Service) User(ctx context.Context, id uint64) (*models.User, error) {
-	return findUser(s.db.WithContext(ctx), id)
+	return findUser(s.withLocked(s.db.WithContext(ctx)), id)
+}
+
+// withLocked has people read with those of their places that are locked, for whoever is to be
+// told about that.
+func (s *Service) withLocked(tx *gorm.DB) *gorm.DB {
+	return tx.Preload("Places", "locked_until > ?", s.now())
 }
 
 func findUser(tx *gorm.DB, id uint64) (*models.User, error) {
@@ -182,7 +188,7 @@ func (s *Service) ChangeUser(ctx context.Context, by *Caller, id uint64, change 
 				return err
 			}
 		}
-		user, err = findUser(tx, id)
+		user, err = findUser(s.withLocked(tx), id)
 		return err
 	})
 	if err != nil {

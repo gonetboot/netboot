@@ -64,7 +64,7 @@ func (s *Service) SignIn(ctx context.Context, with Credentials, from Client) (si
 	if (user == nil || user.Source != models.SourceLocal) && s.directory.Attached() {
 		return s.signInThere(ctx, user, with, from)
 	}
-	g, err := s.checkPassword(ctx, user, with.Password)
+	g, err := s.checkPassword(ctx, user, with.Password, from)
 	if err != nil {
 		return nil, err
 	}
@@ -164,6 +164,9 @@ func (s *Service) begin(ctx context.Context, gdb *gorm.DB, user *models.User, re
 			return stopped()
 		}
 		if err := tx.Model(is).UpdateColumn("last_sign_in_at", now).Error; err != nil {
+			return err
+		}
+		if err := notePlace(tx, is, from, now); err != nil {
 			return err
 		}
 		session.ID = 0 // From a try that was undone.

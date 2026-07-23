@@ -100,7 +100,8 @@ func (h *here) meanwhile(do func()) {
 	var done atomic.Bool
 	check.OK(h.t, h.db.Callback().Update().After("gorm:update").Replace("test:meanwhile", func(tx *gorm.DB) {
 		// It is written down by itself, and all else about an account is together with something.
-		if _, together := tx.Statement.ConnPool.(gorm.TxCommitter); !together && tx.Statement.Table == "users" && !done.Swap(true) {
+		_, together := tx.Statement.ConnPool.(gorm.TxCommitter)
+		if !together && (tx.Statement.Table == "users" || tx.Statement.Table == "places") && !done.Swap(true) {
 			do()
 		}
 	}))
@@ -357,7 +358,7 @@ func TestWhoWasShutOutMakesNothingThatLasts(t *testing.T) {
 		_, _, err := h.MakeToken(t.Context(), &there.Caller, accounts.NewToken{Name: "script", Role: models.RoleViewer})
 		check.Code(t, err, apierr.CodeUnauthorized)
 		check.Contains(t, err.Error(), "not signed in any more")
-		check.True(t, name+": they have no say in their password", h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern") != nil)
+		check.True(t, name+": they have no say in their password", h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern", home) != nil)
 		_, err = h.signIn(name, "maple harbor lantern")
 		check.Code(t, err, apierr.CodeUnauthorized)
 	}
@@ -492,15 +493,21 @@ func TestWhatIsOverIsForgotten(t *testing.T) {
 	check.OK(t, err)
 	check.OK(t, h.RevokeToken(t.Context(), &alice.Caller, token.ID))
 
-	count := func(what any) (n int64) {
-		check.OK(t, h.db.Model(what).Count(&n).Error)
+	left := func() (n [3]int64) {
+		t.Helper()
+		for i, of := range []any{&models.Session{}, &models.APIToken{}, &models.Place{}} {
+			check.OK(t, h.db.Model(of).Count(&n[i]).Error)
+		}
 		return n
 	}
+	check.OK(t, h.from("192.0.2.77", "alice", password))
 	check.OK(t, h.Prune(t.Context()))
-	check.Equal(t, "nothing is over yet", []int64{count(&models.Session{}), count(&models.APIToken{})}, []int64{1, 2})
-	h.later(91 * 24 * time.Hour)
+	check.Equal(t, "nothing is over yet", left(), [3]int64{2, 2, 2})
+	h.later(89 * 24 * time.Hour)
+	check.OK(t, h.from("192.0.2.77", "alice", password))
+	h.later(2 * 24 * time.Hour)
 	check.OK(t, h.Prune(t.Context()))
-	check.Equal(t, "what is left", []int64{count(&models.Session{}), count(&models.APIToken{})}, []int64{0, 1})
+	check.Equal(t, "what is left", left(), [3]int64{0, 1, 1})
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -625,13 +632,13 @@ func TestAPasswordIsChangedByWhoKnowsIt(t *testing.T) {
 	token, _, err := h.MakeToken(t.Context(), &one.Caller, accounts.NewToken{Name: "script", Role: models.RoleViewer})
 	check.OK(t, err)
 
-	err = h.ChangePassword(t.Context(), &one.Caller, "not her password", "short")
+	err = h.ChangePassword(t.Context(), &one.Caller, "not her password", "short", home)
 	check.Field(t, err, "current", "not your password")
 	check.Field(t, err, "password", "It has 5 characters")
-	check.Field(t, h.ChangePassword(t.Context(), &one.Caller, password, password), "password", "the password you have now")
+	check.Field(t, h.ChangePassword(t.Context(), &one.Caller, password, password, home), "password", "the password you have now")
 
 	const next = "maple harbor lantern"
-	check.OK(t, h.ChangePassword(t.Context(), &one.Caller, password, next))
+	check.OK(t, h.ChangePassword(t.Context(), &one.Caller, password, next, home))
 	check.Must[*accounts.Caller](t)(h.Who(t.Context(), one.Credential))
 	h.out(two.Credential)
 	h.out(token)
@@ -649,7 +656,7 @@ func TestAPasswordIsOfNoUseOnceItWasChanged(t *testing.T) {
 	alice, ben := h.in("alice"), h.in("ben")
 
 	const next = "maple harbor lantern"
-	h.meanwhile(func() { check.OK(t, h.ChangePassword(t.Context(), &ben.Caller, password, next)) })
+	h.meanwhile(func() { check.OK(t, h.ChangePassword(t.Context(), &ben.Caller, password, next, home)) })
 	_, err := h.signIn("ben", password)
 	check.Code(t, err, apierr.CodeUnauthorized)
 	check.Equal(t, "what is said", err.Error(), "That name and that password don’t go together.")
@@ -657,8 +664,8 @@ func TestAPasswordIsOfNoUseOnceItWasChanged(t *testing.T) {
 
 	// He may have two pages open, and send both.
 	const other = "copper kettle morning"
-	h.meanwhile(func() { check.OK(t, h.ChangePassword(t.Context(), &ben.Caller, next, other)) })
-	check.Field(t, h.ChangePassword(t.Context(), &ben.Caller, next, password), "current", "not your password")
+	h.meanwhile(func() { check.OK(t, h.ChangePassword(t.Context(), &ben.Caller, next, other, home)) })
+	check.Field(t, h.ChangePassword(t.Context(), &ben.Caller, next, password, home), "current", "not your password")
 	check.Must[*accounts.Signed](t)(h.signIn("ben", other))
 
 	h.meanwhile(func() {
@@ -682,7 +689,7 @@ func TestAnOpenBrowserIsNoPlaceToGuessIn(t *testing.T) {
 	open := h.in("alice")
 	guess := func(password string) error {
 		who := check.Must[*accounts.Caller](t)(h.Who(t.Context(), open.Credential))
-		return h.ChangePassword(t.Context(), who, password, "maple harbor lantern")
+		return h.ChangePassword(t.Context(), who, password, "maple harbor lantern", home)
 	}
 	for range 10 {
 		check.Field(t, guess("a guess at it"), "current", "not your password")
@@ -713,7 +720,7 @@ func TestALostPasswordIsReset(t *testing.T) {
 
 	signed := check.Must[*accounts.Signed](t)(h.signIn("ben", given)) // It is not locked any more.
 	check.True(t, "he has to choose his own", signed.User.MustChangePassword)
-	check.OK(t, h.ChangePassword(t.Context(), &signed.Caller, given, password))
+	check.OK(t, h.ChangePassword(t.Context(), &signed.Caller, given, password, home))
 	who := check.Must[*accounts.Caller](t)(h.Who(t.Context(), signed.Credential))
 	check.True(t, "it is his own now", !who.User.MustChangePassword)
 }
@@ -726,7 +733,7 @@ func TestAPasswordKeptElsewhereIsNotChangedHere(t *testing.T) {
 	there.User.Source = models.SourceOIDC
 	check.OK(t, h.db.Model(ben).Update("source", models.SourceOIDC).Error)
 
-	check.Fails(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern"), "Your organisation")
+	check.Fails(t, h.ChangePassword(t.Context(), &there.Caller, password, "maple harbor lantern", home), "Your organisation")
 	check.Fails(t, h.ResetPassword(t.Context(), &alice.Caller, ben.ID, "maple harbor lantern"), "not kept here")
 }
 
@@ -815,7 +822,7 @@ func TestADatabaseThatFailsIsSaidToHaveFailed(t *testing.T) {
 		return onlyInternal(err)
 	})
 	faults.Each(t, func() error {
-		return onlyInternal(h.ChangePassword(t.Context(), &alice.Caller, "a guess at it", password))
+		return onlyInternal(h.ChangePassword(t.Context(), &alice.Caller, "a guess at it", password, home))
 	})
 
 	// When a credential was last used is not worth refusing whoever used it for.

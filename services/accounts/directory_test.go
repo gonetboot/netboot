@@ -180,14 +180,15 @@ func TestADirectoryThatDoesNotAnswerKeepsNobodyOutWhoHasAPasswordHere(t *testing
 	var waiting sync.WaitGroup
 	for range 10 {
 		waiting.Go(func() { check.Code(t, h.from("192.0.2.10", "carla", theirPassword), apierr.CodeUnavailable) })
+		waiting.Go(func() { check.Code(t, h.from("192.0.2.77", "carla", theirPassword), apierr.CodeUnavailable) })
 	}
-	for began := time.Now(); h.directory.times() < 10; time.Sleep(time.Millisecond) {
+	for began := time.Now(); h.directory.times() < 20; time.Sleep(time.Millisecond) {
 		check.True(t, "all of them are asking", time.Since(began) < 10*time.Second)
 	}
 	check.OK(t, h.from("192.0.2.20", "alice", password)) // She does not wait for any of them.
 	close(h.directory.hold)
 	waiting.Wait()
-	check.Equal(t, "what counts of that at her account", h.failed("carla"), 0)
+	check.Equal(t, "what counts of that", []int{h.failed("carla", ""), h.failed("carla", "192.0.2.77")}, []int{0, 0})
 
 	// None of that was a guess, and it goes on to be none.
 	h.in("alice")
@@ -309,7 +310,7 @@ func TestADatabaseThatFailsLetsNobodyInFromTheDirectory(t *testing.T) {
 		return errors.Join(err, onlyInternal(err))
 	})
 	check.OK(t, h.from("192.0.2.200", "carla@example.net", theirPassword))
-	check.Equal(t, "what was wrong with her other name", h.failed("carla"), 0)
+	check.Equal(t, "what was wrong with her other name", h.failed("carla", ""), 0)
 
 	h.directory.says = signin.Unavailable("The directory", errors.New("refused"))
 	faults.Each(t, func() error {
