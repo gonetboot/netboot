@@ -16,6 +16,7 @@ package middlewares
 import (
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -55,7 +56,7 @@ func newCookie(c *gin.Context, value string) *http.Cookie {
 // secure reports whether whoever asks came over HTTPS, to this server or to the proxy in
 // front of it.
 func secure(c *gin.Context) bool {
-	return c.Request.TLS != nil || (ViaProxy(c) && c.GetHeader("X-Forwarded-Proto") == "https")
+	return c.Request.TLS != nil || (ViaProxy(c) && nearest(c, "X-Forwarded-Proto") == "https")
 }
 
 // foreign reports whether a request that changes something was made by the page of another
@@ -63,7 +64,8 @@ func secure(c *gin.Context) bool {
 // and for what is asked before there is a cookie, so that nobody can be signed in to an
 // account that somebody else chose.
 //
-// A browser says where a request is from. What says nothing is not a browser.
+// A browser says where a request is from, and what says nothing is not a browser. Over plain
+// HTTP it says only the address of the page, which has to be the one it reached this server at.
 func foreign(c *gin.Context) bool {
 	switch c.Request.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -72,12 +74,6 @@ func foreign(c *gin.Context) bool {
 	if site := c.GetHeader("Sec-Fetch-Site"); site != "" {
 		return site != "same-origin"
 	}
-	if origin := c.GetHeader("Origin"); origin != "" {
-		scheme := "http://"
-		if secure(c) {
-			scheme = "https://"
-		}
-		return origin != scheme+c.Request.Host
-	}
-	return false
+	origin := c.GetHeader("Origin")
+	return origin != "" && !strings.EqualFold(origin, Address(c))
 }

@@ -290,6 +290,7 @@ func TestAMachineIsToldToComeBackToWhereItHasBeen(t *testing.T) {
 		"through a proxy":                {proxied.With("X-Forwarded-Proto", "https").With("X-Forwarded-Host", "boot.example.org"), "https://boot.example.org"},
 		"through one that says little":   {proxied, "http://example.com"},
 		"through two":                    {proxied.With("X-Forwarded-Proto", "https, http").With("X-Forwarded-Host", "a.example.org:8443, b"), "https://a.example.org:8443"},
+		"through one that says the port": {proxied.With("X-Forwarded-Proto", "https").With("X-Forwarded-Host", "boot.example.org:443"), "https://boot.example.org"},
 		"through one that says nonsense": {proxied.With("X-Forwarded-Proto", "gopher").With("X-Forwarded-Host", "a b/c"), "http://example.com"},
 		"through one that nobody knows":  {l.ipxe().With("X-Forwarded-For", "10.20.0.21").With("X-Forwarded-Host", "evil.example.org"), "http://example.com"},
 	} {
