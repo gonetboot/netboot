@@ -153,7 +153,8 @@ func TestNothingTellsWhoHasAnAccount(t *testing.T) {
 	_, wrong := h.signIn("alice", "not her password")
 	_, elsewhere := h.signIn("ben", "")
 	_, unreadable := h.signIn("carla", password)
-	for _, err := range []error{nobody, wrong, elsewhere, unreadable} {
+	_, impossible := h.signIn("alice\x00", password)
+	for _, err := range []error{nobody, wrong, elsewhere, unreadable, impossible} {
 		check.Code(t, err, apierr.CodeUnauthorized)
 		check.Equal(t, "what is said", err.Error(), "That name and that password don’t go together.")
 	}

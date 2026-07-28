@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -112,6 +113,9 @@ func shut(user *models.User) bool { return user.Disabled || !user.Role.Valid() }
 
 // byName finds an account by what somebody signs in as.
 func (s *Service) byName(ctx context.Context, username string) (*models.User, error) {
+	if strings.ContainsRune(username, 0) {
+		return nil, gorm.ErrRecordNotFound // PostgreSQL has no such texts, and calls it a fault to look for one.
+	}
 	var user models.User
 	err := s.db.WithContext(ctx).Where("username = ?", foldUsername(username)).Take(&user).Error
 	if err != nil {
