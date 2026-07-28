@@ -10,13 +10,14 @@ import { next } from "@/utils/next";
 // None of this keeps anybody out. The server does, and this only spares people a page full of errors.
 export const requireSignIn: NavigationGuard = async (to) => {
   const session = useSessionStore();
+  let goOn: string;
   try {
     await session.know();
+    goOn = next(to.query.next);
   } catch {
-    return true; // App.vue says that the server could not be asked
+    return true; // App.vue says that the server could not be asked, and if this threw there would be no page at all
   }
   const { me, setup } = session;
-  const goOn = next(to.query.next);
 
   if (setup.needed) return to.name === "setup" || { name: "setup" };
   if (!me) return to.name === "sign-in" || signInFirst(to);
