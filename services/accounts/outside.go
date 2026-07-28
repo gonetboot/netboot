@@ -68,11 +68,18 @@ func (s *Service) LetIn(ctx context.Context, who Outsider, remember bool, from C
 	var signed *Signed
 	var to *change
 	err := s.orAgain(ctx, func(tx *gorm.DB) (err error) {
-		if to, err = s.meet(tx, who); err != nil {
+		if to, err = s.meet(tx, who, from); err != nil {
 			return err
 		}
 		if err := to.write(tx); err != nil || to.refused != nil {
 			return err
+		}
+		// A directory knows people by several names, and what was wrong before this may have been
+		// tried by another one.
+		if to.at.FailedSignIns > 0 {
+			if err := to.at.set(tx, 0, nil); err != nil {
+				return err
+			}
 		}
 		signed, err = s.begin(ctx, tx, to.user, remember, from)
 		return err
@@ -94,7 +101,7 @@ func (s *Service) LetIn(ctx context.Context, who Outsider, remember bool, from C
 // WouldBe is the account that somebody from outside would be signed in to, as it would be
 // then, or why they would not be. Nothing comes of asking.
 func (s *Service) WouldBe(ctx context.Context, who Outsider) (*models.User, error) {
-	to, err := s.meet(s.db.WithContext(ctx), who)
+	to, err := s.meet(s.db.WithContext(ctx), who, Client{})
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +122,7 @@ func (s *Service) orAgain(ctx context.Context, do func(tx *gorm.DB) error) error
 // change is an account as it is to be, and what of it is to be written.
 type change struct {
 	user    *models.User
+	at      counter        // of wrong passwords, for where they come from
 	columns map[string]any // nothing for one that is to be made
 
 	refused error // for whoever has an account, and may not come in
@@ -146,7 +154,7 @@ func (s *Service) tell(ctx context.Context, c *change) {
 
 // meet is what somebody from outside has to have here: the account that is theirs, brought up
 // to date, or one that is made for them.
-func (s *Service) meet(tx *gorm.DB, who Outsider) (*change, error) {
+func (s *Service) meet(tx *gorm.DB, who Outsider, from Client) (*change, error) {
 	user, err := known(tx, who)
 	switch {
 	case db.IsNotFound(err):
@@ -155,10 +163,20 @@ func (s *Service) meet(tx *gorm.DB, who Outsider) (*change, error) {
 		return nil, err
 	case user.Disabled:
 		return nil, stopped()
-	case user.Locked(s.now()):
+	}
+	at, err := counterOf(tx, user, from)
+	switch {
+	case err != nil:
+		return nil, err
+	case at.Locked(s.now()):
 		return nil, dontGoTogether() // As SignIn answers for anybody who is locked out.
 	}
-	return renewed(tx, user, who)
+	c, err := renewed(tx, user, who)
+	if err != nil {
+		return nil, err
+	}
+	c.at = at
+	return c, nil
 }
 
 // known is the account that belongs to somebody from outside.

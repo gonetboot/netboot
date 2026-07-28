@@ -180,13 +180,15 @@ func TestADirectoryThatDoesNotAnswerKeepsNobodyOutWhoHasAPasswordHere(t *testing
 	var waiting sync.WaitGroup
 	for range 10 {
 		waiting.Go(func() { check.Code(t, h.from("192.0.2.10", "carla", theirPassword), apierr.CodeUnavailable) })
+		waiting.Go(func() { check.Code(t, h.from("192.0.2.77", "carla", theirPassword), apierr.CodeUnavailable) })
 	}
-	for began := time.Now(); h.directory.times() < 10; time.Sleep(time.Millisecond) {
+	for began := time.Now(); h.directory.times() < 20; time.Sleep(time.Millisecond) {
 		check.True(t, "all of them are asking", time.Since(began) < 10*time.Second)
 	}
 	check.OK(t, h.from("192.0.2.20", "alice", password)) // She does not wait for any of them.
 	close(h.directory.hold)
 	waiting.Wait()
+	check.Equal(t, "what counts of that", []int{h.failed("carla", ""), h.failed("carla", "192.0.2.77")}, []int{0, 0})
 
 	// None of that was a guess, and it goes on to be none.
 	h.in("alice")
@@ -307,6 +309,14 @@ func TestADatabaseThatFailsLetsNobodyInFromTheDirectory(t *testing.T) {
 		}
 		return errors.Join(err, onlyInternal(err))
 	})
+	check.OK(t, h.from("192.0.2.200", "carla@example.net", theirPassword))
+	check.Equal(t, "what was wrong with her other name", h.failed("carla", ""), 0)
+
+	h.directory.says = signin.Unavailable("The directory", errors.New("refused"))
+	faults.Each(t, func() error {
+		tried++
+		return onlyInternal(h.from(fmt.Sprint("192.0.2.", tried), "carla", theirPassword))
+	})
 }
 
 // An admin could otherwise go through a dictionary where the settings are tried out.
@@ -317,14 +327,13 @@ func TestAPasswordThatIsTriedOutCountsAsAnyOther(t *testing.T) {
 		check.OK(t, h.TakeTry(home))
 		h.EndTry(home, signin.Failed)
 	}
-	h.EndTry(home, signin.Passed)
+	// Nobody has more of them by asking in between where nobody answers, or where everything is
+	// right.
 	for range 9 {
-		check.OK(t, h.TakeTry(home))
-	}
-	// Nobody can have more of them by asking where nobody answers in between.
-	for range 9 {
-		check.OK(t, h.TakeTry(home))
-		h.EndTry(home, signin.NotReached)
+		for _, went := range []signin.State{signin.NotReached, signin.Passed} {
+			check.OK(t, h.TakeTry(home))
+			h.EndTry(home, went)
+		}
 	}
 	check.OK(t, h.TakeTry(home))
 	check.Code(t, h.TakeTry(home), apierr.CodeTooMany)

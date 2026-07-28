@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -112,6 +113,9 @@ func shut(user *models.User) bool { return user.Disabled || !user.Role.Valid() }
 
 // byName finds an account by what somebody signs in as.
 func (s *Service) byName(ctx context.Context, username string) (*models.User, error) {
+	if strings.ContainsRune(username, 0) {
+		return nil, gorm.ErrRecordNotFound // PostgreSQL has no such texts, and calls it a fault to look for one.
+	}
 	var user models.User
 	err := s.db.WithContext(ctx).Where("username = ?", foldUsername(username)).Take(&user).Error
 	if err != nil {
@@ -120,17 +124,20 @@ func (s *Service) byName(ctx context.Context, username string) (*models.User, er
 	return &user, nil
 }
 
-// Prune forgets sessions that are over, and tokens that have been of no use for months.
+// Prune forgets sessions that are over, and tokens and places that have been of no use for
+// months.
 func (s *Service) Prune(ctx context.Context) error {
 	now := s.now()
 	ended := s.db.WithContext(ctx).Where("NOT ("+sessionWorks+")", sessionWorksAt(now)...).Delete(&models.Session{})
 	long := now.Add(-keepGoneTokens)
 	gone := s.db.WithContext(ctx).Where("revoked_at < ? OR expires_at < ?", long, long).Delete(&models.APIToken{})
-	if err := errors.Join(ended.Error, gone.Error); err != nil {
-		return fmt.Errorf("forget old sessions and tokens: %w", err)
+	left := s.db.WithContext(ctx).Where("last_used_at < ?", now.Add(-keepPlaces)).Delete(&models.Place{})
+	if err := errors.Join(ended.Error, gone.Error, left.Error); err != nil {
+		return fmt.Errorf("forget old sessions, tokens and places: %w", err)
 	}
-	if ended.RowsAffected+gone.RowsAffected > 0 {
-		s.log.Debug("forgot old sessions and tokens", "sessions", ended.RowsAffected, "tokens", gone.RowsAffected)
+	if ended.RowsAffected+gone.RowsAffected+left.RowsAffected > 0 {
+		s.log.Debug("forgot old sessions, tokens and places",
+			"sessions", ended.RowsAffected, "tokens", gone.RowsAffected, "places", left.RowsAffected)
 	}
 	return nil
 }

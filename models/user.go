@@ -52,10 +52,9 @@ type User struct {
 	// Disabled keeps somebody out without forgetting them.
 	Disabled bool `gorm:"column:disabled;not null"`
 
-	// FailedSignIns counts wrong passwords in a row. Enough of them lock the account for a
-	// while.
-	FailedSignIns int        `gorm:"column:failed_sign_ins;not null"`
-	LockedUntil   *time.Time `gorm:"column:locked_until"`
+	// Lock is for wherever they have never signed in from. Each of their places has its own.
+	Lock
+	Places []Place `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE"`
 
 	LastSignInAt *time.Time `gorm:"column:last_sign_in_at"`
 	CreatedAt    time.Time  `gorm:"column:created_at;not null"`
@@ -64,6 +63,3 @@ type User struct {
 
 // TableName is the name of the table.
 func (User) TableName() string { return "users" }
-
-// Locked reports whether somebody is locked out, after too many wrong passwords.
-func (u User) Locked(now time.Time) bool { return u.LockedUntil != nil && u.LockedUntil.After(now) }

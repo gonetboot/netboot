@@ -109,8 +109,14 @@ async function letThemIn(): Promise<void> {
     </template>
   </PageHero>
   <BaseNote v-if="locked && !user.disabled" tone="warning" icon="lock-fill">
-    Ten wrong passwords in a row. It opens by itself at {{ clock(locked)
-    }}{{ local ? ", or at once if you reset the password." : "." }}
+    <template v-if="user.locked_from">
+      Ten wrong passwords in a row from {{ user.locked_from }}. It opens there by itself at {{ clock(locked)
+      }}{{ local ? ", or at once if you reset the password." : "." }}
+    </template>
+    <template v-else>
+      Ten wrong passwords in a row, from where they have never signed in. Until {{ clock(locked) }} they can sign in
+      only from where they have before{{ local ? ", or from anywhere if you reset the password." : "." }}
+    </template>
     <template v-if="local" #end>
       <button type="button" class="btn btn-sm btn-tile" @click="asked = 'reset'">Reset it…</button>
     </template>

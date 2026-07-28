@@ -52,37 +52,52 @@ func plural(n int, word string) string {
 	return word + "s"
 }
 
+// notYourPassword is said of the one that somebody has to know to have another.
+const notYourPassword = "This is not your password."
+
 // ChangePassword gives somebody another password, who knows the one they have. Everywhere
 // else they are signed out, and their tokens stop working: a password is mostly changed in a
 // hurry, and whoever knew the old one may have used it.
-func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next string) error {
+func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next string, from Client) error {
 	if who.User.Source != models.SourceLocal {
 		return apierr.Conflict("Your organisation looks after your password, so it is not changed here.")
 	}
-	if who.User.Locked(s.now()) {
-		minutes := int(math.Ceil(who.User.LockedUntil.Sub(s.now()).Minutes()))
-		return apierr.TooMany("Too many wrong passwords. Try again in %d %s.", minutes, plural(minutes, "minute"))
-	}
-	wrong := apierr.Fields{}
-	right, err := passwordIs(ctx, current, who.User.PasswordHash)
+	// Counted as at the door, or an open browser would be a place to guess in peace.
+	g, err := s.checkPassword(ctx, &who.User, current, from)
 	if err != nil {
 		return err
 	}
-	if !right {
-		// Counted as at the door, or an open browser would be a place to guess in peace.
-		if err := s.countWrong(ctx, &who.User); err != nil {
-			return err
-		}
-		wrong.Add("current", "This is not your password.")
+	if g.locked {
+		minutes := int(math.Ceil(g.at.LockedUntil.Sub(s.now()).Minutes()))
+		return apierr.TooMany("Too many wrong passwords. Try again in %d %s.", minutes, plural(minutes, "minute"))
+	}
+	wrong := apierr.Fields{}
+	if !g.right {
+		wrong.Add("current", notYourPassword)
 	}
 	checkNewPassword(wrong, "password", next)
-	if right && current == next {
+	if g.right && current == next {
 		wrong.Add("password", "This is the password you have now.")
 	}
 	if err := wrong.Err(); err != nil {
 		return err
 	}
-	if err := s.setPassword(ctx, who.User.ID, next, false, who.Session.ID); err != nil {
+	hash, err := hashPassword(ctx, next)
+	if err != nil {
+		return err
+	}
+	err = db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+		user, err := s.stillIn(tx, who)
+		if err != nil {
+			return err
+		}
+		if user.PasswordHash != g.user.PasswordHash { // It was changed since that one was checked.
+			wrong.Add("current", notYourPassword)
+			return wrong.Err()
+		}
+		return s.setPassword(tx, user.ID, hash, false, who.Session.ID)
+	})
+	if err != nil {
 		return err
 	}
 	s.log.InfoContext(ctx, "a password was changed", "user", who.User.Username)
@@ -90,7 +105,7 @@ func (s *Service) ChangePassword(ctx context.Context, who *Caller, current, next
 }
 
 // ResetPassword gives somebody a password they have to change, for when they have lost
-// theirs. It opens an account that is locked.
+// theirs. It opens an account that is locked, and all the places that it is used from.
 func (s *Service) ResetPassword(ctx context.Context, by *Caller, id uint64, password string) error {
 	if by.User.ID == id {
 		return apierr.Conflict("Change your own password on your profile, where the one you have is asked for.")
@@ -107,25 +122,29 @@ func (s *Service) ResetPassword(ctx context.Context, by *Caller, id uint64, pass
 	if err := wrong.Err(); err != nil {
 		return err
 	}
-	if err := s.setPassword(ctx, id, password, true); err != nil {
+	hash, err := hashPassword(ctx, password)
+	if err != nil {
+		return err
+	}
+	if err := db.InTx(ctx, s.db, func(tx *gorm.DB) error { return s.setPassword(tx, id, hash, true) }); err != nil {
 		return err
 	}
 	s.log.InfoContext(ctx, "a password was reset", "user", user.Username)
 	return nil
 }
 
-func (s *Service) setPassword(ctx context.Context, userID uint64, password string, chosenForThem bool, staySignedIn ...uint64) error {
-	hash, err := hashPassword(ctx, password)
+func (s *Service) setPassword(tx *gorm.DB, userID uint64, hash string, chosenForThem bool, staySignedIn ...uint64) error {
+	err := tx.Model(&models.User{ID: userID}).Updates(map[string]any{
+		"password_hash": hash, "must_change_password": chosenForThem, "failed_sign_ins": 0, "locked_until": nil,
+	}).Error
 	if err != nil {
 		return err
 	}
-	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		err := tx.Model(&models.User{ID: userID}).Updates(map[string]any{
-			"password_hash": hash, "must_change_password": chosenForThem, "failed_sign_ins": 0, "locked_until": nil,
-		}).Error
-		if err != nil {
-			return err
-		}
-		return s.shutOut(tx, userID, staySignedIn...)
-	})
+	// What was wrong before says nothing about this one, wherever it was tried.
+	err = tx.Model(&models.Place{}).Where("user_id = ?", userID).
+		UpdateColumns(map[string]any{"failed_sign_ins": 0, "locked_until": nil}).Error
+	if err != nil {
+		return err
+	}
+	return s.shutOut(tx, userID, staySignedIn...)
 }

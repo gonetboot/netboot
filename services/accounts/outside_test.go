@@ -18,11 +18,13 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/accounts"
 	"github.com/gonetboot/netboot/testsupport"
@@ -193,6 +195,23 @@ func TestWhoIsStoppedHereStaysOutWhateverTheProviderSays(t *testing.T) {
 	_, err = h.ChangeUser(t.Context(), &alice.Caller, signed.User.ID, accounts.UserChange{Disabled: &no})
 	check.OK(t, err)
 	h.comes(ben())
+}
+
+func TestWhoIsStoppedWhileTheyComeIsNotLetIn(t *testing.T) {
+	h := start(t)
+	if h.db.Name() == db.SQLite {
+		t.Skip("there, nobody else writes meanwhile")
+	}
+	h.add("alice", models.RoleAdmin)
+	h.comes(ben())
+	var stopped atomic.Bool
+	check.OK(t, h.db.Callback().Query().After("gorm:query").Register("test:stopped", func(tx *gorm.DB) {
+		if tx.Statement.Table == "users" && !stopped.Swap(true) {
+			check.OK(t, h.db.Exec("UPDATE users SET disabled = ? WHERE username = ?", true, "ben").Error)
+		}
+	}))
+	_, err := h.letIn(ben())
+	check.Code(t, err, apierr.CodeForbidden)
 }
 
 func TestWhoIsInNoGroupGetsNoAccountAndIsToldSo(t *testing.T) {

@@ -99,13 +99,19 @@ func (s *Service) Users(ctx context.Context, limit, offset int) ([]models.User, 
 		return nil, 0, err
 	}
 	var users []models.User
-	err := s.db.WithContext(ctx).Order("username").Limit(limit).Offset(offset).Find(&users).Error
+	err := s.withLocked(s.db.WithContext(ctx)).Order("username").Limit(limit).Offset(offset).Find(&users).Error
 	return users, total, err
 }
 
 // User is one of them.
 func (s *Service) User(ctx context.Context, id uint64) (*models.User, error) {
-	return findUser(s.db.WithContext(ctx), id)
+	return findUser(s.withLocked(s.db.WithContext(ctx)), id)
+}
+
+// withLocked has people read with those of their places that are locked, for whoever is to be
+// told about that.
+func (s *Service) withLocked(tx *gorm.DB) *gorm.DB {
+	return tx.Preload("Places", "locked_until > ?", s.now())
 }
 
 func findUser(tx *gorm.DB, id uint64) (*models.User, error) {
@@ -117,6 +123,18 @@ func findUser(tx *gorm.DB, id uint64) (*models.User, error) {
 		return nil, err
 	}
 	return &user, nil
+}
+
+// hold takes somebody's account for the rest of a transaction, and reads it as it is then. Its
+// row is written to first, though nothing in it changes: whatever else is done with it at the
+// same moment has to wait then. It is read for writing, because MySQL otherwise shows what was
+// there when the transaction first read anything.
+func hold(tx *gorm.DB, id uint64) (*models.User, error) {
+	err := tx.Model(&models.User{}).Where("id = ?", id).UpdateColumn("last_sign_in_at", gorm.Expr("last_sign_in_at")).Error
+	if err != nil {
+		return nil, err
+	}
+	return findUser(tx.Clauses(clause.Locking{Strength: "UPDATE"}), id)
 }
 
 // UserChange is what is to be different about somebody. What is nothing stays as it is.
@@ -171,7 +189,7 @@ func (s *Service) ChangeUser(ctx context.Context, by *Caller, id uint64, change 
 				return err
 			}
 		}
-		user, err = findUser(tx, id)
+		user, err = findUser(s.withLocked(tx), id)
 		return err
 	})
 	if err != nil {

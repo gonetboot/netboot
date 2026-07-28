@@ -96,17 +96,17 @@ func Unheeded(c *gin.Context) (proxy, client netip.Addr, ok bool) {
 // Address is where whoever asks has reached this server, such as http://10.20.0.5:8080. It is
 // one that a machine can be told to come back to, for it has just been there. What a client
 // was told by a proxy, only a trusted one is believed about.
+//
+// A port that goes without saying is left out, as browsers do, because some proxies write it.
 func Address(c *gin.Context) string {
-	scheme, host := "http", c.Request.Host
-	if ViaProxy(c) {
-		if said := nearest(c, "X-Forwarded-Proto"); said == "https" {
-			scheme = said
-		}
-		if said := nearest(c, "X-Forwarded-Host"); isHost(said) {
-			host = said
-		}
+	scheme, host, port := "http://", c.Request.Host, ":80"
+	if secure(c) {
+		scheme, port = "https://", ":443"
 	}
-	return scheme + "://" + host
+	if said := nearest(c, "X-Forwarded-Host"); ViaProxy(c) && isHost(said) {
+		host = said
+	}
+	return scheme + strings.TrimSuffix(host, port)
 }
 
 // nearest is what the proxy nearest to the client says, when there are several.

@@ -15,6 +15,7 @@ export interface User {
   source: Source;
   disabled: boolean; // they may not sign in
   locked_until: string | null; // after too many wrong passwords
+  locked_from: string; // the place that opens last, or "" for wherever they have never signed in from
   must_change_password: boolean;
   last_sign_in_at: string | null;
   created_at: string;

@@ -15,6 +15,7 @@ package media_test
 
 import (
 	"cmp"
+	"context"
 	"io"
 	"maps"
 	"os"
@@ -456,7 +457,8 @@ func TestAnotherAddressIsAsked(t *testing.T) {
 // sending is an image that somebody uploads, a part at a time.
 type sending struct {
 	parts chan []byte
-	fails error // once there are no more
+	fails error        // once there are no more
+	may   func() error // whether they may still send it, and nothing when they may
 
 	mu      sync.Mutex
 	rest    []byte
@@ -492,6 +494,13 @@ func (s *sending) Read(buffer []byte) (int, error) {
 	n := copy(buffer, s.rest)
 	s.rest = s.rest[n:]
 	return n, nil
+}
+
+func (s *sending) StillMay(context.Context) error {
+	if s.may == nil {
+		return nil
+	}
+	return s.may()
 }
 
 func (h *here) announce(want media.Want, name string, bytes int) *media.System {
@@ -572,6 +581,44 @@ func TestAnUploadThatIsNoGoodLeavesNothing(t *testing.T) {
 	h.is(h.ended(added.ID), models.MediaFailed, "This is not an installation image, or it is broken.")
 	check.Equal(t, "nothing is kept of that", h.onItsWay(), texts{})
 	check.Equal(t, "and nothing is here", h.files(), texts{})
+}
+
+func TestAnImageIsNotTakenFromWhoMayNotSendItAnyMore(t *testing.T) {
+	h := start(t)
+	h.Patience(time.Minute, time.Millisecond)
+	image := disc.Linux.Image(rockyDVD)
+	send := func(may func() error) error {
+		t.Helper()
+		body := newSending()
+		body.may = may
+		go func() {
+			defer close(body.parts)
+			body.parts <- image[:6000]
+			body.parts <- image[6000:]
+		}()
+		return h.Receive(h.as("alice"), 1, int64(len(image)), body)
+	}
+
+	h.announce(media.Want{System: "rocky", Version: "9", Arch: models.ArchX8664}, "rocky.iso", len(image))
+	check.Code(t, send(func() error {
+		info := check.Must[os.FileInfo](t)(os.Stat(filepath.Join(h.incoming(1), "came", "image")))
+		check.Equal(t, "how much a server that stops now would find", info.Size(), int64(6000))
+		return apierr.Unauthorized("You are not signed in any more. Sign in again.")
+	}), apierr.CodeUnauthorized)
+	h.is(h.ended(1), models.MediaFailed, "Whoever uploaded this image may not do that any more, so it was not taken.")
+	check.Equal(t, "nothing is kept of it", h.onItsWay(), texts{})
+
+	// A database that does not say is asked again, and nobody has to send all of it once more.
+	check.Must[*media.System](t)(h.Again(h.as("alice"), 1, &media.From{Source: models.MediaUpload, What: "rocky.iso", Bytes: int64(len(image))}))
+	asked := 0
+	check.OK(t, send(func() error {
+		if asked++; asked < 3 {
+			return testsupport.ErrDatabase
+		}
+		return nil
+	}))
+	h.is(h.ended(1), models.MediaReady, "")
+	check.Equal(t, "how often it was asked", asked, 3)
 }
 
 func TestAnUploadThatNobodySendsIsGivenUp(t *testing.T) {

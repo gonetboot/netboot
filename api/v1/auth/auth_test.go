@@ -128,6 +128,34 @@ func TestAPageOfAnotherSiteCanDoNothing(t *testing.T) {
 	alice.With("Sec-Fetch-Site", "same-origin").Delete("/api/v1/sessions").Is(204)
 }
 
+// Some proxies ask this server by another name than the browser asked them. Its pages are not
+// those of another site for that.
+func TestAPageIsKnownAsOursBehindAProxy(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t, func(c *config.Config) {
+		c.Settings = map[string]string{"TRUSTED_PROXIES": "10.0.0.1"}
+	})
+	direct := server.Client().With("X-Forwarded-Host", "boot.example.net")
+	proxied := direct.From("10.0.0.1:5000").With("X-Forwarded-For", "192.0.2.99")
+	twice := proxied.With("X-Forwarded-Proto", "https, http")
+	for _, c := range []struct {
+		client *apptest.Client
+		page   string
+		status int
+	}{
+		{proxied, "http://boot.example.net", 401}, // It is asked, and knows nobody by that name.
+		{proxied, "http://example.com", 403},
+		{twice, "https://Boot.example.net", 401},
+		{twice, "http://boot.example.net", 403},
+		{direct, "http://boot.example.net", 403}, // Nobody has said that this is a proxy.
+		{direct, "http://example.com", 401},
+	} {
+		c.client.With("Origin", c.page).Post("/api/v1/auth/sign-in", body{"username": "nobody", "password": password}).Is(c.status)
+	}
+	made := twice.With("Origin", "https://boot.example.net").Post("/api/v1/auth/setup", body{"username": "alice", "password": password}).Is(201)
+	check.True(t, "what the browser keeps is only sent over HTTPS", made.Cookie().Secure)
+}
+
 func TestAScriptIsKnownByItsToken(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t)

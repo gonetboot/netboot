@@ -71,9 +71,21 @@ has all of it, with what each is for. The few that matter:
 | `LOG_FORMAT` | `text` | Or `json`, for something that collects logs |
 
 Images that are put in the folder `iso` in `DATA_DIR` can be chosen on the Media page, so a
-large one need not go through a browser. For those that do, a proxy in front of Netboot must
-not limit how large they are, and has to pass them on as they come. With nginx that is
-`client_max_body_size 0` and `proxy_request_buffering off`.
+large one need not go through a browser.
+
+A proxy in front of Netboot has to pass on who asks and what for, in `X-Forwarded-For`,
+`X-Forwarded-Proto` and `Host`, and `TRUSTED_PROXIES` has to name it. Otherwise everybody
+seems to be where the proxy is, and shares the few tries at a password that one address has,
+and a browser may be told that a page of Netboot is one of another site. The proxy must not
+limit how large an image is, and has to pass it on as it comes. With nginx that is:
+
+```nginx
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+client_max_body_size 0;
+proxy_request_buffering off;
+```
 
 ## How machines find it
 

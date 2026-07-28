@@ -21,8 +21,13 @@ describe("where to go after signing in", () => {
       "/\t/elsewhere.example",
       "\\\\elsewhere.example",
       " //elsewhere.example",
+      "/.//elsewhere.example",
       "javascript:alert(1)",
     ];
     for (const wanted of elsewhere) expect(next(wanted), JSON.stringify(wanted)).toBe("/");
+  });
+
+  it("is the first page when it is no address at all", () => {
+    expect(["//", "///", "/\\", "//:80", "//a b", "//["].map(next)).toEqual(Array(6).fill("/"));
   });
 });

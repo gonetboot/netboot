@@ -17,6 +17,8 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
@@ -52,13 +54,37 @@ func (s *Service) whoseSession(ctx context.Context, given string) (*Caller, erro
 		return nil, err
 	}
 	if err != nil || shut(&session.User) {
-		return nil, apierr.Unauthorized("You are not signed in any more. Sign in again.")
+		return nil, notSignedIn()
 	}
 	if now.Sub(session.LastSeenAt) >= noteEvery {
 		s.note(ctx, &models.Session{ID: session.ID}, "last_seen_at", now)
 		session.LastSeenAt = now
 	}
 	return &Caller{User: session.User, Session: &session, Role: session.User.Role}, nil
+}
+
+func notSignedIn() error {
+	return apierr.Unauthorized("You are not signed in any more. Sign in again.")
+}
+
+// stillIn holds the account of somebody who is signed in, and refuses them if they are not any
+// more. It is for what outlasts their session. They can have been shut out since the request
+// was let in, and whoever did that takes it that nothing of theirs is left.
+func (s *Service) stillIn(tx *gorm.DB, who *Caller) (*models.User, error) {
+	user, err := hold(tx, who.User.ID)
+	if apierr.CodeOf(err) == apierr.CodeNotFound {
+		return nil, notSignedIn()
+	}
+	if err != nil {
+		return nil, err
+	}
+	var sessions []uint64
+	err = tx.Model(&models.Session{}).Where("id = ?", who.Session.ID).
+		Where(sessionWorks, sessionWorksAt(s.now())...).Pluck("id", &sessions).Error
+	if err == nil && (len(sessions) == 0 || shut(user)) {
+		err = notSignedIn()
+	}
+	return user, err
 }
 
 // note writes down when a session or a token was used. A request is not refused because that

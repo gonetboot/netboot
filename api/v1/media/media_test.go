@@ -229,8 +229,28 @@ func TestTheBootloadersAreGot(t *testing.T) {
 	check.Equal(t, "how it went", got["last"].(body)["state"], any("ready"))
 }
 
-// Whatever time the server gives a request is over by the time that this one has begun. An
-// image takes as long as it takes, and so does what is said in the end.
+// uploading sends images over a real connection, as a script. Whatever time the server gives a
+// request is over by the time that one has begun. An image takes as long as it takes, and so
+// does what is said in the end.
+func uploading(t *testing.T, server *apptest.Server, operator *apptest.Client) func(one string, from io.Reader, length int) (int, string) {
+	t.Helper()
+	key := apptest.Read[struct{ Token string }](operator.Post("/api/v1/tokens", body{"name": "a script", "role": "operator"}).Is(201)).Token
+	real := httptest.NewUnstartedServer(server.App)
+	real.Config.ReadHeaderTimeout, real.Config.ReadTimeout, real.Config.WriteTimeout = time.Minute, time.Nanosecond, time.Nanosecond
+	real.Start()
+	t.Cleanup(real.Close)
+	return func(one string, from io.Reader, length int) (int, string) {
+		t.Helper()
+		request := check.Must[*http.Request](t)(http.NewRequestWithContext(t.Context(), http.MethodPut, real.URL+one+"/image", from))
+		request.ContentLength = int64(length)
+		request.Header.Set("Authorization", "Bearer "+key)
+		answer, err := real.Client().Do(request)
+		check.OK(t, err)
+		defer func() { _ = answer.Body.Close() }()
+		return answer.StatusCode, string(check.Must[[]byte](t)(io.ReadAll(answer.Body)))
+	}
+}
+
 func TestAnImageIsUploaded(t *testing.T) {
 	t.Parallel()
 	server, _ := serving(t)
@@ -239,23 +259,8 @@ func TestAnImageIsUploaded(t *testing.T) {
 	want := body{"system": "other", "name": "Memtest86+", "version": "7", "arch": "x86_64", "icon": "memory", "source": "upload", "from": "memtest.iso", "bytes": len(image)}
 	added := apptest.Read[body](operator.Post(at, want).Is(202))
 	one := fmt.Sprint(at, "/", added["id"])
-	key := apptest.Read[struct{ Token string }](operator.Post("/api/v1/tokens", body{"name": "a script", "role": "operator"}).Is(201)).Token
 
-	real := httptest.NewUnstartedServer(server.App)
-	real.Config.ReadHeaderTimeout, real.Config.ReadTimeout, real.Config.WriteTimeout = time.Minute, time.Nanosecond, time.Nanosecond
-	real.Start()
-	defer real.Close()
-	send := func(from io.Reader, length int64) (int, string) {
-		t.Helper()
-		request := check.Must[*http.Request](t)(http.NewRequestWithContext(t.Context(), http.MethodPut, real.URL+one+"/image", from))
-		request.ContentLength = length
-		request.Header.Set("Authorization", "Bearer "+key)
-		answer, err := real.Client().Do(request)
-		check.OK(t, err)
-		defer func() { _ = answer.Body.Close() }()
-		return answer.StatusCode, string(check.Must[[]byte](t)(io.ReadAll(answer.Body)))
-	}
-	status, said := send(bytes.NewReader(image), int64(len(image)))
+	status, said := uploading(t, server, operator)(one, bytes.NewReader(image), len(image))
 	check.Equal(t, "what it says to all of it", []any{status, said}, []any{204, ""})
 	got := ended(operator, one)
 	check.Equal(t, "how it is then", []any{got["state"], got["reason"], got["bytes"], got["from"]}, []any{"ready", "", float64(len(image)), "memtest.iso"})
@@ -313,4 +318,26 @@ func TestAnUploadSaysHowLargeItIs(t *testing.T) {
 	got := ended(operator, one)
 	check.Equal(t, "what became of it", []any{got["state"], got["reason"]}, []any{"failed", "This is not the image that was announced: it has 9 bytes, and not 5 KB."})
 	operator.Survive("DELETE", one, nil).Is(204)
+}
+
+func TestAnImageIsNotTakenFromWhoWasStoppedMeanwhile(t *testing.T) {
+	t.Parallel()
+	server, _ := serving(t)
+	admin, user := server.As(models.RoleAdmin), server.Somebody(models.RoleOperator)
+	image := strings.Repeat("a tool ", 100_000)
+	want := body{"system": "other", "name": "Memtest86+", "version": "7", "arch": "x86_64", "icon": "memory", "source": "upload", "from": "memtest.iso", "bytes": len(image)}
+	added := apptest.Read[body](admin.Post(at, want).Is(202))
+	one := fmt.Sprint(at, "/", added["id"])
+
+	status, said := uploading(t, server, server.SignedIn(user))(one, apptest.Slowly(image, func() {
+		for apptest.Read[body](admin.Get(one).Is(200))["came"] == 0.0 { // They have to be let in first.
+			time.Sleep(time.Millisecond)
+		}
+		admin.Patch(fmt.Sprint("/api/v1/users/", user.ID), body{"disabled": true}).Is(200)
+	}), len(image))
+	check.Equal(t, "the answer to the last of it", status, 401)
+	check.Contains(t, said, "This API token is not valid.")
+	got := ended(admin, one)
+	check.Equal(t, "what became of it", []any{got["state"], got["reason"]}, []any{"failed", "Whoever uploaded this image may not do that any more, so it was not taken."})
+	admin.Get("/media/memtest86-7-x86_64/image.iso").Is(404)
 }

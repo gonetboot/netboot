@@ -175,10 +175,13 @@ func (s *Service) fail(j *job, why error) {
 // reason is what somebody is told of what went wrong. What they can do nothing about is in the
 // log.
 func reason(err error) string {
-	switch {
+	switch code := apierr.CodeOf(err); {
 	case isFull(err):
 		return full().Message
-	case apierr.CodeOf(err) != "":
+	case code == apierr.CodeUnauthorized, code == apierr.CodeForbidden, code == apierr.CodePasswordChange:
+		// That was for whoever sent it, and what a system says of itself is for everybody.
+		return "Whoever uploaded this image may not do that any more, so it was not taken."
+	case code != "":
 		return apierr.Message(err)
 	default:
 		return "Something went wrong on this server. Its log says what."

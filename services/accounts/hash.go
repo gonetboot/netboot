@@ -46,39 +46,40 @@ const (
 // anybody who can reach the server can send one.
 var hashing = make(chan struct{}, 4)
 
-func (c cost) hash(ctx context.Context, password string, salt []byte) ([]byte, error) {
+// inTurn does something with a password once there is room for one more.
+func inTurn(ctx context.Context, do func() error) error {
 	select {
 	case hashing <- struct{}{}:
 		defer func() { <-hashing }()
+		return do()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
-	return argon2.IDKey([]byte(password), salt, c.passes, c.memory, c.threads, hashBytes), nil
+}
+
+func (c cost) hash(password string, salt []byte) []byte {
+	return argon2.IDKey([]byte(password), salt, c.passes, c.memory, c.threads, hashBytes)
 }
 
 // hashPassword is what is kept of a password: argon2id, with its cost and its salt, in the
 // form other programs write it too.
-func hashPassword(ctx context.Context, password string) (string, error) {
+func hashPassword(ctx context.Context, password string) (written string, err error) {
 	salt := make([]byte, saltBytes)
 	_, _ = rand.Read(salt) // It never fails.
-	hash, err := usualCost.hash(ctx, password, salt)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version,
-		usualCost.memory, usualCost.passes, usualCost.threads,
-		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(hash)), nil
+	err = inTurn(ctx, func() error {
+		written = fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version,
+			usualCost.memory, usualCost.passes, usualCost.threads,
+			base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(usualCost.hash(password, salt)))
+		return nil
+	})
+	return written, err
 }
 
 // passwordIs reports whether a password is the one a hash was made of. No password is the
-// one of a hash that cannot be read.
-func passwordIs(ctx context.Context, password, written string) (bool, error) {
+// one of a hash that cannot be read. It is for inTurn.
+func passwordIs(password, written string) bool {
 	c, salt, want, ok := readHash(written)
-	if !ok {
-		return false, nil
-	}
-	got, err := c.hash(ctx, password, salt)
-	return subtle.ConstantTimeCompare(got, want) == 1, err
+	return ok && subtle.ConstantTimeCompare(c.hash(password, salt), want) == 1
 }
 
 // cheaper reports whether a hash took less than one made today would.
@@ -106,8 +107,17 @@ func readHash(written string) (c cost, salt, hash []byte, ok bool) {
 	return c, salt, hash, true
 }
 
-// nobodysHash is compared with where there is no account to compare with, so that it takes
-// as long to be told no. Otherwise how long it takes would tell who has an account.
+// likeNobodys takes as long as it does to check a password here, for one that is not checked.
+// Otherwise how long it takes to be told no would tell who has an account.
+func likeNobodys(ctx context.Context, password string) error {
+	nobodys := nobodysHash()
+	return inTurn(ctx, func() error {
+		passwordIs(password, nobodys)
+		return nil
+	})
+}
+
+// nobodysHash is what is compared with then.
 var nobodysHash = sync.OnceValue(func() string {
 	hash, _ := hashPassword(context.Background(), rand.Text()) // It only fails for a context that is done.
 	return hash

@@ -29,6 +29,8 @@ import (
 type Body interface {
 	io.Reader
 	SetReadDeadline(at time.Time) error
+	// StillMay is why whoever sends it may not do that any more, if that is so.
+	StillMay(ctx context.Context) error
 }
 
 // upload is one that has begun, and where whoever sends it hears what became of it.
@@ -97,24 +99,35 @@ func (s *Service) take(j *job, u upload, to string) error {
 		return err
 	}
 	tell(0, u.size)
-	return because(ctx, write(ctx, to, patient{ctx, u.body, s.silence}, func(here int64) { tell(here, u.size) }))
+	from := &patient{ctx, u.body, s.silence, u.size, func() error { return s.insist(j, u.body.StillMay) }}
+	return because(ctx, write(ctx, to, from, func(here int64) { tell(here, u.size) }))
 }
 
 // patient reads what somebody sends, for as long as something comes.
+//
+// That can be hours, in which they may have been stopped. They are asked about once more before
+// the end of it is passed on, because a file that is whole is taken, after a stop as well.
 type patient struct {
-	ctx     context.Context
-	body    Body
-	silence time.Duration
+	ctx      context.Context
+	body     Body
+	silence  time.Duration
+	left     int64 // to come
+	stillMay func() error
 }
 
-func (p patient) Read(buffer []byte) (int, error) {
+func (p *patient) Read(buffer []byte) (int, error) {
 	_ = p.body.SetReadDeadline(time.Now().Add(p.silence)) // Where nobody can say this, whoever sends has to hang up.
 	if err := p.ctx.Err(); err != nil {
 		return 0, err
 	}
 	n, err := p.body.Read(buffer)
 	if err != nil && !errors.Is(err, io.EOF) {
-		err = apierr.Unavailable("The upload broke off.").Because(err)
+		return n, apierr.Unavailable("The upload broke off.").Because(err)
+	}
+	if p.left -= int64(n); n > 0 && p.left <= 0 {
+		if refused := p.stillMay(); refused != nil {
+			return 0, refused
+		}
 	}
 	return n, err
 }

@@ -15,6 +15,7 @@ package accounts
 
 import (
 	"encoding/base64"
+	"sync"
 	"time"
 )
 
@@ -23,5 +24,24 @@ func init() { usualCost = cost{memory: 64, passes: 1, threads: 1} }
 
 // SetClock has a service go by another clock.
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
+
+// busy is held by the test that has the hashes wait, because two would wait for each other.
+var busy sync.Mutex
+
+// Busy has as many passwords worked on as may be at once, so that whatever comes next waits
+// until the test goes on.
+func Busy() (goOn func()) {
+	nobodysHash() // It takes one of the places the first time.
+	busy.Lock()
+	for range cap(hashing) {
+		hashing <- struct{}{}
+	}
+	return func() {
+		for range cap(hashing) {
+			<-hashing
+		}
+		busy.Unlock()
+	}
+}
 
 func encoded(b []byte) string { return base64.RawStdEncoding.EncodeToString(b) }

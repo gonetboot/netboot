@@ -36,8 +36,11 @@ type user struct {
 	Source   models.Source `json:"source"`
 	Disabled bool          `json:"disabled"`
 
-	// LockedUntil is when an account opens again that too many wrong passwords have locked.
+	// LockedUntil is when an account is open again everywhere that too many wrong passwords have
+	// locked. LockedFrom is the place that opens last, and nothing when that is wherever they
+	// have never signed in from.
 	LockedUntil *time.Time `json:"locked_until"`
+	LockedFrom  string     `json:"locked_from"`
 
 	MustChangePassword bool       `json:"must_change_password"`
 	LastSignInAt       *time.Time `json:"last_sign_in_at"`
@@ -50,8 +53,14 @@ func toUser(row *models.User) user {
 		Source: row.Source, Disabled: row.Disabled, MustChangePassword: row.MustChangePassword,
 		LastSignInAt: row.LastSignInAt, CreatedAt: row.CreatedAt,
 	}
-	if row.Locked(time.Now()) {
+	now := time.Now()
+	if row.Locked(now) {
 		u.LockedUntil = row.LockedUntil
+	}
+	for _, place := range row.Places {
+		if place.Locked(now) && (u.LockedUntil == nil || place.LockedUntil.After(*u.LockedUntil)) {
+			u.LockedUntil, u.LockedFrom = place.LockedUntil, place.Address
+		}
 	}
 	return u
 }

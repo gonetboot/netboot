@@ -29,6 +29,7 @@ func tables() []any {
 	return []any{
 		&models.Setting{},
 		&models.User{},
+		&models.Place{},
 		&models.Session{},
 		&models.APIToken{},
 		&models.Network{},

@@ -14,6 +14,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -48,45 +49,44 @@ type Directory interface {
 // nobody a try, because then somebody else would have none left for an account that is kept
 // here. How often it can be asked in vain is counted by itself.
 func (s *Service) signInThere(ctx context.Context, user *models.User, with Credentials, from Client) (*Signed, error) {
-	name, now := typedName(with.Username), s.now()
-	theirs := user != nil && user.Source == models.SourceDirectory
-	if theirs && user.Locked(now) || !theirs && s.names.take(name, now) > 0 {
-		if _, err := passwordIs(ctx, with.Password, nobodysHash()); err != nil {
+	name := typedName(with.Username)
+	g, err := s.countThere(ctx, user, name, from)
+	if err != nil {
+		return nil, err
+	}
+	if g.locked {
+		if err := likeNobodys(ctx, with.Password); err != nil {
 			return nil, err
 		}
 		s.sayRefused(ctx, user, from)
 		return nil, dontGoTogether()
 	}
 	var who Outsider
-	var err error
-	wait := s.unanswered.take(from.Address, now)
+	wait := s.unanswered.take(from.Address, name, s.now())
 	if wait == 0 {
 		who, err = s.askThere(ctx, with)
 	}
 	if wait > 0 || apierr.CodeOf(err) == apierr.CodeUnavailable {
-		s.tries.putBack(from.Address)
-		s.names.putBack(name)
+		s.tries.putBack(from.Address, name, s.now())
 		if wait > 0 {
 			err = tooMany(wait)
 		}
-		return nil, err
+		return nil, cmp.Or(s.takeBack(ctx, g), err)
 	}
-	s.unanswered.putBack(from.Address)
-
-	switch code := apierr.CodeOf(err); {
-	case code == apierr.CodeUnauthorized:
-		if theirs {
-			if err := s.countWrong(ctx, user); err != nil {
-				return nil, err
-			}
-		}
-		s.sayRefused(ctx, user, from)
-		return nil, err
-	case err != nil && code == "":
+	s.unanswered.putBack(from.Address, name, s.now())
+	if err != nil && apierr.CodeOf(err) == "" {
 		return nil, err // They have gone, or it is a fault of ours.
 	}
-	// The password was right, so what was wrong before it were their own mistakes.
-	s.names.giveBack(name)
+
+	// Whatever else is wrong with them, the password was right.
+	g.right = apierr.CodeOf(err) != apierr.CodeUnauthorized
+	if err := s.settle(ctx, g); err != nil {
+		return nil, err
+	}
+	if !g.right {
+		s.sayRefused(ctx, user, from)
+		return nil, err
+	}
 	if err != nil {
 		known := ""
 		if user != nil {
@@ -99,8 +99,20 @@ func (s *Service) signInThere(ctx context.Context, user *models.User, with Crede
 	if err != nil {
 		return nil, err
 	}
-	s.tries.giveBack(from.Address)
+	s.tries.giveBack(from.Address, name, s.now())
 	return signed, nil
+}
+
+// countThere counts a password that the directory is about to be asked about: at the account of
+// whose name it is, and by the name where nobody has come with that yet.
+func (s *Service) countThere(ctx context.Context, user *models.User, name string, from Client) (g guess, err error) {
+	if user != nil && user.Source == models.SourceDirectory {
+		g, err = s.count(ctx, user.ID, from)
+	}
+	if err == nil && g.user == nil {
+		g = guess{name: name, locked: s.names.take(name, name, s.now()) > 0}
+	}
+	return g, err
 }
 
 // typedName is what a name is counted by that was typed. It is of any length, and may be a
@@ -116,7 +128,7 @@ func typedName(name string) string {
 func (s *Service) askThere(ctx context.Context, with Credentials) (Outsider, error) {
 	var here error
 	var hash sync.WaitGroup
-	hash.Go(func() { _, here = passwordIs(ctx, with.Password, nobodysHash()) })
+	hash.Go(func() { here = likeNobodys(ctx, with.Password) })
 	who, err := s.directory.SignIn(ctx, with.Username, with.Password)
 	hash.Wait()
 	if here != nil { // Whoever asked has gone.
@@ -175,24 +187,23 @@ func (s *Service) addFromDirectory(ctx context.Context, name string) (*models.Us
 	return made.user, nil
 }
 
+// triedOut is what a password is tried on where the directory is set up, whosever it is.
+const triedOut = "the settings"
+
 // TakeTry is for whoever tries a password out where the directory is set up. It is counted as at
 // the door, and EndTry says how it went.
 func (s *Service) TakeTry(from Client) error {
-	if wait := s.tries.take(from.Address, s.now()); wait > 0 {
+	if wait := s.tries.take(from.Address, triedOut, s.now()); wait > 0 {
 		return tooMany(wait)
 	}
 	return nil
 }
 
-// EndTry gives all of the tries back for a password that was right, as at the door, and only the
-// one for a password that nobody was asked about.
+// EndTry gives that one back when the password was right, or nobody was asked about it. The
+// others stay spent: the settings can also be those of a directory that says yes to anybody.
 func (s *Service) EndTry(from Client, went signin.State) {
-	switch went {
-	case signin.Passed:
-		s.tries.giveBack(from.Address)
-	case signin.NotReached:
-		s.tries.putBack(from.Address)
-	case signin.Failed:
+	if went != signin.Failed {
+		s.tries.putBack(from.Address, triedOut, s.now())
 	}
 }
 

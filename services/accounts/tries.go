@@ -15,6 +15,7 @@ package accounts
 
 import (
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 )
@@ -37,47 +38,69 @@ type tries struct {
 	tidied time.Time
 }
 
-// spent is when an address will have all of its tries again. Each try puts it off by the
-// time one takes to come back.
-type spent struct{ until time.Time }
+// spent is when an address will have all of its tries again, and the names it used up those on
+// that are not back yet, the oldest first. Each try puts it off by the time one takes to come
+// back.
+type spent struct {
+	until time.Time
+	on    []string
+}
 
 func newTries() *tries { return &tries{spent: map[string]*spent{}} }
 
-// take uses one up. When there is none, it says how long until there is.
-func (t *tries) take(address string, now time.Time) (wait time.Duration) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.tidy(now)
-
+// of is what an address has spent, without what has come back by now.
+func (t *tries) of(address string, now time.Time) *spent {
 	key := neighbourhood(address)
 	s, known := t.spent[key]
 	if !known {
-		s = &spent{until: now}
+		s = &spent{}
 		t.spent[key] = s
 	}
 	if s.until.Before(now) {
 		s.until = now
 	}
+	still := int((s.until.Sub(now) + tryEvery - 1) / tryEvery)
+	s.on = s.on[max(len(s.on)-still, 0):]
+	return s
+}
+
+// take uses one up, on a name. When there is none, it says how long until there is.
+func (t *tries) take(address, name string, now time.Time) (wait time.Duration) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.tidy(now)
+
+	s := t.of(address, now)
 	if next := s.until.Add(tryEvery); next.Sub(now) > forgetTries {
 		return next.Sub(now) - forgetTries
 	}
 	s.until = s.until.Add(tryEvery)
+	s.on = append(s.on, name)
 	return 0
 }
 
-// giveBack is for somebody who did get in, whose tries before that were their own mistakes.
-func (t *tries) giveBack(address string) {
+// giveBack is for somebody who did get in, whose tries before that were their own mistakes. Those
+// on other names stay spent, because whoever guesses at those can have an account as well.
+func (t *tries) giveBack(address, name string, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	delete(t.spent, neighbourhood(address))
+	s := t.of(address, now)
+	all := len(s.on)
+	s.on = slices.DeleteFunc(s.on, func(on string) bool { return on == name })
+	s.until = s.until.Add(-tryEvery * time.Duration(all-len(s.on)))
 }
 
 // putBack returns a single one, which was of no use.
-func (t *tries) putBack(address string) {
+func (t *tries) putBack(address, name string, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if s, known := t.spent[neighbourhood(address)]; known {
-		s.until = s.until.Add(-tryEvery)
+	s := t.of(address, now)
+	for i, on := range slices.Backward(s.on) {
+		if on == name {
+			s.on = slices.Delete(s.on, i, i+1)
+			s.until = s.until.Add(-tryEvery)
+			return
+		}
 	}
 }
 

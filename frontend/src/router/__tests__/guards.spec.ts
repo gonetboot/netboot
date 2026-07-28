@@ -32,13 +32,14 @@ describe("where an address leads", () => {
   });
 
   it("is to signing in, for nobody, and what was asked for comes along", async () => {
-    const asked = ["/machines?q=web#3", "/", "/login", "/setup", "/first-password?next=/machines"];
+    const asked = ["/machines?q=web#3", "/", "/login", "/setup", "/first-password?next=/machines", "/login?next=//"];
     expect(await leads(NOBODY, ...asked)).toEqual({
       "/machines?q=web#3": "/login?next=/machines?q=web%233",
       "/": "/login",
       "/login": "/login",
       "/setup": "/login",
       "/first-password?next=/machines": "/login?next=/machines",
+      "/login?next=//": "/login?next=//", // which is no address, and still a page
     });
   });
 
@@ -54,7 +55,7 @@ describe("where an address leads", () => {
   it("is where it says, for whoever is signed in, and past the door", async () => {
     const plain = ["/machines?q=web", "/settings/users", "/settings"];
     const doors = ["/login", "/login?next=/machines", "/login?next=https://elsewhere.example", "/first-password"];
-    expect(await leads(signedIn(), ...plain, ...doors)).toEqual({
+    expect(await leads(signedIn(), ...plain, ...doors, "/login?next=//")).toEqual({
       "/machines?q=web": "/machines?q=web",
       "/settings/users": "/settings/users",
       "/settings": "/settings/account",
@@ -62,6 +63,7 @@ describe("where an address leads", () => {
       "/login?next=/machines": "/machines",
       "/login?next=https://elsewhere.example": "/",
       "/first-password": "/",
+      "/login?next=//": "/",
     });
   });
 
