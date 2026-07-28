@@ -113,7 +113,7 @@ func TestAKernelIsStartedWithItsInitrdsInOrder(t *testing.T) {
 	}))
 	check.Equal(t, "the script", b.script(web01), `#!ipxe
 # web01 via Debian 13
-kernel http://10.20.0.5:8080/media/debian-13-x86_64/boot/vmlinuz initrd=initrd.magic auto=true priority=critical
+kernel http://10.20.0.5:8080/media/debian-13-x86_64/boot/vmlinuz initrd=initrd.magic BOOTIF=01-${netX/mac:hexhyp} auto=true priority=critical
 initrd http://10.20.0.5:8080/media/debian-13-x86_64/boot/microcode.img
 initrd https://mirror.example.com/initrd.gz
 boot
@@ -125,7 +125,7 @@ func TestAKernelThatNeedsNoInitrdIsToldOfNone(t *testing.T) {
 	b := newBench(t)
 	memory := seed.Entry(t, b.db, "Memory test", func(e *models.BootEntry) { e.Kernel = "/media/memtest/memtest.bin" })
 	check.Equal(t, "the script", b.script(b.web01(memory)),
-		"#!ipxe\n# web01 via Memory test\nkernel http://10.20.0.5:8080/media/memtest/memtest.bin\nboot\n")
+		"#!ipxe\n# web01 via Memory test\nkernel http://10.20.0.5:8080/media/memtest/memtest.bin BOOTIF=01-${netX/mac:hexhyp}\nboot\n")
 }
 
 func TestACommandLineThatNamesAnInitrdIsLeftAlone(t *testing.T) {
@@ -134,12 +134,19 @@ func TestACommandLineThatNamesAnInitrdIsLeftAlone(t *testing.T) {
 	web01 := b.web01(seed.Entry(t, b.db, "Custom", func(e *models.BootEntry) {
 		e.Initrds, e.Cmdline = []string{"/media/custom/initrd.gz"}, "initrd=mine.img quiet"
 	}))
-	check.Contains(t, b.script(web01), "/media/custom/vmlinuz initrd=mine.img quiet\n")
+	check.Contains(t, b.script(web01), "/media/custom/vmlinuz BOOTIF=01-${netX/mac:hexhyp} initrd=mine.img quiet\n")
 
 	// Something else that ends the same is none.
 	check.OK(t, b.db.Model(web01).UpdateColumn("cmdline", "noinitrd=1").Error)
 	check.OK(t, b.db.Model(&models.BootEntry{}).Where("1 = 1").UpdateColumn("cmdline", "").Error)
-	check.Contains(t, b.script(web01), "/media/custom/vmlinuz initrd=initrd.magic noinitrd=1\n")
+	check.Contains(t, b.script(web01), "/media/custom/vmlinuz initrd=initrd.magic BOOTIF=01-${netX/mac:hexhyp} noinitrd=1\n")
+}
+
+func TestACommandLineThatNamesACardIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	web01 := b.web01(seed.Entry(t, b.db, "Custom", func(e *models.BootEntry) { e.Cmdline = "quiet BOOTIF=01-52-54-00-4a-10-0b" }))
+	check.Contains(t, b.script(web01), "/media/custom/vmlinuz quiet BOOTIF=01-52-54-00-4a-10-0b\n")
 }
 
 func TestAllWhoHaveASayInTheCommandLineAreHeard(t *testing.T) {
@@ -154,7 +161,7 @@ func TestAllWhoHaveASayInTheCommandLineAreHeard(t *testing.T) {
 	})
 	// A line of its own would be the next command. The machine comes last, because that is what
 	// a kernel goes by.
-	check.Contains(t, b.script(web01), "vmlinuz auto=true url=http://10.20.0.5:8080/autoinstall/T0KEN console=ttyS0,115200 reboot hostname=web01\nboot\n")
+	check.Contains(t, b.script(web01), "vmlinuz BOOTIF=01-${netX/mac:hexhyp} auto=true url=http://10.20.0.5:8080/autoinstall/T0KEN console=ttyS0,115200 reboot hostname=web01\nboot\n")
 }
 
 func TestNoInstallerIsSentToAnAnswerFileThatIsNotThere(t *testing.T) {
@@ -164,7 +171,7 @@ func TestNoInstallerIsSentToAnAnswerFileThatIsNotThere(t *testing.T) {
 		e.Cmdline = "ip=dhcp autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"
 	})
 	web01 := b.web01(ubuntu, func(m *models.Machine) { m.Cmdline = "answers={{ autoinstall_url }} quiet" })
-	check.Contains(t, b.script(web01), "vmlinuz ip=dhcp autoinstall cloud-config-url=/dev/null quiet\nboot\n")
+	check.Contains(t, b.script(web01), "vmlinuz BOOTIF=01-${netX/mac:hexhyp} ip=dhcp autoinstall cloud-config-url=/dev/null quiet\nboot\n")
 
 	installs(t, b.db, "ubuntu-autoinstall", "#cloud-config\n")(ubuntu)
 	check.OK(t, b.db.Model(ubuntu).UpdateColumn("template_id", ubuntu.TemplateID).Error)
