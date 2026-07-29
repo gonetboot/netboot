@@ -172,6 +172,8 @@ POST /api/v1/machines
 | `interfaces` | Take the place of all that it has |
 | `fixed` | The installed system is told to use `address`. Without it, it asks by DHCP |
 | `gateway`, `mtu` | Those of its network, where they are left out |
+| `ipv6_address` | The installed system is told to use it too, and then goes by no router’s word |
+| `dns_name`, `vlan` | Only answer files of your own use them |
 | `next_free_on` | In place of an `address`, the number of a network. It gets the next one there that nobody has, or with `next_free_after` the first beyond that |
 | `primary` | It boots over this one, and its hostname belongs to it |
 

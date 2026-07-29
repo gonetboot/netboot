@@ -173,6 +173,7 @@ async function more(): Promise<void> {
             class="g-col-12 g-col-sm-4"
             label="DNS name"
             :placeholder="card.primary ? called : 'None'"
+            help="Only answer files of your own use it."
             :wrong="wrong.dns_name"
           />
           <BaseField
@@ -181,6 +182,7 @@ async function more(): Promise<void> {
             label="VLAN"
             inputmode="numeric"
             placeholder="None"
+            help="Only answer files of your own use it."
             :wrong="wrong.vlan"
           />
           <BaseField

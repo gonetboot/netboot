@@ -429,6 +429,10 @@ describe("changing a machine", () => {
       const page = await open(web01());
       await press(page, NETWORK, "DNS name, VLAN, MTU and IPv6");
       expect(document.activeElement).toBe(field(page, NETWORK, "DNS name"));
+      expect(
+        tile(page, NETWORK).text().split("Only answer files of your own use it."),
+        "of the name and the VLAN",
+      ).toHaveLength(3);
       const empty = ["DNS name", "VLAN", "MTU", "IPv6 address", "IPv6 prefix", "IPv6 gateway"];
       expect(empty.map((label) => field(page, NETWORK, label).placeholder)).toEqual([
         "web01.example.net",
