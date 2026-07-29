@@ -1,14 +1,19 @@
 # Configure every interface except the one the installer already brought up.
 #
 # The same job as the Debian version of this, through NetworkManager, which is
-# what the Red Hat family uses. A keyfile per interface, written directly rather
-# than through nmcli, so this works in a %post before NetworkManager is running.
+# what the Red Hat family and SUSE use. A keyfile per interface, written directly
+# rather than through nmcli, so this works before NetworkManager is running. Each
+# goes by the MAC of its interface, because what that is called on the machine's
+# page need not be what the kernel calls it.
 #
-# Each one gets a routing table of its own and a rule pointing at it. Without
-# that, a machine with addresses on two networks sends every reply out of the
-# default gateway, and only one of its addresses answers from anywhere that is
+# One with a gateway gets a routing table of its own and a rule pointing at it.
+# Without that, a machine with addresses on two networks sends every reply out of
+# the default gateway, and only one of its addresses answers from anywhere that is
 # not directly attached. never-default keeps a secondary interface from
 # competing for the default route it is not meant to carry.
+#
+# What one that asks for its address hears of a gateway there only counts while the
+# interface it installed over has none.
 #
 # A keyfile holding no secret still has to be 0600: NetworkManager refuses to
 # load one that is readable by anyone else, and says so only in its own log.
@@ -16,31 +21,45 @@ mkdir -p /etc/NetworkManager/system-connections
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}
 {% set table = 100 + loop.index %}
-{% if not iface.primary and iface.ip_address %}
+{% if not iface.primary %}
 {% set file = "/etc/NetworkManager/system-connections/" + name + ".nmconnection" %}
-printf "%s\n" "[connection]" > {{ file }}
-printf "%s\n" "id={{ name }}" >> {{ file }}
-printf "%s\n" "type=ethernet" >> {{ file }}
-printf "%s\n" "interface-name={{ name }}" >> {{ file }}
-printf "%s\n" "" >> {{ file }}
-printf "%s\n" "[ethernet]" >> {{ file }}
+{
+  echo "[connection]"
+  echo "id={{ name }}"
+  echo "type=ethernet"
+{% if not iface.mac_address %}
+  echo "interface-name={{ name }}"
+{% endif %}
+  echo "autoconnect-priority=1"
+  echo ""
+  echo "[ethernet]"
+{% if iface.mac_address %}
+  echo "mac-address={{ iface.mac_address }}"
+{% endif %}
 {% if iface.mtu %}
-printf "%s\n" "mtu={{ iface.mtu }}" >> {{ file }}
+  echo "mtu={{ iface.mtu }}"
 {% endif %}
-printf "%s\n" "" >> {{ file }}
-printf "%s\n" "[ipv4]" >> {{ file }}
-printf "%s\n" "method=manual" >> {{ file }}
-printf "%s\n" "address1={{ iface.ip_address }}/{{ iface.prefix }}" >> {{ file }}
-{% if iface.if_gateway %}
-printf "%s\n" "never-default=true" >> {{ file }}
-printf "%s\n" "route1=0.0.0.0/0,{{ iface.if_gateway }}" >> {{ file }}
-printf "%s\n" "route1_options=table={{ table }}" >> {{ file }}
-printf "%s\n" "routing-rule1=priority {{ table }} from {{ iface.ip_address }}/32 table {{ table }}" >> {{ file }}
-printf "%s\n" "routing-rule2=priority {{ table }} to {{ iface.ip_address }}/32 table {{ table }}" >> {{ file }}
+{% for version in ["ipv4", "ipv6"] %}
+{% set ip = iface[version] %}
+  echo ""
+  echo "[{{ version }}]"
+{% if ip %}
+  echo "method=manual"
+  echo "address1={{ ip.cidr }}"
+{% if ip.gateway %}
+  echo "never-default=true"
+  echo "route1={{ "0.0.0.0/0" if version == "ipv4" else "::/0" }},{{ ip.gateway }}"
+  echo "route1_options=table={{ table }}"
+  echo "route2={{ ip.network_cidr }}"
+  echo "route2_options=table={{ table }}"
+  echo "routing-rule1=priority {{ table }} from {{ ip.address }}/{{ "32" if version == "ipv4" else "128" }} table {{ table }}"
 {% endif %}
-printf "%s\n" "" >> {{ file }}
-printf "%s\n" "[ipv6]" >> {{ file }}
-printf "%s\n" "method=disabled" >> {{ file }}
-chmod 600 {{ file }}
+{% else %}
+  echo "method=auto"
+  echo "route-metric=1000"
+{% endif %}
+{% endfor %}
+} > "{{ file }}"
+chmod 600 "{{ file }}"
 {% endif %}
 {% endfor %}

@@ -34,32 +34,76 @@ sed -i "s|@@DISK@@|$DISK|" /autoinstall.yaml
   keyboard:
     layout: {{ keymap | default("us") }}
   timezone: {{ timezone | default("UTC") }}
-{% if primary.static and primary.ip_address %}
+{% if interface_names %}
+  # Every interface on the machine's page, by its MAC. One that comes after the first has
+  # a routing table of its own, so that what came in there is answered from there, and
+  # the system starts without waiting for it. One with an IPv6 address of its own takes
+  # nothing from routers, who would tell it of a second way out. Without a word about them
+  # the installer has the system keep a leased address when the lease is over.
   network:
     version: 2
     ethernets:
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}
-{% if iface.ip_address %}
+{% set table = 100 + loop.index %}
       {{ name }}:
+{% if iface.mac_address %}
         match:
           macaddress: "{{ iface.mac_address }}"
-        addresses: [{{ iface.cidr }}]
+{% endif %}
 {% if iface.mtu %}
         mtu: {{ iface.mtu }}
 {% endif %}
-{% if iface.primary %}
-{% if gateway %}
-        routes:
-          - to: default
-            via: {{ gateway }}
+{% if not iface.primary %}
+        optional: true
 {% endif %}
-{% if name_servers or domain %}
+        dhcp4: {{ "false" if iface.ipv4 else "true" }}
+{% if not iface.ipv4 %}
+        dhcp-identifier: mac
+{% if not iface.primary %}
+        dhcp4-overrides:
+          route-metric: 1000
+{% endif %}
+{% endif %}
+{% if iface.ipv6 %}
+        accept-ra: false
+{% endif %}
+{% if iface.ipv4 or iface.ipv6 %}
+        addresses:
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip %}
+          - "{{ ip.cidr }}"
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if iface.ipv4.gateway or iface.ipv6.gateway %}
+        routes:
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip.gateway %}
+          - to: default
+            via: "{{ ip.gateway }}"
+{% if not iface.primary %}
+            table: {{ table }}
+          - to: "{{ ip.network_cidr }}"
+            scope: link
+            table: {{ table }}
+{% endif %}
+{% endif %}
+{% endfor %}
+{% if not iface.primary %}
+        routing-policy:
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip.gateway %}
+          - from: "{{ ip.address }}"
+            table: {{ table }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endif %}
+{% if iface.primary and iface.ipv4 and (name_servers or domain) %}
         nameservers:
           addresses: [{{ name_servers | join(", ") }}]
           search: [{{ domain }}]
-{% endif %}
-{% endif %}
 {% endif %}
 {% endfor %}
 {% endif %}

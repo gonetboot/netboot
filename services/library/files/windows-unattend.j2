@@ -47,27 +47,37 @@
 {% endif %}
       <TimeZone>{{ windows_timezone | default("UTC", true) | e }}</TimeZone>
     </component>
-{% if primary.static and primary.ip_address %}
+{% if primary.ipv4 or primary.ipv6 or interface_names | length > 1 %}
     <component name="Microsoft-Windows-TCPIP" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <Interfaces>
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}
-{% if iface.static and iface.ip_address and iface.mac_address %}
+{% if iface.mac_address %}
         <Interface wcm:action="add">
           <Identifier>{{ iface.mac_address | replace(":", "-") }}</Identifier>
           <Ipv4Settings>
-            <DhcpEnabled>false</DhcpEnabled>
+            <DhcpEnabled>{{ "false" if iface.ipv4 else "true" }}</DhcpEnabled>
           </Ipv4Settings>
+{% if iface.ipv4 or iface.ipv6 %}
           <UnicastIpAddresses>
-            <IpAddress wcm:action="add" wcm:keyValue="1">{{ iface.cidr }}</IpAddress>
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip %}
+            <IpAddress wcm:action="add" wcm:keyValue="{{ loop.index }}">{{ ip.cidr }}</IpAddress>
+{% endif %}
+{% endfor %}
           </UnicastIpAddresses>
-{% if iface.primary and gateway %}
+{% endif %}
+{% if iface.primary and (iface.ipv4.gateway or iface.ipv6.gateway) %}
           <Routes>
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip.gateway %}
             <Route wcm:action="add">
-              <Identifier>1</Identifier>
-              <Prefix>0.0.0.0/0</Prefix>
-              <NextHopAddress>{{ gateway }}</NextHopAddress>
+              <Identifier>{{ loop.index }}</Identifier>
+              <Prefix>{{ "::/0" if ":" in ip.address else "0.0.0.0/0" }}</Prefix>
+              <NextHopAddress>{{ ip.gateway }}</NextHopAddress>
             </Route>
+{% endif %}
+{% endfor %}
           </Routes>
 {% endif %}
         </Interface>
@@ -75,7 +85,7 @@
 {% endfor %}
       </Interfaces>
     </component>
-{% if name_servers or domain %}
+{% if primary.ipv4 and (name_servers or domain) %}
     <component name="Microsoft-Windows-DNS-Client" processorArchitecture="{{ processor }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
 {% if domain %}
       <DNSDomain>{{ domain | e }}</DNSDomain>

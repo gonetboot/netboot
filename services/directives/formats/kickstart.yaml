@@ -167,7 +167,7 @@ directives:
       line: a kickstart continues a line with a trailing backslash, and a backslash
       followed by a line a condition left empty ends the command early and takes every
       option after it with it, silently.
-    insert: 'network --bootproto={% if primary.static and primary.ip_address %}static --ip={{ primary.ip_address }} --netmask={{ primary.netmask }}{% if gateway %} --gateway={{ gateway }}{% endif %}{% if name_servers %} --nameserver={{ name_servers | join(",") }}{% endif %} --noipv6{% else %}dhcp{% endif %} --device={{ primary.mac_address | default(primary_interface, true) }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes'
+    insert: 'network --bootproto={% if primary.ipv4 %}static --ip={{ primary.ip_address }} --netmask={{ primary.netmask }}{% if gateway %} --gateway={{ gateway }}{% endif %}{% if name_servers %} --nameserver={{ name_servers | join(",") }}{% endif %}{% else %}dhcp{% endif %}{% if primary.ipv6 %} --ipv6={{ primary.ipv6.cidr }}{% if primary.ipv6.gateway %} --ipv6gateway={{ primary.ipv6.gateway }}{% endif %}{% endif %} --device={{ primary.mac_address | default(primary_interface, true) }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes'
 
   - id: network-dhcp
     label: Address by DHCP instead
