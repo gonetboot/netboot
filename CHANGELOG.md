@@ -27,6 +27,7 @@ release notes from pull request labels, not here.
 * [FEATURE] Answer files, and the snippets they share, written on a page that knows their formats: it puts a setting where it belongs, says what an installer would trip over, and shows what a machine would be sent before anything is saved.
 * [FEATURE] Signing in with the account that people have already: with their password of an LDAP directory or Active Directory, or at an OpenID Connect or SAML provider. An admin sets that up on pages, says which groups may do what, and tries it before anybody relies on it.
 * [FEATURE] Machines, added one at a time, from a list, or from those that asked to boot, each with what it boots, its addresses and settings of its own. One page shows how all of them are doing and has many of them install, move or go at once. The page of one follows its install, and says what to do when that stops.
+* [FEATURE] Every network card of a machine is set up in the installed system as its page says, by IPv4 and by IPv6. What came in over one that has a gateway is answered over that one.
 * [FEATURE] Installs on networks that lead nowhere: Debian, Ubuntu and the Red Hat family install from an image on the server and nothing else, and no installer stops to ask for a gateway or a name server.
 * [FEATURE] An overview of what installs right now, which machines need somebody and which asked to boot and are not known yet, and all that happened, day by day, for 90 days.
 * [FEATURE] A new server leads through its first day, from the bootloaders to the first machine that installs itself.

@@ -170,40 +170,79 @@ directives:
 
   # -- Network ------------------------------------------------------------
   - id: network-static
-    label: Static addresses from the inventory
+    label: The interfaces on the machine's page
     section: network
     description: >-
-      Every interface the inventory gives an address, found by its MAC address, with the
-      primary one's gateway and name servers. A machine with no address recorded is left
-      to DHCP, as it would be without this.
+      Each of them as its page says, by its MAC address: with the addresses it has there, or
+      by DHCP. One that comes after the first answers over itself what came in there, and
+      nothing waits for it.
     path: autoinstall
     insert: |
-      {% if primary.static and primary.ip_address %}
+      {% if interface_names %}
       network:
         version: 2
         ethernets:
       {% for name in interface_names %}
       {% set iface = interfaces[name] %}
-      {% if iface.ip_address %}
+      {% set table = 100 + loop.index %}
           {{ name }}:
+      {% if iface.mac_address %}
             match:
               macaddress: "{{ iface.mac_address }}"
-            addresses: [{{ iface.cidr }}]
+      {% endif %}
       {% if iface.mtu %}
             mtu: {{ iface.mtu }}
       {% endif %}
-      {% if iface.primary %}
-      {% if gateway %}
-            routes:
-              - to: default
-                via: {{ gateway }}
+      {% if not iface.primary %}
+            optional: true
       {% endif %}
-      {% if name_servers or domain %}
+            dhcp4: {{ "false" if iface.ipv4 else "true" }}
+      {% if not iface.ipv4 %}
+            dhcp-identifier: mac
+      {% if not iface.primary %}
+            dhcp4-overrides:
+              route-metric: 1000
+      {% endif %}
+      {% endif %}
+      {% if iface.ipv6 %}
+            accept-ra: false
+      {% endif %}
+      {% if iface.ipv4 or iface.ipv6 %}
+            addresses:
+      {% for ip in [iface.ipv4, iface.ipv6] %}
+      {% if ip %}
+              - "{{ ip.cidr }}"
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+      {% if iface.ipv4.gateway or iface.ipv6.gateway %}
+            routes:
+      {% for ip in [iface.ipv4, iface.ipv6] %}
+      {% if ip.gateway %}
+              - to: default
+                via: "{{ ip.gateway }}"
+      {% if not iface.primary %}
+                table: {{ table }}
+              - to: "{{ ip.network_cidr }}"
+                scope: link
+                table: {{ table }}
+      {% endif %}
+      {% endif %}
+      {% endfor %}
+      {% if not iface.primary %}
+            routing-policy:
+      {% for ip in [iface.ipv4, iface.ipv6] %}
+      {% if ip.gateway %}
+              - from: "{{ ip.address }}"
+                table: {{ table }}
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+      {% endif %}
+      {% if iface.primary and iface.ipv4 and (name_servers or domain) %}
             nameservers:
               addresses: [{{ name_servers | join(", ") }}]
               search: [{{ domain }}]
-      {% endif %}
-      {% endif %}
       {% endif %}
       {% endfor %}
       {% endif %}

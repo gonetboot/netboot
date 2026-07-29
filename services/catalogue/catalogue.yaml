@@ -349,10 +349,10 @@ families:
     # memory: a machine needs about 4 GB. Arch has no installer to answer, so what is
     # served is a script, which the live system runs because of script=.
     boot:
-      cmdline: ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac} archisobasedir=arch archiso_http_srv={mirror}/ script={{ autoinstall_url }}
+      cmdline: ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={mirror}/ script={{ autoinstall_url }}
       template: arch-install
     image:
-      cmdline: ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac} archisobasedir=arch archiso_http_srv={{ base_url }}/media/{folder}/ script={{ autoinstall_url }}
+      cmdline: ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={{ base_url }}/media/{folder}/ script={{ autoinstall_url }}
       template: arch-install
     releases:
       - version: rolling

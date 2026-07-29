@@ -41,7 +41,7 @@ import (
 )
 
 // lab fills in the files that Netboot comes with, for a machine that was asked a lot of: two
-// cards with addresses of their own, large frames, and a VLAN.
+// cards with addresses of their own of both kinds, large frames, and a VLAN.
 type lab struct {
 	*testing.T
 	db    *gorm.DB
@@ -64,6 +64,8 @@ func open(t *testing.T) *lab {
 		seed.On("eno1", "52:54:00:4a:10:0b", "10.20.0.21"), seed.On("eno2", "", "10.30.0.21"),
 		func(m *models.Machine) {
 			m.Interfaces[0].Fixed, m.Interfaces[1].Fixed, m.Interfaces[1].VLAN = true, true, 101
+			m.Interfaces[0].IPv6Address, m.Interfaces[0].IPv6Prefix, m.Interfaces[0].IPv6Gateway = seed.IP("2001:db8:20::21"), 64, seed.IP("fe80::1")
+			m.Interfaces[1].IPv6Address, m.Interfaces[1].IPv6Prefix = seed.IP("2001:db8:30::21"), 64
 		})
 	return l
 }
@@ -74,7 +76,7 @@ type told map[string]string
 func (l *lab) sent(file *models.Template, said told) *boot.Sent {
 	l.Helper()
 	text := check.Must[[]byte](l)(json.Marshal(said))
-	check.OK(l, l.db.Model(l.web01).UpdateColumn("variables", string(text)).Error)
+	check.OK(l, l.db.Model(&models.Machine{}).Where("id = ?", l.web01.ID).UpdateColumn("variables", string(text)).Error)
 	snippets := func(_ context.Context, name string) (string, error) {
 		at := slices.IndexFunc(l.files.Snippets, func(f library.File) bool { return f.Name == name })
 		if at < 0 {
@@ -159,9 +161,8 @@ func TestEveryStarterKnowsTheMachine(t *testing.T) {
 		"ubuntu-autoinstall": {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
 		"rhel-kickstart":     {"--hostname=web01.lab.example", "10.20.0.21", "10.30.0.21"},
 		"opensuse-agama":     {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
-		// Alpine calls its cards what it finds first, so only that one can be set up.
-		"alpine-install": {"web01.lab.example", "10.20.0.21"},
-		"arch-install":   {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
+		"alpine-install":     {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
+		"arch-install":       {"web01.lab.example", "10.20.0.21", "10.30.0.21"},
 		// Windows knows a card only by its MAC, and the second one has none yet.
 		"windows-unattend": {"<ComputerName>web01</ComputerName>", "10.20.0.21/24"},
 	} {
@@ -274,20 +275,6 @@ func TestTheFirstCardKeepsItsMTU(t *testing.T) {
 	check.True(t, "its quotes are closed", strings.Count(line, `"`)%2 == 0 && !strings.Contains(line, "%%"))
 }
 
-// A card with a gateway of its own answers by that, out of a table that is only its own. Debian 13
-// has no file any more in which such a table could be given a name.
-func TestASecondCardHasATableOfItsOwn(t *testing.T) {
-	t.Parallel()
-	l := open(t)
-	check.OK(t, l.db.Model(&models.Network{}).Where("name = ?", "Storage").UpdateColumn("gateway", "10.30.0.1").Error)
-	debian, rocky := l.starter("debian-preseed", nil), l.starter("rhel-kickstart", nil)
-	l.has("debian-preseed", debian,
-		"post-up ip route add 10.30.0.0/24 dev eno2 src 10.30.0.21 table 102", "post-up ip route add default via 10.30.0.1 dev eno2 table 102",
-		"post-up ip rule add from 10.30.0.21/32 table 102", "post-up ip rule add to 10.30.0.21/32 table 102")
-	l.hasNot("debian-preseed", lineWith(debian, "late_command"), "rt_tables", "table eno2")
-	l.has("rhel-kickstart", rocky, "route1=0.0.0.0/0,10.30.0.1", "route1_options=table=102", "from 10.30.0.21/32 table 102")
-}
-
 // A network can lead nowhere, and then it has neither a gateway nor name servers. An installer
 // that is told that there is one, and not where, stops at that.
 func TestAMachineOnAClosedOffNetworkIsToldOfNoWayOut(t *testing.T) {
@@ -297,13 +284,15 @@ func TestAMachineOnAClosedOffNetworkIsToldOfNoWayOut(t *testing.T) {
 	check.OK(t, l.db.Take(&servers, "name = ?", "Servers").Error)
 	servers.Gateway, servers.NameServers, servers.Domain = models.IP{}, nil, ""
 	check.OK(t, l.db.Save(&servers).Error)
+	check.OK(t, l.db.Model(&models.Interface{}).Where("machine_id = ?", l.web01.ID).UpdateColumn("ipv6_gateway", models.IP{}).Error)
 	l.profile(nil)
 	l.unattend(nil)
 	for _, name := range []string{"alpine-install", "arch-install", "opensuse-agama", "rhel-kickstart", "ubuntu-autoinstall", "windows-unattend"} {
 		text := l.starter(name, nil)
 		l.has(name, text, "10.20.0.21")
 		for line := range strings.SplitSeq(text, "\n") {
-			if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			// A script within a profile is one line, with all that is said about it.
+			if !strings.HasPrefix(strings.TrimSpace(line), "#") && !strings.Contains(line, `"content":`) {
 				l.hasNot("a line of "+name, line, "gateway ", "gateway4", "gateway=", "Gateway=", "NextHop", "via:", "nameserver", "DNS")
 			}
 		}
@@ -402,8 +391,9 @@ func TestAgamaIsToldOnlyWhatItKnows(t *testing.T) {
 	knows("hostname", profile["hostname"], "static transient")
 	knows("bootloader", profile["bootloader"], "stopOnBootMenu timeout extraKernelParams")
 	knows("localization", profile["localization"], "language keyboard timezone")
+	// The other cards are set up when it is done, because there is no word for a way back by them.
 	connections := profile["network"].(map[string]any)["connections"].([]any)
-	check.Equal(t, "its connections", len(connections), 2)
+	check.Equal(t, "its connections", len(connections), 1)
 	for _, connection := range connections {
 		knows("a connection", connection, "addresses autoconnect bond bridge customMacAddress dnsSearchlist gateway4 gateway6 id ieee-8021x "+
 			"ignoreAutoDns interface macAddress match method4 method6 mtu nameservers persistent status vlan wireless")

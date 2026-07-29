@@ -57,40 +57,40 @@ cat > /tmp/netboot-profile.json <<'PROFILE'
       }
     ]
   },
-{% if primary.static and primary.ip_address %}
+{% if primary.ipv4 or primary.ipv6 or primary.mtu %}
   "network": {
     "connections": [
-{% for name in interface_names %}
-{% set iface = interfaces[name] %}
-{% if iface.ip_address %}
       {
-        "id": "{{ name }}",
-{% if iface.mac_address %}
-        "macAddress": "{{ iface.mac_address }}",
+        "id": "{{ primary_interface }}",
+{% if primary.mac_address %}
+        "macAddress": "{{ primary.mac_address }}",
 {% else %}
-        "interface": "{{ name }}",
+        "interface": "{{ primary_interface }}",
 {% endif %}
-        "method4": "manual",
-        "addresses": ["{{ iface.cidr }}"],
-{% if iface.mtu %}
-        "mtu": {{ iface.mtu }},
+        "method4": "{{ "manual" if primary.ipv4 else "auto" }}",
+        "method6": "{{ "manual" if primary.ipv6 else "auto" }}",
+{% if primary.ipv4 and primary.ipv6 %}
+        "addresses": ["{{ primary.ipv4.cidr }}", "{{ primary.ipv6.cidr }}"],
+{% elif primary.ipv4 or primary.ipv6 %}
+        "addresses": ["{{ primary.ipv4.cidr }}{{ primary.ipv6.cidr }}"],
 {% endif %}
-{% if iface.primary %}
-{% if gateway %}
-        "gateway4": "{{ gateway }}",
+{% if primary.mtu %}
+        "mtu": {{ primary.mtu }},
 {% endif %}
-{% if name_servers %}
+{% if primary.ipv4.gateway %}
+        "gateway4": "{{ primary.ipv4.gateway }}",
+{% endif %}
+{% if primary.ipv6.gateway %}
+        "gateway6": "{{ primary.ipv6.gateway }}",
+{% endif %}
+{% if primary.ipv4 and name_servers %}
         "nameservers": [{% for server in name_servers %}{% if not loop.first %}, {% endif %}"{{ server }}"{% endfor %}],
 {% endif %}
-{% if domain %}
+{% if primary.ipv4 and domain %}
         "dnsSearchlist": ["{{ domain }}"],
 {% endif %}
-{% endif %}
         "autoconnect": true
-      }{% if not loop.last %},{% endif %}
-
-{% endif %}
-{% endfor %}
+      }
     ]
   },
 {% endif %}
@@ -103,6 +103,7 @@ cat > /tmp/netboot-profile.json <<'PROFILE'
 systemctl enable sshd.service
 {% include "disk-tuning" %}
 {% include "time-server" %}
+{% include "network-keyfiles" %}
 {% include "ssh-authorized-keys" %}
 {% include "install-report" %}
 {% endfilter %}

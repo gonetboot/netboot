@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/names"
 )
 
@@ -105,6 +106,10 @@ func (c Card) values() map[string]any {
 		"ip_address": c.Address.String(), "if_gateway": c.Gateway.String(),
 		"prefix": 0, "netmask": "", "cidr": "", "network": "", "network_cidr": "", "broadcast": "",
 		"ipv6_address": c.IPv6Address.String(), "ipv6_prefix": c.IPv6Prefix, "ipv6_gateway": c.IPv6Gateway.String(),
+		"ipv4": nil, "ipv6": nil,
+	}
+	if c.IPv6Address.IsValid() {
+		values["ipv6"] = lasting(netip.PrefixFrom(c.IPv6Address.Addr, c.IPv6Prefix), c.IPv6Gateway)
 	}
 	if c.Network != nil {
 		subnet := c.Network.Subnet.Masked()
@@ -112,8 +117,19 @@ func (c Card) values() map[string]any {
 		values["cidr"] = netip.PrefixFrom(c.Address.Addr, subnet.Bits()).String()
 		values["network"], values["network_cidr"] = subnet.Addr().String(), subnet.String()
 		values["broadcast"] = broadcast(subnet)
+		if c.Fixed {
+			values["ipv4"] = lasting(netip.PrefixFrom(c.Address.Addr, subnet.Bits()), c.Gateway)
+		}
 	}
 	return values
+}
+
+// lasting is an address that the installed system is to have for good. An answer file can write
+// one of either version of IP the same way, and there is none where the system asks for it.
+func lasting(address netip.Prefix, gateway models.IP) map[string]any {
+	return map[string]any{
+		"address": address.Addr().String(), "cidr": address.String(), "network_cidr": address.Masked().String(), "gateway": gateway.String(),
+	}
 }
 
 func netmask(subnet netip.Prefix) string { return net.IP(net.CIDRMask(subnet.Bits(), 32)).String() }

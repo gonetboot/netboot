@@ -18,7 +18,7 @@ templates:
     system: ubuntu
     file: ubuntu-autoinstall.j2
     comment: >-
-      Finds its disk on any bus, uses all of it, BIOS or UEFI, with the machine’s own address.
+      Finds its disk on any bus, uses all of it, BIOS or UEFI, and sets up every interface.
 
   - name: rhel-kickstart
     format: kickstart
@@ -103,10 +103,11 @@ snippets:
     format: preseed
     file: snippets/network-interfaces.j2
     comment: >-
-      Sets up every interface that the installer did not, each with a routing table of its own.
+      Sets up every interface that the installer did not, by its MAC, and what that does not ask
+      about the first. One with a gateway gets a routing table of its own.
 
   - name: network-keyfiles
-    format: kickstart
+    format: any
     file: snippets/network-keyfiles.j2
     comment: >-
       The same, for the systems that use NetworkManager.

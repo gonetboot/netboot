@@ -24,8 +24,13 @@
 # overlay it is told to fetch: apkovl, on the boot entry. Take that off, and the
 # template, and a machine runs Alpine from memory instead.
 #
-# Only the first interface is configured, as eth0, since Alpine names them in the
-# order it finds them and nobody can know that order beforehand.
+# Every interface on the machine's page is configured, by whatever name Alpine has for
+# the one with that MAC: it names them in the order it finds them, and nobody can know
+# that order beforehand. One that comes after the first has a routing table of its own,
+# so that what came in there is answered from there. One with an IPv6 address of its own
+# takes nothing from routers, who would tell it of a second way out. Alpine has one list
+# of name servers, and writes it anew for whoever got an address last, so only the first
+# one has a say.
 #
 # A later version of Netboot updates this file for as long as nobody has changed it.
 # Change it, and it is yours: nothing overwrites it from then on.
@@ -43,31 +48,66 @@ stop() {
 
 {% include "find-disk" %}
 
+# What an interface is called here, by its MAC. It is to keep that name on the installed
+# system, which could find them in another order: mdev goes by /etc/mactab.
+name_of() {
+  for one in /sys/class/net/*; do
+    [ "$(cat "$one/address")" != "$1" ] || echo "${one##*/}"
+  done | head -n 1
+}
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% if iface.mac_address %}
+NIC{{ loop.index }}=$(name_of "{{ iface.mac_address }}")
+[ -z "$NIC{{ loop.index }}" ] || echo "$NIC{{ loop.index }} {{ iface.mac_address }}" >> /etc/mactab
+{% endif %}
+{% endfor %}
+
 cat > /tmp/netboot-answers <<ANSWERS
 KEYMAPOPTS="{{ keymap | default("us") }} {{ keymap | default("us") }}"
 HOSTNAMEOPTS="{{ hostname }}"
 DEVDOPTS=mdev
 INTERFACESOPTS="auto lo
 iface lo inet loopback
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% set table = 100 + loop.index %}
+{% set nic = "${NIC" ~ loop.index ~ ":-" ~ name ~ "}" %}
 
-auto eth0
-{% if primary.static and primary.ip_address %}
-iface eth0 inet static
-	address {{ primary.ip_address }}
-	netmask {{ primary.netmask }}
-{% if gateway %}
-	gateway {{ gateway }}
-{% endif %}
-{% if primary.mtu %}
-	mtu {{ primary.mtu }}
-{% endif %}
+auto {{ nic }}
+{% if iface.ipv4 %}
+iface {{ nic }} inet static
+	address {{ iface.ipv4.cidr }}
 {% else %}
-iface eth0 inet dhcp
+iface {{ nic }} inet dhcp
+{% if not iface.primary %}
+	metric 1000
+	peer-dns no
 {% endif %}
+{% endif %}
+{% if iface.mtu %}
+	mtu {{ iface.mtu }}
+{% endif %}
+{% if iface.ipv6 %}
+iface {{ nic }} inet6 static
+	address {{ iface.ipv6.cidr }}
+	pre-up echo 0 > /proc/sys/net/ipv6/conf/{{ nic }}/accept_ra
+{% endif %}
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip.gateway and iface.primary %}
+	gateway {{ ip.gateway }}
+{% elif ip.gateway %}
+{% set command = "ip -6" if ":" in ip.address else "ip" %}
+	post-up {{ command }} route add {{ ip.network_cidr }} dev {{ nic }} table {{ table }}
+	post-up {{ command }} route add default via {{ ip.gateway }} dev {{ nic }} table {{ table }}
+	post-up {{ command }} rule add from {{ ip.address }} table {{ table }}
+{% endif %}
+{% endfor %}
+{% endfor %}
 "
-{% if primary.static and name_servers and domain %}
+{% if primary.ipv4 and name_servers and domain %}
 DNSOPTS="-d {{ domain }} {{ name_servers | join(" ") }}"
-{% elif primary.static and name_servers %}
+{% elif primary.ipv4 and name_servers %}
 DNSOPTS="{{ name_servers | join(" ") }}"
 {% endif %}
 TIMEZONEOPTS="{{ timezone | default("UTC") }}"

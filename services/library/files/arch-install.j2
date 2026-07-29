@@ -62,9 +62,13 @@ pacstrap -K /mnt base linux linux-firmware openssh curl xfsprogs $BOOT_PACKAGES{
 
 genfstab -U /mnt >> /mnt/etc/fstab
 
-# The network the machine comes up on, by MAC where its page has one.
+# Every interface on the machine's page, by its MAC where that has one. One that comes
+# after the first has a routing table of its own, so that what came in there is answered
+# from there, and the system starts without waiting for it. One with an IPv6 address of
+# its own takes nothing from routers, who would tell it of a second way out.
 {% for name in interface_names %}
 {% set iface = interfaces[name] %}
+{% set table = 100 + loop.index %}
 cat > "/mnt/etc/systemd/network/20-{{ name }}.network" <<'NETWORK'
 [Match]
 {% if iface.mac_address %}
@@ -73,18 +77,28 @@ MACAddress={{ iface.mac_address }}
 Name={{ name }}
 {% endif %}
 
-{% if iface.mtu %}
 [Link]
+{% if iface.mtu %}
 MTUBytes={{ iface.mtu }}
+{% endif %}
+RequiredForOnline={{ "yes" if iface.primary else "no" }}
 
-{% endif %}
 [Network]
-{% if iface.static and iface.ip_address %}
-Address={{ iface.cidr }}
-{% if iface.primary %}
-{% if gateway %}
-Gateway={{ gateway }}
+{% if not iface.ipv4 %}
+DHCP=yes
 {% endif %}
+{% if iface.ipv6 %}
+IPv6AcceptRA=no
+{% endif %}
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip %}
+Address={{ ip.cidr }}
+{% endif %}
+{% if ip.gateway and iface.primary %}
+Gateway={{ ip.gateway }}
+{% endif %}
+{% endfor %}
+{% if iface.primary and iface.ipv4 %}
 {% for server in name_servers %}
 DNS={{ server }}
 {% endfor %}
@@ -92,8 +106,28 @@ DNS={{ server }}
 Domains={{ domain }}
 {% endif %}
 {% endif %}
-{% else %}
-DHCP=yes
+{% if not iface.primary %}
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip.gateway %}
+
+[Route]
+Destination={{ ip.network_cidr }}
+Table={{ table }}
+
+[Route]
+Gateway={{ ip.gateway }}
+Table={{ table }}
+
+[RoutingPolicyRule]
+From={{ ip.address }}
+Table={{ table }}
+{% endif %}
+{% endfor %}
+{% if not iface.ipv4 %}
+
+[DHCPv4]
+RouteMetric=2048
+{% endif %}
 {% endif %}
 NETWORK
 {% endfor %}

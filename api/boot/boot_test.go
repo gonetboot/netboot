@@ -112,7 +112,7 @@ func TestAMachineIsInstalled(t *testing.T) {
 	token := l.token()
 	client := l.Client()
 
-	check.Contains(t, l.boots(ask), "\nkernel http://example.com/media/debian-13/vmlinuz auto=true url=http://example.com/autoinstall/"+token+"\n")
+	check.Contains(t, l.boots(ask), "\nkernel http://example.com/media/debian-13/vmlinuz BOOTIF=01-${netX/mac:hexhyp} auto=true url=http://example.com/autoinstall/"+token+"\n")
 	answers := client.Get("/autoinstall/" + token).Is(http.StatusOK)
 	check.Equal(t, "its answer file", string(answers.Body), "d-i netcfg/get_hostname string web01\n")
 	check.Equal(t, "what it is", answers.Header.Get("Content-Type"), "text/plain; charset=utf-8")

@@ -74,10 +74,16 @@ func (s *Sent) installs(ctx context.Context) error {
 // A kernel older than 5.8 that is started from UEFI finds them only by a name on its command
 // line, and stops without one: that is all of EL8, and Ubuntu 20.04. initrd.magic is what
 // iPXE has them under. Others make nothing of it.
+//
+// BOOTIF is which network card the machine has booted over, as PXELINUX has always said it. An
+// installer that is not told takes the first card it finds, which may well lead nowhere.
 func (s *Sent) linux(cmdline string) []string {
 	kernel := "kernel " + s.at(s.Entry.Kernel)
 	if len(s.Entry.Initrds) > 0 && !strings.Contains(" "+cmdline, " initrd=") {
 		kernel += " initrd=initrd.magic"
+	}
+	if !strings.Contains(" "+cmdline, " BOOTIF=") {
+		kernel += " BOOTIF=01-${netX/mac:hexhyp}"
 	}
 	if cmdline != "" {
 		kernel += " " + cmdline

@@ -185,7 +185,7 @@ func TestWhatABootEntryBeginsWith(t *testing.T) {
 			Template: "alpine-install", Variables: map[string]string{"repo_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main"},
 		}},
 		{"arch", "rolling", x64, catalogue.Boot{
-			Cmdline: "ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac} archisobasedir=arch " +
+			Cmdline: "ip=dhcp net.ifnames=0 archisobasedir=arch " +
 				"archiso_http_srv=https://geo.mirror.pkgbuild.com/iso/latest/ script={{ autoinstall_url }}",
 			Template: "arch-install", Variables: map[string]string{},
 		}},
@@ -236,7 +236,7 @@ func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
 			Template: "alpine-install", Variables: map[string]string{"repo_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main"},
 		}},
 		{"arch", "rolling", x64, catalogue.Boot{
-			Cmdline: "ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac} archisobasedir=arch " +
+			Cmdline: "ip=dhcp net.ifnames=0 archisobasedir=arch " +
 				"archiso_http_srv={{ base_url }}/media/arch-rolling-x86_64/ script={{ autoinstall_url }}",
 			Template: "arch-install", Variables: map[string]string{},
 		}},

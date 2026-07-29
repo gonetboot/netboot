@@ -195,7 +195,7 @@ func TestAnEntryIsReadAsAMachineWouldBeSentIt(t *testing.T) {
 	web01 := seed.Machine(t, server.DB, "web01", func(m *models.Machine) { m.Cmdline = "console=ttyS0" })
 	at := fmt.Sprintf("/api/v1/boot-entries/%d/preview", entry.ID)
 
-	const of = "#!ipxe\n# %s via %s\nkernel http://example.com/media/debian-13/vmlinuz %s\nboot\n"
+	const of = "#!ipxe\n# %s via %s\nkernel http://example.com/media/debian-13/vmlinuz BOOTIF=01-${netX/mac:hexhyp} %s\nboot\n"
 	check.Equal(t, "for one that is made up", apptest.Read[body](operator.Survive("POST", at, body{}).Is(200)), body{
 		"script":  body{"text": fmt.Sprintf(of, "example", "Debian 13", "auto=true"), "error": ""},
 		"answers": body{"text": "d-i netcfg/get_hostname string example\n", "error": ""},

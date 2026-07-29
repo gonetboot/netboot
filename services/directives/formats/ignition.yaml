@@ -97,10 +97,10 @@ directives:
       type=ethernet
       [ethernet]
       mac-address={{ primary.mac_address }}
-      {% if primary.static and primary.ip_address %}
+      {% if primary.ipv4 %}
       [ipv4]
       method=manual
-      address1={{ primary.cidr }}{% if gateway %},{{ gateway }}{% endif %}
+      address1={{ primary.ipv4.cidr }}{% if primary.ipv4.gateway %},{{ primary.ipv4.gateway }}{% endif %}
 
       {% if name_servers %}
       dns={{ name_servers | join(";") }};
@@ -108,6 +108,12 @@ directives:
       {% else %}
       [ipv4]
       method=auto
+      {% endif %}
+      {% if primary.ipv6 %}
+      [ipv6]
+      method=manual
+      address1={{ primary.ipv6.cidr }}{% if primary.ipv6.gateway %},{{ primary.ipv6.gateway }}{% endif %}
+
       {% endif %}
       {% endfilter %}"
         }
