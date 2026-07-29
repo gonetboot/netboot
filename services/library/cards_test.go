@@ -17,12 +17,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/directives"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/seed"
 )
@@ -232,6 +234,13 @@ ethernets:
     mtu: 9000
     dhcp4: true
     dhcp-identifier: mac`+others)
+
+	// On the page of a file somebody can put in the same.
+	formats := check.Must[*directives.Catalogue](t)(directives.Load(l.files)).Formats
+	ubuntu := formats[slices.IndexFunc(formats, func(f *directives.Format) bool { return f.ID == models.FormatCloudInit })]
+	const bare = "autoinstall:\n  version: 1\n"
+	placed := check.Must[directives.Edit](t)(ubuntu.Place(bare, "network-static", nil)).Apply(bare)
+	check.Equal(t, "what the page puts in", networkIn(t, l.filled(placed, nil)), network())
 
 	// By itself, the installer would have the system keep an address whose lease is over.
 	check.OK(t, l.db.Where("machine_id = ? AND id <> ?", l.web01.ID, first.ID).Delete(&models.Interface{}).Error)
