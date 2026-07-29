@@ -34,7 +34,8 @@ func TestATemplateIsToldAllThatThereIsToSay(t *testing.T) {
 		"name": "eth0", "mac_address": "52:54:00:00:00:01", "dns_name": "", "vlan_tag": 0, "mtu": 0, "primary": true, "static": true,
 		"ip_address": "192.0.2.10", "if_gateway": "192.0.2.1", "prefix": 24, "netmask": "255.255.255.0", "cidr": "192.0.2.10/24",
 		"network": "192.0.2.0", "network_cidr": "192.0.2.0/24", "broadcast": "192.0.2.255",
-		"ipv6_address": "", "ipv6_prefix": 0, "ipv6_gateway": "",
+		"ipv6_address": "", "ipv6_prefix": 0, "ipv6_gateway": "", "ipv6": nil,
+		"ipv4": map[string]any{"address": "192.0.2.10", "cidr": "192.0.2.10/24", "network_cidr": "192.0.2.0/24", "gateway": "192.0.2.1"},
 	}
 	got, want := p.Values(), map[string]any{
 		"name": "example", "display_name": "example", "hostname": "example", "domain": "example.com", "fqdn": "example.example.com",
@@ -197,18 +198,19 @@ func TestEveryCardIsWorkedOut(t *testing.T) {
 		"eno1": map[string]any{
 			"name": "eno1", "mac_address": "52:54:00:4a:10:01", "dns_name": "", "vlan_tag": 0, "mtu": 0, "primary": true, "static": false,
 			"ip_address": "", "if_gateway": "", "prefix": 0, "netmask": "", "cidr": "", "network": "", "network_cidr": "", "broadcast": "",
-			"ipv6_address": "", "ipv6_prefix": 0, "ipv6_gateway": "",
+			"ipv6_address": "", "ipv6_prefix": 0, "ipv6_gateway": "", "ipv4": nil, "ipv6": nil,
 		},
 		"eno2": map[string]any{
 			"name": "eno2", "mac_address": "", "dns_name": "web01-storage", "vlan_tag": 40, "mtu": 9000, "primary": false, "static": false,
 			"ip_address": "10.20.6.9", "if_gateway": "10.20.4.1", "prefix": 22, "netmask": "255.255.252.0", "cidr": "10.20.6.9/22",
 			"network": "10.20.4.0", "network_cidr": "10.20.4.0/22", "broadcast": "10.20.7.255",
-			"ipv6_address": "2001:db8::9", "ipv6_prefix": 64, "ipv6_gateway": "2001:db8::1",
+			"ipv6_address": "2001:db8::9", "ipv6_prefix": 64, "ipv6_gateway": "2001:db8::1", "ipv4": nil,
+			"ipv6": map[string]any{"address": "2001:db8::9", "cidr": "2001:db8::9/64", "network_cidr": "2001:db8::/64", "gateway": "2001:db8::1"},
 		},
 		"eno3": map[string]any{
 			"name": "eno3", "mac_address": "", "dns_name": "", "vlan_tag": 0, "mtu": 0, "primary": false, "static": true,
 			"ip_address": "10.99.0.9", "if_gateway": "", "prefix": 0, "netmask": "", "cidr": "", "network": "", "network_cidr": "", "broadcast": "",
-			"ipv6_address": "", "ipv6_prefix": 0, "ipv6_gateway": "",
+			"ipv6_address": "", "ipv6_prefix": 0, "ipv6_gateway": "", "ipv4": nil, "ipv6": nil,
 		},
 	})
 }
