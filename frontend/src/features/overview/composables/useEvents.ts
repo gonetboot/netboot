@@ -81,7 +81,7 @@ export function useEvents(group?: string): Events {
 function together(shown: Shown | undefined, newest: Shown): Shown {
   if (shown?.shows !== newest.shows || !newest.next) return newest;
   const oldest = newest.items.at(-1)!;
-  if (shown.items[0]!.id < oldest.id) return newest;
+  if (!shown.items.length || shown.items[0]!.id < oldest.id) return newest;
   const now = new Map(newest.items.map(({ machine }) => [machine?.id, machine]));
   const rest = shown.items
     .filter(({ id }) => id < oldest.id)
