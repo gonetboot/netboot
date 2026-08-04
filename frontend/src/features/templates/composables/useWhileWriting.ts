@@ -9,7 +9,7 @@ const PAUSE_MS = 500;
 
 export interface Answered<T> {
   answer: Readonly<ShallowRef<T | undefined>>; // the last there was
-  error: Readonly<Ref<string>>; // why there is no newer one, in words
+  error: Ref<string>; // why there is no newer one, in words
   ask: () => Promise<void>; // at once
 }
 
