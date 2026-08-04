@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ApiError, call, callForAll, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
 
@@ -59,14 +59,37 @@ describe("call", () => {
     ]);
   });
 
-  it("says that Netboot does not answer when only what stands in front of it does", async () => {
-    vi.stubGlobal("fetch", async () => new Response("<h1>Bad gateway</h1>", { status: 502 }));
-    expect((await failure(call("GET", "/machines"))).message).toBe(NOT_REACHED);
+  it.each([
+    [502, "<h1>Bad gateway</h1>"],
+    [404, "404 page not found\n"], // which one says that does not know yet that Netboot is there again
+    [200, "<!doctype html><title>Sign in to go on</title>"],
+  ])("says that Netboot does not answer when only what stands in front of it does (%i)", async (status, words) => {
+    vi.stubGlobal("fetch", async () => new Response(words, { status }));
+    const seen: boolean[] = [];
+    onTestFinished(onAnswer((answers) => seen.push(answers)));
+    const e = await failure(call("GET", "/machines"));
+    expect([e.status, e.message, seen]).toEqual([0, NOT_REACHED, [false]]);
+  });
+
+  it("knows a refusal of Netboot from that of a proxy", async () => {
+    answer(404, { error: "This machine is not here.", code: "not_found" });
+    const e = await failure(call("GET", "/machines/7"));
+    expect([e.status, e.message]).toEqual([404, "This machine is not here."]);
   });
 
   it("has something to say for an answer that says nothing", async () => {
-    vi.stubGlobal("fetch", async () => new Response("<h1>Not here</h1>", { status: 404 }));
-    expect((await failure(call("GET", "/machines"))).message).toBe("The server answered 404, and did not say why.");
+    vi.stubGlobal("fetch", async () => new Response("<h1>Not for you</h1>", { status: 403 }));
+    expect((await failure(call("GET", "/machines"))).message).toBe("The server answered 403, and did not say why.");
+  });
+
+  it.each([
+    [413, "The server answered 413, and did not say why."],
+    [200, NOT_REACHED],
+  ])("goes by the status of an answer that breaks off (%i)", async (status, says) => {
+    const broken = (): ReadableStream =>
+      new ReadableStream({ start: (body) => body.error(new TypeError("network error")) });
+    vi.stubGlobal("fetch", async () => new Response(broken(), { status }));
+    expect((await failure(call("GET", "/machines"))).message).toBe(says);
   });
 
   it("tells whoever watches whether the server is there, also when it refuses", async () => {
@@ -93,6 +116,20 @@ describe("call", () => {
     vi.stubGlobal("fetch", (_: string, { signal }: RequestInit) => Promise.reject(signal!.reason));
     const given = AbortSignal.abort();
     await expect(call("GET", "/machines", undefined, given)).rejects.toBe(given.reason);
+  });
+
+  it("is given up on without a word while the answer is on its way", async () => {
+    const stop = new AbortController();
+    const half = new ReadableStream({
+      start: (body) => stop.signal.addEventListener("abort", () => body.error(stop.signal.reason)),
+    });
+    vi.stubGlobal("fetch", async () => new Response(half));
+    const seen = vi.fn();
+    onTestFinished(onAnswer(seen));
+    const asked = call("GET", "/machines", undefined, stop.signal);
+    stop.abort(new Error("nobody wants to know any more"));
+    await expect(asked).rejects.toBe(stop.signal.reason);
+    expect(seen).not.toHaveBeenCalled();
   });
 
   it("tells whoever wants to know that the session has ended", async () => {

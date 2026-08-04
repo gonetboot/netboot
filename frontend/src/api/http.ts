@@ -61,13 +61,23 @@ export function onChange(reader: () => void): () => void {
   return () => readers.delete(reader);
 }
 
-function notReached(status: number): ApiError {
+function notReached(): ApiError {
   watchers.forEach((watcher) => watcher(false));
-  return new ApiError(status, NOT_REACHED);
+  return new ApiError(0, NOT_REACHED);
 }
 
-// What a proxy says of a server that is not there. Netboot itself always says why.
-const FROM_A_PROXY = [502, 503, 504];
+// What a proxy in front of Netboot says while it does not find it. One of them says 404 until it knows that Netboot is
+// there again. Netboot itself says everything in JSON.
+const FROM_A_PROXY = [404, 502, 503, 504];
+
+// fromJSON is undefined for what is none.
+function fromJSON(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 // refusal is the error for an answer that is one.
 function refusal(status: number, body: Refused): ApiError {
@@ -94,14 +104,17 @@ async function ask<T>(method: string, url: string, body?: unknown, signal?: Abor
       headers: asJSON ? { "Content-Type": "application/json" } : {},
       body: asJSON ? JSON.stringify(body) : body,
     });
-  } catch (e) {
-    if (signal?.aborted) throw e;
-    throw notReached(0);
+  } catch {
+    signal?.throwIfAborted();
+    throw notReached();
   }
-  const read: unknown = answer.status === 204 ? undefined : await answer.json().catch(() => null);
-  if (read === null && FROM_A_PROXY.includes(answer.status)) throw notReached(answer.status);
+  const text = await answer.text().catch(() => ""); // one that breaks off says no more than its status
+  signal?.throwIfAborted();
+  const { ok, status } = answer;
+  const read = fromJSON(text);
+  if (read === undefined && status !== 204 && (ok || FROM_A_PROXY.includes(status))) throw notReached();
   watchers.forEach((watcher) => watcher(true));
-  if (!answer.ok) throw refusal(answer.status, (read ?? {}) as Refused);
+  if (!ok) throw refusal(status, (read ?? {}) as Refused);
   if (method !== "GET") readers.forEach((reader) => reader());
   return read as T;
 }

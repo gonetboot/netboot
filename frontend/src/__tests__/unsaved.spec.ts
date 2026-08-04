@@ -119,6 +119,28 @@ describe("what is not saved when a session ends", () => {
   });
 });
 
+describe("what is not saved while the server starts again", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("stays, whatever the proxy in front of it says meanwhile", async () => {
+    vi.useFakeTimers();
+    const page = await changed();
+    const { answers } = page.server;
+    const there = { ...answers };
+    answers["GET /status"] = new Response("<h1>Bad gateway</h1>", { status: 502 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    for (const request of Object.keys(there)) answers[request] = new Response("404 page not found\n", { status: 404 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(page.field(ADDRESS).value).toBe(TOLD);
+    expect(page.app.find(".nb-stale").exists(), "it is said that nobody answers").toBe(true);
+
+    Object.assign(answers, there);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(page.field(ADDRESS).value).toBe(TOLD);
+    expect(page.app.find(".nb-stale").exists()).toBe(false);
+  });
+});
+
 describe("somebody who signs out", () => {
   it("is asked first where something is not saved", async () => {
     const page = await changed({ "POST /auth/sign-out": undefined });
