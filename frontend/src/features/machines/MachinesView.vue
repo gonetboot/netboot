@@ -110,10 +110,6 @@ async function pick(): Promise<void> {
   await nextTick();
   select.value?.focus(); // the bar is gone, and what was pressed in it, or the window over it
 }
-// It goes when the last of them were deleted.
-watch(selects, () => {
-  if (document.activeElement === select.value) document.getElementById("main")?.focus({ preventScroll: true });
-});
 watch(asked, picks.end);
 
 // Another page can lead here to pick some, those of a group (pick) before all. That is said once, and the group is put in

@@ -88,6 +88,7 @@ describe("names and what each is", () => {
 
     await form.get("button[aria-label='Take packages away']").trigger("click");
     expect(now()).toEqual({ root_filesystem: "xfs", timezone: "UTC" });
+    expect(document.activeElement?.textContent.trim(), "its button is gone").toBe("Add one");
     expect(names(form), "a name has no spaces around it").toEqual(["root_filesystem", "timezone"]);
   });
 

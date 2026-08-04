@@ -54,8 +54,10 @@ export async function openApp(address: string, answers: Record<string, Answer>):
   async function press(button: string): Promise<void> {
     const found = app.findAll("button").find((one) => one.text() === button);
     if (!found) throw new Error(`there is no button ${button} in: ${app.text()}`);
-    // A button of a form sends it, which jsdom only does for a real click.
-    (found.element as HTMLButtonElement).click();
+    // A button of a form sends it, which jsdom only does for a real click. It does not put the keyboard on what is pressed.
+    const pressed = found.element as HTMLButtonElement;
+    pressed.focus();
+    pressed.click();
     await settled();
   }
 

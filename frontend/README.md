@@ -86,7 +86,8 @@ for in one place.
 
 What a phone has otherwise stands beside what it changes. A window is the browser's
 own `<dialog>`: it keeps the keyboard in it, closes with Escape, and gives the focus
-back. A menu that opens is Bootstrap's dropdown.
+back. Where what had the focus is gone, the page has it (`useLostFocus`). A menu that
+opens is Bootstrap's dropdown.
 
 Answer files are written in CodeMirror, which only their pages load. It makes a
 `<style>` for itself. The policy of the page allows that to nobody but who has the pass

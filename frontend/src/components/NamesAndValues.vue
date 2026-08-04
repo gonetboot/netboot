@@ -69,6 +69,7 @@ watch(
 );
 
 const list = useTemplateRef<HTMLElement>("list");
+const more = useTemplateRef<HTMLElement>("more");
 async function add(): Promise<void> {
   rows.value.push(row());
   await nextTick();
@@ -77,6 +78,7 @@ async function add(): Promise<void> {
 function drop(key: number): void {
   rows.value = rows.value.filter((one) => one.key !== key);
   tell();
+  more.value?.focus(); // the button that was pressed goes with its row
 }
 </script>
 
@@ -118,7 +120,7 @@ function drop(key: number): void {
         </button>
       </div>
     </div>
-    <button type="button" class="btn btn-soft btn-sm" @click="add">
+    <button ref="more" type="button" class="btn btn-soft btn-sm" @click="add">
       <i class="bi bi-plus-lg" aria-hidden="true"></i>{{ adds ?? "Add one" }}
     </button>
     <FieldLine v-if="says || help" :id="line" :wrong="says" :help="help" />

@@ -19,8 +19,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => dialog.value?.close());
 
-defineExpose({ focus: () => dialog.value?.focus() });
-
 // Whoever drags over words to select them may let go beside the window. Only a press that also began there is one.
 let beganBeside = false;
 function press(event: MouseEvent): void {

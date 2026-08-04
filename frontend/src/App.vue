@@ -8,6 +8,7 @@ import AppFrame from "@/components/AppFrame.vue";
 import AppToasts from "@/components/AppToasts.vue";
 import AppUnreached from "@/components/AppUnreached.vue";
 import SignInAgain from "@/components/SignInAgain.vue";
+import { useLostFocus } from "@/composables/useLostFocus";
 import { APP_NAME } from "@/content/app";
 import { signInFirst } from "@/router/guards";
 import { useConnectionStore } from "@/stores/connection";
@@ -24,6 +25,7 @@ const title = computed(() => titles.own || route.meta.title || "");
 watchEffect(() => {
   document.title = title.value ? `${title.value} · ${APP_NAME}` : APP_NAME;
 });
+useLostFocus();
 
 // A session that ends while a page is open, here or in another tab, leads to the sign-in page and back again. From a
 // page with something on it that is not saved it leads nowhere: they sign in over it (SignInAgain).

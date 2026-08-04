@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 import BaseEmptyState from "@/components/BaseEmptyState.vue";
 import BaseLoaded from "@/components/BaseLoaded.vue";
@@ -36,8 +36,6 @@ const { run, error } = useAction(async () => {
     await way.load();
   }
   begun.value = true;
-  await nextTick();
-  document.getElementById("main")?.focus({ preventScroll: true });
 });
 async function begin(): Promise<void> {
   if (!(await run()) && error.value) toasts.failed("That did not work.", error.value);

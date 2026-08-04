@@ -35,9 +35,7 @@ const { run, error } = useAction(async (one: Holder) => {
   toasts.done(`${one.address} can be given out again.`);
 });
 async function free(one: Holder): Promise<void> {
-  if (await run(one))
-    document.getElementById("main")?.focus({ preventScroll: true }); // its row goes, with the button
-  else if (error.value) toasts.failed("It is not freed.", error.value);
+  if (!(await run(one)) && error.value) toasts.failed("It is not freed.", error.value);
   emit("changed");
 }
 </script>
