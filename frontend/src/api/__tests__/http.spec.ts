@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ApiError, call, callForAll, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
 
@@ -140,6 +140,54 @@ describe("call", () => {
     stop();
     await failure(call("GET", "/machines"));
     expect(told).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a server that says nothing", () => {
+  // The clock of the browser is not that of a test, so time goes by here.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const late = new AbortController();
+      setTimeout(() => late.abort(), ms);
+      return late.signal;
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  // Nothing comes of what it was asked, or no more than a beginning.
+  const never = (_: string, { signal }: RequestInit): Promise<Response> =>
+    new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error)));
+  const begins = async (_: string, { signal }: RequestInit): Promise<Response> =>
+    new Response(
+      new ReadableStream({ start: (body) => signal?.addEventListener("abort", () => body.error(signal.reason)) }),
+    );
+
+  it.each([
+    ["GET", 20, never],
+    ["GET", 20, begins],
+    ["DELETE", 120, never],
+    ["POST", 120, begins],
+  ] as const)("is waited for no longer than it can take: %s, %i seconds", async (method, seconds, fetched) => {
+    vi.stubGlobal("fetch", fetched);
+    const over = vi.fn<(e: ApiError) => void>();
+    void failure(call(method, "/machines/1")).then(over);
+    await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+    expect(over).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(over.mock.lastCall?.[0].message).toBe(NOT_REACHED);
+  });
+
+  it("has as long as it takes for a file, and whoever sends it can stop", async () => {
+    vi.stubGlobal("fetch", never);
+    const over = vi.fn();
+    const stop = new AbortController();
+    void call("PUT", "/media/1/image", new File(["an image"], "memtest.iso"), stop.signal).catch(over);
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(over).not.toHaveBeenCalled();
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toHaveBeenCalledWith(stop.signal.reason);
   });
 });
 

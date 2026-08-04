@@ -92,15 +92,25 @@ function refusal(status: number, body: Refused): ApiError {
   );
 }
 
+// How long the server has for an answer. What is only read is there in a moment, and a page that waits for it shows
+// what is old as if it were so. What is done can take longer: a directory that is tried out has a minute itself. After
+// two the server hangs up.
+const TO_READ_MS = 20_000;
+const TO_DO_MS = 120_000;
+
 // ask makes a request, and gives back what the server answered or throws an ApiError. The session's cookie goes along
-// by itself, because the server is where the page came from. A file is sent as it is, and everything else as JSON.
+// by itself, because the server is where the page came from. A file is sent as it is, for as long as that takes, and
+// everything else as JSON.
 async function ask<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const asJSON = body !== undefined && !(body instanceof Blob);
+  const isFile = body instanceof Blob;
+  const asJSON = body !== undefined && !isFile;
+  const ends = signal ? [signal] : [];
+  if (!isFile) ends.push(AbortSignal.timeout(method === "GET" ? TO_READ_MS : TO_DO_MS));
   let answer: Response;
   try {
     answer = await fetch(url, {
       method,
-      signal,
+      signal: AbortSignal.any(ends),
       headers: asJSON ? { "Content-Type": "application/json" } : {},
       body: asJSON ? JSON.stringify(body) : body,
     });
