@@ -3,6 +3,7 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import FieldLine from "@/components/FieldLine.vue";
+import { inPlace, type Row } from "@/utils/rows";
 import { same } from "@/utils/same";
 import { wrongWith, type Values } from "@/utils/values";
 
@@ -19,15 +20,13 @@ const props = defineProps<{
 }>();
 const values = defineModel<Values>({ required: true });
 
-interface Row {
-  key: number;
-  name: string;
+interface Pair extends Row {
   value: string;
 }
 let made = 0;
-const row = (name = "", value = ""): Row => ({ key: ++made, name, value });
+const row = (name = "", value = ""): Pair => ({ key: ++made, name, value });
 const elsewhere = (name: string): boolean => props.without?.includes(name) ?? false;
-const listed = (all: Values): Row[] =>
+const listed = (all: Values): Pair[] =>
   Object.entries(all)
     .filter(([name]) => !elsewhere(name))
     .map(([name, value]) => row(name, value));
@@ -48,10 +47,10 @@ const says = computed(
 );
 
 // The server says what is wrong of one of them: it begins with its name, or has it or its value in quotes.
-const isWrong = ({ name, value }: Row): boolean =>
+const isWrong = ({ name, value }: Pair): boolean =>
   [name, `“${name}”`, `“${value.trim()}”`].some((one) => one && wrong.value?.startsWith(`${one} `));
 
-// Whoever writes here must not lose the row they are in, so the rows are made anew only for values that are not in them.
+// Whoever writes here must not lose the row they are in, so what is changed elsewhere goes into the rows that there are.
 let inRows = values.value;
 function tell(): void {
   const others = Object.entries(values.value).filter(([name]) => elsewhere(name));
@@ -60,7 +59,7 @@ function tell(): void {
   values.value = inRows;
 }
 watch(values, (now) => {
-  if (!same(now, inRows)) rows.value = listed(now);
+  if (!same(now, inRows)) rows.value = inPlace(rows.value, listed(now), ({ name }) => !name || elsewhere(name));
   inRows = now;
 });
 watch(

@@ -136,7 +136,7 @@ describe("names and what each is", () => {
     expect(names(form), "but not for the same ones once more").toEqual(["disk", "filesystem", ""]);
   });
 
-  it("say when one is there twice, and are made anew by what is said elsewhere", async () => {
+  it("say when one is there twice, and follow what is said elsewhere", async () => {
     const { form } = keep(
       NamesAndValues,
       { a: "1", b: "2" },
@@ -159,6 +159,16 @@ describe("names and what each is", () => {
     await form.findAll("input").at(-1)!.setValue("a");
     await form.setProps({ modelValue: { a: "", b: "2", c: "3" } });
     expect([names(form), document.activeElement === added], "in another order").toEqual([["b", "c", "a"], true]);
+  });
+
+  it("stay with whoever writes in them while others come and go", async () => {
+    const { form } = keep(NamesAndValues, { a: "1", b: "2", c: "3" }, { label: "Variables" });
+    await form.findAll("button").at(-1)!.trigger("click");
+    const added = form.findAll("input").at(-1)!.element;
+    await form.setProps({ modelValue: { b: "4", c: "3", d: "5" } });
+    expect(names(form)).toEqual(["b", "c", "d", ""]);
+    expect(form.findAll("textarea").map(({ element }) => element.value)).toEqual(["4", "3", "5", ""]);
+    expect(document.activeElement).toBe(added);
   });
 
   it("are marked where the server found something wrong with one, and not where that is said elsewhere", async () => {
