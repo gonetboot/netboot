@@ -4,7 +4,8 @@ import { computed, nextTick, shallowRef, type ComputedRef, type Ref, type Writab
 
 import { useAction } from "@/composables/useAction";
 import { useDraft, type Draft } from "@/composables/useDraft";
-import { askAll, changeWay, tryWay, type AnyWay, type Somebody, type Tried } from "@/features/ways/api";
+import { askAll, changeWay, getWay, tryWay, type AnyWay, type Somebody, type Tried } from "@/features/ways/api";
+import { mergeRoles } from "@/features/ways/roles";
 
 // Trial is a way being tried out with what is on its page, saved or not. Nothing comes of it but what it says.
 export interface Trial {
@@ -46,6 +47,10 @@ export function useWay<W extends AnyWay>(page: Page<W>): UseWay<W> {
       last.value = null; // what is saved is asked about by the server
       page.changed();
       return now.settings as Settings;
+    },
+    {
+      read: async () => (await getWay(kind)).settings as Settings,
+      merge: { [`${kind}_group_roles`]: mergeRoles } as object,
     },
   );
 

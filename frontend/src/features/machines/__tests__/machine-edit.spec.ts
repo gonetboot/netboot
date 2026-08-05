@@ -4,7 +4,7 @@ import type { DOMWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
-import { refuse, signedIn, type Answer } from "@/__tests__/server";
+import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
 import type { BootEntry } from "@/api/types";
 import {
   BENCH01,
@@ -173,8 +173,7 @@ describe("changing a machine", () => {
     await choose(page, ABOUT, "Stage", "Testing");
     await write(page, ABOUT, "Comment", "Rack 2, unit 21");
     expect(page.app.get(".nb-save p").text()).toBe("You changed 3 things");
-    page.server.answers[`GET /machines/${WEB01.id}`] = web01({ comment: "Rack 2, unit 21", stage: "testing" });
-    page.server.answers[`PATCH /machines/${WEB01.id}`] = web01({ comment: "Rack 2, unit 21", stage: "testing" });
+    saves(page.server, `/machines/${WEB01.id}`, web01({ comment: "Rack 2, unit 21", stage: "testing" }));
     expect(await save(page)).toEqual({ boot_entry_id: 2, stage: "testing", comment: "Rack 2, unit 21" });
     expect(said()).toEqual([["Saved."]]);
     expect(page.at()).toBe(`/machines/${WEB01.id}/edit`);
@@ -528,6 +527,42 @@ describe("changing a machine", () => {
       await write(page, ABOUT, "Comment", "Rack 2");
       expect(await save(page)).toEqual({ comment: "Rack 2" });
       expect(tiles(page)).not.toContain(SECOND);
+    });
+
+    it("keep what somebody else has made of them meanwhile", async () => {
+      const ENO3 = card({ name: "eno3", mac: "52:54:00:4a:20:03", primary: false });
+      const IDRAC = card({ name: "idrac", mac: "52:54:00:4a:20:04", primary: false });
+      const page = await open(web01({ interfaces: [ENO1, ENO2, ENO3] }));
+      await write(page, NETWORK, "Name", "lan0");
+      await press(page, NETWORK, "DNS name, VLAN, MTU and IPv6");
+      await write(page, NETWORK, "MTU", "9000");
+      const [lan0, mtu] = [field(page, NETWORK, "Name"), field(page, NETWORK, "MTU")];
+      // One has another address, one is the primary one now, one is gone, and one is new.
+      const theirs = [{ ...ENO1, address: "10.20.0.91", primary: false }, { ...ENO2, primary: true }, IDRAC];
+      page.server.answers[`GET /machines/${WEB01.id}`] = web01({ interfaces: theirs });
+      const saved = [{ ...theirs[0]!, name: "lan0", mtu: 9000 }, theirs[1]!, IDRAC];
+      saves(page.server, `/machines/${WEB01.id}`, web01({ interfaces: saved }));
+      expect((await cardsSent(page)).map((one) => [one.name, one.address, one.mtu, one.primary])).toEqual([
+        ["lan0", "10.20.0.91", 9000, false],
+        ["eno2", "", 0, true],
+        ["idrac", "", 0, false],
+      ]);
+      expect(tiles(page).slice(1, 4)).toEqual([NETWORK, SECOND, "Third interface"]);
+      expect(page.app.find(".nb-save").exists()).toBe(false);
+      expect([field(page, NETWORK, "Name"), field(page, NETWORK, "MTU")]).toEqual([lan0, mtu]);
+    });
+
+    it("have the address that is written here, on its own network, whatever somebody else says", async () => {
+      const page = await open(web01({ interfaces: [ENO1] }));
+      await write(page, NETWORK, "IP address", "192.0.2.2");
+      const theirs = { ...ENO1, address: "", network: null, dns_name: "front.example.net" };
+      page.server.answers[`GET /machines/${WEB01.id}`] = web01({ interfaces: [theirs] });
+      const both = { ...theirs, address: "192.0.2.2", network: { ...ON_SERVERS, id: 2, name: "Uplink" } };
+      saves(page.server, `/machines/${WEB01.id}`, web01({ interfaces: [both] }));
+      expect(await cardsSent(page)).toEqual([
+        expect.objectContaining({ address: "192.0.2.2", fixed: false, dns_name: "front.example.net" }),
+      ]);
+      expect(chosen(page, NETWORK, "Network")).toBe("Uplink");
     });
 
     it("are each given another address of the same network", async () => {

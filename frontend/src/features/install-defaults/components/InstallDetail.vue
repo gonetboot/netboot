@@ -9,10 +9,11 @@ import BaseTile from "@/components/BaseTile.vue";
 import DraftForm from "@/components/DraftForm.vue";
 import NamesAndValues from "@/components/NamesAndValues.vue";
 import { useDraft } from "@/composables/useDraft";
-import { changeDefaults } from "@/features/install-defaults/api";
+import { changeDefaults, getDefaults } from "@/features/install-defaults/api";
 import AddKey from "@/features/install-defaults/components/AddKey.vue";
 import WhoLogsIn from "@/features/install-defaults/components/WhoLogsIn.vue";
 import { draftOf, OWN, requestOf, wrongOthers, type Own } from "@/features/install-defaults/draft";
+import { mergeLines } from "@/utils/merge";
 import { wrongWith, type Values } from "@/utils/values";
 
 const props = defineProps<{ defaults: Values }>();
@@ -20,11 +21,12 @@ const emit = defineEmits<{ changed: [] }>();
 
 const form = useDraft(
   () => draftOf(props.defaults),
-  async (changes) => {
-    const all = await changeDefaults(requestOf(changes, props.defaults));
+  async (changes, was) => {
+    const all = await changeDefaults(requestOf(changes, was));
     emit("changed");
     return draftOf(all);
   },
+  { read: async () => draftOf(await getDefaults()), merge: { root_authorized_keys: mergeLines } },
 );
 const { draft, fields } = form;
 const wrong = (name: Own): string => wrongWith(name, fields.value[name]);

@@ -48,6 +48,11 @@ export function refuse(status: number, error: string, more: object = {}): Respon
 const givenUp = (signal?: AbortSignal | null): Promise<never> =>
   new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error)));
 
+// saves has a change of what is at this address answered with what is saved then, which is there from that moment on.
+export function saves({ answers }: Server, address: string, saved: unknown): void {
+  answers[`PATCH ${address}`] = () => (answers[`GET ${address}`] = saved);
+}
+
 // serve stands in for the server until the test is over. What it has no answer for it does not answer, as one that is
 // not there.
 export function serve(answers: Record<string, Answer>): Server {

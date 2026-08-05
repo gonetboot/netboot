@@ -2,6 +2,7 @@
 
 import { ApiError } from "@/api/http";
 import type { CardRequest, MachineInFull, MachineRequest, Stage } from "@/features/machines/api";
+import { mergeEntries, mergeField, mergeWhole, type Entry } from "@/utils/merge";
 import { numberIn } from "@/utils/numbers";
 import { same } from "@/utils/same";
 import type { Values } from "@/utils/values";
@@ -23,7 +24,7 @@ export interface MachineDraft {
 export type How = "dhcp" | "reserved" | "fixed";
 
 export interface CardDraft {
-  key: number; // which it is, while others come and go
+  key: number; // which it is on the page, while others come and go and its name is written
   name: string;
   mac: string;
   how: How;
@@ -41,6 +42,8 @@ export interface CardDraft {
 
 const written = (n: number): string => (n ? String(n) : "");
 
+let keys = 0; // that were given out, so that no two interfaces have the same
+
 export const draftOf = (machine: MachineInFull): MachineDraft => ({
   name: machine.name,
   hostname: machine.hostname,
@@ -50,8 +53,8 @@ export const draftOf = (machine: MachineInFull): MachineDraft => ({
   boot_entry_id: (machine.own_choice && machine.boot_entry?.id) || 0,
   cmdline: machine.cmdline,
   variables: machine.variables,
-  interfaces: machine.interfaces.map((card, key) => ({
-    key,
+  interfaces: machine.interfaces.map((card) => ({
+    key: ++keys,
     name: card.name,
     mac: card.mac,
     how: card.fixed ? "fixed" : card.address ? "reserved" : "dhcp",
@@ -119,14 +122,36 @@ const blank = (key: number): CardDraft => ({
   ipv6_gateway: "",
   primary: false,
 });
-export const withOneMore = (cards: CardDraft[]): CardDraft[] => [
-  ...cards,
-  blank(Math.max(...cards.map(({ key }) => key)) + 1),
-];
+export const withOneMore = (cards: CardDraft[]): CardDraft[] => [...cards, blank(++keys)];
 
 export function without(cards: CardDraft[], key: number): CardDraft[] {
   const left = cards.filter((card) => card.key !== key);
   return left.some(({ primary }) => primary) ? left : left.map((card, i) => ({ ...card, primary: i === 0 }));
+}
+
+// mergeCards puts together what was made of them here and what somebody else has saved meanwhile. By its name each of those
+// is known again, and has the key that it has here.
+export function mergeCards(was: CardDraft[], here: CardDraft[], now: CardDraft[]): CardDraft[] {
+  const keyOf = (one: CardDraft): number => (was.find(({ name }) => name.trim() === one.name) ?? one).key;
+  const there = now.map((card) => ({ ...card, key: keyOf(card) }));
+  const cards = mergeEntries(byKey(was), byKey(here), byKey(there), mergeCard).map(([, card]) => card);
+
+  // Which one is the primary one is a single thing, and there is always one.
+  const primary = mergeWhole(primaryOf(was), primaryOf(here), primaryOf(there));
+  const key = cards.some((card) => card.key === primary) ? primary : cards[0]?.key;
+  return cards.map((card) => ({ ...card, primary: card.key === key }));
+}
+const byKey = (cards: CardDraft[]): Entry<CardDraft>[] => cards.map((card) => [String(card.key), card]);
+const primaryOf = (cards: CardDraft[]): number | undefined => cards.find(({ primary }) => primary)?.key;
+
+// An address goes together with its network, and with how it is come by.
+function mergeCard(was: CardDraft, here: CardDraft, now: CardDraft): CardDraft {
+  const addressOf = ({ how, network, address }: CardDraft): Pick<CardDraft, "how" | "network" | "address"> => ({
+    how,
+    network,
+    address,
+  });
+  return { ...mergeField(was, here, now), ...mergeWhole(addressOf(was), addressOf(here), addressOf(now)) };
 }
 
 // filledIn is those of them that somebody has written something in, or that were there before.

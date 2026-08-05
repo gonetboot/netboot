@@ -7,7 +7,7 @@ import BasePicture from "@/components/BasePicture.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import DraftForm from "@/components/DraftForm.vue";
 import { useDraft } from "@/composables/useDraft";
-import { changeNetwork, type NetworkInFull } from "@/features/networks/api";
+import { changeNetwork, getNetwork, type NetworkInFull } from "@/features/networks/api";
 import RangeFields from "@/features/networks/components/RangeFields.vue";
 import { draftOf, requestOf } from "@/features/networks/draft";
 
@@ -22,6 +22,7 @@ const form = useDraft(
     emit("changed");
     return draftOf(saved);
   },
+  { read: async () => draftOf(await getNetwork(props.network.id)) },
 );
 const { draft, fields } = form;
 defineExpose({ undo: form.undo });

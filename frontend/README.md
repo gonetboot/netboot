@@ -109,7 +109,7 @@ What pages are made of is in `components/`:
 | `BaseField`, `AreaField`, `SelectField`, `CardChoice`, `BaseTick`, `BaseSwitch`, `CopyField` | What forms are made of. Another kind of field begins with `BaseLabelled` |
 | `PictureChoice`, `NamesAndValues`, `DiskField` | One of several by its picture, names with a value each (such as the variables of an answer file), and the two variables that say which disk |
 | `BootChoice` | What a machine boots, or all of a group, by the icons of the boot entries |
-| `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind |
+| `DraftForm` with `useDraft` | A page whose fields are saved together: the bar that counts what was changed, and the question whether to leave it behind. Somebody else can save the same thing meanwhile, and what they changed stays. Where a field holds several things, such as variables, its page says how it is read (`read`): that is done once more right before it is saved, and `utils/merge.ts` puts the two together |
 | `SaveBar`, `AskBeforeLeaving` | These two by themselves, for a page that is no form |
 | `BasePills`, `FindField` with `useAsked` | Which of a list are shown, and what is looked for in it. Both are in the address |
 | `BaseSegments` | Ways to look at the same thing, each with how much there is to see (`count`) if that matters |

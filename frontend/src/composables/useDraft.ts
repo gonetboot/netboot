@@ -3,6 +3,7 @@
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 
 import { useAction } from "@/composables/useAction";
+import { mergeField, type Merge } from "@/utils/merge";
 import { same } from "@/utils/same";
 
 export interface Draft<T extends object> {
@@ -16,25 +17,40 @@ export interface Draft<T extends object> {
   fields: Ref<Readonly<Record<string, string>>>; // what the server found wrong with each field
 }
 
+// Several is for a page with a field that holds several things, such as variables. To the server that is one thing, and what
+// is sent takes the place of all that is there. So what is saved now is read right before that, and nobody undoes what
+// somebody else has saved since the page was read.
+export interface Several<T extends object> {
+  read: () => Promise<T>;
+  merge?: { [K in keyof T]?: Merge<T[K]> }; // for fields that are neither one thing nor names with what each is
+}
+
 // useDraft keeps what somebody changes on a page until they save it. What is saved can change meanwhile, by somebody else
-// or by another button of the page: a field that was left alone follows it, and one that was written in stays as it is.
+// or by another button of the page: what was left alone follows it, and what was changed here stays as it is.
 //
-// send is given only what differs. It answers with what is saved then, which is not always what was sent: a name loses the
-// spaces around it.
-export function useDraft<T extends object>(saved: () => T, send: (changes: Partial<T>) => Promise<T>): Draft<T> {
+// send is given only what differs, and from what. It answers with what is saved then, which is not always what was sent: a
+// name loses the spaces around it.
+export function useDraft<T extends object>(
+  saved: () => T,
+  send: (changes: Partial<T>, was: T) => Promise<T>,
+  several?: Several<T>,
+): Draft<T> {
   const base = shallowRef(copy(saved()));
-  const draft = ref(copy(saved())) as Ref<T>;
+  const draft = ref(copy(base.value)) as Ref<T>;
   const keys = Object.keys(base.value) as (keyof T)[];
   const differing = computed(() => keys.filter((key) => !same(draft.value[key], base.value[key])));
 
   // take has another state count as the saved one. What was sent to get there is no change any more.
   function take(now: T, sent: Partial<T> = {}): void {
+    const was = { ...base.value, ...sent };
+    const next = { ...now };
     for (const key of keys) {
-      const written = draft.value[key];
-      if (same(written, base.value[key]) || (key in sent && same(written, sent[key])))
-        draft.value[key] = copy(now[key]);
+      const merge: Merge<T[typeof key]> = several?.merge?.[key] ?? mergeField;
+      next[key] = merge(was[key], was[key], now[key]); // as this page knows it, which may tell things apart in its own way
+      const written = merge(was[key], draft.value[key], next[key]);
+      if (!same(written, draft.value[key])) draft.value[key] = copy(written);
     }
-    base.value = copy(now);
+    base.value = copy(next);
   }
   watch(saved, (now) => take(now));
 
@@ -45,8 +61,10 @@ export function useDraft<T extends object>(saved: () => T, send: (changes: Parti
   }
 
   const { run, busy, error, fields, clear } = useAction(async () => {
+    if (several) take(await several.read());
+    if (!differing.value.length) return; // somebody else has done the same
     const sent = changes();
-    take(await send(sent), sent);
+    take(await send(sent, base.value), sent);
   });
 
   function undo(): void {

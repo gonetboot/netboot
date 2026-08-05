@@ -20,7 +20,7 @@ import { useAction } from "@/composables/useAction";
 import { useDraft } from "@/composables/useDraft";
 import { useLoad, type Load } from "@/composables/useLoad";
 import { getEntries } from "@/features/entries/api";
-import { changeGroup, sendToOwnDisks, type GroupInFull } from "@/features/groups/api";
+import { changeGroup, getGroup, sendToOwnDisks, type GroupInFull } from "@/features/groups/api";
 import DeleteGroup from "@/features/groups/components/DeleteGroup.vue";
 import GroupFacts from "@/features/groups/components/GroupFacts.vue";
 import GroupMachines from "@/features/groups/components/GroupMachines.vue";
@@ -33,7 +33,7 @@ import { useAskToBoot } from "@/features/machines/composables/useAskToBoot";
 import { planOf } from "@/features/machines/plan";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
-import { diskNames } from "@/utils/values";
+import { diskNames, mergeVariables } from "@/utils/values";
 
 const props = defineProps<{ group: GroupInFull; lately: Load<MachineEvent[]> }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -50,6 +50,7 @@ const form = useDraft(
     emit("changed");
     return draftOf(group);
   },
+  { read: async () => draftOf(await getGroup(props.group.id)), merge: { variables: mergeVariables } },
 );
 const { draft, fields } = form;
 

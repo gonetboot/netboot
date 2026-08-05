@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { mergeField, mergeWhole, type Merge } from "@/utils/merge";
+
 // Names and what each is: the variables that answer files are given, and the files of Windows PE.
 export type Values = Record<string, string>;
 
@@ -23,6 +25,17 @@ export const DISKS: Record<string, string> = {
   xen: "Its only Xen disk",
   emmc: "Its only eMMC",
 };
+
+// mergeVariables puts together what two people made of the variables. Which disk is installed onto is one thing, though more
+// than one of them can say it: half of it from each could name a disk that whoever saves it does not mean.
+export const mergeVariables: Merge<Values> = (was, written, now) => ({
+  ...mergeWhole(sayingDisk(was), sayingDisk(written), sayingDisk(now)),
+  ...mergeField(sayingDisk(was, false), sayingDisk(written, false), sayingDisk(now, false)),
+});
+const sayingDisk = (all: Values, does = true): Values =>
+  Object.fromEntries(
+    Object.entries(all).filter(([name]) => [...diskNames(), ...diskNames(true)].includes(name) === does),
+  );
 
 // toRead is them for whoever only reads them, by name. Of those that are secret there is nothing but the name (hidden).
 export const toRead = (all: Values, hidden: string[]): [string, string][] =>

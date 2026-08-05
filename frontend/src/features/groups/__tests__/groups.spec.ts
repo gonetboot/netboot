@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { machineOf } from "@/__tests__/fleet";
-import { refuse, signedIn, type Answer } from "@/__tests__/server";
+import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
 import type { BootEntry, Machine, MachineEvent } from "@/api/types";
 import type { State } from "@/content/states";
 import type { GroupInFull } from "@/features/groups/api";
@@ -357,13 +357,12 @@ describe("one group", () => {
     await choose(page, "Disk to install onto", "As the boot entry says");
     await page.fill("Description", "");
     expect(bar(page)).toBe("You changed 3 things");
-    const saved = {
+    saves(page.server, "/groups/3", {
       ...WEB,
       description: "",
       boot_entry: { id: 2, name: "Ubuntu 24.04", icon: "ubuntu" },
       variables: { packages: "htop nginx" },
-    };
-    page.server.answers["PATCH /groups/3"] = page.server.answers[`${ALL}/3`] = saved;
+    });
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", {
       description: "",
@@ -371,6 +370,43 @@ describe("one group", () => {
       variables: { packages: "htop nginx" },
     });
     expect([bar(page), said(), texts(page, ".nb-hero p")]).toEqual(["", [["Saved."]], ["3 machines."]]);
+  });
+
+  it("keeps the disk that somebody else has corrected, when its packages are saved", async () => {
+    const page = await open("/groups/3");
+    const packages = page.app.get<HTMLTextAreaElement>("main .nb-pair textarea");
+    await packages.setValue("htop nginx vim");
+    const theirs = { disk: "/dev/disk/by-id/nvme-1", packages: "htop nginx" };
+    page.server.answers[`${ALL}/3`] = { ...WEB, description: "The front ends", variables: theirs };
+    const both = { ...theirs, packages: "htop nginx vim" };
+    saves(page.server, "/groups/3", { ...WEB, description: "The front ends", variables: both });
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { variables: both });
+    expect([bar(page), page.field("Description").value]).toEqual(["", "The front ends"]);
+    expect(page.field("Which disk").value).toBe("/dev/disk/by-id/nvme-1");
+    expect(page.app.get("main .nb-pair textarea").element, "whoever writes there is still in it").toBe(
+      packages.element,
+    );
+  });
+
+  it("installs onto the disk that is chosen here, and not onto half of what each of two has chosen", async () => {
+    const page = await open("/groups/6", { [`${ALL}/6`]: { ...EMPTY, variables: { disk_type: "nvme" } } });
+    await choose(page, "Disk to install onto", "Its only SCSI or SATA disk");
+    page.server.answers[`${ALL}/6`] = { ...EMPTY, variables: { disk: "/dev/nvme1n1", timezone: "UTC" } };
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenLastCalledWith("PATCH /groups/6", {
+      variables: { disk_type: "scsi", timezone: "UTC" },
+    });
+  });
+
+  it("is not saved while the server cannot say how it is by now", async () => {
+    const page = await open("/groups/3", { "PATCH /groups/3": WEB });
+    await page.fill("Name", "Front ends");
+    page.server.answers[`${ALL}/3`] = refuse(500, "Something went wrong.");
+    await page.press("Save");
+    expect(page.server.asked).not.toHaveBeenCalledWith("PATCH /groups/3", expect.anything());
+    expect([bar(page), page.field("Name").value]).toEqual(["You changed 1 thing", "Front ends"]);
+    expect(said()).toEqual([["It is not saved.", "Something went wrong."]]);
   });
 
   it("can be told all there is to say of one", async () => {
@@ -553,8 +589,7 @@ describe("one group", () => {
 describe("a group whose network boot is off", () => {
   it("is switched off, and its machines are on their own disks", async () => {
     const page = await open("/groups/3");
-    const off = { ...WEB, paused: true, machines: [WEB01, WEB03] };
-    page.server.answers["PATCH /groups/3"] = page.server.answers[`${ALL}/3`] = off;
+    saves(page.server, "/groups/3", { ...WEB, paused: true, machines: [WEB01, WEB03] });
     const about = (): string => tile(page, "Network boot");
     expect(about()).toContain("Switch it off during maintenance");
     await page.app.get("main .form-switch input").setValue(false);

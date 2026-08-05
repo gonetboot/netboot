@@ -4,7 +4,7 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
-import { refuse, signedIn } from "@/__tests__/server";
+import { refuse, saves, signedIn } from "@/__tests__/server";
 import type { Tried } from "@/features/ways/api";
 import {
   at,
@@ -19,15 +19,15 @@ import {
   untouched,
   words,
   WORKING,
-  type Sent,
 } from "@/features/ways/__tests__/ways";
 
 beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));
 afterEach(() => vi.useRealTimers());
 
-const ASK = `GET ${pathOf("directory")}`;
-const CHANGE = `PATCH ${pathOf("directory")}`;
-const TRY = `POST ${pathOf("directory")}/try`;
+const PATH = pathOf("directory");
+const ASK = `GET ${PATH}`;
+const CHANGE = `PATCH ${PATH}`;
+const TRY = `POST ${PATH}/try`;
 const DIRECTORY = sent("directory");
 const DOWN = sent(
   "directory",
@@ -62,11 +62,6 @@ const isOpen = (page: Opened): boolean => page.app.get<HTMLDetailsElement>("deta
 const steps = (page: Opened): string[] => texts(page, ".nb-steps li");
 const comesTo = (page: Opened): string[] => texts(page, ".nb-steps + [role=status]");
 const card = (page: Opened): string[] => texts(page, ".nb-need :is(h2, p)");
-// saves answers a change with the way as it is then.
-const saves = (page: Opened, way: Sent): void => {
-  page.server.answers[ASK] = way;
-  page.server.answers[CHANGE] = way;
-};
 
 describe("a directory that nobody has set up", () => {
   it("says what it takes, and is begun at a press", async () => {
@@ -89,7 +84,7 @@ describe("a directory that nobody has set up", () => {
     await page.fill("Address", "ldaps://dc.example.net");
     await page.fill("Where to look for people", "dc=example,dc=net");
     await write(fields(page, GROUP)[0]!, "cn=admins,dc=example,dc=net");
-    saves(page, DIRECTORY);
+    saves(page.server, PATH, DIRECTORY);
     await page.press("Save");
     expect(changesOf(page, CHANGE)).toEqual({
       directory_enabled: "true",
@@ -105,7 +100,7 @@ describe("a directory that nobody has set up", () => {
     const page = await openWay(untouched("directory", { fixed: { directory_enabled: "DIRECTORY_ENABLED" } }));
     await page.press("Set it up");
     await page.fill("Address", "ldaps://dc.example.net");
-    saves(page, DIRECTORY);
+    saves(page.server, PATH, DIRECTORY);
     await page.press("Save");
     expect(changesOf(page, CHANGE)).toEqual({ directory_url: "ldaps://dc.example.net" });
   });
@@ -129,7 +124,11 @@ describe("the settings of a directory", () => {
   it("are switched off like anything else is changed", async () => {
     const page = await openWay(DIRECTORY);
     await page.app.get("[role=switch]").setValue(false);
-    saves(page, sent("directory", { directory_enabled: "false" }, { on: false, health: { ...WORKING, state: "off" } }));
+    saves(
+      page.server,
+      PATH,
+      sent("directory", { directory_enabled: "false" }, { on: false, health: { ...WORKING, state: "off" } }),
+    );
     await page.press("Save");
     expect(changesOf(page, CHANGE)).toEqual({ directory_enabled: "false" });
     expect(texts(page, "h1")).toEqual(["LDAP or Active DirectoryOff"]);
@@ -239,7 +238,7 @@ describe("a saved password", () => {
   it("is sent once another is typed, and only then", async () => {
     const page = await openWay(DIRECTORY);
     await page.fill("Where to look for people", "dc=example,dc=net");
-    saves(page, DIRECTORY);
+    saves(page.server, PATH, DIRECTORY);
     await page.press("Save");
     expect(changesOf(page, CHANGE)).toEqual({ directory_base_dn: "dc=example,dc=net" });
     await page.fill(LABEL, "correct horse");
@@ -256,7 +255,7 @@ describe("a saved password", () => {
     await page.press("Keep it");
     expect(page.app.find(".nb-save").exists()).toBe(false);
     await page.press("Take it away");
-    saves(page, sent("directory", {}, { secrets: { directory_bind_password: false } }));
+    saves(page.server, PATH, sent("directory", {}, { secrets: { directory_bind_password: false } }));
     await page.press("Save");
     expect(changesOf(page, CHANGE)).toEqual({ directory_bind_password: "" });
     expect(page.field(LABEL).placeholder).toBe("");
@@ -291,7 +290,7 @@ describe("who gets what", () => {
     await write(fields(page, "What they are")[1]!, "operator");
     await page.app.get('[aria-label="Take cn=admins,dc=example,dc=net away"]').trigger("click");
     expect(document.activeElement?.textContent?.trim(), "the keyboard is not lost").toBe("Add a group");
-    saves(page, DIRECTORY);
+    saves(page.server, PATH, DIRECTORY);
     await page.press("Save");
     expect(roles(page)).toBe("cn=staff,dc=example,dc=net=operator\nou=ops,dc=example,dc=net=operator");
   });
@@ -302,9 +301,29 @@ describe("who gets what", () => {
     await page.press("Undo");
     expect(groups(page)[0]).toEqual(["cn=admins,dc=example,dc=net", "admin"]);
     await write(fields(page, GROUP)[0]!, "  CN=Admins, DC=example, DC=net ");
-    saves(page, sent("directory", { directory_group_roles: "CN=Admins, DC=example, DC=net=admin" }));
+    saves(page.server, PATH, sent("directory", { directory_group_roles: "CN=Admins, DC=example, DC=net=admin" }));
     await page.press("Save");
     expect(groups(page)).toEqual([["CN=Admins, DC=example, DC=net", "admin"]]);
+  });
+
+  it("keeps what somebody else has made of the other groups", async () => {
+    const page = await openWay(DIRECTORY);
+    await page.press("Add a group");
+    const mine = fields(page, GROUP)[2]!;
+    await write(mine, "ou=ops,dc=example,dc=net");
+    const theirs = "cn=staff,dc=example,dc=net=operator\ncn=night,dc=example,dc=net=viewer";
+    page.server.answers[ASK] = sent("directory", { directory_group_roles: theirs });
+    const all =
+      "cn=staff,dc=example,dc=net=operator\nou=ops,dc=example,dc=net=viewer\ncn=night,dc=example,dc=net=viewer";
+    saves(page.server, PATH, sent("directory", { directory_group_roles: all }));
+    await page.press("Save");
+    expect(roles(page), "one is taken away, one has another role, and one is new").toBe(all);
+    expect(groups(page).map(([group]) => group)).toEqual([
+      "cn=staff,dc=example,dc=net",
+      "ou=ops,dc=example,dc=net",
+      "cn=night,dc=example,dc=net",
+    ]);
+    expect(fields(page, GROUP)[1], "whoever writes there is still in it").toBe(mine);
   });
 
   it("names the group that is refused", async () => {
@@ -461,7 +480,7 @@ describe("trying a directory", () => {
     const page = await openWay(DIRECTORY, { [TRY]: IN });
     await page.fill("Address", "ldaps://new.example.net");
     await page.press("Try it");
-    saves(page, sent("directory", { directory_url: "ldaps://new.example.net" }));
+    saves(page.server, PATH, sent("directory", { directory_url: "ldaps://new.example.net" }));
     await page.press("Save");
     expect(steps(page)).toEqual([]);
   });

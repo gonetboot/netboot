@@ -8,9 +8,10 @@ import FieldLine from "@/components/FieldLine.vue";
 import PersonPicture from "@/components/PersonPicture.vue";
 import SelectField from "@/components/SelectField.vue";
 import { RANKS, ROLES, type AnyRole, type Role } from "@/content/roles";
+import { readRoles, writeRoles } from "@/features/ways/roles";
+import { inPlace, type Row } from "@/utils/rows";
 
-// Which group gets which role, and what everybody else gets. The server keeps the groups as text, one to a line: the name,
-// = and the role. A row whose group is still empty is on the page only.
+// Which group gets which role, and what everybody else gets. A row whose group is still empty is on the page only.
 const props = defineProps<{
   group: string; // what a group is called here, for whoever only hears it
   placeholder: string;
@@ -23,34 +24,30 @@ const props = defineProps<{
 const groups = defineModel<string>("groups", { required: true });
 const others = defineModel<AnyRole>("others", { required: true });
 
-interface Row {
-  id: number;
-  group: string;
-  role: Role;
+interface Given extends Row {
+  role: Role; // that the group with this name gets
 }
-let ids = 0;
-const row = (group: string, role: Role): Row => ({ id: ids++, group, role });
-const read = (text: string): Row[] =>
-  text
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => row(line.slice(0, line.lastIndexOf("=")), line.slice(line.lastIndexOf("=") + 1) as Role));
-const write = (some: Row[]): string =>
-  some
-    .filter(({ group }) => group.trim())
-    .map(({ group, role }) => `${group}=${role}`)
-    .join("\n");
+let made = 0;
+const row = (name: string, role: Role): Given => ({ key: ++made, name, role });
+const unnamed = ({ name }: Given): boolean => !name.trim();
+const written = (): string =>
+  writeRoles(rows.value.filter((one) => !unnamed(one)).map(({ name, role }) => [name, role]));
 
-const rows = ref<Row[]>([]);
+const rows = ref<Given[]>([]);
 watch(
   groups,
   (text) => {
-    if (write(rows.value) !== text) rows.value = read(text);
+    if (written() !== text)
+      rows.value = inPlace(
+        rows.value,
+        readRoles(text).map((one) => row(...one)),
+        unnamed,
+      );
     if (!rows.value.length && props.fresh) rows.value = [row("", "admin")];
   },
   { immediate: true },
 );
-const tell = (): void => void (groups.value = write(rows.value));
+const tell = (): void => void (groups.value = written());
 
 const tile = useTemplateRef<HTMLElement>("tile");
 const more = useTemplateRef<HTMLElement>("more");
@@ -59,15 +56,15 @@ async function add(): Promise<void> {
   await nextTick();
   [...(tile.value?.querySelectorAll("input") ?? [])].at(-1)?.focus();
 }
-function takeAway(id: number): void {
-  rows.value = rows.value.filter((one) => one.id !== id);
+function takeAway(key: number): void {
+  rows.value = rows.value.filter((one) => one.key !== key);
   tell();
   more.value?.focus();
 }
 
 // Of several the server says which it means.
 const line = `${useId()}-line`;
-const refused = ({ group }: Row): boolean => !!group && !!props.wrong.groups?.includes(`“${group.trim()}”`);
+const refused = ({ name }: Given): boolean => !!name && !!props.wrong.groups?.includes(`“${name.trim()}”`);
 
 const NOBODY = "Can’t sign in";
 const roles = RANKS.map((value) => ({ value, name: ROLES[value].name }));
@@ -80,10 +77,10 @@ const nobody = computed(() => !props.fresh && !others.value && !groups.value);
     <div class="nb-form grid">
       <div ref="tile" class="g-col-12">
         <div v-if="rows.length" class="nb-given" :class="{ 'nb-given-long': long }">
-          <div v-for="one in rows" :key="one.id" class="nb-gives">
+          <div v-for="one in rows" :key="one.key" class="nb-gives">
             <PersonPicture :role="one.role" size="sm" />
             <input
-              v-model="one.group"
+              v-model="one.name"
               type="text"
               class="form-control nb-mono"
               :class="{ 'is-invalid': refused(one) }"
@@ -109,9 +106,9 @@ const nobody = computed(() => !props.fresh && !others.value && !groups.value);
             <button
               type="button"
               class="btn btn-sm btn-round btn-soft"
-              :aria-label="`Take ${one.group || 'this group'} away`"
+              :aria-label="`Take ${one.name || 'this group'} away`"
               :disabled="!!fixed.groups"
-              @click="takeAway(one.id)"
+              @click="takeAway(one.key)"
             >
               <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
