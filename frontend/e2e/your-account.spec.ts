@@ -42,7 +42,12 @@ test("a token is made, copied, used by a script, and revoked", async ({ page, pe
   await expect(row).toContainText(`${token.slice(0, 8)}…, last used just now, until it is revoked`);
   await row.getByRole("button", { name: "Revoke…" }).click();
   await expect(window.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await window.getByRole("button", { name: "Revoke" }).click();
+  // Where it does not work, the same key does it once more.
+  await page.route("**/api/v1/tokens/*", (route) => route.abort(), { times: 1 });
+  await window.getByRole("button", { name: "Revoke" }).press("Enter");
+  await expect(window.getByRole("alert")).toHaveText("Netboot does not answer.");
+  await expect(window.getByRole("button", { name: "Revoke" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(row).toContainText("Revoked");
   await expect(page.getByRole("main"), "what had the focus is gone").toBeFocused();
   expect((await script.get("/api/v1/auth/me")).status()).toBe(401);

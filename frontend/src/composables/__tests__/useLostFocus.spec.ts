@@ -54,6 +54,25 @@ describe("the keyboard", () => {
     expect(await gone("row")).toBe("BODY");
   });
 
+  it("goes back to a button that could not be pressed while it was at work", async () => {
+    const button = at("forget") as HTMLButtonElement;
+    button.focus();
+    button.disabled = true;
+    button.blur(); // as a browser does by itself
+    await nextTick();
+    expect(now(), "for as long as it is").toBe("BODY");
+    button.disabled = false;
+    await nextTick();
+    expect(now()).toBe("forget");
+
+    button.disabled = true;
+    button.blur();
+    at("another").focus();
+    button.disabled = false;
+    await nextTick();
+    expect(now(), "unless they went on meanwhile").toBe("another");
+  });
+
   it("is left alone once nobody looks after it", async () => {
     scope.stop();
     at("forget").focus();
