@@ -18,10 +18,10 @@ import {
   write,
 } from "@/features/templates/__tests__/files";
 import { difference, edited } from "@/features/templates/editor";
-import { ALICE } from "@/__tests__/server";
+import { signedIn } from "@/__tests__/server";
 import type { Format } from "@/content/formats";
 import { useConnectionStore } from "@/stores/connection";
-import { useSessionStore } from "@/stores/session";
+import { useStatusStore } from "@/stores/status";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => vi.useRealTimers());
@@ -164,7 +164,8 @@ describe("the editor", () => {
   it("is only for reading once somebody may not write any more", async () => {
     const page = await open("/templates/3");
     expect(page.app.get(".cm-content").attributes("contenteditable")).toBe("true");
-    useSessionStore().me = { ...ALICE, role: "viewer" };
+    page.server.answers["GET /auth"] = signedIn({ role: "viewer" });
+    await useStatusStore().read(); // which says so, beside every page
     await settled();
     expect(page.app.get(".cm-content").attributes("contenteditable")).toBe("false");
   });

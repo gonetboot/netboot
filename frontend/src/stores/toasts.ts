@@ -34,7 +34,11 @@ export const useToastsStore = defineStore("toasts", () => {
     items.value.push({ id: next++, bad: true, words, more });
   }
 
-  return { items, done, failed, dismiss };
+  function clear(): void {
+    items.value = [];
+  }
+
+  return { items, done, failed, dismiss, clear };
 });
 
 if (import.meta.hot) {

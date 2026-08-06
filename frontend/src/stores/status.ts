@@ -3,9 +3,10 @@
 import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, shallowRef } from "vue";
 
-import { call } from "@/api/http";
+import { ApiError, call } from "@/api/http";
 import type { DhcpMode, Service } from "@/api/types";
 import type { Counted } from "@/content/menu";
+import { useSessionStore, type Me } from "@/stores/session";
 import { are, notRunning, type Failed } from "@/utils/running";
 import { count } from "@/utils/words";
 
@@ -16,6 +17,7 @@ export interface Listening extends Service {
   ports: number[];
 }
 export interface Status {
+  me: Pick<Me, "id" | "role">; // who asked
   counts: Record<Counted, number>;
   http: Listening;
   tftp: Listening;
@@ -48,8 +50,20 @@ export const useStatusStore = defineStore("status", () => {
   });
 
   // read keeps what it knows when the server cannot say. The page beside the menu tells of that.
+  //
+  // It is also how a page finds out that it is somebody else's by now. Whoever has to choose a password first is not even told
+  // how many machines there are.
+  const session = useSessionStore();
   async function read(): Promise<void> {
-    status.value = await call<Status>("GET", "/status").catch(() => status.value);
+    let now: Status;
+    try {
+      now = await call<Status>("GET", "/status");
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "password_change_required") await session.lookElsewhere();
+      return;
+    }
+    status.value = now;
+    await session.check(now.me);
   }
 
   // tryAgain has whatever is meant to run and does not begin once more, and says what still does not. It is for admins.

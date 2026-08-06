@@ -105,17 +105,31 @@ export const useSessionStore = defineStore("session", () => {
 
   async function signIn(username: string, password: string, remember: boolean): Promise<void> {
     refused.value = "";
-    me.value = await call<Me>("POST", "/auth/sign-in", { username, password, remember });
+    become(await call<Me>("POST", "/auth/sign-in", { username, password, remember }));
+  }
+
+  // lookElsewhere is for when somebody may have signed in in another tab: the same one as here, or another. It never throws:
+  // it is asked again in a moment.
+  async function lookElsewhere(): Promise<void> {
+    const door = await call<Door>("GET", "/auth").catch(() => null);
+    if (door?.me) become(door.me);
+  }
+
+  // become has somebody be the one that the page is of. Whoever may do more than before, or less, has it begin anew. So they
+  // keep the role that they had for as long as something would be lost by that. For somebody else nothing stays.
+  const unsaved = useUnsavedStore();
+  function become(now: Me): void {
+    const was = me.value;
+    me.value = was?.id === now.id && unsaved.stays() ? { ...now, role: was.role } : now;
     ended.value = false;
   }
 
-  // lookElsewhere is for somebody whose session has ended, and who may have signed in again in another tab. It never
-  // throws: it is asked again in a moment.
-  async function lookElsewhere(): Promise<void> {
-    const door = await call<Door>("GET", "/auth").catch(() => null);
-    if (!door?.me) return;
-    me.value = door.me;
-    ended.value = false;
+  // check is told who asks, by the server, which says so beside every page (stores/status.ts), but to nobody who has to
+  // choose a password first. Where that is not who the page is of, it asks who it is.
+  async function check({ id, role }: Pick<Me, "id" | "role">): Promise<void> {
+    const was = me.value;
+    if (!was) return;
+    if (id !== was.id || was.must_change_password || (role !== was.role && !unsaved.stays())) await lookElsewhere();
   }
 
   // changePassword gives whoever is signed in another password. Everywhere else they are signed out.
@@ -143,7 +157,6 @@ export const useSessionStore = defineStore("session", () => {
 
   // end is for a session that the server knows no more. What is not saved on the page would go with whoever it is of, so
   // then they stay who they are, until somebody signs in again.
-  const unsaved = useUnsavedStore();
   function end(): void {
     if (me.value && unsaved.any) ended.value = true;
     else forget();
@@ -167,6 +180,7 @@ export const useSessionStore = defineStore("session", () => {
     setUp,
     signIn,
     lookElsewhere,
+    check,
     changePassword,
     signOut,
     can,

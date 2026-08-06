@@ -14,6 +14,7 @@ import { signInFirst } from "@/router/guards";
 import { useConnectionStore } from "@/stores/connection";
 import { useSessionStore } from "@/stores/session";
 import { useTitleStore } from "@/stores/title";
+import { useToastsStore } from "@/stores/toasts";
 
 const route = useRoute();
 const router = useRouter();
@@ -44,12 +45,25 @@ watch(
   },
 );
 
-// Whoever may do less than before, or more, is asked at the same door again.
+// Whoever may do less than before, or more, is asked at the same door again, and so is somebody else.
 watch(
-  () => session.me?.role,
+  () => session.me && `${session.me.id} ${session.me.role}`,
   (now, before) => {
     if (now && before) again();
   },
+);
+
+// What somebody was told is not for whoever comes after them.
+const toasts = useToastsStore();
+let last: number | undefined;
+watch(
+  () => session.me?.id,
+  (now) => {
+    if (!now) return;
+    if (last && now !== last) toasts.clear();
+    last = now;
+  },
+  { immediate: true },
 );
 </script>
 
@@ -57,10 +71,12 @@ watch(
   <a class="nb-skip visually-hidden-focusable" href="#main">Skip to the page</a>
   <AppUnreached v-if="session.trouble" @retry="again" />
   <RouterView v-else-if="route.meta.door" />
-  <!-- Everybody has their own: whoever signs in after somebody else sees nothing of what those had open. -->
+  <!-- Everybody has their own: whoever comes after somebody else sees nothing of what those had open. -->
   <AppFrame v-else-if="session.me" :key="session.me.id" :class="{ invisible: session.ended }">
-    <!-- A page for each address: going from one machine to another begins anew. -->
-    <RouterView v-slot="{ Component }"><component :is="Component" :key="route.path" /></RouterView>
+    <!-- A page for each address: going from one machine to another begins anew. So does whoever may do more by now, or less. -->
+    <RouterView v-slot="{ Component }">
+      <component :is="Component" :key="`${session.me.role} ${route.path}`" />
+    </RouterView>
   </AppFrame>
   <SignInAgain v-if="session.ended" />
   <AppToasts />

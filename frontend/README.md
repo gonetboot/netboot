@@ -65,6 +65,11 @@ A page is for whoever is signed in. One with `meta.role` takes that role or a hi
 one, and only those with `meta.door` are there for nobody. `router/guards.ts` leads
 everybody else to the right place. It keeps nobody out: the server does that.
 
+Somebody can be given another role while a page is open, or somebody else can sign in in
+another tab. The status, which every page reads every few seconds, says who asks, and the
+page begins anew then (`check` in `stores/session.ts`). For the same person that waits until
+nothing on it is unsaved.
+
 ## How it is drawn
 
 What Bootstrap has goes by its name there, drawn our way in `_theme.scss`: a tile is a

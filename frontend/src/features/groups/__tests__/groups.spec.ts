@@ -10,6 +10,7 @@ import type { BootEntry, Machine, MachineEvent } from "@/api/types";
 import type { State } from "@/content/states";
 import type { GroupInFull } from "@/features/groups/api";
 import type { Asked, Fleet } from "@/features/machines/api";
+import { useStatusStore } from "@/stores/status";
 import { useToastsStore } from "@/stores/toasts";
 
 afterEach(() => vi.useRealTimers());
@@ -370,6 +371,15 @@ describe("one group", () => {
       variables: { packages: "htop nginx" },
     });
     expect([bar(page), said(), texts(page, ".nb-hero p")]).toEqual(["", [["Saved."]], ["3 machines."]]);
+  });
+
+  it("can be changed by whoever was made an operator while it was open", async () => {
+    const page = await open("/groups/3", { "GET /auth": signedIn({ role: "viewer" }) });
+    expect(page.app.find("main form").exists()).toBe(false);
+    page.server.answers["GET /auth"] = signedIn({ role: "operator" });
+    await useStatusStore().read(); // which says so, beside every page
+    await settled();
+    expect(texts(page, "main .nb-pick"), "with all that its machines can boot").toContain("Ubuntu 24.04");
   });
 
   it("keeps the disk that somebody else has corrected, when its packages are saved", async () => {

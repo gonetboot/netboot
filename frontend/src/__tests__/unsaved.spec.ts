@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { ALICE, NOBODY, refuse, signedIn, STATUS, type Answer } from "@/__tests__/server";
 import { call } from "@/api/http";
 import type { General } from "@/features/server-settings/api";
 import type { Me } from "@/stores/session";
+import { useToastsStore } from "@/stores/toasts";
 
 const GENERAL: General = {
   settings: { public_url: "", trusted_proxies: "", log_level: "info" },
@@ -96,6 +97,35 @@ describe("what is not saved when a session ends", () => {
     expect(page.field(ADDRESS).value, "what alice wrote").toBe("");
   });
 
+  it("stays though they may do less by now, until they have undone it", async () => {
+    vi.useFakeTimers();
+    const page = await changed();
+    await end(page);
+    lets(page, { ...ALICE, role: "operator" });
+    page.server.answers["GET /auth"] = signedIn({ role: "operator" });
+    await page.fill("Password", "correct horse battery");
+    await page.press("Sign in");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(page.field(ADDRESS).value).toBe(TOLD);
+    await page.press("Undo");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settled();
+    expect(page.app.get("h1").text()).toBe("This page is for admins");
+  });
+
+  it("stays for whoever was given a password, and they choose their own once they leave it", async () => {
+    const page = await changed();
+    await end(page);
+    lets(page, { ...ALICE, must_change_password: true });
+    await page.fill("Password", "what an admin chose");
+    await page.press("Sign in");
+    expect(page.field(ADDRESS).value).toBe(TOLD);
+    await page.app.get('.nb-side a[href="/settings/account"]').trigger("click");
+    await settled();
+    await page.press("Leave");
+    expect(page.at()).toBe("/first-password?next=/settings/account");
+  });
+
   it("waits while they sign in at their provider, in another tab", async () => {
     vi.useFakeTimers();
     const ways = [{ kind: "oidc", name: "Sign in with Example" }];
@@ -116,6 +146,102 @@ describe("what is not saved when a session ends", () => {
     await settled();
     expect(page.app.find("dialog").exists()).toBe(false);
     expect(page.field(ADDRESS).value).toBe(TOLD);
+  });
+});
+
+// The page finds that out by itself: the status, which it reads every few seconds, says who asks.
+describe("a page that is open while", () => {
+  const CORA = { id: 7, username: "cora", full_name: "Cora Lindqvist" };
+  const first = { code: "password_change_required" };
+  const who = (page: Opened): string => page.app.get(".nb-side-foot button").text();
+  const pass = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settled();
+  };
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("somebody else signs in in another tab is theirs then, without what the one before wrote or was told", async () => {
+    const page = await changed();
+    useToastsStore().failed("web01 is not saved.");
+    expect(who(page)).toBe("alice");
+    page.server.answers["GET /auth"] = signedIn(CORA);
+    await pass();
+    expect([who(page), page.at()]).toEqual(["cora", "/settings/general"]);
+    expect(page.field(ADDRESS).value).toBe("");
+    expect(page.app.find("dialog").exists(), "it is not for cora to say whether to leave it").toBe(false);
+    expect(page.app.findAll(".toast")).toHaveLength(0);
+  });
+
+  it("somebody signs in who may not see it says so", async () => {
+    const page = await changed();
+    page.server.answers["GET /auth"] = signedIn({ ...CORA, role: "viewer" });
+    await pass();
+    expect(page.app.get("h1").text()).toBe("This page is for admins");
+    expect(page.app.text()).toContain("You are signed in as cora, a viewer.");
+  });
+
+  it("somebody signs in who has to choose a password first has them do that", async () => {
+    const page = await changed();
+    page.server.answers["GET /auth"] = signedIn({ ...CORA, must_change_password: true });
+    page.server.answers["GET /status"] = refuse(403, "Choose a password of your own first.", first);
+    await pass();
+    expect(page.at()).toBe("/first-password?next=/settings/general");
+    expect(page.app.text()).toContain("Signed in as cora");
+  });
+
+  it("they are given a password, and choose their own in another tab, leads on after that", async () => {
+    const page = await openApp("/no/such/page", { "GET /auth": signedIn() });
+    page.server.answers["GET /auth"] = signedIn({ must_change_password: true });
+    page.server.answers["GET /status"] = refuse(403, "Choose a password of your own first.", first);
+    await pass();
+    page.server.answers["GET /auth"] = signedIn();
+    page.server.answers["GET /status"] = STATUS;
+    await pass();
+    await page.router.push("/settings/account");
+    expect(page.at()).toBe("/settings/account");
+  });
+
+  it("they are given another role has what goes with that", async () => {
+    const page = await openApp("/no/such/page", { "GET /auth": signedIn({ role: "viewer" }) });
+    const add = (): boolean => page.app.find('.nb-side a[href="/settings/users"]').exists();
+    await page.router.push("/settings/account");
+    await settled();
+    expect(add()).toBe(false);
+    page.server.answers["GET /auth"] = signedIn();
+    await pass();
+    expect(add()).toBe(true);
+    page.server.answers["GET /auth"] = signedIn({ role: "viewer" });
+    await pass();
+    expect([add(), page.at()]).toEqual([false, "/settings/account"]);
+  });
+
+  it("they are given another role keeps a window that is open, until that is closed", async () => {
+    const page = await openApp("/settings/tokens", { "GET /auth": signedIn(), "GET /tokens": { items: [] } });
+    await page.press("Make a token");
+    await page.fill("What will use it", "Rack labels");
+    page.server.answers["GET /auth"] = signedIn({ role: "viewer" });
+    await pass();
+    expect(page.field("What will use it").value).toBe("Rack labels");
+    await page.press("Cancel");
+    await pass();
+    expect(page.app.find('.nb-side a[href="/settings/users"]').exists()).toBe(false);
+  });
+
+  it("they are given another role keeps what is not saved, until that is saved or undone", async () => {
+    const page = await changed();
+    page.server.answers["GET /auth"] = signedIn({ role: "operator" });
+    const asks = (): number => page.server.asked.mock.calls.filter(([one]) => one === "GET /auth").length;
+    const before = asks();
+    await pass();
+    expect([page.field(ADDRESS).value, asks()]).toEqual([TOLD, before]);
+    page.server.answers["PATCH /settings/general"] = refuse(403, "This takes an admin.");
+    await page.press("Save");
+    expect(page.app.get(".toast").text()).toContain("This takes an admin.");
+    expect(page.field(ADDRESS).value).toBe(TOLD);
+    await page.press("Undo");
+    await pass();
+    expect(page.app.get("h1").text()).toBe("This page is for admins");
   });
 });
 
