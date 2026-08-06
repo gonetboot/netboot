@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { vi } from "vitest";
+import { getActivePinia } from "pinia";
+import { vi, type Mock } from "vitest";
 import { createMemoryHistory, type Router } from "vue-router";
 
 import { serve, STATUS, type Answer, type Server } from "@/__tests__/server";
 import App from "@/App.vue";
 import { makeRouter } from "@/router";
+import { routes } from "@/router/routes";
 
 export interface Opened {
   app: VueWrapper;
@@ -27,12 +29,21 @@ export async function settled(): Promise<void> {
   if (vi.isFakeTimers()) vi.advanceTimersByTime(1);
 }
 
+// gone has the script of a page not come, as after an update, when the server has another name for it than this tab.
+export function gone(name: string): Mock {
+  vi.spyOn(console, "error").mockImplementation(() => undefined); // which is told
+  const route = routes.find((one) => one.name === name) as { component: () => Promise<unknown> };
+  return vi.spyOn(route, "component").mockRejectedValue(new TypeError("Failed to fetch dynamically imported module"));
+}
+
 // openApp opens the whole of it at an address, as a browser does, with a server that gives these answers.
 export async function openApp(address: string, answers: Record<string, Answer>): Promise<Opened> {
   const server = serve({ "GET /status": STATUS, ...answers });
-  const router = makeRouter(createMemoryHistory());
-  await router.push(address);
-  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body });
+  const history = createMemoryHistory();
+  history.replace(address);
+  const router = makeRouter(history); // which goes there as it is put in
+  const app = mount(App, { global: { plugins: [getActivePinia()!, router] }, attachTo: document.body });
+  await router.isReady().catch(() => undefined); // it is not when there is no such page to be had
   await settled();
 
   function field(label: string): HTMLInputElement {

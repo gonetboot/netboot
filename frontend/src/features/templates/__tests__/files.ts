@@ -181,7 +181,7 @@ export const READ = "POST /formats/kickstart/read";
 export const PLACE = "POST /formats/kickstart/place";
 
 export async function open(address: string, more: Record<string, Answer> = {}): Promise<Opened> {
-  const page = await openApp("/", {
+  return openApp(address, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /templates": { items: [inList(ROCKY)] },
     "GET /templates/3": ROCKY,
@@ -194,9 +194,6 @@ export async function open(address: string, more: Record<string, Answer> = {}): 
     "POST /formats/other/read": reading(),
     ...more,
   });
-  await page.router.push(address);
-  await settled();
-  return page;
 }
 
 // pause lets as much time go by as somebody takes who stops writing to think.

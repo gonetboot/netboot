@@ -36,8 +36,8 @@ onScopeDispose(
   }),
 );
 
-// Without knowing who is there no page can be shown, so the same one is gone to once more.
-const again = (): void => void router.replace({ ...router.resolve(route.fullPath), force: true });
+// Without knowing who is there no page can be shown, so the address that the browser is at is gone to once more.
+const again = (): void => void router.replace({ ...router.resolve(router.options.history.location), force: true });
 watch(
   () => connection.returns,
   () => {
