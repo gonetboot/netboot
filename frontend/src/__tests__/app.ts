@@ -15,6 +15,7 @@ export interface Opened {
   router: Router;
   server: Server;
   at: () => string; // the address
+  loaded: string[]; // those that the browser was told to load, as if somebody had typed them in
   field: (label: string) => HTMLInputElement;
   fill: (label: string, words: string) => Promise<void>; // and goes on from the field
   press: (button: string) => Promise<void>; // and waits for what comes of it
@@ -41,7 +42,8 @@ export async function openApp(address: string, answers: Record<string, Answer>):
   const server = serve({ "GET /status": STATUS, ...answers });
   const history = createMemoryHistory();
   history.replace(address);
-  const router = makeRouter(history); // which goes there as it is put in
+  const loaded: string[] = [];
+  const router = makeRouter(history, (one) => void loaded.push(one)); // which goes there as it is put in
   const app = mount(App, { global: { plugins: [getActivePinia()!, router] }, attachTo: document.body });
   await router.isReady().catch(() => undefined); // it is not when there is no such page to be had
   await settled();
@@ -72,5 +74,5 @@ export async function openApp(address: string, answers: Record<string, Answer>):
     await settled();
   }
 
-  return { app, router, server, at: () => router.currentRoute.value.fullPath, field, fill, press };
+  return { app, router, server, at: () => router.currentRoute.value.fullPath, loaded, field, fill, press };
 }

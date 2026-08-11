@@ -13,6 +13,7 @@ import {
 
 import { requireSignIn } from "@/router/guards";
 import { routes } from "@/router/routes";
+import { fetchScript } from "@/router/scripts";
 
 // A new page starts at its top, one that is gone back to is where it was left, and a change of the query alone, which is
 // a search or a filter, moves nothing.
@@ -31,8 +32,16 @@ export const focusMain: NavigationHookAfter = async (to, from, failure) => {
   if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
 };
 
-export function makeRouter(history: RouterHistory): Router {
-  const router = createRouter({ history, routes, scrollBehavior });
+// loadAnew has the browser load an address as if somebody had just typed it in. One that it is at already may only be
+// scrolled in when it has a # in it, so for that there is another way.
+function loadAnew(address: string): void {
+  if (new URL(address, location.origin).href === location.href) location.reload();
+  else location.assign(address);
+}
+
+export function makeRouter(history: RouterHistory, load = loadAnew): Router {
+  const beforeEnter = fetchScript(() => router.currentRoute.value, load);
+  const router = createRouter({ history, routes: routes.map((route) => ({ ...route, beforeEnter })), scrollBehavior });
   router.beforeEach(requireSignIn);
   router.afterEach(focusMain);
   return router;

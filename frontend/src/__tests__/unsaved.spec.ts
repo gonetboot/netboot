@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openApp, settled, type Opened } from "@/__tests__/app";
+import { gone, openApp, settled, type Opened } from "@/__tests__/app";
 import { ALICE, NOBODY, refuse, signedIn, STATUS, type Answer } from "@/__tests__/server";
 import { call } from "@/api/http";
 import type { General } from "@/features/server-settings/api";
@@ -242,6 +242,36 @@ describe("a page that is open while", () => {
     await page.press("Undo");
     await pass();
     expect(page.app.get("h1").text()).toBe("This page is for admins");
+  });
+});
+
+// The router has the browser do that where the script of the page is gone.
+describe("leaving what is not saved for a page that the browser loads", () => {
+  const closes = (): boolean => window.dispatchEvent(new Event("beforeunload", { cancelable: true })); // unasked
+  async function leave(page: Opened): Promise<void> {
+    await page.app.get('.nb-side a[href="/settings/users"]').trigger("click");
+    await settled();
+    expect([title(page), page.loaded]).toEqual(["Leave without saving?", []]);
+    await page.press("Leave");
+  }
+
+  it("is asked about by the page, and not by the browser as well", async () => {
+    gone("settings-users");
+    const page = await changed();
+    expect(closes()).toBe(false);
+    await leave(page);
+    expect(page.loaded).toEqual(["/settings/users"]);
+    expect(closes()).toBe(true);
+    expect(closes(), "they are still here, because of something else that the browser asked about").toBe(false);
+  });
+
+  it("is asked about again after the server was away, and nothing of it is lost", async () => {
+    gone("settings-users");
+    const page = await changed();
+    delete page.server.answers["GET /health"];
+    await leave(page);
+    expect([page.loaded, page.at(), page.field(ADDRESS).value]).toEqual([[], "/settings/general", TOLD]);
+    expect(closes()).toBe(false);
   });
 });
 

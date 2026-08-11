@@ -47,6 +47,10 @@ A folder uses only those above it in this list: `content`, `api`, `utils`, `stor
 Nothing uses `main.ts` or `App.vue`, and nothing goes round in a circle.
 `npm run structure` sees to it, and the build runs that.
 
+Each page has a script of its own, which is fetched when the page is first gone to and is named
+after what is in it. A tab that was open while Netboot was updated knows only the old names, so
+the browser loads the address anew there (`router/scripts.ts`).
+
 ## Where a new thing goes
 
 | | |
