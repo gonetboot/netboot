@@ -15,6 +15,9 @@ package testsupport
 
 import (
 	"errors"
+	"runtime"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -35,6 +38,7 @@ func (lost) SQLState() string { return "40001" }
 type Faults struct {
 	until atomic.Int64
 	loses atomic.Bool
+	whose atomic.Int64 // the goroutine whose statements count, or 0 when all do
 }
 
 // FaultsIn gives a test the say over when a database fails. Until it says so, none does.
@@ -43,7 +47,13 @@ func FaultsIn(t testing.TB, gdb *gorm.DB) *Faults {
 	f := &Faults{}
 	fail := func(tx *gorm.DB) {
 		// A query inside another one is only written out, and has no answer to fail with.
-		if tx.DryRun || f.until.Add(-1) != 0 {
+		if tx.DryRun {
+			return
+		}
+		if whose := f.whose.Load(); whose != 0 && whose != goroutine() {
+			return
+		}
+		if f.until.Add(-1) != 0 {
 			return
 		}
 		if f.loses.Swap(false) {
@@ -87,8 +97,13 @@ func (f *Faults) Off() (failed bool) {
 // Each does something with the first statement of it failing, then with the second, and so
 // on until none is left to fail. Whatever it does then is done for real. Each failure has to
 // be reported by it, and has to leave nothing behind that keeps the last from working.
+//
+// Only its own statements count. A server that runs beside it has some as well, and so does a
+// job that it begins. When one of those failed there was nothing for it to report.
 func (f *Faults) Each(t testing.TB, do func() error) {
 	t.Helper()
+	f.whose.Store(goroutine())
+	defer f.whose.Store(0)
 	const most = 100
 	for n := 1; n < most; n++ {
 		f.At(n)
@@ -103,4 +118,12 @@ func (f *Faults) Each(t testing.TB, do func() error) {
 		}
 	}
 	t.Fatalf("this is still not done after %d statements", most)
+}
+
+// goroutine is the number of the one that asks for it. Go has that only in its traces, which
+// begin with "goroutine 7 [running]:".
+func goroutine() int64 {
+	trace := make([]byte, 64)
+	number, _ := strconv.ParseInt(strings.Fields(string(trace[:runtime.Stack(trace, false)]))[1], 10, 64)
+	return number
 }
