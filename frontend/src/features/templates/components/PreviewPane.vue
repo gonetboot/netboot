@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 import BaseNote from "@/components/BaseNote.vue";
 import CodeLines from "@/components/CodeLines.vue";
@@ -14,11 +14,21 @@ const props = defineProps<{ template: TemplateInFull; written: Written }>();
 const emit = defineEmits<{ goTo: [line: number, keyboard: boolean] }>();
 
 const machine = ref(props.template.machines[0]?.id ?? 0);
-const { answer, error, ask } = useWhileWriting([() => props.written.body, () => props.written.format], (signal) => {
-  const { body, format } = props.written;
-  return previewTemplate(props.template.id, { body, format }, machine.value || undefined, signal);
+const { answer, error, ask } = useWhileWriting(
+  [() => props.written.body, () => props.written.format],
+  async (signal) => {
+    const whose = machine.value;
+    const { body, format } = props.written;
+    return { ...(await previewTemplate(props.template.id, { body, format }, whose || undefined, signal)), whose };
+  },
+);
+
+// Once another machine is picked, what is there is not for that one.
+const waits = computed(() => answer.value?.whose !== machine.value);
+watch(machine, () => {
+  error.value = "";
+  void ask();
 });
-watch(machine, ask);
 </script>
 
 <template>
@@ -27,10 +37,10 @@ watch(machine, ask);
       <option :value="0">Written for an example machine</option>
       <option v-for="one in template.machines" :key="one.id" :value="one.id">Written for {{ one.name }}</option>
     </select>
-    <CopyButton v-if="answer?.text" :value="answer.text" />
+    <CopyButton v-if="answer?.text && !error" :value="waits ? '' : answer.text" />
   </div>
   <BaseNote v-if="error" tone="danger" role="alert">{{ error }}</BaseNote>
-  <p v-else-if="!answer" class="nb-beside-say" role="status">Filling it in</p>
+  <p v-else-if="!answer || waits" class="nb-beside-say nb-ghosts" role="status">Filling it in</p>
   <BaseNote v-else-if="answer.error" tone="warning">
     {{ answer.error }}
     <template v-if="answer.snippet">

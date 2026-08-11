@@ -25,7 +25,7 @@ const press = async (at: VueWrapper, name: string): Promise<void> =>
     .findAll("button")
     .find((one) => one.text() === name)!
     .trigger("click");
-const lines = (at: VueWrapper): string[] => at.findAll("li").map((line) => line.text());
+const lines = (at: VueWrapper): string[] => at.findAll(".nb-code:not(.invisible) li").map((line) => line.text());
 const shown = (at: VueWrapper): [string[], string?] => [lines(at), at.get("[role=region]").attributes("aria-label")];
 
 describe("what a machine is sent", () => {
@@ -86,6 +86,45 @@ describe("what a machine is sent", () => {
     await at.get("select").setValue(0);
     await flushPromises();
     expect([at.find("[role=alert]").exists(), lines(at)]).toEqual([false, ["#!ipxe", "boot"]]);
+  });
+
+  it("never stands under the name of another one, however long that one’s takes", async () => {
+    const answers = new Map<number, PromiseWithResolvers<Sent>>();
+    const at = await open(
+      (id) => {
+        if (id === 7) return Promise.resolve({ script: file("# for 7\n"), answers: null });
+        answers.set(id, Promise.withResolvers());
+        return answers.get(id)!.promise;
+      },
+      [
+        { id: 7, name: "web01" },
+        { id: 9, name: "web02" },
+      ],
+    );
+    const pick = async (id: number): Promise<void> => {
+      await at.get("select").setValue(id);
+      await flushPromises();
+    };
+    const copies = (): boolean =>
+      at.findAll("button").some((one) => one.text() === "Copy" && !("disabled" in one.attributes()));
+    expect([lines(at), copies()]).toEqual([["# for 7"], true]);
+
+    await pick(9);
+    expect([at.find("dialog").exists(), lines(at), copies(), at.get("p[role=status]").text()]).toEqual([
+      true,
+      [],
+      false,
+      "Filling it in",
+    ]);
+    answers.get(9)!.reject(new ApiError(422, UPCASE));
+    await flushPromises();
+    expect([at.get("[role=alert]").text(), copies()]).toEqual([UPCASE, false]);
+
+    await pick(0);
+    expect([at.find("[role=alert]").exists(), lines(at), copies()]).toEqual([false, [], false]);
+    answers.get(0)!.resolve({ script: file("# for 0\n"), answers: null });
+    await flushPromises();
+    expect([lines(at), copies()]).toEqual([["# for 0"], true]);
   });
 
   it("is not opened while Netboot does not answer, which the page says", async () => {

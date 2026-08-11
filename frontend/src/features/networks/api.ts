@@ -16,7 +16,7 @@ export type NetworkInFull = Network<Holder>;
 
 export const getNetworks = (): Promise<Network[]> =>
   call<{ items: Network[] }>("GET", "/networks").then((list) => list.items);
-export const getNetwork = (id: string): Promise<NetworkInFull> => call("GET", `/networks/${id}`);
+export const getNetwork = (id: number | string): Promise<NetworkInFull> => call("GET", `/networks/${id}`);
 
 export type NetworkRequest = Partial<NetworkSettings>;
 export const addNetwork = (wanted: NetworkRequest): Promise<NetworkSettings> => call("POST", "/networks", wanted);

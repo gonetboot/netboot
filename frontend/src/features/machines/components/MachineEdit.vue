@@ -18,15 +18,15 @@ import PageHero from "@/components/PageHero.vue";
 import SelectField from "@/components/SelectField.vue";
 import { useDraft } from "@/composables/useDraft";
 import type { Load } from "@/composables/useLoad";
-import { changeMachine, STAGES, type Fleet, type MachineInFull } from "@/features/machines/api";
+import { changeMachine, getMachine, STAGES, type Fleet, type MachineInFull } from "@/features/machines/api";
 import EditCards from "@/features/machines/components/EditCards.vue";
 import ForWindows from "@/features/machines/components/ForWindows.vue";
 import GroupField from "@/features/machines/components/GroupField.vue";
-import { draftOf, filledIn, requestOf, stillWrong, type MachineDraft } from "@/features/machines/draft";
+import { draftOf, filledIn, mergeCards, requestOf, stillWrong, type MachineDraft } from "@/features/machines/draft";
 import { nameTaken } from "@/features/machines/taken";
 import { asTheirGroups } from "@/features/machines/words";
 import { slug } from "@/utils/slug";
-import { diskNames, WINDOWS_NAMES } from "@/utils/values";
+import { diskNames, mergeVariables, WINDOWS_NAMES } from "@/utils/values";
 import { capital, inWords } from "@/utils/words";
 
 const props = defineProps<{
@@ -36,26 +36,30 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: [] }>();
 const machine = computed(() => props.of.machine);
 
+const sent = shallowRef<MachineDraft>();
 const form = useDraft(
   () => draftOf(machine.value),
   async (changes) => {
+    sent.value = JSON.parse(JSON.stringify(draft.value)) as MachineDraft;
     const saved = await changeMachine(machine.value.id, requestOf(changes));
     emit("changed");
     return draftOf(saved);
+  },
+  {
+    read: async () => draftOf(await getMachine(machine.value.id)),
+    merge: { variables: mergeVariables, interfaces: mergeCards },
   },
 );
 const { draft, fields } = form;
 
 // ---- what is wrong with it
 
-const sent = shallowRef<MachineDraft>();
 const wrong = computed(() => (sent.value ? stillWrong(fields.value, sent.value, draft.value) : {}));
 const howMany = computed(() => Object.keys(wrong.value).length);
 
 // An interface that was added and never filled in is none.
 function first(): Promise<boolean> {
   draft.value.interfaces = filledIn(draft.value.interfaces);
-  sent.value = JSON.parse(JSON.stringify(draft.value)) as MachineDraft;
   return Promise.resolve(true);
 }
 

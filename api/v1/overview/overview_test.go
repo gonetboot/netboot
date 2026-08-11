@@ -101,7 +101,8 @@ func TestHowManyThereAreAndWhatRuns(t *testing.T) {
 	t.Parallel()
 	folder := t.TempDir()
 	server := apptest.Start(t, func(c *config.Config) { c.Addr, c.DataDir = "10.20.0.5:8080", folder })
-	viewer := server.As(models.RoleViewer)
+	ivo := server.Somebody(models.RoleViewer)
+	viewer := server.SignedIn(ivo)
 	// One bootloader is here, one is empty, and one is only for Windows, which is not counted.
 	for name, code := range map[string]string{"snponly.efi": "code", "undionly.kpxe": "", "wimboot": "code"} {
 		file := filepath.Join(folder, "media", "ipxe", name)
@@ -118,11 +119,27 @@ func TestHowManyThereAreAndWhatRuns(t *testing.T) {
 	off := body{"status": "off", "ports": list{}, "why": ""}
 	got := apptest.Read[body](viewer.Survive("GET", "/api/v1/status", nil).Is(200))
 	check.Equal(t, "with nothing started", got, body{
+		"me":     body{"id": float64(ivo.ID), "role": "viewer"},
 		"counts": body{"machines": 1.0, "groups": 0.0, "networks": 1.0, "boot_entries": 0.0, "media": 1.0, "templates": 0.0},
 		"http":   body{"status": "listening", "ports": list{8080.0}, "why": ""}, "tftp": off,
 		"dhcp":        body{"status": "off", "ports": list{}, "why": "", "mode": "off", "addresses": 0.0, "in_use": 0.0},
 		"bootloaders": body{"all": 5.0, "missing": 4.0},
 	})
+}
+
+// A page that is open goes by this to find out that it is somebody else's by now.
+func TestTheStatusSaysWhoAsks(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	owen := server.Somebody(models.RoleOperator)
+	browser := server.SignedIn(owen)
+	asks := func(client *apptest.Client) any {
+		return apptest.Read[body](client.Get("/api/v1/status").Is(200))["me"]
+	}
+	check.Equal(t, "whoever is signed in", asks(browser), any(body{"id": float64(owen.ID), "role": "operator"}))
+	check.OK(t, server.DB.Model(owen).Update("role", models.RoleViewer).Error)
+	check.Equal(t, "once they may do less", asks(browser), any(body{"id": float64(owen.ID), "role": "viewer"}))
+	check.Equal(t, "with a token that may do less than its owner", asks(server.Script(models.RoleViewer)).(body)["role"], any("viewer"))
 }
 
 // They listen where only this computer can ask, on whatever ports are free.

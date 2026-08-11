@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { machineOf } from "@/__tests__/fleet";
-import { refuse, signedIn, type Answer } from "@/__tests__/server";
+import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
 import type { Machine } from "@/api/types";
 import type { EntryInFull, EntryRequest } from "@/features/entries/api";
 import { useToastsStore } from "@/stores/toasts";
@@ -258,8 +258,7 @@ describe("one boot entry", () => {
       initrds: ["/a", "/b"],
       variables: { disk_type: "nvme", filesystem: "ext4" },
     };
-    const saved = { ...DEBIAN, ...changes, template: null };
-    page.server.answers["PATCH /boot-entries/2"] = page.server.answers[`${ALL}/2`] = saved;
+    saves(page.server, "/boot-entries/2", { ...DEBIAN, ...changes, template: null });
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /boot-entries/2", { ...changes, template_id: null });
     expect([bar(page), said()]).toEqual(["", [["Saved."]]]);
@@ -382,12 +381,11 @@ describe("one boot entry", () => {
         "Windows Server 2025 Standard (Server Core)",
         "These two are in the image. Server Core has no desktop.",
       ]);
-      const saved = { ...COMPLETE, variables: { windows_image: "ServerStandard" } };
-      page.server.answers["PATCH /boot-entries/7"] = saved;
-      page.server.answers[`${ALL}/7`] = saved;
+      const variables = { windows_image: "ServerStandard" };
+      saves(page.server, "/boot-entries/7", { ...COMPLETE, variables });
       await choose(page, "Edition to install", "Windows Server 2025 Standard (Desktop Experience)");
       await page.press("Save");
-      expect(page.server.asked).toHaveBeenCalledWith("PATCH /boot-entries/7", { variables: saved.variables });
+      expect(page.server.asked).toHaveBeenCalledWith("PATCH /boot-entries/7", { variables });
       expect(chosen(page)).toBe("Windows Server 2025 Standard (Desktop Experience)");
     });
 
@@ -417,6 +415,17 @@ describe("one boot entry", () => {
     });
   });
 
+  it("keeps the file that somebody else has replaced, when another one is saved", async () => {
+    const page = await open("/boot-entries/7");
+    await page.app.findAll("main .nb-pairs-long textarea")[0]!.setValue("/media/win/bootmgr.exe");
+    const files = { ...WINDOWS.files, bcd: "/media/win/bcd-2", "boot.sdi": "/media/win/boot.sdi" };
+    page.server.answers[`${ALL}/7`] = { ...WINDOWS, files };
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenLastCalledWith("PATCH /boot-entries/7", {
+      files: { ...files, bootmgr: "/media/win/bootmgr.exe", "boot.wim": "" },
+    });
+  });
+
   it("has nothing to tell an answer file while there is none", async () => {
     const page = await open("/boot-entries/5");
     expect(labels(page, "main").slice(-1)).toEqual(["Answer file"]);
@@ -425,16 +434,14 @@ describe("one boot entry", () => {
   });
 
   it("can be a script, which is filled in with variables but asks for no disk", async () => {
-    const page = await open("/boot-entries/8", {
-      "PATCH /boot-entries/8": (body: unknown) => ({ ...FIRMWARE, ...(body as object) }),
-    });
+    const page = await open("/boot-entries/8");
     expect(plain(page.app.get(".nb-hero p").text())).toBe("A script of its own, for x86_64. Nobody boots it yet.");
     expect(page.app.text()).toContain("What is in {{ }} is filled in for each machine.");
     await page.press("Add one");
     await page.app.get("main fieldset input").setValue("channel");
     await page.app.get("main fieldset textarea").setValue("stable");
     const variables = { channel: "stable" };
-    page.server.answers[`${ALL}/8`] = { ...FIRMWARE, variables };
+    saves(page.server, "/boot-entries/8", { ...FIRMWARE, variables });
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /boot-entries/8", { variables });
     expect(labels(page, "main").slice(-2)).toEqual(["Answer file", "Variables"]);
@@ -627,13 +634,13 @@ describe("what else can be done with a boot entry", () => {
   });
 
   it("is another icon, which is saved with the rest", async () => {
-    const page = await open("/boot-entries/8", { "PATCH /boot-entries/8": { ...FIRMWARE, icon: "shell" } });
+    const page = await open("/boot-entries/8");
     await more(page, "Choose another icon…");
     await page.app.get("dialog input[value=shell]").setValue();
     await page.press("Done");
     expect(page.app.find(".nb-hero .nb-of-shell").exists()).toBe(true);
     expect(bar(page)).toBe("You changed 1 thing");
-    page.server.answers[`${ALL}/8`] = { ...FIRMWARE, icon: "shell" };
+    saves(page.server, "/boot-entries/8", { ...FIRMWARE, icon: "shell" });
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /boot-entries/8", { icon: "shell" });
     await more(page, "Choose another icon…");

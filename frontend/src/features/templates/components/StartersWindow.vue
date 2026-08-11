@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef } from "vue";
+import { computed, onMounted } from "vue";
 
 import BaseNote from "@/components/BaseNote.vue";
 import BaseWindow from "@/components/BaseWindow.vue";
@@ -15,7 +15,6 @@ import { some } from "@/utils/words";
 const emit = defineEmits<{ close: []; changed: [] }>();
 
 const toasts = useToastsStore();
-const view = useTemplateRef("view");
 
 const starters = useLoad(getStarters);
 onMounted(starters.load);
@@ -25,7 +24,6 @@ const { run, busy, error } = useAction(async (act: () => Promise<unknown>, said:
   await starters.load();
   toasts.done(said);
   emit("changed");
-  view.value?.focus(); // the button that was pressed is gone
 });
 const replace = ({ id, name, format }: Starter): Promise<boolean> =>
   run(
@@ -55,7 +53,6 @@ const pieces = computed(() => {
   <!-- It opens once there is something to read, or it would grow under the eyes of whoever opened it. -->
   <BaseWindow
     v-if="starters.data.value || starters.error.value"
-    ref="view"
     class="nb-window-xl"
     title="Starter files"
     lead="One for each installer, onto one disk, using the whole of it. A new version of Netboot updates the ones nobody has changed, and leaves yours alone."

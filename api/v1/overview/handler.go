@@ -46,11 +46,19 @@ func NewHandler(all *overview.Service, nets *networks.Service, boot *networkboot
 }
 
 type status struct {
+	Me          me          `json:"me"`
 	Counts      counts      `json:"counts"`
 	HTTP        service     `json:"http"`
 	TFTP        service     `json:"tftp"`
 	DHCP        dhcp        `json:"dhcp"`
 	Bootloaders bootloaders `json:"bootloaders"`
+}
+
+// me is who asks. By that a page finds out that somebody else has signed in in another tab of the
+// browser, or that they may do more by now, or less.
+type me struct {
+	ID   uint64      `json:"id"`
+	Role models.Role `json:"role"`
 }
 
 type counts struct {

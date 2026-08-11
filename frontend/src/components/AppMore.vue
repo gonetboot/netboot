@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { computed, ref } from "vue";
 
 import AppAlarm from "@/components/AppAlarm.vue";
 import BasePicture from "@/components/BasePicture.vue";
@@ -26,18 +26,13 @@ const { signOut, leaving } = useSignOut();
 const { here, inSettings, menu, settings } = useMenu();
 
 const showsSettings = ref(inSettings.value);
-const window = useTemplateRef("window");
-async function turn(): Promise<void> {
-  showsSettings.value = !showsSettings.value;
-  await nextTick();
-  window.value?.focus(); // what was pressed is gone, and the keyboard would be with it
-}
+const turn = (): void => void (showsSettings.value = !showsSettings.value);
 
 const rest = computed(() => menu.value.flatMap((group) => group.parts).filter((part) => !DOCK.includes(part.to)));
 </script>
 
 <template>
-  <BaseWindow ref="window" :title="showsSettings ? 'Settings' : 'More'" @close="$emit('close')">
+  <BaseWindow :title="showsSettings ? 'Settings' : 'More'" @close="$emit('close')">
     <AppAlarm v-for="alarm in status.alarms" :key="alarm.to" :alarm="alarm" @click="$emit('close')" />
     <nav v-if="showsSettings" class="nb-more" aria-label="Settings">
       <template v-for="group in settings" :key="group.title">

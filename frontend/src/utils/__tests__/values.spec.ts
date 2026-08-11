@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { same } from "@/utils/same";
-import { diskNames, toRead, withValue, wrongWith } from "@/utils/values";
+import { diskNames, mergeVariables, toRead, withValue, wrongWith, type Values } from "@/utils/values";
 
 describe("names and what each is", () => {
   it("hold the same whichever of them comes first", () => {
@@ -31,6 +31,29 @@ describe("names and what each is", () => {
       ["disk", "disk_type"],
       ["windows_disk", "disk_type"],
     ]);
+  });
+
+  it.each<[string, Values, Values, Values]>([
+    [
+      "is the one that was chosen here, whichever variable says it",
+      { disk_type: "scsi", packages: "htop" },
+      { disk: "/dev/sdb", packages: "htop vim" },
+      { disk_type: "scsi", packages: "htop vim" },
+    ],
+    [
+      "is the one that was named here, though it is another one there",
+      { disk: "/dev/sda", packages: "htop" },
+      { disk_type: "scsi", packages: "htop" },
+      { disk: "/dev/sda", packages: "htop" },
+    ],
+    [
+      "is as it is saved where nobody chose another one here",
+      { disk_type: "nvme", packages: "vim" },
+      { windows_disk: "1", packages: "htop" },
+      { windows_disk: "1", packages: "vim" },
+    ],
+  ])("have one disk to install onto, which %s", (_, written, now, merged) => {
+    expect(mergeVariables({ disk_type: "nvme", packages: "htop" }, written, now)).toEqual(merged);
   });
 
   it("are read by name, and of the secret ones there is only that", () => {

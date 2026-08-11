@@ -18,24 +18,29 @@ const ask = (): Promise<boolean> => new Promise((resolve) => (answer.value = res
 
 // It is asked by the router and not by the route, which is only asked when another one takes over: from one machine to
 // another it is the same route.
-const stopAsking = router.beforeEach((to, from) => {
+let leaves = false; // they have said so, and the router is on its way
+const stopAsking = router.beforeEach(async (to, from) => {
   if (!props.unsaved || to.path === from.path || !session.me) return true;
-  return ask();
+  return (leaves = await ask());
 });
+const stopWaiting = router.afterEach(() => void (leaves = false));
 const stopKeeping = useUnsavedStore().keep({ is: () => props.unsaved, ask });
-function leave(leaves: boolean): void {
+function say(leaves: boolean): void {
   answer.value?.(leaves);
   answer.value = null;
 }
 
-// Closing the tab is asked about by the browser itself, in its own words.
+// Closing the tab is asked about by the browser itself, in its own words. The router can have it load the page that they
+// go to (router/scripts.ts), and they are not asked twice about that.
 function closing(event: BeforeUnloadEvent): void {
-  if (props.unsaved) event.preventDefault();
+  if (props.unsaved && !leaves) event.preventDefault();
+  leaves = false;
 }
 onMounted(() => window.addEventListener("beforeunload", closing));
 onBeforeUnmount(() => {
   window.removeEventListener("beforeunload", closing);
   stopAsking();
+  stopWaiting();
   stopKeeping();
 });
 </script>
@@ -47,8 +52,8 @@ onBeforeUnmount(() => {
     act="Leave"
     danger
     :will="will"
-    @act="leave(true)"
-    @close="leave(false)"
+    @act="say(true)"
+    @close="say(false)"
   >
     <template #picture><slot name="picture" /></template>
     <slot />

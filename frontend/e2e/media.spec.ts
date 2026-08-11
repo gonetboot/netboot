@@ -62,6 +62,7 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
   await window.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("Alpine Linux 3.24 is removed.")).toBeVisible();
   await expect(tile).toHaveCount(0);
+  await expect(page.getByRole("main"), "what had the focus is gone").toBeFocused();
   const gone = await Promise.all([machine.get(kernel), page.request.get(`/api/v1/boot-entries/${entry}`)]);
   expect(gone.map((answer) => answer.status())).toEqual([404, 404]);
 });

@@ -28,7 +28,11 @@ export const useUnsavedStore = defineStore("unsaved", () => {
     return !page.value?.is() || page.value.ask();
   }
 
-  return { any, keep, mayLeave };
+  // stays says whether the page has to be left as it is, where nobody is asked: something on it is not saved, or a window is
+  // open. That can have something in it too, such as a token, which is shown only once.
+  const stays = (): boolean => any.value || document.querySelector("dialog[open]") !== null;
+
+  return { any, keep, mayLeave, stays };
 });
 
 if (import.meta.hot) {

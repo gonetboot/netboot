@@ -4,7 +4,7 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 
-import { openApp, settled } from "@/__tests__/app";
+import { gone, openApp, settled } from "@/__tests__/app";
 import { NOBODY, refuse, signedIn } from "@/__tests__/server";
 import { call } from "@/api/http";
 import { usePageTitle } from "@/composables/usePageTitle";
@@ -86,6 +86,22 @@ describe("a server that cannot say who is there", () => {
       await settled();
       expect(page.app.get("h1").text()).toBe("There is nothing here");
       expect(page.app.find(".nb-side").exists()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leads to the page that was asked for, though the script of that did not come either", async () => {
+    vi.useFakeTimers();
+    try {
+      const script = gone("groups");
+      const page = await openApp("/groups?q=web", {});
+      expect(page.app.get("h1").text()).toBe("Netboot does not answer");
+      script.mockReset();
+      Object.assign(page.server.answers, { ...HEALTH, "GET /auth": signedIn(), "GET /groups": { items: [] } });
+      await vi.advanceTimersByTimeAsync(1000);
+      await settled();
+      expect([page.at(), page.app.get("h1").text()]).toEqual(["/groups?q=web", "Groups"]);
     } finally {
       vi.useRealTimers();
     }

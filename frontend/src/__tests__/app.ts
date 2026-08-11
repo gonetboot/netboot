@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { vi } from "vitest";
+import { getActivePinia } from "pinia";
+import { vi, type Mock } from "vitest";
 import { createMemoryHistory, type Router } from "vue-router";
 
 import { serve, STATUS, type Answer, type Server } from "@/__tests__/server";
 import App from "@/App.vue";
 import { makeRouter } from "@/router";
+import { routes } from "@/router/routes";
 
 export interface Opened {
   app: VueWrapper;
   router: Router;
   server: Server;
   at: () => string; // the address
+  loaded: string[]; // those that the browser was told to load, as if somebody had typed them in
   field: (label: string) => HTMLInputElement;
   fill: (label: string, words: string) => Promise<void>; // and goes on from the field
   press: (button: string) => Promise<void>; // and waits for what comes of it
@@ -27,12 +30,22 @@ export async function settled(): Promise<void> {
   if (vi.isFakeTimers()) vi.advanceTimersByTime(1);
 }
 
+// gone has the script of a page not come, as after an update, when the server has another name for it than this tab.
+export function gone(name: string): Mock {
+  vi.spyOn(console, "error").mockImplementation(() => undefined); // which is told
+  const route = routes.find((one) => one.name === name) as { component: () => Promise<unknown> };
+  return vi.spyOn(route, "component").mockRejectedValue(new TypeError("Failed to fetch dynamically imported module"));
+}
+
 // openApp opens the whole of it at an address, as a browser does, with a server that gives these answers.
 export async function openApp(address: string, answers: Record<string, Answer>): Promise<Opened> {
   const server = serve({ "GET /status": STATUS, ...answers });
-  const router = makeRouter(createMemoryHistory());
-  await router.push(address);
-  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body });
+  const history = createMemoryHistory();
+  history.replace(address);
+  const loaded: string[] = [];
+  const router = makeRouter(history, (one) => void loaded.push(one)); // which goes there as it is put in
+  const app = mount(App, { global: { plugins: [getActivePinia()!, router] }, attachTo: document.body });
+  await router.isReady().catch(() => undefined); // it is not when there is no such page to be had
   await settled();
 
   function field(label: string): HTMLInputElement {
@@ -54,10 +67,12 @@ export async function openApp(address: string, answers: Record<string, Answer>):
   async function press(button: string): Promise<void> {
     const found = app.findAll("button").find((one) => one.text() === button);
     if (!found) throw new Error(`there is no button ${button} in: ${app.text()}`);
-    // A button of a form sends it, which jsdom only does for a real click.
-    (found.element as HTMLButtonElement).click();
+    // A button of a form sends it, which jsdom only does for a real click. It does not put the keyboard on what is pressed.
+    const pressed = found.element as HTMLButtonElement;
+    pressed.focus();
+    pressed.click();
     await settled();
   }
 
-  return { app, router, server, at: () => router.currentRoute.value.fullPath, field, fill, press };
+  return { app, router, server, at: () => router.currentRoute.value.fullPath, loaded, field, fill, press };
 }

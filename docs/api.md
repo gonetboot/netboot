@@ -372,7 +372,7 @@ nothing is written over what somebody else has saved meanwhile: that is a `confl
 | `GET /auth/me` | viewer | Who a token is of, and what it may do |
 | `POST /auth/sign-out` | viewer | Nothing, for a token: it stays until it is revoked |
 | `GET /overview` | viewer | What installs now, who needs somebody, and the machines in their groups |
-| `GET /status` | viewer | How many there are of everything, and whether TFTP and DHCP run |
+| `GET /status` | viewer | How many there are of everything, whether TFTP and DHCP run, and who asks |
 | `GET /search` | viewer | What has `?q=` in its name, and machines that have it in a MAC or an address: how many, and the first five of each |
 | `GET /events` | viewer | What happened, the newest first: to `?machine_id=`, to those in `?group_id=`, or of a `?kind=`. There are 50 at a time, or `?limit=` up to 500, and `next` is the `?before=` that goes on from there |
 | `GET /installs/days` | viewer | How many installs ended on each of the last 30 days, with `?time_zone=Europe/Berlin` |

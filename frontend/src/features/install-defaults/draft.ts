@@ -26,12 +26,12 @@ export function draftOf(all: Values): Defaults {
 
 // requestOf is what is to be something else than it was. Somebody may have changed another one meanwhile, so nothing is
 // said of those that were left alone.
-export function requestOf({ others, ...own }: Partial<Defaults>, was: Values): Record<string, string | null> {
+export function requestOf({ others, ...own }: Partial<Defaults>, was: Defaults): Record<string, string | null> {
   const changes: Record<string, string | null> = {};
   for (const [name, value] of Object.entries(own)) changes[name] = value || null;
   if (!others) return changes;
-  for (const name of Object.keys(draftOf(was).others)) if (!Object.hasOwn(others, name)) changes[name] = null;
-  for (const [name, value] of Object.entries(others)) if (was[name] !== value) changes[name] = value;
+  for (const name of Object.keys(was.others)) if (!Object.hasOwn(others, name)) changes[name] = null;
+  for (const [name, value] of Object.entries(others)) if (was.others[name] !== value) changes[name] = value;
   return changes;
 }
 

@@ -49,22 +49,10 @@ const { shown, atOnce } = useStill(
 const machine = computed(() => shown.value.machine);
 const state = computed(() => machine.value.state);
 
-// What was pressed can go with how the machine was doing, and then the keyboard goes on from the page.
-let pressed = false;
 function changed(): void {
-  pressed = true;
   atOnce();
   emit("changed");
 }
-watch(
-  shown,
-  () => {
-    if (pressed && document.activeElement === document.body)
-      document.getElementById("main")?.focus({ preventScroll: true });
-    pressed = false;
-  },
-  { flush: "post" },
-);
 
 const story = computed(() => storyIn(machine.value, machine.value.group, now.value));
 const primary = computed(() => machine.value.interfaces.find((card) => card.primary));

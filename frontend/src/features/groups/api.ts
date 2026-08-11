@@ -24,7 +24,7 @@ export interface GroupInFull extends Group {
 }
 
 export const getGroups = (): Promise<Group[]> => call<{ items: Group[] }>("GET", "/groups").then(({ items }) => items);
-export const getGroup = (id: string): Promise<GroupInFull> => call("GET", `/groups/${id}`);
+export const getGroup = (id: number | string): Promise<GroupInFull> => call("GET", `/groups/${id}`);
 
 // What is left out stays as it is, and is empty in a new one.
 export interface GroupRequest {

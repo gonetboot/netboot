@@ -28,14 +28,17 @@ window.matchMedia = (query: string): MediaQueryList =>
 window.scrollTo = () => undefined;
 Element.prototype.scrollIntoView = () => undefined;
 
-// It has windows, and does not know how one opens.
+// It has windows, and does not know how one opens, nor that the keyboard goes back to where it was.
+const before = new WeakMap<HTMLDialogElement, Element | null>();
 HTMLDialogElement.prototype.showModal = function () {
+  before.set(this, document.activeElement);
   this.setAttribute("open", "");
   this.querySelector<HTMLElement>("[autofocus]")?.focus();
 };
 HTMLDialogElement.prototype.close = function () {
   if (!this.open) return;
   this.removeAttribute("open");
+  (before.get(this) as HTMLElement | null | undefined)?.focus();
   // A browser says so a moment later, when what drew the window may be gone already.
   queueMicrotask(() => this.dispatchEvent(new Event("close")));
 };

@@ -254,6 +254,7 @@ describe("a system that did not get here", () => {
     expect(page.server.asked).toHaveBeenCalledWith("DELETE /media/1");
     expect(said()).toEqual([["Debian 13 is removed."]]);
     expect(opened(page)).toBe(false);
+    expect(document.activeElement?.id, "its button is gone").toBe("main");
   });
 });
 
@@ -307,6 +308,7 @@ describe("removing a system", () => {
     await page.press("Remove");
     expect(said()).toEqual([["Memtest86+ 7 is removed."]]);
     expect(opened(page)).toBe(false);
+    expect(document.activeElement?.id, "its tile is gone").toBe("main");
     expect(page.app.findAll("main .nb-system")).toHaveLength(1);
   });
 

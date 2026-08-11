@@ -205,6 +205,9 @@ describe("the sessions", () => {
     await page.press("Sign it out");
     expect(page.app.get("dialog [role=alert]").text()).toBe("The database does not answer.");
     await page.press("Cancel");
+    expect(document.activeElement?.textContent.trim(), "the keyboard is where it was").toBe(
+      "Sign out…Chrome on Windows",
+    );
     await page.press("Sign out…Chrome on Windows");
     expect(page.app.find("dialog [role=alert]").exists()).toBe(false);
     page.server.answers["DELETE /sessions/3"] = undefined;
@@ -213,6 +216,7 @@ describe("the sessions", () => {
     expect(page.app.find("dialog").exists()).toBe(false);
     expect(rows(page)).toHaveLength(2);
     expect(said()).toEqual(["Chrome on Windows is signed out."]);
+    expect(document.activeElement?.id, "its button is gone").toBe("main");
   });
 
   it("end all at once but this one", async () => {
@@ -229,6 +233,7 @@ describe("the sessions", () => {
     expect(rows(page)).toHaveLength(1);
     expect(page.app.text()).not.toContain("Sign out everywhere else");
     expect(page.app.text()).not.toContain("One you do not know?");
+    expect(document.activeElement?.id, "the button is gone").toBe("main");
   });
 
   it("lead to another password for whoever finds one they do not know", async () => {
@@ -277,6 +282,7 @@ describe("the API tokens", () => {
     expect(page.app.find("dialog").exists()).toBe(false);
     expect(rows(page)[1]).toBe("Provisioning pipelineRevoked Dec 23nba_1Kq2…, last used 4 min ago");
     expect(said()).toEqual(["Provisioning pipeline is revoked."]);
+    expect(document.activeElement?.id, "its button is gone").toBe("main");
   });
 });
 

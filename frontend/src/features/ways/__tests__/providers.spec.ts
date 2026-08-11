@@ -4,7 +4,7 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Opened } from "@/__tests__/app";
-import { refuse } from "@/__tests__/server";
+import { refuse, saves } from "@/__tests__/server";
 import type { Tried } from "@/features/ways/api";
 import {
   failing,
@@ -33,7 +33,6 @@ const buttons = (page: Opened): string[] => texts(page, "button");
 
 describe("OpenID Connect", () => {
   const OIDC = sent("oidc");
-  const ASK = `GET ${pathOf("oidc")}`;
   const CHANGE = `PATCH ${pathOf("oidc")}`;
   const TRY = `POST ${pathOf("oidc")}/try`;
 
@@ -50,7 +49,7 @@ describe("OpenID Connect", () => {
     await page.fill("Client secret", "s3cret");
     await page.fill("What the button says", "Sign in with Example ID");
     expect(button(page), "and is seen as it will be").toBe("Sign in with Example ID");
-    page.server.answers[ASK] = page.server.answers[CHANGE] = OIDC;
+    saves(page.server, pathOf("oidc"), OIDC);
     await page.press("Save");
     expect(changesOf(page, CHANGE)).toEqual({
       oidc_enabled: "true",
@@ -205,12 +204,10 @@ describe("SAML", () => {
     expect(page.app.find(".nb-save").exists(), "so nothing is changed").toBe(false);
     await card(page, "Pasted here");
     expect(page.field("Metadata").value).toBe("<EntityDescriptor/>");
-    page.server.answers[ASK] = page.server.answers[CHANGE] = sent("saml", {
-      saml_metadata_url: "",
-      saml_metadata_xml: "<EntityDescriptor/>",
-    });
+    const pasted = { saml_metadata_url: "", saml_metadata_xml: "<EntityDescriptor/>" };
+    saves(page.server, pathOf("saml"), sent("saml", pasted));
     await page.press("Save");
-    expect(changesOf(page, CHANGE)).toEqual({ saml_metadata_url: "", saml_metadata_xml: "<EntityDescriptor/>" });
+    expect(changesOf(page, CHANGE)).toEqual(pasted);
     expect(page.field("Metadata").value).toBe("<EntityDescriptor/>");
   });
 

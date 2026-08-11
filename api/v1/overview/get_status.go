@@ -16,13 +16,14 @@ package overview
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/listeners"
 	"github.com/gonetboot/netboot/services/settings"
 )
 
-// GetStatus is how many there are of everything, and whether what machines need of this
-// server runs. HTTP does, or nobody would have this answer.
+// GetStatus is how many there are of everything, whether what machines need of this server
+// runs, and who asks. HTTP does, or nobody would have this answer.
 func (h *Handler) GetStatus(c *gin.Context) {
 	ctx := c.Request.Context()
 	n, err := h.overview.Counts(ctx)
@@ -30,8 +31,10 @@ func (h *Handler) GetStatus(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
+	who := middlewares.Caller(c)
 	tftp, dhcpd := h.boot.Running()
 	body := status{
+		Me:     me{ID: who.User.ID, Role: who.Role},
 		Counts: counts(*n),
 		HTTP:   service{Status: listeners.Listening, Ports: []int{h.port}},
 		TFTP:   newService(tftp),

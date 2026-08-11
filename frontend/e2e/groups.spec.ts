@@ -84,6 +84,27 @@ test("a group is added, told what its machines boot, switched off and deleted", 
   await expect(page.getByRole("link", { name: "Front ends" })).toHaveCount(0);
 });
 
+test("what two people save of a group at the same time is all there", async ({ page }) => {
+  const made = await page.request.post("/api/v1/groups", {
+    data: { name: "Load balancers", variables: { disk: "/dev/sda", packages: "htop" } },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const { id } = (await made.json()) as { id: number };
+  const at = `/api/v1/groups/${id}`;
+
+  await page.goto(`/groups/${id}`);
+  await page.getByLabel("Value of packages").fill("htop haproxy");
+  const theirs = { disk: "/dev/nvme0n1", packages: "htop" };
+  await expect(await page.request.patch(at, { data: { description: "In rack 4", variables: theirs } })).toBeOK();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  const saved = (await (await page.request.get(at)).json()) as Record<string, unknown>;
+  expect(saved).toMatchObject({ description: "In rack 4", variables: { ...theirs, packages: "htop haproxy" } });
+  await expect(page.getByLabel("Which disk")).toHaveValue("/dev/nvme0n1");
+  await expect(page.getByLabel("Description")).toHaveValue("In rack 4");
+});
+
 test("a viewer reads a group on a phone, all but its secrets, and can do nothing with it", async ({ page, people }) => {
   const made = await page.request.post("/api/v1/groups", {
     data: {

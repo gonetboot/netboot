@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { machineOf } from "@/__tests__/fleet";
-import { refuse, signedIn, type Answer } from "@/__tests__/server";
+import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
 import type { Address, AddressKind, Machine, Network } from "@/api/types";
 import type { Holder, NetworkInFull } from "@/features/networks/api";
 import { useToastsStore } from "@/stores/toasts";
@@ -348,7 +348,7 @@ describe("what a network is", () => {
     const { addresses, ...before } = SERVERS;
     const words = { gateway: "10.20.0.254", domain: "lab.example.net", comment: "", range_from: "", range_to: "" };
     const after = { ...before, ...words, name: "Production", name_servers: [], mtu: 1400 };
-    const page = await open("/networks/1", { "PATCH /networks/1": after });
+    const page = await open("/networks/1");
     expect(bar(page)).toBe("");
     await page.fill("Name", " Production");
     await page.fill("Comment", "");
@@ -358,7 +358,7 @@ describe("what a network is", () => {
     await page.fill("MTU", " 1400");
     await giveOut(page);
     expect(bar(page)).toBe("You changed 7 things");
-    page.server.answers["GET /networks/1"] = { ...after, addresses };
+    saves(page.server, "/networks/1", { ...after, addresses });
     await page.press("Save");
     const sent = { ...words, name: " Production", name_servers: [], mtu: 1400 };
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /networks/1", sent);

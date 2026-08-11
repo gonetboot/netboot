@@ -354,6 +354,33 @@ describe("the preview", () => {
     expect(page.server.asked).toHaveBeenLastCalledWith(PREVIEW, { changes });
   });
 
+  it("never stands under the name of another machine, however long that one’s takes", async () => {
+    const page = await show(filled({ text: "network --hostname=ceph01\n" }));
+    // What can be read of it, and whether it can be copied.
+    const now = (): [string, boolean] => [
+      page.app
+        .findAll(".nb-help > :is(.nb-code, p, .alert)")
+        .map((one) => one.text())
+        .join(),
+      page.app.find(".nb-help .nb-sent > button:not([disabled])").exists(),
+    ];
+    const pick = async (id: number): Promise<void> => {
+      await page.app.get("select").setValue(id);
+      await settled();
+    };
+    expect(now()).toEqual(["network --hostname=ceph01", true]);
+    const answer = Promise.withResolvers<Response>();
+    page.server.answers[PREVIEW] = () => answer.promise;
+    await pick(22);
+    expect(now()).toEqual(["Filling it in", false]);
+    answer.resolve(refuse(404, "This machine is not here."));
+    await settled();
+    expect(now()).toEqual(["This machine is not here.", false]);
+    page.server.answers[PREVIEW] = () => new Promise(() => undefined);
+    await pick(0);
+    expect(now()).toEqual(["Filling it in", false]);
+  });
+
   it("follows what is written", async () => {
     const page = await show(filled({ text: "text\n" }));
     await write(page, 1, "# a\n");

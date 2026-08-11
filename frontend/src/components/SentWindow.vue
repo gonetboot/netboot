@@ -20,11 +20,22 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const machine = ref(props.machines?.[0]?.id ?? 0);
-const sent = useLoad(() => props.read(machine.value));
-watch(machine, sent.load);
+const sent = useLoad(async () => {
+  const whose = machine.value;
+  return { ...(await props.read(whose)), whose };
+});
+const opens = ref(false);
 onMounted(async () => {
   await sent.load();
-  if (!sent.data.value && !sent.error.value) emit("close"); // the frame says that Netboot does not answer
+  opens.value = !!sent.data.value || !!sent.error.value;
+  if (!opens.value) emit("close"); // the frame says that Netboot does not answer
+});
+
+// Once another machine is picked, what is there is not for that one. It only keeps the place, out of sight.
+const waits = computed(() => sent.data.value?.whose !== machine.value);
+watch(machine, () => {
+  sent.error.value = "";
+  void sent.load();
 });
 
 type Which = keyof Sent;
@@ -33,7 +44,7 @@ const files: { value: Which; name: string }[] = [
   { value: "script", name: "Boot script" },
   { value: "answers", name: "Answer file" },
 ];
-const file = computed(() => sent.data.value?.[which.value]);
+const file = computed(() => (sent.error.value ? null : sent.data.value?.[which.value]));
 const lead = computed(() => {
   const whose = props.machines ? "the machine’s" : "this machine’s";
   if (which.value === "answers")
@@ -46,27 +57,23 @@ const lead = computed(() => {
 
 <template>
   <!-- It opens once there is something to read, or it would grow under the eyes of whoever opened it. -->
-  <BaseWindow
-    v-if="sent.data.value || sent.error.value"
-    class="nb-window-lg"
-    :title="title"
-    :lead="lead"
-    @close="$emit('close')"
-  >
+  <BaseWindow v-if="opens" class="nb-window-lg" :title="title" :lead="lead" @close="$emit('close')">
     <div class="nb-sent">
       <BaseSegments v-if="sent.data.value?.answers" v-model="which" label="Which file" :segments="files" />
       <select v-if="machines" v-model="machine" class="form-select" aria-label="Written for">
         <option :value="0">Written for an example machine</option>
         <option v-for="one in machines" :key="one.id" :value="one.id">Written for {{ one.name }}</option>
       </select>
-      <CopyButton v-if="file?.text" named :value="file.text" />
+      <CopyButton v-if="file?.text" named :value="waits ? '' : file.text" />
     </div>
     <BaseNote v-if="sent.error.value" tone="danger" role="alert">{{ sent.error.value }}</BaseNote>
-    <BaseNote v-else-if="file?.error" tone="warning">
+    <p v-else-if="waits" class="nb-beside-say nb-ghosts position-absolute" role="status">Filling it in</p>
+    <BaseNote v-if="file?.error" :class="{ invisible: waits }" tone="warning">
       {{ file.error }} A machine is sent to its own disk until that is put right.
     </BaseNote>
     <CodeLines
       v-else-if="file"
+      :class="{ invisible: waits }"
       :text="file.text"
       :label="which === 'script' ? 'Boot script' : 'Answer file'"
       :wrap="which === 'script'"

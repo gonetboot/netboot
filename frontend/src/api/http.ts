@@ -61,13 +61,23 @@ export function onChange(reader: () => void): () => void {
   return () => readers.delete(reader);
 }
 
-function notReached(status: number): ApiError {
+function notReached(): ApiError {
   watchers.forEach((watcher) => watcher(false));
-  return new ApiError(status, NOT_REACHED);
+  return new ApiError(0, NOT_REACHED);
 }
 
-// What a proxy says of a server that is not there. Netboot itself always says why.
-const FROM_A_PROXY = [502, 503, 504];
+// What a proxy in front of Netboot says while it does not find it. One of them says 404 until it knows that Netboot is
+// there again. Netboot itself says everything in JSON.
+const FROM_A_PROXY = [404, 502, 503, 504];
+
+// fromJSON is undefined for what is none.
+function fromJSON(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 // refusal is the error for an answer that is one.
 function refusal(status: number, body: Refused): ApiError {
@@ -82,26 +92,39 @@ function refusal(status: number, body: Refused): ApiError {
   );
 }
 
+// How long the server has for an answer. What is only read is there in a moment, and a page that waits for it shows
+// what is old as if it were so. What is done can take longer: a directory that is tried out has a minute itself. After
+// two the server hangs up.
+const TO_READ_MS = 20_000;
+const TO_DO_MS = 120_000;
+
 // ask makes a request, and gives back what the server answered or throws an ApiError. The session's cookie goes along
-// by itself, because the server is where the page came from. A file is sent as it is, and everything else as JSON.
+// by itself, because the server is where the page came from. A file is sent as it is, for as long as that takes, and
+// everything else as JSON.
 async function ask<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const asJSON = body !== undefined && !(body instanceof Blob);
+  const isFile = body instanceof Blob;
+  const asJSON = body !== undefined && !isFile;
+  const ends = signal ? [signal] : [];
+  if (!isFile) ends.push(AbortSignal.timeout(method === "GET" ? TO_READ_MS : TO_DO_MS));
   let answer: Response;
   try {
     answer = await fetch(url, {
       method,
-      signal,
+      signal: AbortSignal.any(ends),
       headers: asJSON ? { "Content-Type": "application/json" } : {},
       body: asJSON ? JSON.stringify(body) : body,
     });
-  } catch (e) {
-    if (signal?.aborted) throw e;
-    throw notReached(0);
+  } catch {
+    signal?.throwIfAborted();
+    throw notReached();
   }
-  const read: unknown = answer.status === 204 ? undefined : await answer.json().catch(() => null);
-  if (read === null && FROM_A_PROXY.includes(answer.status)) throw notReached(answer.status);
+  const text = await answer.text().catch(() => ""); // one that breaks off says no more than its status
+  signal?.throwIfAborted();
+  const { ok, status } = answer;
+  const read = fromJSON(text);
+  if (read === undefined && status !== 204 && (ok || FROM_A_PROXY.includes(status))) throw notReached();
   watchers.forEach((watcher) => watcher(true));
-  if (!answer.ok) throw refusal(answer.status, (read ?? {}) as Refused);
+  if (!ok) throw refusal(status, (read ?? {}) as Refused);
   if (method !== "GET") readers.forEach((reader) => reader());
   return read as T;
 }

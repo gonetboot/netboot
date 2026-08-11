@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ApiError, call, callForAll, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
 
@@ -59,14 +59,37 @@ describe("call", () => {
     ]);
   });
 
-  it("says that Netboot does not answer when only what stands in front of it does", async () => {
-    vi.stubGlobal("fetch", async () => new Response("<h1>Bad gateway</h1>", { status: 502 }));
-    expect((await failure(call("GET", "/machines"))).message).toBe(NOT_REACHED);
+  it.each([
+    [502, "<h1>Bad gateway</h1>"],
+    [404, "404 page not found\n"], // which one says that does not know yet that Netboot is there again
+    [200, "<!doctype html><title>Sign in to go on</title>"],
+  ])("says that Netboot does not answer when only what stands in front of it does (%i)", async (status, words) => {
+    vi.stubGlobal("fetch", async () => new Response(words, { status }));
+    const seen: boolean[] = [];
+    onTestFinished(onAnswer((answers) => seen.push(answers)));
+    const e = await failure(call("GET", "/machines"));
+    expect([e.status, e.message, seen]).toEqual([0, NOT_REACHED, [false]]);
+  });
+
+  it("knows a refusal of Netboot from that of a proxy", async () => {
+    answer(404, { error: "This machine is not here.", code: "not_found" });
+    const e = await failure(call("GET", "/machines/7"));
+    expect([e.status, e.message]).toEqual([404, "This machine is not here."]);
   });
 
   it("has something to say for an answer that says nothing", async () => {
-    vi.stubGlobal("fetch", async () => new Response("<h1>Not here</h1>", { status: 404 }));
-    expect((await failure(call("GET", "/machines"))).message).toBe("The server answered 404, and did not say why.");
+    vi.stubGlobal("fetch", async () => new Response("<h1>Not for you</h1>", { status: 403 }));
+    expect((await failure(call("GET", "/machines"))).message).toBe("The server answered 403, and did not say why.");
+  });
+
+  it.each([
+    [413, "The server answered 413, and did not say why."],
+    [200, NOT_REACHED],
+  ])("goes by the status of an answer that breaks off (%i)", async (status, says) => {
+    const broken = (): ReadableStream =>
+      new ReadableStream({ start: (body) => body.error(new TypeError("network error")) });
+    vi.stubGlobal("fetch", async () => new Response(broken(), { status }));
+    expect((await failure(call("GET", "/machines"))).message).toBe(says);
   });
 
   it("tells whoever watches whether the server is there, also when it refuses", async () => {
@@ -95,6 +118,20 @@ describe("call", () => {
     await expect(call("GET", "/machines", undefined, given)).rejects.toBe(given.reason);
   });
 
+  it("is given up on without a word while the answer is on its way", async () => {
+    const stop = new AbortController();
+    const half = new ReadableStream({
+      start: (body) => stop.signal.addEventListener("abort", () => body.error(stop.signal.reason)),
+    });
+    vi.stubGlobal("fetch", async () => new Response(half));
+    const seen = vi.fn();
+    onTestFinished(onAnswer(seen));
+    const asked = call("GET", "/machines", undefined, stop.signal);
+    stop.abort(new Error("nobody wants to know any more"));
+    await expect(asked).rejects.toBe(stop.signal.reason);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
   it("tells whoever wants to know that the session has ended", async () => {
     answer(401, { error: "Sign in first." });
     const told = vi.fn();
@@ -103,6 +140,54 @@ describe("call", () => {
     stop();
     await failure(call("GET", "/machines"));
     expect(told).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a server that says nothing", () => {
+  // The clock of the browser is not that of a test, so time goes by here.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const late = new AbortController();
+      setTimeout(() => late.abort(), ms);
+      return late.signal;
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  // Nothing comes of what it was asked, or no more than a beginning.
+  const never = (_: string, { signal }: RequestInit): Promise<Response> =>
+    new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error)));
+  const begins = async (_: string, { signal }: RequestInit): Promise<Response> =>
+    new Response(
+      new ReadableStream({ start: (body) => signal?.addEventListener("abort", () => body.error(signal.reason)) }),
+    );
+
+  it.each([
+    ["GET", 20, never],
+    ["GET", 20, begins],
+    ["DELETE", 120, never],
+    ["POST", 120, begins],
+  ] as const)("is waited for no longer than it can take: %s, %i seconds", async (method, seconds, fetched) => {
+    vi.stubGlobal("fetch", fetched);
+    const over = vi.fn<(e: ApiError) => void>();
+    void failure(call(method, "/machines/1")).then(over);
+    await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+    expect(over).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(over.mock.lastCall?.[0].message).toBe(NOT_REACHED);
+  });
+
+  it("has as long as it takes for a file, and whoever sends it can stop", async () => {
+    vi.stubGlobal("fetch", never);
+    const over = vi.fn();
+    const stop = new AbortController();
+    void call("PUT", "/media/1/image", new File(["an image"], "memtest.iso"), stop.signal).catch(over);
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(over).not.toHaveBeenCalled();
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toHaveBeenCalledWith(stop.signal.reason);
   });
 });
 

@@ -149,6 +149,13 @@ describe("what happens meanwhile", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(rows(page)).toHaveLength(51);
   });
+
+  it("is there however much it is, also where nothing had happened before", async () => {
+    const page = await open("/activity", { [EVENTS]: part([]) });
+    page.server.answers[EVENTS] = part(some(80, 50), 31);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(rows(page)).toHaveLength(50);
+  });
 });
 
 describe("what happened before that", () => {

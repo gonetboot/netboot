@@ -2,8 +2,9 @@
 
 import { describe, expect, it } from "vitest";
 
-import { openApp, type Opened } from "@/__tests__/app";
-import { refuse, signedIn, type Answer } from "@/__tests__/server";
+import { openApp, settled, type Opened } from "@/__tests__/app";
+import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
+import { useConnectionStore } from "@/stores/connection";
 import { useToastsStore } from "@/stores/toasts";
 import type { Values } from "@/utils/values";
 
@@ -64,8 +65,6 @@ describe("the install defaults", () => {
 
   it("are saved together, and only what is another one now", async () => {
     const page = await open();
-    const now = { timezone: "Europe/Berlin" }; // whatever it is that is saved then
-    page.server.answers[PATCH] = { variables: now };
     await page.fill("Time zone", "Europe/Berlin");
     await page.fill("Time server", "10.20.0.53");
     await page.fill("Locale", "de_DE.UTF-8");
@@ -74,7 +73,7 @@ describe("the install defaults", () => {
     await page.fill("Windows Administrator password", "");
     await page.app.get(".nb-pair textarea").setValue("htop");
     await take(page, "filesystem");
-    page.server.answers[GET] = { variables: now };
+    saves(page.server, "/settings/install", { variables: { timezone: "Europe/Berlin" } }); // whatever it is then
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith(PATCH, {
       variables: {
@@ -90,6 +89,23 @@ describe("the install defaults", () => {
     });
     expect(useToastsStore().items.map((one) => one.words)).toEqual(["Saved."]);
     expect(page.app.find(".nb-save").exists()).toBe(false);
+  });
+
+  it("say nothing of what somebody else has added, changed or taken away meanwhile", async () => {
+    const page = await open();
+    await page.app.get(".nb-pair textarea").setValue("htop vim");
+    await paste(page, carla);
+    await page.press("Add it");
+    const theirs = { root_authorized_keys: deploy, timezone: "UTC", packages: "htop curl", proxy: "http://10.20.0.9" };
+    page.server.answers[GET] = { variables: theirs };
+    useConnectionStore().returns++; // which has the page read them again
+    await settled();
+    expect(keys(page)).toEqual([expect.stringContaining("…Af3K"), expect.stringContaining("carla@laptop")]);
+    saves(page.server, "/settings/install", { variables: {} }); // whatever it is then
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith(PATCH, {
+      variables: { root_authorized_keys: `${deploy}\n${carla}`, packages: "htop vim" },
+    });
   });
 
   it("say at each field what is wrong with it", async () => {

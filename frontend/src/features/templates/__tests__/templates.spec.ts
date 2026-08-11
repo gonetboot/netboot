@@ -303,6 +303,7 @@ describe("the starter files", () => {
     await page.press("Keep mine");
     expect(document.activeElement?.textContent.trim()).toBe("Use the starter…");
     await page.press("Use the starter…");
+    page.server.answers["GET /starters"] = { ...starters(), templates: [starterOf("debian-preseed", "here", 1)] };
     await page.press("Replace");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /templates/1", {
       body: "d-i time/zone string UTC\n",
@@ -310,7 +311,7 @@ describe("the starter files", () => {
     });
     expect(said()).toEqual([["It is the starter file again."]]);
     expect(times(page, LIST), "the list behind it is read again").toBe(2);
-    expect(document.activeElement?.tagName).toBe("DIALOG");
+    expect(document.activeElement?.tagName, "the button is gone, and the window is open").toBe("DIALOG");
     await page.press("Close");
     expect(page.app.find("dialog").exists()).toBe(false);
   });

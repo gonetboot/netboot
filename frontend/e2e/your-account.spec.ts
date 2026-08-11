@@ -33,6 +33,7 @@ test("a token is made, copied, used by a script, and revoked", async ({ page, pe
   await window.getByLabel("What will use it").press("ControlOrMeta+V");
   await expect(window.getByLabel("What will use it")).toHaveValue(token);
   await window.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Make a token" }), "the window gives the focus back").toBeFocused();
 
   const script = await people.elsewhere({ extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
   await expect(await script.get("/api/v1/auth/me")).toBeOK();
@@ -41,8 +42,14 @@ test("a token is made, copied, used by a script, and revoked", async ({ page, pe
   await expect(row).toContainText(`${token.slice(0, 8)}…, last used just now, until it is revoked`);
   await row.getByRole("button", { name: "Revoke…" }).click();
   await expect(window.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await window.getByRole("button", { name: "Revoke" }).click();
+  // Where it does not work, the same key does it once more.
+  await page.route("**/api/v1/tokens/*", (route) => route.abort(), { times: 1 });
+  await window.getByRole("button", { name: "Revoke" }).press("Enter");
+  await expect(window.getByRole("alert")).toHaveText("Netboot does not answer.");
+  await expect(window.getByRole("button", { name: "Revoke" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(row).toContainText("Revoked");
+  await expect(page.getByRole("main"), "what had the focus is gone").toBeFocused();
   expect((await script.get("/api/v1/auth/me")).status()).toBe(401);
 });
 
@@ -67,6 +74,7 @@ test("sessions end one by one, and all the others with another password", async 
   await page.getByRole("dialog").getByRole("button", { name: "Sign it out" }).click();
   await expect(page.getByText("Safari on an iPhone is signed out.")).toBeVisible();
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("main"), "what had the focus is gone").toBeFocused();
   expect(await signedIn()).toEqual([false, true]);
 
   await page.getByRole("button", { name: "change your password" }).click();

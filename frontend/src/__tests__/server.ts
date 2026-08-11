@@ -23,6 +23,7 @@ export const signedIn = (me: Partial<Me> = {}): object => ({ ...NOBODY, me: { ..
 
 // STATUS is what the menu asks for beside every page: a server that runs, and has nothing in it yet.
 export const STATUS: Status = {
+  me: { id: 1, role: "admin" },
   counts: { machines: 0, groups: 0, networks: 0, boot_entries: 0, media: 0, templates: 0 },
   http: { status: "listening", ports: [8080], why: "" },
   tftp: { status: "listening", ports: [69], why: "" },
@@ -48,6 +49,17 @@ export function refuse(status: number, error: string, more: object = {}): Respon
 const givenUp = (signal?: AbortSignal | null): Promise<never> =>
   new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error)));
 
+// saves has a change of what is at this address answered with what is saved then, which is there from that moment on.
+export function saves({ answers }: Server, address: string, saved: unknown): void {
+  answers[`PATCH ${address}`] = () => (answers[`GET ${address}`] = saved);
+}
+
+// asking is what the status says of who asks: whoever is signed in by then, where the test has said who that is.
+function asking({ answers }: Server): Partial<Status> {
+  const { me } = (answers["GET /auth"] ?? {}) as { me?: Me | null };
+  return me ? { me: { id: me.id, role: me.role } } : {};
+}
+
 // serve stands in for the server until the test is over. What it has no answer for it does not answer, as one that is
 // not there.
 export function serve(answers: Record<string, Answer>): Server {
@@ -65,7 +77,10 @@ export function serve(answers: Record<string, Answer>): Server {
         ? await Promise.race([(found as (body: unknown) => unknown)(sent), givenUp(signal)])
         : found;
     if (answer instanceof Response) return answer.clone();
-    return answer === undefined ? new Response(null, { status: 204 }) : new Response(JSON.stringify(answer));
+    if (answer === undefined) return new Response(null, { status: 204 });
+    return new Response(
+      JSON.stringify(request === "GET /status" ? { ...(answer as Status), ...asking(server) } : answer),
+    );
   });
   return server;
 }

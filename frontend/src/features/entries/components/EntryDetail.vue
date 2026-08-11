@@ -18,7 +18,7 @@ import SentWindow from "@/components/SentWindow.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
 import { useDraft } from "@/composables/useDraft";
 import { ARCHES, METHODS, type Method } from "@/content/methods";
-import { changeEntry, previewEntry, type EntryInFull } from "@/features/entries/api";
+import { changeEntry, getEntry, previewEntry, type EntryInFull } from "@/features/entries/api";
 import AddEntry from "@/features/entries/components/AddEntry.vue";
 import ChooseIcon from "@/features/entries/components/ChooseIcon.vue";
 import DeleteEntry from "@/features/entries/components/DeleteEntry.vue";
@@ -31,6 +31,7 @@ import { draftOf, requestOf } from "@/features/entries/draft";
 import { boots } from "@/features/entries/words";
 import { useSessionStore } from "@/stores/session";
 import { lacking } from "@/utils/machines";
+import { mergeVariables } from "@/utils/values";
 
 const props = defineProps<{ entry: EntryInFull }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -57,6 +58,7 @@ const form = useDraft(
     emit("changed");
     return draftOf(entry);
   },
+  { read: async () => draftOf(await getEntry(props.entry.id)), merge: { variables: mergeVariables } },
 );
 const { draft, fields } = form;
 const methods = Object.entries(METHODS).map(([value, { name }]) => ({ value: value as Method, name }));

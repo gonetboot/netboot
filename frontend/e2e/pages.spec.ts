@@ -1,6 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./test";
+
+// scripts watches how often the browser loads the page, and answers for the scripts that the test says are gone.
+async function scripts(page: Page, gone: (url: string) => boolean): Promise<{ loads: number }> {
+  const watched = { loads: 0 };
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) watched.loads++;
+  });
+  await page.route("**/assets/js/*", (route) =>
+    gone(route.request().url())
+      ? route.fulfill({ status: 404, json: { error: "There is no such file.", code: "not_found" } })
+      : route.fallback(),
+  );
+  return watched;
+}
 
 test("the interface is served, and nothing in it is refused by its own rules", async ({ page }) => {
   const problems: string[] = [];
@@ -70,4 +86,65 @@ test("on a phone what went wrong is there to its end, and is put away", async ({
   await expect(said).toBeInViewport({ ratio: 1 });
   await said.getByRole("button", { name: "Close" }).click();
   await expect(said).toHaveCount(0);
+});
+
+test("a tab that was open while Netboot was updated goes on, with what the scripts are called now", async ({
+  page,
+}) => {
+  let updated = 0; // how often the page had been loaded by then
+  const browser: { loads: number } = await scripts(page, () => browser.loads === updated);
+  const title = page.getByRole("heading", { level: 1 });
+  const menu = page.getByRole("navigation", { name: "Main", exact: true });
+  await page.goto("/machines");
+  await menu.getByTitle("Groups").click();
+  await expect(title).toHaveText("Groups");
+  await page.reload();
+  await expect(title).toHaveText("Groups");
+
+  updated = browser.loads;
+  await menu.getByTitle("Networks").click();
+  await expect(title).toHaveText("Networks");
+  await expect(page).toHaveURL("/networks");
+  expect(browser.loads).toBe(updated + 1);
+  await page.goBack();
+  await expect(title).toHaveText("Groups");
+
+  updated = browser.loads;
+  await page.evaluate(() => history.back());
+  await expect(title).toHaveText("Machines"); // whose script Safari still has from before
+  await expect(page).toHaveURL("/machines");
+
+  // Whoever leaves something behind that is not saved is asked on the page, and not by the browser as well.
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.goto("/settings/general");
+  await page.getByLabel("Address machines are told").fill("http://10.20.0.5:8080");
+  updated = browser.loads;
+  await page.getByRole("link", { name: "API tokens" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave" }).click();
+  await expect(title).toHaveText("API tokens");
+  expect([browser.loads, asked]).toEqual([updated + 1, []]);
+});
+
+test("a page whose script is missing says so, and is not loaded over and over", async ({ page }) => {
+  const known = new Set<string>();
+  let missing = false;
+  const browser = await scripts(page, (url) => {
+    if (!missing) known.add(url);
+    return !known.has(url);
+  });
+  const title = page.getByRole("heading", { level: 1 });
+  await page.goto("/");
+  await expect(title).toHaveText(/^(Welcome|Good )/);
+
+  missing = true;
+  await page.getByRole("navigation", { name: "Main", exact: true }).getByTitle("Networks").click();
+  await expect(page.getByRole("alert")).toContainText("This page did not open.");
+  await expect(page).toHaveURL("/networks");
+  await page.getByRole("link", { name: "Netboot" }).click();
+  await expect(title).toHaveText(/^(Welcome|Good )/);
+  expect(browser.loads).toBe(2);
 });
