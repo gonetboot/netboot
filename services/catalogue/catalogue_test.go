@@ -230,9 +230,9 @@ func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
 				"ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null",
 			Template: "ubuntu-autoinstall", Variables: map[string]string{},
 		}},
-		{"alpine", "3.24", x64, catalogue.Boot{ // whose packages are always those of the mirror
+		{"alpine", "3.24", x64, catalogue.Boot{ // which has what it starts from in there, and what it installs on the mirror
 			Cmdline: "ip=dhcp modloop={{ base_url }}/media/alpine-3.24-x86_64/boot/modloop-lts " +
-				"alpine_repo={{ repo_url }} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz",
+				"alpine_repo={{ base_url }}/media/alpine-3.24-x86_64/apks apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz",
 			Template: "alpine-install", Variables: map[string]string{"repo_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main"},
 		}},
 		{"arch", "rolling", x64, catalogue.Boot{

@@ -121,9 +121,11 @@ func (r Release) FromImage(arch models.Arch) Boot {
 	}
 	b := r.boot(r.says.Image, arch)
 	if r.says.Boot != nil {
-		// What said where the mirror has something would only mislead whoever reads the entry.
+		// What said where the mirror has something would only mislead whoever reads the entry,
+		// unless it is said of an image too.
 		maps.DeleteFunc(b.Variables, func(name, _ string) bool {
-			return strings.Contains(r.says.Boot.Cmdline, name) && !strings.Contains(r.says.Image.Cmdline, name)
+			_, meant := r.says.Image.Variables[name]
+			return !meant && strings.Contains(r.says.Boot.Cmdline, name) && !strings.Contains(r.says.Image.Cmdline, name)
 		})
 	}
 	return b
@@ -151,7 +153,7 @@ func (r Release) mirror(arch models.Arch) string {
 // and stays as it is.
 func (r Release) fill(text string, arch models.Arch) string {
 	return strings.NewReplacer("{{", "{{",
-		"{arch}", r.called(arch), "{mirror}", r.mirror(arch), "{folder}", Slug(r.system.Name, r.Version, arch),
+		"{arch}", r.called(arch), "{version}", r.Version, "{mirror}", r.mirror(arch), "{folder}", Slug(r.system.Name, r.Version, arch),
 	).Replace(text)
 }
 
