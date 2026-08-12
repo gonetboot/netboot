@@ -96,6 +96,12 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 			with(with(casper, infoFile, "Ubuntu-Server 24.04.3 LTS amd64"), "install.amd/vmlinuz", "k", "install.amd/initrd.gz", "i"),
 			ubuntu, "24.04.3", amd64,
 		},
+		"what is made from Ubuntu, under a name of its own": {
+			with(casper, infoFile, `Linux Mint 23 "Alfa" - Release amd64 20000720`), ubuntu, "23", amd64,
+		},
+		"what is made from Debian, under a name of its own": {
+			with(install, infoFile, `Kali GNU/Linux 2026.4 "Kali-last-snapshot" - Official amd64 BD Binary-1`), debian, "2026.4", amd64,
+		},
 		"Rocky": {
 			with(pxeboot, ".discinfo", "1795020203.400786\nRocky Linux 9.9\nx86_64\nALL\n",
 				".treeinfo", "[general]\narch = x86_64\nversion = 9.9\n\n[header]\nversion = 1.2\n\n[release]\nversion = 9.9\n"),
@@ -271,8 +277,8 @@ func TestAnImageThatNothingIsKnownOfIsStartedWhole(t *testing.T) {
 	}
 	is := images.Detect(openPath(t, unpacked(t, map[string]string{"EFI/BOOT/BOOTX64.EFI": "x", "EFI/BOOT/BOOTIA32.EFI": "x"})))
 	check.Equal(t, "one with loaders for both", is.Arch, amd64)
-	is = images.Detect(openPath(t, unpacked(t, with(install, ".disk/info", "Another Linux 1.0"))))
-	check.Equal(t, "one that says that it is something else", is.Family, images.Family(""))
+	is = images.Detect(openPath(t, unpacked(t, map[string]string{".disk/info": "Another Linux 1.0", "boot/vmlinuz": "k", "boot/initrd": "i"})))
+	check.Equal(t, "one that says that it is something else, and is", is.Family, images.Family(""))
 }
 
 // windows is what is in an image of Windows, whose install.wim says this of itself.

@@ -182,12 +182,13 @@ func detect(tree Tree) System {
 	}
 }
 
+// fits goes by where the kernel is before it goes by a name: whoever makes a system of their own
+// out of another one puts theirs into the marker, and leaves the rest where it was.
 func (l layout) fits(tree Tree) bool {
-	if has(tree, l.marker) {
-		return strings.Contains(strings.ToLower(text(tree, l.marker)), l.says)
+	if _, found := l.start(tree); found {
+		return true
 	}
-	_, found := l.start(tree)
-	return found
+	return has(tree, l.marker) && strings.Contains(strings.ToLower(text(tree, l.marker)), l.says)
 }
 
 func (l layout) start(tree Tree) (start, bool) {
