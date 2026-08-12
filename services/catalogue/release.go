@@ -113,12 +113,19 @@ type Boot struct {
 // Boot says how a release is started and installed.
 func (r Release) Boot(arch models.Arch) Boot { return r.boot(r.says.Boot, arch) }
 
-// FromImage says the same of one whose files came out of an image. The rest of it is in that
-// too, and fits the kernel in it, which what the mirror has by now may not.
-func (r Release) FromImage(arch models.Arch) Boot {
-	if r.says.Image == nil {
-		return r.Boot(arch)
+// FromImage says the same of one whose files came out of an image, where start is how the kernel
+// finds the rest of it. That is in the image too, and fits the kernel, which what the mirror has
+// by now may not. What is not in the catalogue has nothing but this to start with.
+func (r Release) FromImage(arch models.Arch, start string) Boot {
+	b := r.Boot(arch)
+	if r.says.Image != nil {
+		b = r.fromImage(arch)
 	}
+	b.Cmdline = cmp.Or(strings.TrimSpace(strings.ReplaceAll(b.Cmdline, "{start}", start)), start)
+	return b
+}
+
+func (r Release) fromImage(arch models.Arch) Boot {
 	b := r.boot(r.says.Image, arch)
 	if r.says.Boot != nil {
 		// What said where the mirror has something would only mislead whoever reads the entry,

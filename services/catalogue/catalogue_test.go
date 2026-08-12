@@ -94,10 +94,15 @@ func TestEveryReleaseCanBeFetchedAndStarted(t *testing.T) {
 					check.Lacks(t, name+from, "{")
 					check.True(t, what+" is fetched in a way that nobody can change", strings.HasPrefix(from, "https://") || d.Inside != "" && strings.HasPrefix(d.URL, "https://"))
 				}
-				b := r.Boot(arch)
-				check.True(t, what+" has a file that installs it", b.Template != "" || r.Ended || s.Bootloader)
-				for _, text := range b.Variables {
-					check.Lacks(t, text, "{")
+				ways := []catalogue.Boot{r.FromImage(arch, "")}
+				if published {
+					ways = append(ways, r.Boot(arch))
+				}
+				for _, b := range ways {
+					check.True(t, what+" has a file that installs it", b.Template != "" || r.Ended || s.Bootloader)
+					for _, text := range b.Variables {
+						check.Lacks(t, text, "{")
+					}
 				}
 			}
 		}
@@ -167,10 +172,6 @@ func TestWhatABootEntryBeginsWith(t *testing.T) {
 			Cmdline:  "inst.repo={{ repo_url }} inst.ks={{ autoinstall_url }} inst.text",
 			Template: "rhel-kickstart", Variables: map[string]string{"repo_url": "https://download.rockylinux.org/pub/rocky/9/BaseOS/aarch64/os"},
 		}},
-		{"rhel", "10", arm64, catalogue.Boot{ // from what was unpacked here
-			Cmdline:  "inst.repo={{ base_url }}/media/rhel-10-aarch64 inst.ks={{ autoinstall_url }} inst.text",
-			Template: "rhel-kickstart", Variables: map[string]string{},
-		}},
 		{"opensuse", "16.1", x64, catalogue.Boot{
 			Cmdline: "root=live:{{ base_url }}/media/opensuse-16.1-x86_64/LiveOS/squashfs.img rd.neednet=1 ip=dhcp " +
 				"inst.script={{ autoinstall_url }} inst.auto=file:///tmp/netboot-profile.json",
@@ -200,23 +201,19 @@ func TestWhatABootEntryBeginsWith(t *testing.T) {
 // other would have what it needs next.
 func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
 	t.Parallel()
+	const start = "rest=there"
 	c := shipped(t)
-	dvd := func(folder string) catalogue.Boot {
-		return catalogue.Boot{
-			Cmdline:  "inst.repo={{ base_url }}/media/" + folder + " inst.ks={{ autoinstall_url }} inst.text",
-			Template: "rhel-kickstart", Variables: map[string]string{},
-		}
-	}
+	dvd := catalogue.Boot{Cmdline: start + " inst.ks={{ autoinstall_url }} inst.text", Template: "rhel-kickstart", Variables: map[string]string{}}
 	for _, is := range []struct {
 		system, version string
 		arch            models.Arch
 		want            catalogue.Boot
 	}{
-		{"rocky", "9", arm64, dvd("rocky-9-aarch64")},
-		{"almalinux", "10", x64, dvd("almalinux-10-x86_64")},
-		{"centos-stream", "9", x64, dvd("centos-stream-9-x86_64")},
-		{"fedora", "45", x64, dvd("fedora-45-x86_64")},
-		{"rhel", "10", x64, dvd("rhel-10-x86_64")},
+		{"rocky", "9", arm64, dvd},
+		{"almalinux", "10", x64, dvd},
+		{"centos-stream", "9", x64, dvd},
+		{"fedora", "45", x64, dvd},
+		{"rhel", "10", x64, dvd},
 		{"debian", "13", x64, catalogue.Boot{ // which has all of it on its disc
 			Cmdline:  "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}",
 			Template: "debian-preseed", Variables: map[string]string{"mirror_host": "none"},
@@ -226,28 +223,24 @@ func TestWhatCameOutOfAnImageStartsWithWhatIsInThat(t *testing.T) {
 			Template: "debian-preseed", Variables: map[string]string{"mirror_host": "none"},
 		}},
 		{"ubuntu", "24.04", arm64, catalogue.Boot{
-			Cmdline: "ip=dhcp url={{ base_url }}/media/ubuntu-24.04-aarch64/image.iso autoinstall " +
-				"ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null",
+			Cmdline:  start + " autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null",
 			Template: "ubuntu-autoinstall", Variables: map[string]string{},
 		}},
-		{"alpine", "3.24", x64, catalogue.Boot{ // which has what it starts from in there, and what it installs on the mirror
-			Cmdline: "ip=dhcp modloop={{ base_url }}/media/alpine-3.24-x86_64/boot/modloop-lts " +
-				"alpine_repo={{ base_url }}/media/alpine-3.24-x86_64/apks apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz",
+		{"alpine", "3.24", x64, catalogue.Boot{ // which has the packages for itself in there, and installs those of the mirror
+			Cmdline:  start + " apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz",
 			Template: "alpine-install", Variables: map[string]string{"repo_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main"},
 		}},
 		{"arch", "rolling", x64, catalogue.Boot{
-			Cmdline: "ip=dhcp net.ifnames=0 archisobasedir=arch " +
-				"archiso_http_srv={{ base_url }}/media/arch-rolling-x86_64/ script={{ autoinstall_url }}",
-			Template: "arch-install", Variables: map[string]string{},
+			Cmdline: start + " script={{ autoinstall_url }}", Template: "arch-install", Variables: map[string]string{},
 		}},
-		{"opensuse", "15.6", x64, catalogue.Boot{Cmdline: "install={{ base_url }}/media/opensuse-15.6-x86_64", Variables: map[string]string{}}},
+		{"opensuse", "15.6", x64, catalogue.Boot{Cmdline: start, Variables: map[string]string{}}},
 	} {
-		check.Equal(t, is.system+" "+is.version, find(t, c, is.system, is.version).FromImage(is.arch), is.want)
+		check.Equal(t, is.system+" "+is.version, find(t, c, is.system, is.version).FromImage(is.arch, start), is.want)
 	}
-	for system, version := range map[string]string{"opensuse": "16.1", "windows": "11"} {
-		r := find(t, c, system, version)
-		check.Equal(t, system+" starts the same from both", r.FromImage(x64), r.Boot(x64))
-	}
+	leap, windows := find(t, c, "opensuse", "16.1"), find(t, c, "windows", "11")
+	check.Equal(t, "openSUSE starts the same from both", leap.FromImage(x64, start), leap.Boot(x64))
+	check.Equal(t, "Windows has no kernel to tell", windows.FromImage(x64, ""), windows.Boot(x64))
+	check.Equal(t, "what is not in here", catalogue.Release{}.FromImage(x64, start), catalogue.Boot{Cmdline: start, Variables: map[string]string{}})
 }
 
 // Its kernel comes from one place and loads the image from another, and can only use one that

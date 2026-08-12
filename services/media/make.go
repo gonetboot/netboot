@@ -14,7 +14,6 @@
 package media
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -240,7 +239,7 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 			return nil, err
 		}
 	}
-	boot := release.FromImage(j.media.Arch)
+	boot := release.FromImage(j.media.Arch, strings.ReplaceAll(found.Cmdline, "{here}", "{{ base_url }}"+at+j.media.Slug))
 	r.boots, r.answers = entryFor(j.media.Slug, boot, found)
 	switch {
 	case found.Method == models.MethodImage:
@@ -277,7 +276,7 @@ func entryFor(slug string, boot catalogue.Boot, found images.System) (entry entr
 		}
 		entry = entries.Change{Method: &found.Method, Files: &files}
 	default:
-		entry = linux(slug, found.Kernel, found.Initrd, cmp.Or(boot.Cmdline, found.Cmdline))
+		entry = linux(slug, found.Kernel, found.Initrd, boot.Cmdline)
 		if found.WantsDisc {
 			*entry.Initrds = append(*entry.Initrds, folder+discInMemory)
 		}

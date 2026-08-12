@@ -56,6 +56,14 @@ var (
 	}
 )
 
+// alpineFor is an image of Alpine with this kernel. There is one for virtual machines too.
+func alpineFor(flavor string) texts {
+	return texts{
+		".alpine-release": "alpine-standard-3.24.4 261105\n", "boot/vmlinuz-" + flavor: "a kernel of " + flavor, "boot/initramfs-" + flavor: "its initrd",
+		"boot/modloop-" + flavor: "its modules", "apks/x86_64/APKINDEX.tar.gz": "its packages",
+	}
+}
+
 // byHand puts an image on the server, and is where it comes from then.
 func (h *here) byHand(name string, image []byte) media.From {
 	h.t.Helper()
@@ -120,6 +128,44 @@ func TestDebianHasItsDiscComeAlong(t *testing.T) {
 	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}")
 	check.Equal(t, "its answer file", entry.Template.Name, "debian-preseed")
 	check.Equal(t, "its variables", entry.Variables, texts{"mirror_host": "none", "suite": "trixie"})
+}
+
+// A kernel that comes over the network has nothing but its initrd, and is told where the rest is.
+// That does not take an answer file: the installer of what is not in the catalogue asks instead.
+func TestAKernelIsToldWhereTheRestOfItsImageIs(t *testing.T) {
+	h := start(t)
+	suse := texts{"boot/x86_64/loader/linux": "a kernel", "boot/x86_64/loader/initrd": "an initrd"}
+	agama := maps.Clone(suse)
+	agama["LiveOS/squashfs.img"] = "a system that has an installer"
+	for _, is := range []struct {
+		system, version string
+		image           texts
+		start, answers  string
+	}{
+		{"rocky", "9", rockyDVD, "inst.repo=HERE", " inst.ks={{ autoinstall_url }} inst.text"},
+		{"rhel", "9", rockyDVD, "inst.repo=HERE", " inst.ks={{ autoinstall_url }} inst.text"},
+		{"ubuntu", "24.04", ubuntuServer, "ip=dhcp url=HERE/image.iso", " autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"},
+		{"alpine", "3.24", alpineFor("lts"), "ip=dhcp modloop=HERE/boot/modloop-lts alpine_repo=HERE/apks", " apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz"},
+		{"alpine", "3.23", alpineFor("virt"), "ip=dhcp modloop=HERE/boot/modloop-virt alpine_repo=HERE/apks", " apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz"},
+		{
+			"arch", "rolling", texts{"arch/boot/x86_64/vmlinuz-linux": "a kernel", "arch/boot/x86_64/initramfs-linux.img": "an initrd"},
+			"ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv=HERE/", " script={{ autoinstall_url }}",
+		},
+		{"opensuse", "15.6", suse, "install=HERE", ""},
+		{"opensuse", "16.1", agama, "root=live:HERE/LiveOS/squashfs.img rd.neednet=1 ip=dhcp", " inst.script={{ autoinstall_url }} inst.auto=file:///tmp/netboot-profile.json"},
+	} {
+		from := h.byHand(is.system+is.version+".iso", disc.Linux.Image(is.image))
+		known := h.got(media.Want{System: is.system, Version: is.version, Arch: models.ArchX8664, From: from})
+		h.is(known, models.MediaReady, "")
+		check.Equal(t, known.Name, h.entry(known.EntryID).Cmdline, strings.ReplaceAll(is.start, "HERE", "{{ base_url }}/media/"+known.Slug)+is.answers)
+
+		relative := h.got(other("Relative of "+is.system, is.version, from))
+		h.is(relative, models.MediaReady, "")
+		check.Equal(t, relative.Name, h.entry(relative.EntryID).Cmdline, strings.ReplaceAll(is.start, "HERE", "{{ base_url }}/media/"+relative.Slug))
+		if _, whole := h.files()[relative.Slug+"/image.iso"]; whole != strings.Contains(is.start, "/image.iso") {
+			t.Errorf("%s: that its image is kept whole is %v", relative.Name, whole)
+		}
+	}
 }
 
 func TestHowMuchMemoryAnImageTakesThatGoesIntoIt(t *testing.T) {

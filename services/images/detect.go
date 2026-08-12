@@ -44,11 +44,15 @@ type System struct {
 	Version string      // as the image writes it
 	Arch    models.Arch // empty also where Netboot starts no machine of that kind
 
-	Method  models.Method
-	Kernel  string
-	Initrd  string
-	Files   map[string]string // where the files are that wimboot has names for
-	Cmdline string            // what the kernel does not start without
+	Method models.Method
+	Kernel string
+	Initrd string
+	Files  map[string]string // where the files are that wimboot has names for
+
+	// Cmdline is how the kernel finds the rest of the system, without which nothing comes of it.
+	// {here} in it is the address of the folder that the files of the image are in, or of the one
+	// that has the whole of it as image.iso.
+	Cmdline string
 
 	// WantsDisc is set where the installer looks for what it installs in a drive. DiscInMemory
 	// is how that gets to a machine that has none.
@@ -61,13 +65,13 @@ type System struct {
 
 // layout is where a family has what a machine starts from.
 type layout struct {
-	family  Family
-	called  string // in a sentence
-	marker  string // a file that only this family has, even where there is no kernel
-	says    string // what has to be in the marker, if another family has that file too
-	starts  []start
-	cmdline string
-	clues   []clue
+	family Family
+	called string // in a sentence
+	marker string // a file that only this family has, even where there is no kernel
+	says   string // what has to be in the marker, if another family has that file too
+	starts []start
+	finds  []finds
+	clues  []clue
 }
 
 // start is a kernel, and what it unpacks into memory.
@@ -76,6 +80,10 @@ type start struct {
 	arch           models.Arch // empty where the names are the same for all of them
 	wantsDisc      bool
 }
+
+// finds is how a kernel is told where the rest of its system is. The first counts whose file is
+// there, for a family that has more than one way.
+type finds struct{ file, cmdline string }
 
 // layouts are tried in this order. An image of Ubuntu can have the installer of Debian in it
 // too, and one of openSUSE describes itself in a file that is otherwise Red Hat’s.
@@ -86,9 +94,8 @@ var layouts = []layout{
 			{kernel: "casper/vmlinuz", initrd: "casper/initrd"},
 			{kernel: "casper/vmlinuz", initrd: "casper/initrd.gz"},
 		},
-		// It looks for the rest of itself on the network, and does not get there without this.
-		cmdline: "ip=dhcp",
-		clues:   []clue{diskInfo},
+		finds: []finds{{cmdline: "ip=dhcp url={here}/image.iso"}},
+		clues: []clue{diskInfo},
 	},
 	{
 		family: FamilyDebian, called: "Debian", marker: ".disk/info", says: "debian",
@@ -106,11 +113,16 @@ var layouts = []layout{
 			{kernel: "boot/x86_64/loader/linux", initrd: "boot/x86_64/loader/initrd", arch: models.ArchX8664},
 			{kernel: "boot/aarch64/loader/linux", initrd: "boot/aarch64/loader/initrd", arch: models.ArchAArch64},
 		},
+		finds: []finds{
+			{"LiveOS/squashfs.img", "root=live:{here}/LiveOS/squashfs.img rd.neednet=1 ip=dhcp"}, // the installer of 16 is in a system that runs from memory
+			{cmdline: "install={here}"},
+		},
 		clues: []clue{suseContent, treeInfo, suseProducts, suseLive},
 	},
 	{
 		family: FamilyRHEL, called: "a system of the Red Hat family", marker: ".treeinfo",
 		starts: []start{{kernel: "images/pxeboot/vmlinuz", initrd: "images/pxeboot/initrd.img"}},
+		finds:  []finds{{cmdline: "inst.repo={here}"}},
 		clues:  []clue{discInfo, treeInfo}, // the first has 10.3 where the other may have 10
 	},
 	{
@@ -119,6 +131,10 @@ var layouts = []layout{
 			{kernel: "boot/vmlinuz-lts", initrd: "boot/initramfs-lts"},
 			{kernel: "boot/vmlinuz-virt", initrd: "boot/initramfs-virt"},
 		},
+		finds: []finds{
+			{"boot/modloop-lts", "ip=dhcp modloop={here}/boot/modloop-lts alpine_repo={here}/apks"},
+			{"boot/modloop-virt", "ip=dhcp modloop={here}/boot/modloop-virt alpine_repo={here}/apks"},
+		},
 		clues: []clue{alpineRelease},
 	},
 	{
@@ -126,6 +142,7 @@ var layouts = []layout{
 		starts: []start{
 			{kernel: "arch/boot/x86_64/vmlinuz-linux", initrd: "arch/boot/x86_64/initramfs-linux.img", arch: models.ArchX8664},
 		},
+		finds: []finds{{cmdline: "ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={here}/"}},
 		clues: []clue{archVersion},
 	},
 }
@@ -178,15 +195,22 @@ func (l layout) detect(tree Tree) System {
 	from, found := l.start(tree)
 	s := System{
 		Family: l.family, Version: version, Method: models.MethodLinux,
-		Kernel: from.kernel, Initrd: from.initrd, Cmdline: l.cmdline, WantsDisc: from.wantsDisc,
+		Kernel: from.kernel, Initrd: from.initrd, WantsDisc: from.wantsDisc,
 		// The folder that a kernel is in is named by whoever built it, which is surer than a
 		// line written for people.
 		Arch: cmp.Or(from.arch, arch, loaderArch(tree), models.ArchX8664),
 	}
 	if !found {
-		s.Method, s.Cmdline = models.MethodImage, ""
+		s.Method = models.MethodImage
 		s.Note = fmt.Sprintf("This is %s, but there is no kernel and no initrd where they should be, "+
 			"so the image is started whole.", l.called)
+		return s
+	}
+	for _, f := range l.finds {
+		if f.file == "" || has(tree, f.file) {
+			s.Cmdline = f.cmdline
+			break
+		}
 	}
 	return s
 }

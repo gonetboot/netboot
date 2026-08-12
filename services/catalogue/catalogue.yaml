@@ -21,8 +21,9 @@
 #
 # image is the same for a release whose files came out of an image that somebody has, and is only
 # there where that differs. The rest of the system is in that image too, and has to be what
-# belongs to the kernel in it, which what a mirror has by now may not be. A command line that
-# names image.iso has the image kept whole beside the kernel.
+# belongs to the kernel in it, which what a mirror has by now may not be. {start} in its command
+# line is how the kernel finds that, which Netboot sees when it looks into the image. A command
+# line that names image.iso has the image kept whole beside the kernel.
 #
 # {arch} is what a system calls the architecture in its addresses: Debian says amd64 where the
 # kernel says x86_64. {version} is that of the release, {mirror} its mirror_url, and {folder} the
@@ -126,7 +127,7 @@ families:
       cmdline: ip=dhcp url={{ iso_url }} autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null
       template: ubuntu-autoinstall
     image:
-      cmdline: ip=dhcp url={{ base_url }}/media/{folder}/image.iso autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null
+      cmdline: "{start} autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"
       template: ubuntu-autoinstall
     releases:
       - version: "26.04"
@@ -171,7 +172,7 @@ families:
       variables:
         repo_url: "{mirror}"
     image: &dvd
-      cmdline: inst.repo={{ base_url }}/media/{folder} inst.ks={{ autoinstall_url }} inst.text
+      cmdline: "{start} inst.ks={{ autoinstall_url }} inst.text"
       template: rhel-kickstart
     releases:
       - version: "10"
@@ -301,7 +302,7 @@ families:
           variables:
             repo_url: "{mirror}"
         image:
-          cmdline: install={{ base_url }}/media/{folder}
+          cmdline: "{start}"
 
   - id: alpine
     name: Alpine
@@ -313,11 +314,10 @@ families:
       template: alpine-install
       variables: &alpineMirror
         repo_url: https://dl-cdn.alpinelinux.org/alpine/v{version}/main
-    # An image also has the packages that the system in memory is made of, and its initrd can only
-    # take them from here: unlike the other one it has nothing to check the mirror's certificate
-    # by. What goes onto the disk comes from the mirror either way.
+    # The system in memory is made of packages that are in the image. What goes onto the disk
+    # comes from the mirror either way.
     image:
-      cmdline: ip=dhcp modloop={{ base_url }}/media/{folder}/boot/modloop-lts alpine_repo={{ base_url }}/media/{folder}/apks apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz
+      cmdline: "{start} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz"
       template: alpine-install
       variables: *alpineMirror
     releases:
@@ -352,7 +352,7 @@ families:
       cmdline: ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={mirror}/ script={{ autoinstall_url }}
       template: arch-install
     image:
-      cmdline: ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={{ base_url }}/media/{folder}/ script={{ autoinstall_url }}
+      cmdline: "{start} script={{ autoinstall_url }}"
       template: arch-install
     releases:
       - version: rolling
@@ -403,7 +403,7 @@ families:
     # anybody. Supply the DVD from the customer portal; detection reads the
     # .treeinfo inside it exactly as it does for the rebuilds below, and what the
     # machine installs from is that DVD, unpacked here.
-    boot: *dvd
+    image: *dvd
     releases:
       - version: "10"
         label: "10"
