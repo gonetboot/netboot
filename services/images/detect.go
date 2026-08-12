@@ -16,6 +16,8 @@ package images
 import (
 	"cmp"
 	"fmt"
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -58,6 +60,10 @@ type System struct {
 	// is how that gets to a machine that has none.
 	WantsDisc bool
 
+	// NoPackages is set where there is an installer in an image, and nothing for it to install.
+	// It would look for that elsewhere, and nobody has told it where.
+	NoPackages bool
+
 	// Note is what somebody has to know who wants to use it, in whole sentences. Where
 	// nothing was found, it says so.
 	Note string
@@ -72,6 +78,7 @@ type layout struct {
 	starts []start
 	finds  []finds
 	clues  []clue
+	bare   func(Tree) bool // whether there are no packages, for a family that has such images
 }
 
 // start is a kernel, and what it unpacks into memory.
@@ -79,6 +86,7 @@ type start struct {
 	kernel, initrd string
 	arch           models.Arch // empty where the names are the same for all of them
 	wantsDisc      bool
+	bare           bool
 }
 
 // finds is how a kernel is told where the rest of its system is. The first counts whose file is
@@ -100,10 +108,10 @@ var layouts = []layout{
 	{
 		family: FamilyDebian, called: "Debian", marker: ".disk/info", says: "debian",
 		starts: []start{
-			{"install.amd/vmlinuz", "install.amd/initrd.gz", models.ArchX8664, true},
-			{"install.a64/vmlinuz", "install.a64/initrd.gz", models.ArchAArch64, true},
-			{"install.386/vmlinuz", "install.386/initrd.gz", models.ArchI386, true},
-			{kernel: "linux", initrd: "initrd.gz"}, // the small one, which has nothing else on it
+			{kernel: "install.amd/vmlinuz", initrd: "install.amd/initrd.gz", arch: models.ArchX8664, wantsDisc: true},
+			{kernel: "install.a64/vmlinuz", initrd: "install.a64/initrd.gz", arch: models.ArchAArch64, wantsDisc: true},
+			{kernel: "install.386/vmlinuz", initrd: "install.386/initrd.gz", arch: models.ArchI386, wantsDisc: true},
+			{kernel: "linux", initrd: "initrd.gz", bare: true}, // the small one, which has nothing else on it
 		},
 		clues: []clue{diskInfo},
 	},
@@ -124,6 +132,7 @@ var layouts = []layout{
 		starts: []start{{kernel: "images/pxeboot/vmlinuz", initrd: "images/pxeboot/initrd.img"}},
 		finds:  []finds{{cmdline: "inst.repo={here}"}},
 		clues:  []clue{discInfo, treeInfo}, // the first has 10.3 where the other may have 10
+		bare:   noRepository,
 	},
 	{
 		family: FamilyAlpine, called: "Alpine Linux", marker: ".alpine-release",
@@ -196,6 +205,7 @@ func (l layout) detect(tree Tree) System {
 	s := System{
 		Family: l.family, Version: version, Method: models.MethodLinux,
 		Kernel: from.kernel, Initrd: from.initrd, WantsDisc: from.wantsDisc,
+		NoPackages: from.bare || (found && l.bare != nil && l.bare(tree)),
 		// The folder that a kernel is in is named by whoever built it, which is surer than a
 		// line written for people.
 		Arch: cmp.Or(from.arch, arch, loaderArch(tree), models.ArchX8664),
@@ -206,6 +216,9 @@ func (l layout) detect(tree Tree) System {
 			"so the image is started whole.", l.called)
 		return s
 	}
+	if s.NoPackages {
+		s.Note = "There are no packages in this image, so its installer has to get them from somewhere else."
+	}
 	for _, f := range l.finds {
 		if f.file == "" || has(tree, f.file) {
 			s.Cmdline = f.cmdline
@@ -214,6 +227,19 @@ func (l layout) detect(tree Tree) System {
 	}
 	return s
 }
+
+// noRepository reports whether an image of the Red Hat family has no packages. Beside the DVD each
+// of them has a small one, called boot or netinst, that is only there to start the installer.
+func noRepository(tree Tree) bool {
+	folders := []string{"", "BaseOS"}
+	for _, said := range repositories.FindAllStringSubmatch(text(tree, ".treeinfo"), -1) {
+		folders = append(folders, said[1])
+	}
+	return !slices.ContainsFunc(folders, func(folder string) bool { return has(tree, path.Join(folder, "repodata/repomd.xml")) })
+}
+
+// repositories is where an image says that its packages are.
+var repositories = regexp.MustCompile(`(?mi)^repository *= *(\S+)`)
 
 // windowsFiles is where an image of Windows has the four files that wimboot starts it from.
 var windowsFiles = map[string]string{

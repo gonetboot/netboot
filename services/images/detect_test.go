@@ -27,7 +27,7 @@ import (
 // Where each family has its kernel, and what it unpacks into memory.
 var (
 	casper  = map[string]string{"casper/vmlinuz": "k", "casper/initrd": "i"}
-	pxeboot = map[string]string{"images/pxeboot/vmlinuz": "k", "images/pxeboot/initrd.img": "i"}
+	pxeboot = map[string]string{"images/pxeboot/vmlinuz": "k", "images/pxeboot/initrd.img": "i", "BaseOS/repodata/repomd.xml": "r"}
 	alpine  = map[string]string{"boot/vmlinuz-lts": "k", "boot/initramfs-lts": "i", "boot/modloop-lts": "m"}
 	loader  = map[string]string{"boot/x86_64/loader/linux": "k", "boot/x86_64/loader/initrd": "i"}
 	install = map[string]string{"install.amd/vmlinuz": "k", "install.amd/initrd.gz": "i"}
@@ -101,7 +101,7 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 				".treeinfo", "[general]\narch = x86_64\nversion = 9.9\n\n[header]\nversion = 1.2\n\n[release]\nversion = 9.9\n"),
 			redHat, "9.9", amd64,
 		},
-		"Rocky's small image, which has one of the two files": {
+		"Rocky with one of the two files": {
 			with(pxeboot, ".discinfo", "1795020203.400786\n9.9\nx86_64\n"), redHat, "9.9", amd64,
 		},
 		"AlmaLinux, whose two files do not say the same": {
@@ -167,7 +167,35 @@ func TestAFolderOfAKernelIsSurerThanALineForPeople(t *testing.T) {
 		Family: "suse", Method: "linux", Arch: arm64, Kernel: "boot/aarch64/loader/linux", Initrd: "boot/aarch64/loader/initrd", Cmdline: "install={here}",
 	})
 	is = images.Detect(openPath(t, unpacked(t, map[string]string{"linux": "k", "initrd.gz": "i", "EFI/boot/bootaa64.efi": "e"})))
-	check.Equal(t, "what Debian has for the network", is, images.System{Family: "debian", Method: "linux", Arch: arm64, Kernel: "linux", Initrd: "initrd.gz"})
+	check.Equal(t, "what Debian has for the network", is, images.System{
+		Family: "debian", Method: "linux", Arch: arm64, Kernel: "linux", Initrd: "initrd.gz", NoPackages: true, Note: none,
+	})
+}
+
+// none is what is said of an image that has only an installer.
+const none = "There are no packages in this image, so its installer has to get them from somewhere else."
+
+func TestAnImageCanHaveAnInstallerAndNothingToInstall(t *testing.T) {
+	t.Parallel()
+	const repository = "repodata/repomd.xml"
+	starts := with(pxeboot, ".discinfo", "1794524859.565394\n10.3\nx86_64\n", "images/install.img", "the installer")
+	delete(starts, "BaseOS/"+repository)
+	for name, c := range map[string]struct {
+		files map[string]string
+		lacks bool
+	}{
+		"Red Hat's boot image":                    {starts, true},
+		"one that says where it has none":         {with(starts, ".treeinfo", "[variant-BaseOS]\nrepository = BaseOS\n"), true},
+		"the DVD":                                 {with(starts, "BaseOS/"+repository, "r"), false},
+		"the DVD of Fedora, which has no folders": {with(starts, repository, "r"), false},
+		"one with a folder that only it has": {
+			with(starts, "Minimal/"+repository, "r", ".treeinfo", "[variant-Minimal]\nid = Minimal\npackages = Minimal/Packages\nrepository = Minimal\n"), false,
+		},
+		"another system, which nothing is known of there": {loader, false},
+	} {
+		is := images.Detect(openPath(t, unpacked(t, c.files)))
+		check.Equal(t, name, []any{is.NoPackages, is.Note == none}, []any{c.lacks, c.lacks})
+	}
 }
 
 func TestWhatAnImageSaysIsSurerThanItsLoader(t *testing.T) {
@@ -209,7 +237,7 @@ func TestAnImageForAnotherKindOfMachineSaysSo(t *testing.T) {
 			".disk/info": "Debian GNU/Linux 13.8.0 - Official " + word + " DVD", "linux": "k", "initrd.gz": "i",
 		})))
 		check.Equal(t, word, is, images.System{
-			Family: "debian", Version: "13.8.0", Method: "linux", Kernel: "linux", Initrd: "initrd.gz",
+			Family: "debian", Version: "13.8.0", Method: "linux", Kernel: "linux", Initrd: "initrd.gz", NoPackages: true,
 			Note: "This image is for " + called + ", and Netboot has nothing that starts a machine of that kind.",
 		})
 	}
