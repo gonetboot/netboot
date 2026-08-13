@@ -148,6 +148,10 @@ Where machines cannot reach one, give Netboot the image of the system on the Med
 instead. Debian, Ubuntu and the Red Hat family then install from this server alone. Leave
 the gateway and the name servers of such a network empty, and no installer asks for them.
 
+Of the Red Hat family that takes the DVD: a small image has only the installer in it, and
+no packages. openSUSE, Alpine and Arch start from their image too, and then fetch what they
+install.
+
 Debian's image goes into the memory of a machine while it is installed, and takes about
 twice its size there, so its small one (netinst) is the one to take. What it installs has
 no package sources until somebody gives it some.
