@@ -212,6 +212,13 @@ func TestArchGetsThePasswordAsItIs(t *testing.T) {
 	check.Equal(t, "what is run in the new system", lineWith(string(out), "usermod"), "usermod -p '"+hash+"' root")
 }
 
+// The live system runs the script as soon as there is a console, and goes on starting beside it.
+func TestArchWaitsForTheKeysThatPackagesAreCheckedWith(t *testing.T) {
+	t.Parallel()
+	text := open(t).starter("arch-install", nil)
+	check.Contains(t, between(t, text, "\nmount -t ", "\npacstrap "), "\ntimeout 600 systemctl start pacman-init.service\n")
+}
+
 // What a system has to say it with depends on what was installed.
 func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
 	t.Parallel()
