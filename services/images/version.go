@@ -32,8 +32,8 @@ type clue struct {
 var (
 	// diskInfo is a line for people: Debian GNU/Linux 13.1.0 "Trixie" - Official amd64 NETINST
 	// 20250906-10:22. The version is in front of the name, and an image of what is to come has
-	// none. What comes after is when it was made.
-	diskInfo = clue{".disk/info", regexp.MustCompile(`^[^"\d]*\b(\d{1,3}(?:\.\d{1,3})*)\b`), regexp.MustCompile(`(.*)`)}
+	// none. What comes after is when it was made. Some call a version after its year.
+	diskInfo = clue{".disk/info", regexp.MustCompile(`^[^"\d]*\b(\d{1,4}(?:\.\d{1,3})*)\b`), regexp.MustCompile(`(.*)`)}
 
 	// treeInfo has sections, and several of them have a version. That of its header is the
 	// version of how the file is written.

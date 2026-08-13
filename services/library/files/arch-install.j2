@@ -58,6 +58,10 @@ if [ -d /sys/firmware/efi ]; then
   mount --mkdir -t vfat "$DISK${PART}1" /mnt/boot/efi
 fi
 
+# Each package is checked against the keyring that the live system makes while it starts. It can
+# be at that still: a mirror may be fast, or a processor slow.
+timeout 600 systemctl start pacman-init.service
+
 pacstrap -K /mnt base linux linux-firmware openssh curl xfsprogs $BOOT_PACKAGES{% if packages %} {{ packages }}{% endif %}
 
 genfstab -U /mnt >> /mnt/etc/fstab

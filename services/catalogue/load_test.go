@@ -151,7 +151,7 @@ families:
 	said := map[string][2]string{}
 	for of, version := range map[string]string{"rocky": "9", "almalinux": "9", "fedora": "46", "fedora ": "47", "fedora  ": "48"} {
 		r := find(t, c, strings.TrimSpace(of), version)
-		said[strings.TrimSpace(of)+" "+version] = [2]string{r.Boot(x64).Cmdline, r.FromImage(x64).Cmdline}
+		said[strings.TrimSpace(of)+" "+version] = [2]string{r.Boot(x64).Cmdline, r.FromImage(x64, "").Cmdline}
 	}
 	check.Equal(t, "how each starts, and how from an image", said, map[string][2]string{
 		"rocky 9":     {"ours", "ours"},

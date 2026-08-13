@@ -27,9 +27,9 @@ import (
 // Where each family has its kernel, and what it unpacks into memory.
 var (
 	casper  = map[string]string{"casper/vmlinuz": "k", "casper/initrd": "i"}
-	pxeboot = map[string]string{"images/pxeboot/vmlinuz": "k", "images/pxeboot/initrd.img": "i"}
-	alpine  = map[string]string{"boot/vmlinuz-lts": "k", "boot/initramfs-lts": "i"}
-	loader  = map[string]string{"boot/x86_64/loader/linux": "k", "boot/x86_64/loader/initrd": "i"}
+	pxeboot = map[string]string{"images/pxeboot/vmlinuz": "k", "images/pxeboot/initrd.img": "i", "BaseOS/repodata/repomd.xml": "r"}
+	alpine  = map[string]string{"boot/vmlinuz-lts": "k", "boot/initramfs-lts": "i", "boot/modloop-lts": "m"}
+	loader  = map[string]string{"boot/x86_64/loader/linux": "k", "boot/x86_64/loader/initrd": "i", "boot/x86_64/root": "r"}
 	install = map[string]string{"install.amd/vmlinuz": "k", "install.amd/initrd.gz": "i"}
 )
 
@@ -54,11 +54,16 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 		aa64     = "efi/boot/bootaa64.efi"
 		infoFile = ".disk/info"
 	)
-	redHat := images.System{Family: "rhel", Method: "linux", Kernel: "images/pxeboot/vmlinuz", Initrd: "images/pxeboot/initrd.img"}
+	redHat := images.System{Family: "rhel", Method: "linux", Kernel: "images/pxeboot/vmlinuz", Initrd: "images/pxeboot/initrd.img", Cmdline: "inst.repo={here}"}
 	debian := images.System{Family: "debian", Method: "linux", Kernel: "install.amd/vmlinuz", Initrd: "install.amd/initrd.gz", WantsDisc: true}
-	ubuntu := images.System{Family: "ubuntu", Method: "linux", Kernel: "casper/vmlinuz", Initrd: "casper/initrd", Cmdline: "ip=dhcp"}
-	suse := images.System{Family: "suse", Method: "linux", Kernel: "boot/x86_64/loader/linux", Initrd: "boot/x86_64/loader/initrd"}
-	alpineLTS := images.System{Family: "alpine", Method: "linux", Kernel: "boot/vmlinuz-lts", Initrd: "boot/initramfs-lts"}
+	ubuntu := images.System{Family: "ubuntu", Method: "linux", Kernel: "casper/vmlinuz", Initrd: "casper/initrd", Cmdline: "ip=dhcp url={here}/image.iso"}
+	suse := images.System{Family: "suse", Method: "linux", Kernel: "boot/x86_64/loader/linux", Initrd: "boot/x86_64/loader/initrd", Cmdline: "install={here}"}
+	agama := suse
+	agama.Cmdline = "root=live:{here}/LiveOS/squashfs.img rd.neednet=1 ip=dhcp"
+	alpineLTS := images.System{
+		Family: "alpine", Method: "linux", Kernel: "boot/vmlinuz-lts", Initrd: "boot/initramfs-lts",
+		Cmdline: "ip=dhcp modloop={here}/boot/modloop-lts alpine_repo={here}/apks",
+	}
 
 	for name, c := range map[string]struct {
 		files   map[string]string
@@ -85,18 +90,24 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 		},
 		"Ubuntu with an initrd of another name": {
 			map[string]string{"casper/vmlinuz": "k", "casper/initrd.gz": "i", infoFile: `Ubuntu-Server 18.04 LTS "Bionic Beaver" - Release amd64 (20000426)`},
-			images.System{Family: "ubuntu", Method: "linux", Kernel: "casper/vmlinuz", Initrd: "casper/initrd.gz", Cmdline: "ip=dhcp"}, "18.04", amd64,
+			images.System{Family: "ubuntu", Method: "linux", Kernel: "casper/vmlinuz", Initrd: "casper/initrd.gz", Cmdline: ubuntu.Cmdline}, "18.04", amd64,
 		},
 		"Ubuntu with Debian's installer in it too": {
 			with(with(casper, infoFile, "Ubuntu-Server 24.04.3 LTS amd64"), "install.amd/vmlinuz", "k", "install.amd/initrd.gz", "i"),
 			ubuntu, "24.04.3", amd64,
+		},
+		"what is made from Ubuntu, under a name of its own": {
+			with(casper, infoFile, `Linux Mint 23 "Alfa" - Release amd64 20000720`), ubuntu, "23", amd64,
+		},
+		"what is made from Debian, under a name of its own": {
+			with(install, infoFile, `Kali GNU/Linux 2026.4 "Kali-last-snapshot" - Official amd64 BD Binary-1`), debian, "2026.4", amd64,
 		},
 		"Rocky": {
 			with(pxeboot, ".discinfo", "1795020203.400786\nRocky Linux 9.9\nx86_64\nALL\n",
 				".treeinfo", "[general]\narch = x86_64\nversion = 9.9\n\n[header]\nversion = 1.2\n\n[release]\nversion = 9.9\n"),
 			redHat, "9.9", amd64,
 		},
-		"Rocky's small image, which has one of the two files": {
+		"Rocky with one of the two files": {
 			with(pxeboot, ".discinfo", "1795020203.400786\n9.9\nx86_64\n"), redHat, "9.9", amd64,
 		},
 		"AlmaLinux, whose two files do not say the same": {
@@ -112,7 +123,7 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 			suse, "15.6", amd64,
 		},
 		"openSUSE Leap 16": {
-			with(loader, "LiveOS/.info", "Build number:  Build12.16\nImage profile: Leap_16.0\nImage version: 17.0.0\n"), suse, "16.0", amd64,
+			with(loader, "LiveOS/.info", "Build number:  Build12.16\nImage profile: Leap_16.0\nImage version: 17.0.0\n", "LiveOS/squashfs.img", "s"), agama, "16.0", amd64,
 		},
 		"openSUSE Tumbleweed, whose version is a day": {
 			with(loader, ".treeinfo", "[release]\nname = openSUSE Tumbleweed\n\n[general]\narch = x86_64\n", "media.1/products", "/ openSUSE 20001222-0\n"),
@@ -125,13 +136,18 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 		"Alpine for Arm":            {with(alpine, ".alpine-release", "alpine-standard-3.24.4 261105\n", aa64, "e"), alpineLTS, "3.24.4", arm64},
 		"Alpine with a bare number": {with(alpine, ".alpine-release", "3.21.0\n", x64, "e"), alpineLTS, "3.21.0", amd64},
 		"Alpine for virtual machines": {
-			map[string]string{"boot/vmlinuz-virt": "k", "boot/initramfs-virt": "i"},
-			images.System{Family: "alpine", Method: "linux", Kernel: "boot/vmlinuz-virt", Initrd: "boot/initramfs-virt"}, "", amd64,
+			map[string]string{"boot/vmlinuz-virt": "k", "boot/initramfs-virt": "i", "boot/modloop-virt": "m"},
+			images.System{
+				Family: "alpine", Method: "linux", Kernel: "boot/vmlinuz-virt", Initrd: "boot/initramfs-virt",
+				Cmdline: "ip=dhcp modloop={here}/boot/modloop-virt alpine_repo={here}/apks",
+			}, "", amd64,
 		},
 		"Arch": {
 			map[string]string{"arch/version": "2000.12.01\n", "arch/boot/x86_64/vmlinuz-linux": "k", "arch/boot/x86_64/initramfs-linux.img": "i"},
-			images.System{Family: "arch", Method: "linux", Kernel: "arch/boot/x86_64/vmlinuz-linux", Initrd: "arch/boot/x86_64/initramfs-linux.img"},
-			"2000.12.01", amd64,
+			images.System{
+				Family: "arch", Method: "linux", Kernel: "arch/boot/x86_64/vmlinuz-linux", Initrd: "arch/boot/x86_64/initramfs-linux.img",
+				Cmdline: "ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={here}/",
+			}, "2000.12.01", amd64,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -152,12 +168,54 @@ func TestAFolderOfAKernelIsSurerThanALineForPeople(t *testing.T) {
 		check.Equal(t, folder, is.Arch, want)
 		check.Equal(t, folder, is.Kernel, folder+"/vmlinuz")
 	}
-	is := images.Detect(openPath(t, unpacked(t, map[string]string{"boot/aarch64/loader/linux": "k", "boot/aarch64/loader/initrd": "i"})))
+	// SUSE's for Arm have the file of the others in them, and that says x86_64.
+	is := images.Detect(openPath(t, unpacked(t, map[string]string{
+		"boot/aarch64/linux": "k", "boot/aarch64/initrd": "i", "boot/aarch64/root": "r", ".treeinfo": "[general]\narch = x86_64\nversion = 15.6\n",
+	})))
 	check.Equal(t, "openSUSE for Arm", is, images.System{
+		Family: "suse", Version: "15.6", Method: "linux", Arch: arm64, Kernel: "boot/aarch64/linux", Initrd: "boot/aarch64/initrd", Cmdline: "install={here}",
+	})
+	is = images.Detect(openPath(t, unpacked(t, map[string]string{
+		"boot/aarch64/loader/linux": "k", "boot/aarch64/loader/initrd": "i", "LiveOS/squashfs.img": "s",
+	})))
+	check.Equal(t, "openSUSE for Arm since 16", is, images.System{
 		Family: "suse", Method: "linux", Arch: arm64, Kernel: "boot/aarch64/loader/linux", Initrd: "boot/aarch64/loader/initrd",
+		Cmdline: "root=live:{here}/LiveOS/squashfs.img rd.neednet=1 ip=dhcp",
 	})
 	is = images.Detect(openPath(t, unpacked(t, map[string]string{"linux": "k", "initrd.gz": "i", "EFI/boot/bootaa64.efi": "e"})))
-	check.Equal(t, "what Debian has for the network", is, images.System{Family: "debian", Method: "linux", Arch: arm64, Kernel: "linux", Initrd: "initrd.gz"})
+	check.Equal(t, "what Debian has for the network", is, images.System{
+		Family: "debian", Method: "linux", Arch: arm64, Kernel: "linux", Initrd: "initrd.gz", NoPackages: true, Note: none,
+	})
+}
+
+// none is what is said of an image that has only an installer.
+const none = "There are no packages in this image, so its installer has to get them from somewhere else."
+
+func TestAnImageCanHaveAnInstallerAndNothingToInstall(t *testing.T) {
+	t.Parallel()
+	const repository = "repodata/repomd.xml"
+	starts := with(pxeboot, ".discinfo", "1794524859.565394\n10.3\nx86_64\n", "images/install.img", "the installer")
+	delete(starts, "BaseOS/"+repository)
+	for name, c := range map[string]struct {
+		files map[string]string
+		lacks bool
+	}{
+		"Red Hat's boot image":                    {starts, true},
+		"one that says where it has none":         {with(starts, ".treeinfo", "[variant-BaseOS]\nrepository = BaseOS\n"), true},
+		"the DVD":                                 {with(starts, "BaseOS/"+repository, "r"), false},
+		"the DVD of Fedora, which has no folders": {with(starts, repository, "r"), false},
+		"one with a folder that only it has": {
+			with(starts, "Minimal/"+repository, "r", ".treeinfo", "[variant-Minimal]\nid = Minimal\npackages = Minimal/Packages\nrepository = Minimal\n"), false,
+		},
+		"SUSE's": {loader, false},
+		"SUSE's small one, which has all of the installer in its initrd": {
+			map[string]string{"boot/x86_64/loader/linux": "k", "boot/x86_64/loader/initrd": "i"}, true,
+		},
+		"another system, which nothing is known of there": {casper, false},
+	} {
+		is := images.Detect(openPath(t, unpacked(t, c.files)))
+		check.Equal(t, name, []any{is.NoPackages, is.Note == none}, []any{c.lacks, c.lacks})
+	}
 }
 
 func TestWhatAnImageSaysIsSurerThanItsLoader(t *testing.T) {
@@ -199,7 +257,7 @@ func TestAnImageForAnotherKindOfMachineSaysSo(t *testing.T) {
 			".disk/info": "Debian GNU/Linux 13.8.0 - Official " + word + " DVD", "linux": "k", "initrd.gz": "i",
 		})))
 		check.Equal(t, word, is, images.System{
-			Family: "debian", Version: "13.8.0", Method: "linux", Kernel: "linux", Initrd: "initrd.gz",
+			Family: "debian", Version: "13.8.0", Method: "linux", Kernel: "linux", Initrd: "initrd.gz", NoPackages: true,
 			Note: "This image is for " + called + ", and Netboot has nothing that starts a machine of that kind.",
 		})
 	}
@@ -233,8 +291,8 @@ func TestAnImageThatNothingIsKnownOfIsStartedWhole(t *testing.T) {
 	}
 	is := images.Detect(openPath(t, unpacked(t, map[string]string{"EFI/BOOT/BOOTX64.EFI": "x", "EFI/BOOT/BOOTIA32.EFI": "x"})))
 	check.Equal(t, "one with loaders for both", is.Arch, amd64)
-	is = images.Detect(openPath(t, unpacked(t, with(install, ".disk/info", "Another Linux 1.0"))))
-	check.Equal(t, "one that says that it is something else", is.Family, images.Family(""))
+	is = images.Detect(openPath(t, unpacked(t, map[string]string{".disk/info": "Another Linux 1.0", "boot/vmlinuz": "k", "boot/initrd": "i"})))
+	check.Equal(t, "one that says that it is something else, and is", is.Family, images.Family(""))
 }
 
 // windows is what is in an image of Windows, whose install.wim says this of itself.

@@ -14,7 +14,6 @@
 package media
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -228,7 +227,7 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 		found, err = images.System{Method: models.MethodImage, Note: "Netboot can’t look into this image, so it is started whole."}, nil
 	}
 	if err == nil {
-		err = suits(j.media, system, found)
+		err = suits(j.media, system, release, found)
 	}
 	if err != nil {
 		return nil, s.useless(j, err)
@@ -240,7 +239,7 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 			return nil, err
 		}
 	}
-	boot := release.FromImage(j.media.Arch)
+	boot := release.FromImage(j.media.Arch, strings.ReplaceAll(found.Cmdline, "{here}", "{{ base_url }}"+at+j.media.Slug))
 	r.boots, r.answers = entryFor(j.media.Slug, boot, found)
 	switch {
 	case found.Method == models.MethodImage:
@@ -277,7 +276,7 @@ func entryFor(slug string, boot catalogue.Boot, found images.System) (entry entr
 		}
 		entry = entries.Change{Method: &found.Method, Files: &files}
 	default:
-		entry = linux(slug, found.Kernel, found.Initrd, cmp.Or(boot.Cmdline, found.Cmdline))
+		entry = linux(slug, found.Kernel, found.Initrd, boot.Cmdline)
 		if found.WantsDisc {
 			*entry.Initrds = append(*entry.Initrds, folder+discInMemory)
 		}
@@ -433,11 +432,19 @@ var inWords = map[images.Family]string{
 }
 
 // suits refuses an image that is of something else than what was chosen: its installer would be
-// told what only another one understands.
-func suits(m models.Media, system catalogue.System, found images.System) error {
+// told what only another one understands. It also refuses one that nothing can be installed from,
+// which a machine would only find out in the middle of it.
+func suits(m models.Media, system catalogue.System, release catalogue.Release, found images.System) error {
 	family, known := families[system.ID]
 	if known && found.Family != "" && found.Family != family {
 		return apierr.Invalid("This is an image of %s, and not of %s.", inWords[found.Family], system.Label)
+	}
+	if known && found.NoPackages {
+		or := ""
+		if _, published := release.Download(m.Arch); published {
+			or = ", or get it from its mirror"
+		}
+		return apierr.Invalid("There are no packages in this image, so nothing can be installed from it. Take a larger one, such as the DVD%s.", or)
 	}
 	// Its boot entry is set for the machines that it was for until now.
 	if m.Here() && found.Arch != "" && found.Arch != m.Arch {

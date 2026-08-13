@@ -56,6 +56,14 @@ var (
 	}
 )
 
+// alpineFor is an image of Alpine with this kernel. There is one for virtual machines too.
+func alpineFor(flavor string) texts {
+	return texts{
+		".alpine-release": "alpine-standard-3.24.4 261105\n", "boot/vmlinuz-" + flavor: "a kernel of " + flavor, "boot/initramfs-" + flavor: "its initrd",
+		"boot/modloop-" + flavor: "its modules", "apks/x86_64/APKINDEX.tar.gz": "its packages",
+	}
+}
+
 // byHand puts an image on the server, and is where it comes from then.
 func (h *here) byHand(name string, image []byte) media.From {
 	h.t.Helper()
@@ -120,6 +128,44 @@ func TestDebianHasItsDiscComeAlong(t *testing.T) {
 	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}")
 	check.Equal(t, "its answer file", entry.Template.Name, "debian-preseed")
 	check.Equal(t, "its variables", entry.Variables, texts{"mirror_host": "none", "suite": "trixie"})
+}
+
+// A kernel that comes over the network has nothing but its initrd, and is told where the rest is.
+// That does not take an answer file: the installer of what is not in the catalogue asks instead.
+func TestAKernelIsToldWhereTheRestOfItsImageIs(t *testing.T) {
+	h := start(t)
+	suse := texts{"boot/x86_64/loader/linux": "a kernel", "boot/x86_64/loader/initrd": "an initrd", "boot/x86_64/root": "the installer"}
+	agama := maps.Clone(suse)
+	agama["LiveOS/squashfs.img"] = "a system that has an installer"
+	for _, is := range []struct {
+		system, version string
+		image           texts
+		start, answers  string
+	}{
+		{"rocky", "9", rockyDVD, "inst.repo=HERE", " inst.ks={{ autoinstall_url }} inst.text"},
+		{"rhel", "9", rockyDVD, "inst.repo=HERE", " inst.ks={{ autoinstall_url }} inst.text"},
+		{"ubuntu", "24.04", ubuntuServer, "ip=dhcp url=HERE/image.iso", " autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"},
+		{"alpine", "3.24", alpineFor("lts"), "ip=dhcp modloop=HERE/boot/modloop-lts alpine_repo=HERE/apks", " apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz"},
+		{"alpine", "3.23", alpineFor("virt"), "ip=dhcp modloop=HERE/boot/modloop-virt alpine_repo=HERE/apks", " apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz"},
+		{
+			"arch", "rolling", texts{"arch/boot/x86_64/vmlinuz-linux": "a kernel", "arch/boot/x86_64/initramfs-linux.img": "an initrd"},
+			"ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv=HERE/", " script={{ autoinstall_url }}",
+		},
+		{"opensuse", "15.6", suse, "install=HERE", ""},
+		{"opensuse", "16.1", agama, "root=live:HERE/LiveOS/squashfs.img rd.neednet=1 ip=dhcp", " inst.script={{ autoinstall_url }} inst.auto=file:///tmp/netboot-profile.json"},
+	} {
+		from := h.byHand(is.system+is.version+".iso", disc.Linux.Image(is.image))
+		known := h.got(media.Want{System: is.system, Version: is.version, Arch: models.ArchX8664, From: from})
+		h.is(known, models.MediaReady, "")
+		check.Equal(t, known.Name, h.entry(known.EntryID).Cmdline, strings.ReplaceAll(is.start, "HERE", "{{ base_url }}/media/"+known.Slug)+is.answers)
+
+		relative := h.got(other("Relative of "+is.system, is.version, from))
+		h.is(relative, models.MediaReady, "")
+		check.Equal(t, relative.Name, h.entry(relative.EntryID).Cmdline, strings.ReplaceAll(is.start, "HERE", "{{ base_url }}/media/"+relative.Slug))
+		if _, whole := h.files()[relative.Slug+"/image.iso"]; whole != strings.Contains(is.start, "/image.iso") {
+			t.Errorf("%s: that its image is kept whole is %v", relative.Name, whole)
+		}
+	}
 }
 
 func TestHowMuchMemoryAnImageTakesThatGoesIntoIt(t *testing.T) {
@@ -218,10 +264,21 @@ func TestItSaysThatAnImageIsBeingUnpacked(t *testing.T) {
 func TestAnImageThatIsNotWhatWasChosenIsRefused(t *testing.T) {
 	h := start(t)
 	debianImage := disc.Linux.Image(debianDVD)
+	bootOnly := disc.Linux.Image(texts{
+		".discinfo": "1794524859.565394\n10.3\nx86_64\n", "images/pxeboot/vmlinuz": "a kernel", "images/pxeboot/initrd.img": "an initrd", "images/install.img": "its installer",
+	})
 	for name, c := range map[string]struct {
 		want media.Want
 		says string
 	}{
+		"nothing to install": {
+			media.Want{System: "rocky", Version: "10", Arch: models.ArchX8664, From: h.byHand("boot.iso", bootOnly)},
+			"There are no packages in this image, so nothing can be installed from it. Take a larger one, such as the DVD, or get it from its mirror.",
+		},
+		"nothing to install, of one without a mirror": {
+			media.Want{System: "rhel", Version: "10", Arch: models.ArchX8664, From: h.byHand("boot.iso", bootOnly)},
+			"There are no packages in this image, so nothing can be installed from it. Take a larger one, such as the DVD.",
+		},
 		"another system": {media.Want{System: "ubuntu", Version: "24.04", Arch: models.ArchX8664, From: h.byHand("debian.iso", debianImage)}, "This is an image of Debian, and not of Ubuntu Server."},
 		"no image":       {media.Want{System: "windows", Version: "11", Arch: models.ArchX8664, From: h.byHand("page.iso", []byte("<html>"))}, "This is not an installation image, or it is broken."},
 		"half of one":    {media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: h.byHand("half.iso", debianImage[:len(debianImage)-2048])}, "This image is not whole: it ends before "},
@@ -233,7 +290,12 @@ func TestAnImageThatIsNotWhatWasChosenIsRefused(t *testing.T) {
 	check.Equal(t, "what machines can fetch", h.files(), texts{})
 	check.Equal(t, "what they can boot", h.entries(), []string{})
 	check.Equal(t, "what is left of them", h.onItsWay(), texts{})
-	check.Equal(t, "the images are theirs", len(check.Must[[]media.Image](t)(h.Store.Images())), 3)
+	check.Equal(t, "the images are theirs", len(check.Must[[]media.Image](t)(h.Store.Images())), 4)
+
+	// Whoever says that it is something else knows what to do with it.
+	relative := h.got(other("A relative", "10", h.byHand("boot.iso", bootOnly)))
+	h.is(relative, models.MediaReady, "")
+	check.Equal(t, "what there is to know of it", relative.Note, "There are no packages in this image, so its installer has to get them from somewhere else.")
 }
 
 func TestAnImageSaysWhichMachinesItIsFor(t *testing.T) {
@@ -295,38 +357,36 @@ func TestAnImageComesFromAnAddress(t *testing.T) {
 // it was.
 func TestWhatBootEntriesLoadHasToBeInTheNextOne(t *testing.T) {
 	h := start(t)
-	got := h.got(media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: h.byHand("dvd.iso", disc.Linux.Image(debianDVD))})
+	got := h.got(media.Want{System: "alpine", Version: "3.24", Arch: models.ArchX8664, From: h.byHand("standard.iso", disc.Linux.Image(alpineFor("lts")))})
 	h.is(got, models.MediaReady, "")
 	first := h.files()
-	next := h.byHand("small.iso", disc.Linux.Image(texts{
-		".disk/info": `Debian GNU/Linux 13.2.0 "Trixie" - Official amd64 NETINST`, "linux": "a newer kernel", "initrd.gz": "a newer initrd",
-	}))
-	const here, elsewhere = "/media/debian-13-x86_64/", "http://10.20.0.9/linux"
+	next := h.byHand("virt.iso", disc.Linux.Image(alpineFor("virt")))
+	const here, elsewhere = "/media/alpine-3.24-x86_64/", "http://10.20.0.9/linux"
 	for _, c := range []struct {
 		entry models.BootEntry
 		lacks string
 	}{
-		{h.entry(got.EntryID), "install.amd/vmlinuz"},
-		{models.BootEntry{Kernel: elsewhere, Initrds: []string{here + "initrd.gz", "/media/Debian-13-x86_64/Install.amd/initrd%2Egz"}}, "Install.amd/initrd.gz"},
+		{h.entry(got.EntryID), "boot/vmlinuz-lts"},
+		{models.BootEntry{Kernel: elsewhere, Initrds: []string{here + "boot/initramfs-virt", "/media/Alpine-3.24-x86_64/Boot/initramfs%2Dlts"}}, "Boot/initramfs-lts"},
 		{models.BootEntry{Image: here + "image.iso"}, "image.iso"},
 		{models.BootEntry{Files: texts{"bcd": here + "boot/bcd", "boot.wim": elsewhere}}, "boot/bcd"},
-		{models.BootEntry{Kernel: here + "linux", Cmdline: "repo=/media/another/repo,disc=" + here + "disc.cpio quiet"}, "disc.cpio"},
-		{models.BootEntry{Script: "#!ipxe\nkernel " + here + "linux\ninitrd {{ base_url }}" + here + "install.amd/initrd.gz?of=web01\nboot\n"}, "install.amd/initrd.gz"},
-		{models.BootEntry{Kernel: here + "LINUX", Initrds: []string{here + "initrd%2Egz"}, Cmdline: "repo={{ base_url }}" + here + " not=" + here + "yet"}, ""},
+		{models.BootEntry{Kernel: here + "boot/vmlinuz-virt", Cmdline: "repo=/media/another/repo,modloop=" + here + "boot/modloop-lts quiet"}, "boot/modloop-lts"},
+		{models.BootEntry{Script: "#!ipxe\nkernel " + here + "boot/vmlinuz-virt\ninitrd {{ base_url }}" + here + "boot/initramfs-lts?of=web01\nboot\n"}, "boot/initramfs-lts"},
+		{models.BootEntry{Kernel: here + "BOOT/VMLINUZ-VIRT", Initrds: []string{here + "boot/initramfs%2Dvirt"}, Cmdline: "repo={{ base_url }}" + here + " not=" + here + "yet"}, ""},
 	} {
 		check.OK(t, h.db.Model(&models.BootEntry{ID: *got.EntryID}).Select("kernel", "initrds", "cmdline", "image", "files", "script").Updates(c.entry).Error)
 		check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &next))
 		now := h.ended(got.ID)
 		if c.lacks != "" {
-			h.is(now, models.MediaFailed, "The boot entry Debian 13 loads "+here+c.lacks+", and what came has no such file. Change the boot entry first.")
+			h.is(now, models.MediaFailed, "The boot entry Alpine Linux 3.24 loads "+here+c.lacks+", and what came has no such file. Change the boot entry first.")
 			check.Equal(t, "what machines can fetch", h.files(), first)
 			check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
 			continue
 		}
 		h.is(now, models.MediaReady, "")
-		check.Equal(t, "what machines load then", h.files()["debian-13-x86_64/linux"], "a newer kernel")
+		check.Equal(t, "what machines load then", h.files()["alpine-3.24-x86_64/boot/vmlinuz-virt"], "a kernel of virt")
 	}
-	check.Equal(t, "what they can boot", h.entries(), []string{"Debian 13"})
+	check.Equal(t, "what they can boot", h.entries(), []string{"Alpine Linux 3.24"})
 }
 
 // An installer fetches its packages for as long as it takes, and the next image has others.

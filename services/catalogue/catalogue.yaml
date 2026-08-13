@@ -21,13 +21,14 @@
 #
 # image is the same for a release whose files came out of an image that somebody has, and is only
 # there where that differs. The rest of the system is in that image too, and has to be what
-# belongs to the kernel in it, which what a mirror has by now may not be. A command line that
-# names image.iso has the image kept whole beside the kernel.
+# belongs to the kernel in it, which what a mirror has by now may not be. {start} in its command
+# line is how the kernel finds that, which Netboot sees when it looks into the image. A command
+# line that names image.iso has the image kept whole beside the kernel.
 #
 # {arch} is what a system calls the architecture in its addresses: Debian says amd64 where the
-# kernel says x86_64. {mirror} is the mirror_url, and {folder} the folder that the files are in
-# here, below /media. All three are filled in when a release is fetched, and {{ these }} when a
-# machine asks.
+# kernel says x86_64. {version} is that of the release, {mirror} its mirror_url, and {folder} the
+# folder that its files are in here, below /media. All four are filled in when a release is
+# fetched, and {{ these }} when a machine asks.
 #
 # kind: bootloader is no operating system. Nothing boots into it, so it gets no boot entry, and
 # its files go to the directory that machines are sent to first.
@@ -126,7 +127,7 @@ families:
       cmdline: ip=dhcp url={{ iso_url }} autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null
       template: ubuntu-autoinstall
     image:
-      cmdline: ip=dhcp url={{ base_url }}/media/{folder}/image.iso autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null
+      cmdline: "{start} autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"
       template: ubuntu-autoinstall
     releases:
       - version: "26.04"
@@ -171,7 +172,7 @@ families:
       variables:
         repo_url: "{mirror}"
     image: &dvd
-      cmdline: inst.repo={{ base_url }}/media/{folder} inst.ks={{ autoinstall_url }} inst.text
+      cmdline: "{start} inst.ks={{ autoinstall_url }} inst.text"
       template: rhel-kickstart
     releases:
       - version: "10"
@@ -301,7 +302,7 @@ families:
           variables:
             repo_url: "{mirror}"
         image:
-          cmdline: install={{ base_url }}/media/{folder}
+          cmdline: "{start}"
 
   - id: alpine
     name: Alpine
@@ -311,9 +312,14 @@ families:
     boot:
       cmdline: ip=dhcp modloop={mirror}/modloop-lts alpine_repo={{ repo_url }} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz
       template: alpine-install
+      variables: &alpineMirror
+        repo_url: https://dl-cdn.alpinelinux.org/alpine/v{version}/main
+    # The system in memory is made of packages that are in the image. What goes onto the disk
+    # comes from the mirror either way.
     image:
-      cmdline: ip=dhcp modloop={{ base_url }}/media/{folder}/boot/modloop-lts alpine_repo={{ repo_url }} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz
+      cmdline: "{start} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz"
       template: alpine-install
+      variables: *alpineMirror
     releases:
       - version: "3.24"
         label: "3.24"
@@ -323,24 +329,18 @@ families:
         sync_files: &alpine
           boot/vmlinuz: vmlinuz-lts
           boot/initramfs: initramfs-lts
-        variables:
-          repo_url: https://dl-cdn.alpinelinux.org/alpine/v3.24/main
       - version: "3.23"
         label: "3.23"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 42, aarch64: 40}
         mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/{arch}/netboot
         sync_files: *alpine
-        variables:
-          repo_url: https://dl-cdn.alpinelinux.org/alpine/v3.23/main
       - version: "3.22"
         label: "3.22"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 40, aarch64: 39}
         mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/{arch}/netboot
         sync_files: *alpine
-        variables:
-          repo_url: https://dl-cdn.alpinelinux.org/alpine/v3.22/main
 
   - id: arch
     name: Arch
@@ -352,7 +352,7 @@ families:
       cmdline: ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={mirror}/ script={{ autoinstall_url }}
       template: arch-install
     image:
-      cmdline: ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={{ base_url }}/media/{folder}/ script={{ autoinstall_url }}
+      cmdline: "{start} script={{ autoinstall_url }}"
       template: arch-install
     releases:
       - version: rolling
@@ -403,7 +403,7 @@ families:
     # anybody. Supply the DVD from the customer portal; detection reads the
     # .treeinfo inside it exactly as it does for the rebuilds below, and what the
     # machine installs from is that DVD, unpacked here.
-    boot: *dvd
+    image: *dvd
     releases:
       - version: "10"
         label: "10"
