@@ -29,7 +29,7 @@ var (
 	casper  = map[string]string{"casper/vmlinuz": "k", "casper/initrd": "i"}
 	pxeboot = map[string]string{"images/pxeboot/vmlinuz": "k", "images/pxeboot/initrd.img": "i", "BaseOS/repodata/repomd.xml": "r"}
 	alpine  = map[string]string{"boot/vmlinuz-lts": "k", "boot/initramfs-lts": "i", "boot/modloop-lts": "m"}
-	loader  = map[string]string{"boot/x86_64/loader/linux": "k", "boot/x86_64/loader/initrd": "i"}
+	loader  = map[string]string{"boot/x86_64/loader/linux": "k", "boot/x86_64/loader/initrd": "i", "boot/x86_64/root": "r"}
 	install = map[string]string{"install.amd/vmlinuz": "k", "install.amd/initrd.gz": "i"}
 )
 
@@ -168,9 +168,19 @@ func TestAFolderOfAKernelIsSurerThanALineForPeople(t *testing.T) {
 		check.Equal(t, folder, is.Arch, want)
 		check.Equal(t, folder, is.Kernel, folder+"/vmlinuz")
 	}
-	is := images.Detect(openPath(t, unpacked(t, map[string]string{"boot/aarch64/loader/linux": "k", "boot/aarch64/loader/initrd": "i"})))
+	// SUSE's for Arm have the file of the others in them, and that says x86_64.
+	is := images.Detect(openPath(t, unpacked(t, map[string]string{
+		"boot/aarch64/linux": "k", "boot/aarch64/initrd": "i", "boot/aarch64/root": "r", ".treeinfo": "[general]\narch = x86_64\nversion = 15.6\n",
+	})))
 	check.Equal(t, "openSUSE for Arm", is, images.System{
-		Family: "suse", Method: "linux", Arch: arm64, Kernel: "boot/aarch64/loader/linux", Initrd: "boot/aarch64/loader/initrd", Cmdline: "install={here}",
+		Family: "suse", Version: "15.6", Method: "linux", Arch: arm64, Kernel: "boot/aarch64/linux", Initrd: "boot/aarch64/initrd", Cmdline: "install={here}",
+	})
+	is = images.Detect(openPath(t, unpacked(t, map[string]string{
+		"boot/aarch64/loader/linux": "k", "boot/aarch64/loader/initrd": "i", "LiveOS/squashfs.img": "s",
+	})))
+	check.Equal(t, "openSUSE for Arm since 16", is, images.System{
+		Family: "suse", Method: "linux", Arch: arm64, Kernel: "boot/aarch64/loader/linux", Initrd: "boot/aarch64/loader/initrd",
+		Cmdline: "root=live:{here}/LiveOS/squashfs.img rd.neednet=1 ip=dhcp",
 	})
 	is = images.Detect(openPath(t, unpacked(t, map[string]string{"linux": "k", "initrd.gz": "i", "EFI/boot/bootaa64.efi": "e"})))
 	check.Equal(t, "what Debian has for the network", is, images.System{
@@ -197,7 +207,11 @@ func TestAnImageCanHaveAnInstallerAndNothingToInstall(t *testing.T) {
 		"one with a folder that only it has": {
 			with(starts, "Minimal/"+repository, "r", ".treeinfo", "[variant-Minimal]\nid = Minimal\npackages = Minimal/Packages\nrepository = Minimal\n"), false,
 		},
-		"another system, which nothing is known of there": {loader, false},
+		"SUSE's": {loader, false},
+		"SUSE's small one, which has all of the installer in its initrd": {
+			map[string]string{"boot/x86_64/loader/linux": "k", "boot/x86_64/loader/initrd": "i"}, true,
+		},
+		"another system, which nothing is known of there": {casper, false},
 	} {
 		is := images.Detect(openPath(t, unpacked(t, c.files)))
 		check.Equal(t, name, []any{is.NoPackages, is.Note == none}, []any{c.lacks, c.lacks})

@@ -120,12 +120,15 @@ var layouts = []layout{
 		starts: []start{
 			{kernel: "boot/x86_64/loader/linux", initrd: "boot/x86_64/loader/initrd", arch: models.ArchX8664},
 			{kernel: "boot/aarch64/loader/linux", initrd: "boot/aarch64/loader/initrd", arch: models.ArchAArch64},
+			{kernel: "boot/aarch64/linux", initrd: "boot/aarch64/initrd", arch: models.ArchAArch64}, // up to 15
 		},
 		finds: []finds{
 			{"LiveOS/squashfs.img", "root=live:{here}/LiveOS/squashfs.img rd.neednet=1 ip=dhcp"}, // the installer of 16 is in a system that runs from memory
-			{cmdline: "install={here}"},
+			{"boot/x86_64/root", "install={here}"},
+			{"boot/aarch64/root", "install={here}"},
 		},
 		clues: []clue{suseContent, treeInfo, suseProducts, suseLive},
+		bare:  noInstaller,
 	},
 	{
 		family: FamilyRHEL, called: "a system of the Red Hat family", marker: ".treeinfo",
@@ -237,6 +240,12 @@ func noRepository(tree Tree) bool {
 		folders = append(folders, said[1])
 	}
 	return !slices.ContainsFunc(folders, func(folder string) bool { return has(tree, path.Join(folder, "repodata/repomd.xml")) })
+}
+
+// noInstaller reports whether an image of SUSE is the one called NET. It has all of the installer in
+// its initrd, which then asks where the packages are.
+func noInstaller(tree Tree) bool {
+	return !has(tree, "LiveOS/squashfs.img") && !has(tree, "boot/x86_64/root") && !has(tree, "boot/aarch64/root")
 }
 
 // repositories is where an image says that its packages are.

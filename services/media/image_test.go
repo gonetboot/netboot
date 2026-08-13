@@ -134,7 +134,7 @@ func TestDebianHasItsDiscComeAlong(t *testing.T) {
 // That does not take an answer file: the installer of what is not in the catalogue asks instead.
 func TestAKernelIsToldWhereTheRestOfItsImageIs(t *testing.T) {
 	h := start(t)
-	suse := texts{"boot/x86_64/loader/linux": "a kernel", "boot/x86_64/loader/initrd": "an initrd"}
+	suse := texts{"boot/x86_64/loader/linux": "a kernel", "boot/x86_64/loader/initrd": "an initrd", "boot/x86_64/root": "the installer"}
 	agama := maps.Clone(suse)
 	agama["LiveOS/squashfs.img"] = "a system that has an installer"
 	for _, is := range []struct {
