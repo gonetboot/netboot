@@ -188,7 +188,8 @@ test("what somebody writes outlives their session", async ({ page, people }) => 
   await page.keyboard.type("two");
 
   await expect(await page.request.post("/api/v1/auth/sign-out")).toBeOK();
-  await save.click();
+  // The page asks for this and that by itself, and may have found out already. Then there is nothing to click on any more.
+  await page.keyboard.press("ControlOrMeta+s");
   await expect(window.getByRole("heading", { name: "Sign in to go on" })).toBeVisible();
   await expect(text).toBeHidden();
   await expect(window.getByLabel("Password")).toBeFocused();

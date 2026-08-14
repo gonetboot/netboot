@@ -69,7 +69,8 @@ func run(t *testing.T, script string, ours ...string) (said, called string, thro
 	folder := t.TempDir()
 	calls := filepath.Join(folder, "calls")
 	for _, name := range ours {
-		stub := fmt.Sprintf("#!/bin/sh\necho %s \"$@\" >> '%s'\n", name, calls)
+		// Not with echo, which makes a line break of a \n in some shells and not in others.
+		stub := fmt.Sprintf("#!/bin/sh\nset -- %s \"$@\"\nprintf '%%s\\n' \"$*\" >> '%s'\n", name, calls)
 		check.OK(t, os.WriteFile(filepath.Join(folder, name), []byte(stub), 0o700))
 	}
 	cmd := exec.CommandContext(t.Context(), "sh", "-c", script)
