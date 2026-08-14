@@ -350,7 +350,8 @@ func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 func TestARunningServerForgetsWhatHappenedLongAgo(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	server, err := app.New(t.Context(), config.Config{Addr: freeAddress(t)}, bare, gdb, testsupport.Logger(), &logbook.Book{})
+	cfg := config.Config{Addr: freeAddress(t), DataDir: t.TempDir()}
+	server, err := app.New(t.Context(), cfg, bare, gdb, testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	long := db.Now().Add(-2 * history.KeptFor)
 	check.OK(t, gdb.Create(&models.Event{At: long, Kind: models.EventStranger}).Error)
