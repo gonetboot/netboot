@@ -20,6 +20,7 @@ const BROWSERS = [
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  timeout: 60_000, // the longest take 7 s on a fast computer, and 18 on a small one
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
