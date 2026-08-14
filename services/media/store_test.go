@@ -96,7 +96,7 @@ func TestWhatAnImageOfWindowsCanInstall(t *testing.T) {
 	store, data := newStore(t)
 	wim := disc.WIM(disc.WindowsServer)
 	put(t, filepath.Join(data, "media"), map[string]string{
-		"server/sources/boot.wim": "PE", "server/Sources/INSTALL.WIM": wim, "server/boot/bcd": "a BCD",
+		"server/Sources/BOOT.WIM": "PE", "server/Sources/INSTALL.WIM": wim, "server/boot/bcd": "a BCD",
 		"flat/boot.wim": "PE", "flat/sources/install.esd": wim,
 		"bare/sources/boot.wim": "PE", "broken/sources/boot.wim": "PE", "broken/sources/install.wim": "no image",
 	})
