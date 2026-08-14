@@ -20,22 +20,40 @@ if (!fs.existsSync(binary)) {
 
 const [, , addr, ...given] = process.argv;
 const { company, ...settings } = Object.fromEntries(given.map((one) => one.split(/=(.*)/s, 2)));
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), "netboot-e2e-"));
+
+// Whichever of the two that this starts ends first, the other one ends as well. The folder goes after the last of them,
+// because a server still writes to it while it stops.
+const running = new Set();
+let outcome;
+function run(...what) {
+  const one = spawn(...what);
+  running.add(one);
+  one.on("exit", (code) => {
+    outcome ??= code ?? 0;
+    running.delete(one);
+    for (const other of running) other.kill();
+    if (running.size > 0) return;
+    fs.rmSync(folder, { recursive: true, force: true });
+    process.exit(outcome);
+  });
+  return one;
+}
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => running.forEach((one) => one.kill(signal)));
 
 // Who vouches for people that have no password here, for a server that is to know somebody like that. How to ask them is
 // written to a file. They last for as long as their input does, which ends with this. Two of them are told where a browser
 // finds the server, and none asks it anything before somebody signs in.
 if (company) {
-  const providers = spawn("go", ["run", "./testsupport/providers", `http://${addr}`], {
+  const providers = run("go", ["run", "./testsupport/providers", `http://${addr}`], {
     cwd: path.resolve(import.meta.dirname, "../.."),
     stdio: ["pipe", "pipe", "inherit"],
   });
-  providers.on("exit", (code) => process.exit(code || 1));
   const [told] = await once(createInterface(providers.stdout), "line");
   fs.mkdirSync(path.dirname(company), { recursive: true });
   fs.writeFileSync(company, told);
 }
 
-const folder = fs.mkdtempSync(path.join(os.tmpdir(), "netboot-e2e-"));
 fs.mkdirSync(path.join(folder, "data"));
 fs.writeFileSync(path.join(folder, "data", "catalogue.yaml"), await startMirror());
 const { PATH, HOME, TMPDIR } = process.env; // and nothing of what is set for a server of one's own
@@ -48,10 +66,4 @@ const env = {
   DHCP_PROXY_ADDR: nobody,
   MEDIA_ALLOW_LOOPBACK: "true", // which is where the mirror is
 };
-const server = spawn(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ...env, ...settings } });
-
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));
-server.on("exit", (code) => {
-  fs.rmSync(folder, { recursive: true, force: true });
-  process.exit(code ?? 0);
-});
+run(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ...env, ...settings } });
