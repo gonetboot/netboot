@@ -169,10 +169,17 @@ describe("a snippet", () => {
 
   it("is asked for by several", async () => {
     const page = await open("/snippets/6", {
-      [FILE]: { ...KEYS, included_by: [byTemplate(1, "debian-preseed"), byTemplate(2, "mine")] },
+      [FILE]: {
+        ...KEYS,
+        included_by: [byTemplate(1, "debian-preseed"), { ...byTemplate(2, "mine"), format: "kickstart", system: "" }],
+      },
     });
     await more(page, "Delete…");
     expect(plain(page.app.get("dialog").text())).toContain("2 templates include it. Take that line out first.");
+    expect(page.app.findAll("dialog .nb-sheet").map((sheet) => sheet.classes()[1])).toEqual([
+      "nb-of-debian",
+      "nb-of-rhel",
+    ]);
   });
 
   it("is needed by every Windows that is installed with it", async () => {

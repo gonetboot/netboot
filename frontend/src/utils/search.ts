@@ -4,7 +4,7 @@ import type { RouteLocationRaw } from "vue-router";
 
 import type { Best, Found, FoundMachine } from "@/api/search";
 import type { Machine, Named } from "@/api/types";
-import { formatName, readBy } from "@/content/formats";
+import { formatName, pictureOf, readBy } from "@/content/formats";
 import { TO_SETTINGS, type Part } from "@/content/menu";
 import { METHODS } from "@/content/methods";
 import { wordFor } from "@/utils/machines";
@@ -65,7 +65,7 @@ export function partsOf(found: Found, settings: Part[], words: string): Hits[] {
     part("Templates", "templates", found.templates, ({ id, format, system }) => ({
       to: { name: "template", params: { id } },
       about: readBy(format, system),
-      picture: { sheet: system },
+      picture: { sheet: pictureOf(format, system) },
     })),
     part(
       "Snippets",

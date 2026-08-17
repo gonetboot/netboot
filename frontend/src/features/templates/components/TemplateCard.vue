@@ -5,7 +5,7 @@ import { computed } from "vue";
 import BaseChip from "@/components/BaseChip.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
 import { useNow } from "@/composables/useNow";
-import { readBy } from "@/content/formats";
+import { pictureOf, readBy } from "@/content/formats";
 import type { TemplateInList } from "@/features/templates/api";
 import { uses } from "@/features/templates/words";
 import { paint } from "@/utils/paint";
@@ -28,7 +28,7 @@ const changed = computed(() => ago(new Date(props.template.updated_at), now.valu
       </div>
     </div>
     <div class="nb-doc-words">
-      <SystemPicture :system="template.system" size="sm" />
+      <SystemPicture :system="pictureOf(template.format, template.system)" size="sm" />
       <h2>
         <RouterLink class="stretched-link" :to="{ name: 'template', params: { id: template.id } }">
           {{ template.name }}

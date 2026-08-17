@@ -12,6 +12,7 @@ import PageHero from "@/components/PageHero.vue";
 import SaveBar from "@/components/SaveBar.vue";
 import { useAction } from "@/composables/useAction";
 import { useNow } from "@/composables/useNow";
+import { pictureOf } from "@/content/formats";
 import { getStarterText, type FileInFull, type Kind, type Problem } from "@/features/templates/api";
 import AboutFile from "@/features/templates/components/AboutFile.vue";
 import CopyFile from "@/features/templates/components/CopyFile.vue";
@@ -46,7 +47,7 @@ const now = useNow();
 const may = computed(() => session.can("operator"));
 
 const { draft, changed, lines, what, fields, saving, save, undo, overtaken, saveOver } = props.writing;
-const system = computed(() => ("system" in props.file ? props.file.system : undefined));
+const system = computed(() => ("system" in props.file ? pictureOf(props.file.format, props.file.system) : undefined));
 
 const tile = useTemplateRef("tile");
 const beside = useTemplateRef("beside");

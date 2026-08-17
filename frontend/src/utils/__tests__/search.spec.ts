@@ -60,6 +60,18 @@ describe("what was found", () => {
     expect(partsOf(NOTHING, PAGES, "wbe01")).toEqual([]);
   });
 
+  it("draws a file with whoever reads it, as long as nobody can say what it installs", () => {
+    const found: Found = {
+      ...NOTHING,
+      templates: some(
+        { id: 4, name: "servers", format: "kickstart", system: "rocky" },
+        { id: 5, name: "server", format: "kickstart", system: "" },
+      ),
+    };
+    const [part] = partsOf(found, [], "serv");
+    expect(part!.hits.map(({ picture }) => picture)).toEqual([{ sheet: "rocky" }, { sheet: "rhel" }]);
+  });
+
   it("says of a machine what it was found by", () => {
     const about = (more: object): string =>
       partsOf({ ...NOTHING, machines: some({ ...machineOf("web01"), mac: "", address: "", ...more }) }, [], "x")[0]!
