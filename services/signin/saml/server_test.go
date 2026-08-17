@@ -16,6 +16,7 @@ package saml_test
 import (
 	"crypto/sha256"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -73,7 +74,6 @@ func TestAKeyIsMadeWithACertificateThatFits(t *testing.T) {
 	another := check.Must[saml.Key](t)(saml.NewKey("netboot.example.net"))
 	check.True(t, "a new one is another", another.Private != made.Private && another.Certificate != made.Certificate)
 	for what, wrong := range map[string]saml.Key{
-		"none":           {},
 		"no certificate": {Private: made.Private},
 		"another's":      {Private: made.Private, Certificate: another.Certificate},
 	} {
@@ -83,7 +83,9 @@ func TestAKeyIsMadeWithACertificateThatFits(t *testing.T) {
 		}
 	}
 
-	_, err := saml.Key{}.About()
+	_, err := saml.NewServer(here, "", saml.Key{})
+	check.True(t, "one that has none knows it", errors.Is(err, saml.ErrNoKey))
+	_, err = saml.Key{}.About()
 	check.Fails(t, err, "this server has no certificate")
 	_, err = saml.Key{Certificate: "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"}.About()
 	check.Fails(t, err, "read this server's certificate")
