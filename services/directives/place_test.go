@@ -407,6 +407,15 @@ sed "s|@@DISK@@|$DISK|" /tmp/profile/autoinst.xml > /tmp/profile/modified.xml
 	becomes(t, f, text, "finish", text)
 }
 
+// YaST has a mind of its own about this when a profile says nothing.
+func TestAProfileSaysWhetherTheKernelIsToWriteDumps(t *testing.T) {
+	f := format(t, "autoyast")
+	text := check.Must[string](t)(f.Start(nil))
+	const off, on = `<add_crash_kernel config:type="boolean">false</`, `<add_crash_kernel config:type="boolean">true</`
+	check.Contains(t, text, "</services-manager>\n  <kdump>\n    "+off+"add_crash_kernel>\n    <crash_kernel>1G-64G:384M,64G-:512M</crash_kernel>\n  </kdump>\n  <firewall>\n")
+	becomes(t, f, text, "kdump", changed(t, text, off, on), "dumps=true")
+}
+
 func TestAProfileInstallsTheFirewallThatItSetsUp(t *testing.T) {
 	f := format(t, "autoyast")
 	becomes(t, f, check.Must[string](t)(f.Start(nil)), "firewall", check.Must[string](t)(f.Start(nil)))

@@ -22,7 +22,7 @@ prologue: |
 # that installs onto the whole disk without asking, and says when it has finished.
 skeleton:
   directives:
-    [confirm, language, keyboard, timezone, partitioning, software, root, keep-network, hostname, services, firewall, finish]
+    [confirm, language, keyboard, timezone, partitioning, software, root, keep-network, hostname, services, kdump, firewall, finish]
 
 elements:
   profile: 'xmlns="http://www.suse.com/1.0/yast2ns" xmlns:config="http://www.suse.com/1.0/configns"'
@@ -274,6 +274,25 @@ directives:
           </enable>
         </services>
       </services-manager>
+
+  - id: kdump
+    label: Kernel dumps
+    section: network
+    description: >-
+      What was in memory when the kernel crashed, written to /var/crash for whoever looks for
+      the reason. For that, 384 MB of memory are kept from everything else, and 512 MB on a
+      machine with more than 64 GB.
+    path: profile
+    fields:
+      - { name: dumps, label: Write them, type: boolean, default: 'false' }
+    # A profile that says nothing about it has YaST switch the service on for any PC. How much
+    # memory it takes YaST asks a tool that its installer does not have, so it sets none aside
+    # unless it is told, and the service fails at every start.
+    insert: |
+      <kdump>
+        <add_crash_kernel config:type="boolean"><< "true" if dumps else "false" >></add_crash_kernel>
+        <crash_kernel>1G-64G:384M,64G-:512M</crash_kernel>
+      </kdump>
 
   - id: firewall
     label: Firewall
