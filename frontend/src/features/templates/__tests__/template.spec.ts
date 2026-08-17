@@ -267,6 +267,13 @@ describe("what an answer file is", () => {
     expect(times(page, "POST /formats/other/read")).toBe(1);
   });
 
+  it("has the picture of whoever reads it, before anything uses it", async () => {
+    const page = await open("/templates/3", { "GET /templates/3": templateOf(3, "servers") });
+    expect(page.app.find(".nb-hero .nb-sheet.nb-of-rhel").exists()).toBe(true);
+    await page.press("Details");
+    expect(page.app.find(".nb-look .nb-of-rhel").exists()).toBe(true);
+  });
+
   it("opens again where something about it is wrong", async () => {
     const taken = "There is a template called servers already.";
     const page = await open("/templates/3", { [SAVE]: refuse(422, `name: ${taken}`, { fields: { name: taken } }) });

@@ -7,7 +7,7 @@ import BasePicture from "@/components/BasePicture.vue";
 import BaseRow from "@/components/BaseRow.vue";
 import SheetPicture from "@/components/SheetPicture.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
-import { forWhom, type Format } from "@/content/formats";
+import { forWhom, pictureOf, type Format } from "@/content/formats";
 import type { Includer } from "@/features/templates/api";
 
 // One of what includes a snippet: another file, or something whose script or command line does.
@@ -31,7 +31,7 @@ const says = computed(() => {
 <template>
   <BaseRow :name="by.name" :to="to">
     <template #picture>
-      <SheetPicture v-if="by.kind === 'template'" :system="by.system" size="sm" />
+      <SheetPicture v-if="by.kind === 'template'" :system="pictureOf(by.format as Format, by.system)" size="sm" />
       <SystemPicture v-else-if="by.kind === 'boot_entry'" :system="by.system" size="sm" />
       <BasePicture v-else-if="by.kind === 'group'" icon="collection" colour="violet" size="sm" />
       <BasePicture v-else :icon="by.kind === 'snippet' ? 'puzzle' : 'hdd'" size="sm" />

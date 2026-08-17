@@ -96,6 +96,10 @@ export function forWhom(format: Format, system: string): string {
 export const readBy = (format: Format, system: string): string =>
   format === "other" ? forWhom(format, system) : `${FORMATS[format].name}, for ${FORMATS[format].whose}`;
 
+// pictureOf is whose picture it has: that of the system that it installs, and that of whoever reads its format where
+// nobody can say which that is.
+export const pictureOf = (format: Format, system: string): string => system || FORMATS[format].system;
+
 export const formatName = (format: SnippetFormat): string => (format === "any" ? "Any format" : FORMATS[format].name);
 
 // writtenIn is what somebody writes who writes one: Kickstart with Jinja. What is for all of them is mostly a script.

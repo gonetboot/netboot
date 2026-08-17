@@ -63,6 +63,20 @@ describe("the templates", () => {
     expect(page.at()).toBe("/templates/1");
   });
 
+  it("have the picture of what they install, or of whoever reads them", async () => {
+    const files = [
+      DEBIAN,
+      PROXMOX,
+      templateOf(9, "suse-15", { format: "autoyast" }),
+      templateOf(10, "notes", { format: "other" }),
+    ];
+    const page = await open("/templates", { [LIST]: { items: files.map(inList) } });
+    const pictures = page.app
+      .findAll(".nb-doc .nb-ico")
+      .map((one) => one.classes().find((name) => name.startsWith("nb-of-")));
+    expect(pictures).toEqual(["nb-of-debian", "nb-of-proxmox", "nb-of-opensuse", "nb-of-other"]);
+  });
+
   it("have the snippets beside them, at an address of their own", async () => {
     const page = await open("/templates");
     expect(times(page, SNIPPETS)).toBe(0);

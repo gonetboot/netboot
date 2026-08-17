@@ -6,7 +6,7 @@ import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import MakeWindow from "@/components/MakeWindow.vue";
 import SelectField from "@/components/SelectField.vue";
-import { formatName, FORMATS } from "@/content/formats";
+import { formatName, FORMATS, pictureOf } from "@/content/formats";
 import type { FileInFull, Kind } from "@/features/templates/api";
 import FilePicture from "@/features/templates/components/FilePicture.vue";
 import type { Written } from "@/features/templates/composables/useWriting";
@@ -27,9 +27,10 @@ const says = computed(() => {
   if (format.value === "any" || format.value === "other") return "Read by whatever asks for it.";
   return `${formatName(format.value)}, read by ${FORMATS[format.value].reader}.`;
 });
+// What a file installs says nothing any more about one that somebody else reads.
 const system = computed(() => {
-  if (format.value === props.file.format && "system" in props.file) return props.file.system;
-  return format.value === "any" ? "" : FORMATS[format.value].system;
+  if (format.value === "any") return "";
+  return pictureOf(format.value, format.value === props.file.format && "system" in props.file ? props.file.system : "");
 });
 
 function done(): void {
