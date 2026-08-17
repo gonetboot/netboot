@@ -15,6 +15,7 @@ package ways
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"reflect"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/signin"
+	"github.com/gonetboot/netboot/services/signin/saml"
 )
 
 // State is whether a way to sign in works.
@@ -107,7 +109,10 @@ func (w *way) take(values settings.Values, open func() (client, error)) {
 		w.health = Health{State: Failing, Since: time.Now(), Steps: signin.Trial{
 			{Name: "settings", State: signin.Failed, Title: "It can’t be used as it is set up", Detail: apierr.Message(err)},
 		}}
-		w.log.Warn("a way to sign in cannot be used as it is set up", "error", err)
+		// A server that was only told of SAML where it starts makes its key in a moment. If it can't, it says so then.
+		if !errors.Is(err, saml.ErrNoKey) {
+			w.log.Warn("a way to sign in cannot be used as it is set up", "error", err)
+		}
 		return
 	}
 	w.set.client = made

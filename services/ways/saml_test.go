@@ -166,6 +166,7 @@ func TestAServerThatIsSetUpInItsEnvironmentMakesItsKeyWhenItStarts(t *testing.T)
 	environment := texts{"SAML_ENABLED": "true", "SAML_METADATA_URL": "http://127.0.0.1:1/metadata", "SAML_ROOT_URL": server}
 	h := start(t).again("", environment)
 	check.Equal(t, "without one", h.Way(models.SourceSAML).State, ways.Failing)
+	check.Lacks(t, h.said(), "cannot be used")
 	h.run()
 	for h.set.Now().SAML.Certificate == "" {
 		time.Sleep(time.Millisecond)

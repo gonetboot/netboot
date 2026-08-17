@@ -19,6 +19,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -46,6 +47,9 @@ type Server struct {
 	certificate *x509.Certificate
 }
 
+// ErrNoKey is what is wrong with a server that has not been given a key.
+var ErrNoKey = errors.New("this server has nothing to sign with yet")
+
 // NewServer is for this server at the address where people reach it. The entity ID is what it
 // calls itself to the provider, and the address of its metadata if there is none. What is wrong
 // with the address is said under address.
@@ -56,6 +60,9 @@ func NewServer(address, entityID string, key Key) (*Server, error) {
 		return nil, err
 	}
 	root.RawQuery = ""
+	if key == (Key{}) {
+		return nil, ErrNoKey
+	}
 	pair, err := tls.X509KeyPair([]byte(key.Certificate), []byte(key.Private))
 	if err != nil {
 		return nil, fmt.Errorf("read this server's key: %w", err)
