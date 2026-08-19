@@ -21,6 +21,7 @@
 // when its install in here goes through.
 //
 //	install_test.go   whole installs in virtual machines, and what is there afterwards
+//	windows_test.go   what is asked of Windows, of which somebody has to have the image
 //	firmware_test.go  what firmware makes of DHCP and TFTP, on a network that nobody else is on
 //
 // They need QEMU, Docker and the internet, and most of them take minutes. So they are only run
@@ -30,6 +31,9 @@
 //	                      which are done in software and take hours
 //	CONFORMANCE_IMAGES    a folder of installation images, for the installs that need one
 //	CONFORMANCE_KEEP      a folder for what each machine said, which can be read while it runs
+//	CONFORMANCE_CMDLINE   more for the kernel of every installer, to see why one stops: with
+//	                      log_host=10.0.2.2 log_port=5514 that of Debian says all it does to
+//	                      whoever listens for syslog at that port of this computer
 //	CONFORMANCE_SERVER    a server that is built already, to try that one
 package conformance
 

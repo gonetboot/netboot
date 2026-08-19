@@ -51,18 +51,22 @@ func (on *installing) add(t *testing.T, h hardware, entry uint64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	on.told = map[string]string{
-		"root_authorized_keys": strings.TrimSpace(string(public)), "ntp_server": timeServer, "post_kernel_options": "console=" + h.console,
-	}
+	on.told = map[string]string{"root_authorized_keys": strings.TrimSpace(string(public)), "ntp_server": timeServer}
 	card := map[string]any{"name": "eth0", "mac": h.mac, "primary": true}
 	if on.install.fixed {
 		on.fixed = h.address
 		card["address"], card["fixed"] = h.address, true
 	}
+	wanted := map[string]any{"name": on.name, "boot_entry_id": entry, "variables": on.told, "interfaces": []any{card}}
+	if on.isWindows() {
+		on.told["windows_admin_password"] = "Conformance-Pass-4821!"
+	} else {
+		on.told["post_kernel_options"] = "console=" + h.console
+		wanted["cmdline"] = strings.TrimSpace("console=" + h.console + " " + os.Getenv("CONFORMANCE_CMDLINE"))
+	}
+	maps.Copy(on.told, on.with)
 	var added machine
-	on.server.ask(t, "POST", "/machines", map[string]any{
-		"name": on.name, "boot_entry_id": entry, "variables": on.told, "cmdline": "console=" + h.console, "interfaces": []any{card},
-	}, &added)
+	on.server.ask(t, "POST", "/machines", wanted, &added)
 	on.id = added.ID
 	on.goAhead(t)
 }
@@ -93,7 +97,7 @@ func (on *installing) goes(t *testing.T) {
 	if got := kinds(happened); !strings.HasSuffix(got, "booted started finished own_disk") {
 		t.Fatalf("what happened to it is %q", got)
 	}
-	if onto := happened[len(happened)-2].Detail; !strings.HasPrefix(onto, "/dev/") || !strings.HasPrefix(onto, on.onto) {
+	if onto := happened[len(happened)-2].Detail; !strings.HasPrefix(onto, on.namesDisks()) || !strings.HasPrefix(onto, on.onto) {
 		t.Errorf("its history says that it was installed onto %q", onto)
 	}
 
@@ -105,6 +109,14 @@ func (on *installing) goes(t *testing.T) {
 			t.Error("it was installed again, and is still the system that was there before")
 		}
 	}
+}
+
+// namesDisks is how the names of disks begin on its system.
+func (on *installing) namesDisks() string {
+	if on.isWindows() {
+		return "disk "
+	}
+	return "/dev/"
 }
 
 // stopsToAsk is what a machine does that has several disks to install onto: it touches none of
@@ -164,18 +176,25 @@ func (on *installing) until(t *testing.T, state string) {
 	}
 }
 
-// lookScript asks a system about itself. Each line of what it says is about one thing.
-//
-//go:embed look.sh
-var lookScript string
+// These ask a system about itself. Each line of what it says is about one thing.
+var (
+	//go:embed look.sh
+	lookScript string
+	//go:embed look.ps1
+	lookAtWindows string
+)
 
 // look signs in on it and has it say what it is, which it has to have right.
 func (on *installing) look(t *testing.T) map[string][]string {
+	shell, script := "sh", lookScript
+	if on.isWindows() {
+		shell, script = "powershell -NoProfile -Command -", lookAtWindows
+	}
 	began := time.Now()
-	text, err := on.vm.tell("sh", lookScript)
+	text, err := on.vm.tell(shell, script)
 	// Alpine lets people in before it installs, so until it has started again, that answers. Its
 	// kernel was told where its answer file is, and that of an installed system never was.
-	for ; err != nil || strings.Contains(text, "/autoinstall/"); text, err = on.vm.tell("sh", lookScript) {
+	for ; err != nil || strings.Contains(text, "/autoinstall/"); text, err = on.vm.tell(shell, script) {
 		if time.Since(began) > on.within/2 || on.vm.isOff() || on.vm.gaveUp() {
 			t.Fatalf("nobody can sign in on it: %v: %s", err, text)
 		}
@@ -189,17 +208,23 @@ func (on *installing) look(t *testing.T) map[string][]string {
 			says[about] = append(says[about], what)
 		}
 	}
-	firmware := "UEFI"
+	name, firmware := on.name, "UEFI"
 	if on.bios {
 		firmware = "BIOS"
 	}
+	if on.isWindows() {
+		name = name[:15] // which is all that Windows takes
+	}
 	wants := []struct{ about, want string }{
-		{"name", on.name}, {"system", on.release.name}, {"firmware", firmware}, {"root", "/dev/"}, {"root", on.onto},
-		{"kernel", on.told["post_kernel_options"]}, {"zone", cmp.Or(on.zone, "UTC")}, {"time server", timeServer},
+		{"name", name}, {"system", on.release.name}, {"firmware", firmware}, {"root", on.namesDisks()}, {"root", on.onto},
+		{"zone", cmp.Or(on.zone, "UTC")}, {"time server", timeServer},
 		{"keeps the time", ""}, // by whichever service, as long as there is one
 	}
+	if !on.isWindows() {
+		wants = append(wants, struct{ about, want string }{"kernel", on.told["post_kernel_options"]})
+	}
 	if on.fixed != "" {
-		wants = append(wants, []struct{ about, want string }{{"address", on.fixed + "/24"}, {"mtu", "1400"}, {"domain", domain}}...)
+		wants = append(wants, []struct{ about, want string }{{"address", on.fixed + "/24 fixed"}, {"mtu", "mtu 1400"}, {"domain", domain}}...)
 	}
 	for _, w := range wants {
 		if !slices.ContainsFunc(says[w.about], func(what string) bool { return strings.Contains(what, w.want) }) {
@@ -215,11 +240,25 @@ func (on *installing) look(t *testing.T) map[string][]string {
 		}
 	}
 	for _, q := range on.asked {
-		if answer, err := on.vm.tell(q.command, ""); err != nil || !strings.Contains(answer, q.want) {
-			t.Errorf("of its %s it says %q, and there is no %q in that: %v", q.about, answer, q.want, err)
-		}
+		on.answers(t, q)
 	}
 	return says
+}
+
+// answers asks one more thing. The first time that Windows starts it goes on with some of them
+// when somebody can sign in already, so it is asked again for a while.
+func (on *installing) answers(t *testing.T, q question) {
+	t.Helper()
+	for began := time.Now(); ; time.Sleep(5 * time.Second) {
+		answer, err := on.vm.tell(q.command, "")
+		if err == nil && strings.Contains(answer, q.want) {
+			return
+		}
+		if time.Since(began) > on.within/24 {
+			t.Errorf("of its %s it says %q, and there is no %q in that: %v", q.about, answer, q.want, err)
+			return
+		}
+	}
 }
 
 // explain says all that there is to know of one that went wrong.
@@ -267,7 +306,7 @@ func (s *server) withDirectives(t *testing.T, from uint64, name string, all []pl
 	var made struct{ ID uint64 }
 	s.ask(t, "POST", "/templates", map[string]any{"name": name, "format": file.Format, "body": file.Body}, &made)
 	copied := map[string]any{"name": name, "template_id": made.ID}
-	for _, field := range []string{"icon", "arch", "method", "kernel", "initrds", "cmdline", "files", "variables"} {
+	for _, field := range []string{"icon", "arch", "method", "kernel", "initrds", "cmdline", "files", "wimboot_args", "image", "variables"} {
 		copied[field] = entry[field]
 	}
 	s.ask(t, "POST", "/boot-entries", copied, &made)

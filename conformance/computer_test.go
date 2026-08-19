@@ -146,6 +146,7 @@ type vm struct {
 	port    string // of its SSH, on this computer
 	key     string
 	account string
+	patient time.Duration // how long it may take over a command
 	disks   []string
 
 	process *exec.Cmd
@@ -181,7 +182,10 @@ func (h hardware) here() string {
 // are about.
 func newVM(t *testing.T, s *server, h hardware) *vm {
 	t.Helper()
-	m := &vm{dir: folder(t), account: "root"}
+	m := &vm{dir: folder(t), account: "root", patient: 5 * time.Minute}
+	if !virtual(h.arch) {
+		m.patient *= 6
+	}
 	var err error
 	if m.port, err = freePort(); err != nil {
 		t.Fatal(err)
@@ -330,7 +334,7 @@ var key = sync.OnceValues(func() (string, error) {
 
 // tell has it run a command, which can read stdin, and returns what that said.
 func (m *vm) tell(command, stdin string) (string, error) {
-	ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, stop := context.WithTimeout(context.Background(), m.patient)
 	defer stop()
 	ssh := exec.CommandContext(ctx, "ssh", "-i", m.key, "-p", m.port, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
 		"-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",

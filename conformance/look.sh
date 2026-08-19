@@ -11,7 +11,10 @@ say root "$(df -P / | tail -n 1 | cut -d' ' -f1)"
 say kernel "$(cat /proc/cmdline)"
 say zone "$(readlink /etc/localtime || date +%Z)"
 
-ip -o addr show | while read -r _ card _ address _; do say address "$card $address"; done
+ip -o addr show | while read -r _ card _ address rest; do
+  case $rest in *dynamic*) for=lent ;; *) for=fixed ;; esac
+  say address "$card $address $for"
+done
 ip -o link show | while read -r line; do say mtu "$line"; done
 
 ip route show default | while read -r _ _ way _; do say "way out" "$way"; done

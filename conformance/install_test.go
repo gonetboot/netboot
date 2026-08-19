@@ -20,6 +20,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -56,7 +57,11 @@ var (
 	alpine23 = release{"alpine", "3.23", "Alpine Linux v3.23", 2048, 20 * time.Minute}
 	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
 	arch     = release{"arch", "rolling", "Arch Linux", 4096, 20 * time.Minute}
+
+	server2025 = release{"windows-server", "2025", "Windows Server 2025", 6144, 2 * time.Hour}
 )
+
+func (r release) isWindows() bool { return strings.HasPrefix(r.system, "windows") }
 
 // install is a machine, and what is to become of it.
 type install struct {
@@ -69,8 +74,9 @@ type install struct {
 	// seen when anything is not in the image.
 	image string
 
-	disks []disk // it has one of 16 GB on SCSI when none are named
-	onto  string // how the name of what the system is on has to begin, when it matters
+	disks []disk            // it has one of 16 GB on SCSI when none are named
+	onto  string            // how the name of what the system is on has to begin, when it matters
+	with  map[string]string // variables that it has besides those that all have
 
 	// Of a machine with several disks, found is what it says that it has when it stops because of
 	// them, tell what it is told then, and chosen the disk that this means.
@@ -173,6 +179,28 @@ var installs = map[string]install{
 	"arch-fixed": {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
 	"arch-nvme":  {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
 	"arch-bios":  {release: arch, arch: "x86_64", bios: true, onto: "/dev/sda"},
+
+	"windows-server-2025": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
+		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
+	},
+	"windows-server-2025-bios": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 64}}, bios: true,
+		why: "the QEMU of Homebrew cannot run what starts Windows PE on a BIOS",
+	},
+	// One with a desktop has a first start of its own to get through.
+	"windows-server-2025-desktop": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, with: map[string]string{"windows_image": "ServerDataCenter"},
+		asked: []question{{"edition", whichEdition, "ServerDatacenter"}, {"kind", whichKind, "REG_SZ    Server\r"}},
+	},
+	"windows-server-2025-two-disks": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 40}, {"nvme", 64}},
+		tell: map[string]string{"disk_type": "nvme"}, chosen: 1,
+	},
+	"windows-server-2025-directives": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, with: forDirectives, zone: "GMT Standard Time",
+		placed: directivesOfWindows, asked: whatThoseDo,
+	},
 }
 
 // What the machines are told, to see that it arrives. Nothing has these names, and nothing has
@@ -240,11 +268,11 @@ func imageOf(begins, arch string) string {
 }
 
 func (c install) run(t *testing.T, name string, number int) {
+	if c.why != "" && runtime.GOOS == "darwin" {
+		t.Skip(c.why)
+	}
 	if c.arch == "" {
 		c.arch = thisArch()
-		if c.why != "" && thisArch() == "aarch64" {
-			t.Skip(c.why)
-		}
 	}
 	if !virtual(c.arch) {
 		if os.Getenv("CONFORMANCE_EMULATED") == "" {
@@ -284,7 +312,13 @@ func (c install) run(t *testing.T, name string, number int) {
 		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, cutOff: c.image != "",
 		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
 	}
+	if c.isWindows() {
+		h.card = "e1000e" // Windows PE has no driver for the one that the others have
+	}
 	on.add(t, h, entry)
 	on.vm = newVM(t, s, h)
+	if c.isWindows() {
+		on.vm.account = "Administrator"
+	}
 	on.goes(t)
 }
