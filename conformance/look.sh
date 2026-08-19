@@ -1,0 +1,24 @@
+# What an installed system says of itself, for story_test.go: a line for each thing, with what it
+# is about in front. It has to work in the shell of every system, and with the tools that each
+# comes with.
+say() { echo "$1: $2"; }
+
+say id "$(cat /etc/machine-id 2>/dev/null || cat /etc/ssh/ssh_host_ed25519_key.pub)"
+say name "$(cat /proc/sys/kernel/hostname)"
+say system "$(. /etc/os-release && echo "$PRETTY_NAME")"
+say firmware "$([ -d /sys/firmware/efi ] && echo UEFI || echo BIOS)"
+say root "$(df -P / | tail -n 1 | cut -d' ' -f1)"
+say kernel "$(cat /proc/cmdline)"
+say zone "$(readlink /etc/localtime || date +%Z)"
+
+ip -o addr show | while read -r _ card _ address _; do say address "$card $address"; done
+ip -o link show | while read -r line; do say mtu "$line"; done
+
+# A time server that is only written down is of no use. Something has to read that at every start.
+for service in chronyd chrony systemd-timesyncd; do
+  [ "$(systemctl is-enabled $service 2>/dev/null)" = enabled ] && say "keeps the time" "$service"
+done
+rc-update show default 2>/dev/null | grep -q chronyd && say "keeps the time" chronyd
+say "time server" "$(grep -rhs netboot.invalid /etc/chrony.conf /etc/chrony/chrony.conf /etc/chrony.d /etc/systemd/timesyncd.conf.d | tr '\n' ' ')"
+say domain "$(grep -rhs netboot.invalid /etc/resolv.conf /etc/hosts /etc/hostname /etc/NetworkManager/system-connections /etc/netplan \
+  /etc/systemd/network /etc/network/interfaces /run/systemd/resolve/resolv.conf | tr '\n' ' ')"

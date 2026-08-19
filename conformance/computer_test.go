@@ -1,0 +1,328 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//go:build conformance
+
+package conformance
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// computer is a sort of computer that QEMU can be here.
+type computer struct {
+	arch    string
+	program string
+	args    []string
+	// code is the program of its UEFI, and store what that remembers, as a new one has it. One
+	// with a BIOS has neither.
+	code, store string
+	loader      string // the iPXE that it is started with
+	console     string // its serial port, as Linux calls it
+}
+
+// computerOf is one of an architecture. Its processor is the one of this computer, when it is
+// the same, and otherwise software, which takes ten times as long.
+func computerOf(arch string) (computer, error) {
+	c := computer{arch: arch, program: "qemu-system-" + arch, loader: "ipxe.efi", console: "ttyS0", args: []string{"-M", "q35"}}
+	ofPC := "/usr/share/OVMF"
+	if arch == "x86_64" && !there(ofPC) {
+		var err error
+		if ofPC, err = outOfRig(); err != nil {
+			return c, err
+		}
+	}
+	c.code, c.store = filepath.Join(ofPC, "OVMF_CODE_4M.fd"), filepath.Join(ofPC, "OVMF_VARS_4M.fd")
+	if arch == "aarch64" {
+		c.loader, c.console, c.args = "ipxe-arm64.efi", "ttyAMA0", []string{"-M", "virt"}
+		c.code, c.store = "/usr/share/AAVMF/AAVMF_CODE.fd", "/usr/share/AAVMF/AAVMF_VARS.fd"
+		if file, err := exec.LookPath(c.program); err == nil && runtime.GOOS == "darwin" {
+			beside := filepath.Join(filepath.Dir(file), "../share/qemu")
+			c.code, c.store = filepath.Join(beside, "edk2-aarch64-code.fd"), filepath.Join(beside, "edk2-aarch64-vars.fd")
+			if !there(c.store) {
+				c.store = filepath.Join(beside, "edk2-arm-vars.fd") // as QEMU called it before 11.2
+			}
+		}
+	}
+	return c, nil
+}
+
+// outOfRig is the firmware of a PC for a computer that has none, such as a Mac: that of the
+// other tests.
+var outOfRig = sync.OnceValues(func() (string, error) {
+	image, err := rig()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(scratch, "OVMF")
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		return "", err
+	}
+	return dir, inProject(nil, "docker", "run", "--rm", "--network", "none", "-v", dir+":/out", image, "cp", "-rL", "/usr/share/OVMF/.", "/out")
+})
+
+// thisArch is the architecture of this computer, as Linux calls it.
+func thisArch() string {
+	if runtime.GOARCH == "arm64" {
+		return "aarch64"
+	}
+	return "x86_64"
+}
+
+// virtual says whether a machine can have the processor of this computer.
+func virtual(arch string) bool {
+	return arch == thisArch() && (runtime.GOOS == "darwin" || there("/dev/kvm"))
+}
+
+func (c computer) processor() []string {
+	switch {
+	case !virtual(c.arch):
+		return []string{"-accel", "tcg,thread=multi", "-cpu", "max", "-smp", "4"}
+	case runtime.GOOS == "darwin":
+		return []string{"-accel", "hvf", "-cpu", "host", "-smp", "2"}
+	default:
+		return []string{"-accel", "kvm", "-cpu", "host", "-smp", "2"}
+	}
+}
+
+func there(file string) bool {
+	_, err := os.Stat(file)
+	return err == nil
+}
+
+// disk is one of a machine: what it is on, and how big it is in gigabytes.
+type disk struct {
+	bus  string
+	size int
+}
+
+// attached is how QEMU is told of it, each with a controller of its own. The boot order is only
+// for a BIOS, which has to be told that a disk comes after the network.
+func (d disk) attached(i int, file string, bios bool) []string {
+	id, order := fmt.Sprintf("disk%d", i), ""
+	if bios {
+		order = fmt.Sprintf(",bootindex=%d", i+2)
+	}
+	args := []string{"-drive", "if=none,format=qcow2,id=" + id + ",file=" + file}
+	switch d.bus {
+	case "nvme":
+		return append(args, "-device", "nvme,serial=netboot"+id+",drive="+id+order)
+	case "virtio":
+		return append(args, "-device", "virtio-blk-pci,drive="+id+order)
+	case "sata":
+		return append(args, "-device", "ich9-ahci,id=on"+id, "-device", "ide-hd,bus=on"+id+".0,drive="+id+order)
+	default:
+		return append(args, "-device", "virtio-scsi-pci,id=on"+id, "-device", "scsi-hd,bus=on"+id+".0,drive="+id+order)
+	}
+}
+
+// vm is a virtual machine of one test.
+type vm struct {
+	dir     string
+	args    []string
+	port    string // of its SSH, on this computer
+	key     string
+	account string
+	disks   []string
+
+	process *exec.Cmd
+	exited  chan struct{}
+	said    output
+	monitor io.WriteCloser
+}
+
+// hardware is what a virtual machine is made from.
+type hardware struct {
+	computer
+
+	bios    bool
+	mac     string
+	address string // that it gets on QEMU's network, where this computer is 10.0.2.2
+	card    string
+	memory  int // in megabytes
+	disks   []disk
+}
+
+// newVM makes one that asks s what to boot whenever it starts, and is still off. Its firmware is
+// left out: iPXE is there from the start. What firmware makes of DHCP and TFTP, the other tests
+// are about.
+func newVM(t *testing.T, s *server, h hardware) *vm {
+	t.Helper()
+	m := &vm{dir: folder(t), account: "root"}
+	var err error
+	if m.port, err = freePort(); err != nil {
+		t.Fatal(err)
+	}
+	if m.key, err = key(); err != nil {
+		t.Fatal(err)
+	}
+	if h.card == "" {
+		h.card = "virtio-net-pci"
+	}
+
+	network := "user,id=net0,dhcpstart=" + h.address + ",hostfwd=tcp:127.0.0.1:" + m.port + "-" + h.address + ":22" +
+		",bootfile=http://10.0.2.2:" + s.port + "/boot.ipxe"
+	m.args = append(append(h.args, h.processor()...),
+		"-m", strconv.Itoa(h.memory), "-display", "none", "-monitor", "stdio", "-serial", "file:"+m.file("console.txt"), "-netdev", network)
+	if h.bios {
+		// The iPXE that QEMU has on its network cards is the bootloader.
+		m.args = append(m.args, "-device", h.card+",netdev=net0,mac="+h.mac+",bootindex=1")
+	} else {
+		if err := errors.Join(s.file("/media/ipxe/"+h.loader, m.file(h.loader)), copyOf(h.store, m.file("firmware"))); err != nil {
+			t.Fatal(err)
+		}
+		m.args = append(m.args,
+			"-drive", "if=pflash,format=raw,readonly=on,file="+h.code, "-drive", "if=pflash,format=raw,file="+m.file("firmware"),
+			"-device", h.card+",netdev=net0,mac="+h.mac+",romfile=", "-kernel", m.file(h.loader))
+	}
+	m.args = append([]string{h.program}, m.args...)
+	for i, d := range h.disks {
+		file := m.file(fmt.Sprintf("disk%d", i))
+		if said, err := exec.Command("qemu-img", "create", "-q", "-f", "qcow2", file, fmt.Sprintf("%dG", d.size)).CombinedOutput(); err != nil {
+			t.Fatalf("qemu-img: %v: %s", err, said)
+		}
+		m.disks = append(m.disks, file)
+		m.args = append(m.args, d.attached(i, file, h.bios)...)
+	}
+	t.Cleanup(m.off)
+	return m
+}
+
+func (m *vm) file(name string) string { return filepath.Join(m.dir, name) }
+
+// folder is where a test keeps what it makes. What a machine said stays there afterwards when
+// somebody wants to see it, and nothing else does: a disk is gigabytes.
+func folder(t *testing.T) string {
+	t.Helper()
+	keep := os.Getenv("CONFORMANCE_KEEP")
+	if keep == "" {
+		return t.TempDir()
+	}
+	dir, err := filepath.Abs(filepath.Join(keep, t.Name()))
+	if err == nil {
+		err = os.MkdirAll(dir, 0o750)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		all, _ := os.ReadDir(dir)
+		for _, one := range all {
+			if kind := filepath.Ext(one.Name()); kind != ".txt" && kind != ".png" {
+				_ = os.RemoveAll(filepath.Join(dir, one.Name()))
+			}
+		}
+	})
+	return dir
+}
+
+func copyOf(from, to string) error {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, raw, 0o600)
+}
+
+// on starts it.
+func (m *vm) on(t *testing.T) {
+	t.Helper()
+	m.process = exec.Command(m.args[0], m.args[1:]...)
+	m.process.Stdout, m.process.Stderr = &m.said, &m.said
+	var err error
+	if m.monitor, err = m.process.StdinPipe(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan struct{})
+	m.exited = exited
+	go func() { _ = m.process.Wait(); close(exited) }()
+}
+
+// off is its power button.
+func (m *vm) off() {
+	if m.process != nil {
+		_ = m.process.Process.Kill()
+		<-m.exited
+	}
+}
+
+func (m *vm) isOff() bool {
+	select {
+	case <-m.exited:
+		return true
+	default:
+		return false
+	}
+}
+
+// colours are what a console is told besides what it says.
+var colours = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]`)
+
+// console is what it has said on its serial port since it was made.
+func (m *vm) console() string {
+	raw, _ := os.ReadFile(m.file("console.txt"))
+	return colours.ReplaceAllString(string(raw), "")
+}
+
+// gaveUp says whether it is at a prompt, where nobody is going to type: that of its firmware,
+// or of a Linux that cannot go on.
+func (m *vm) gaveUp() bool {
+	said := m.console()
+	return strings.Contains(said, "Shell> ") || strings.Contains(said, "(initramfs) ") || strings.Contains(said, "[rootfs ~]# ")
+}
+
+// picture writes what is on its screen to a file. Windows says nothing anywhere else, and nor
+// does a bootloader that stops.
+func (m *vm) picture(t *testing.T) {
+	t.Helper()
+	if _, err := fmt.Fprintf(m.monitor, "screendump %s -f png\n", m.file("screen.png")); err == nil {
+		time.Sleep(2 * time.Second)
+	}
+}
+
+// key is what the tests open every machine with. The half that a machine is told is beside it.
+var key = sync.OnceValues(func() (string, error) {
+	file := filepath.Join(scratch, "key")
+	if said, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", file).CombinedOutput(); err != nil {
+		return "", fmt.Errorf("ssh-keygen: %w: %s", err, said)
+	}
+	return file, nil
+})
+
+// tell has it run a command, which can read stdin, and returns what that said.
+func (m *vm) tell(command, stdin string) (string, error) {
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer stop()
+	ssh := exec.CommandContext(ctx, "ssh", "-i", m.key, "-p", m.port, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+		"-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+		"-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", m.account+"@127.0.0.1", command)
+	ssh.Stdin = strings.NewReader(stdin)
+	said, err := ssh.CombinedOutput()
+	return string(said), err
+}

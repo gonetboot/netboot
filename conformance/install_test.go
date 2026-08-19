@@ -1,0 +1,270 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//go:build conformance
+
+package conformance
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// release is an operating system that is installed here.
+type release struct {
+	system, version string
+	name            string        // what it calls itself when it runs
+	memory          int           // what its installer takes, in megabytes
+	within          time.Duration // the longest that an install may take
+}
+
+var (
+	debian13 = release{"debian", "13", "Debian GNU/Linux 13", 2560, 20 * time.Minute}
+	ubuntu24 = release{"ubuntu", "24.04", "Ubuntu 24.04", 10240, 40 * time.Minute}
+	ubuntu26 = release{"ubuntu", "26.04", "Ubuntu 26.04", 10240, 40 * time.Minute}
+	rocky8   = release{"rocky", "8", "Rocky Linux 8", 4096, 30 * time.Minute}
+	rocky9   = release{"rocky", "9", "Rocky Linux 9", 4096, 30 * time.Minute}
+	rocky10  = release{"rocky", "10", "Rocky Linux 10", 4096, 30 * time.Minute}
+	alma10   = release{"almalinux", "10", "AlmaLinux 10", 4096, 30 * time.Minute}
+	stream10 = release{"centos-stream", "10", "CentOS Stream 10", 4096, 30 * time.Minute}
+	fedora45 = release{"fedora", "45", "Fedora Linux 45", 4096, 30 * time.Minute}
+	leap160  = release{"opensuse", "16.0", "openSUSE Leap 16.0", 4096, 40 * time.Minute}
+	leap161  = release{"opensuse", "16.1", "openSUSE Leap 16.1", 4096, 40 * time.Minute}
+	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
+	arch     = release{"arch", "rolling", "Arch Linux", 4096, 20 * time.Minute}
+)
+
+// install is a machine, and what is to become of it.
+type install struct {
+	release
+
+	arch string // x86_64 where only that will do, and otherwise that of this computer
+	bios bool
+	// image is how the name of an image begins that the system is taken out of, instead of being
+	// fetched from who makes it.
+	image string
+
+	disks []disk // it has one of 16 GB on SCSI when none are named
+	onto  string // how the name of what the system is on has to begin, when it matters
+
+	// Of a machine with several disks, found is what it says that it has when it stops because of
+	// them, tell what it is told then, and chosen the disk that this means.
+	found  []string
+	tell   map[string]string
+	chosen int
+
+	fixed bool // it has its address for good, and not from DHCP
+	again bool // it is installed once more, over what is there
+
+	placed []placed // put into its answer file, as they are on the page
+	asked  []question
+	why    string // it cannot be tried on a Mac
+}
+
+// placed is a directive, and what somebody filled in.
+type placed struct {
+	directive string
+	values    map[string]string
+}
+
+// question is something that an installed machine is asked, and what has to be in its answer.
+type question struct{ about, command, want string }
+
+// installs are all there are, by name. A system is here on every bus, with and without a fixed
+// address, but not in every combination of them.
+var installs = map[string]install{
+	"debian-13":        {release: debian13},
+	"debian-13-fixed":  {release: debian13, fixed: true},
+	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
+	"debian-13-virtio": {release: debian13, disks: []disk{{"virtio", 16}}, onto: "/dev/vda"},
+	// QEMU's firmware for Arm has no driver for SATA, so what is installed there cannot be started.
+	"debian-13-sata": {release: debian13, arch: "x86_64", disks: []disk{{"sata", 16}}, onto: "/dev/sda"},
+	"debian-13-two-disks": {
+		release: debian13, disks: []disk{{"nvme", 16}, {"scsi", 24}}, onto: "/dev/nvme0n1p",
+		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
+	},
+	"debian-13-bios":  {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"debian-13-image": {release: debian13, image: "debian-13"},
+
+	"ubuntu-24.04":       {release: ubuntu24},
+	"ubuntu-24.04-fixed": {release: ubuntu24, fixed: true},
+	"ubuntu-24.04-nvme":  {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"ubuntu-26.04":       {release: ubuntu26},
+	"ubuntu-24.04-image": {release: ubuntu24, image: "ubuntu-24.04"},
+	"ubuntu-24.04-directives": {
+		release: ubuntu24,
+		placed: []placed{
+			{"timezone", map[string]string{"zone": "Europe/London"}},
+			{"packages", map[string]string{"packages": "curl htop"}},
+			{"updates", map[string]string{"which": "security"}},
+			{"mirror", nil},
+			{"late-command", map[string]string{"command": "curtin in-target -- touch /root/netboot-late-command"}},
+		},
+		asked: []question{
+			// Not timedatectl: at the first start that can read the zone too early, and stays with it.
+			{"time zone", "readlink /etc/localtime", "Europe/London"},
+			{"package that was asked for", "dpkg-query -W -f='${Status}' htop", "install ok installed"},
+			{"mirror", "grep -rhs '^URIs' /etc/apt/sources.list.d", "ubuntu.com"},
+			{"command at the end", "ls /root/netboot-late-command", "/root/netboot-late-command"},
+		},
+	},
+
+	// Its kernel for Arm has pages of 64 KB, and Apple's processors have none of those.
+	"rocky-8":       {release: rocky8, arch: "x86_64"},
+	"rocky-9":       {release: rocky9},
+	"rocky-9-fixed": {release: rocky9, fixed: true},
+	"rocky-9-nvme":  {release: rocky9, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
+	"rocky-9-named-disk": {
+		release: rocky9, disks: []disk{{"virtio", 16}, {"scsi", 24}}, onto: "/dev/sda",
+		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
+	},
+	"rocky-9-bios":     {release: rocky9, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"rocky-9-image":    {release: rocky9, image: "Rocky-9"},
+	"rocky-10":         {release: rocky10},
+	"almalinux-10":     {release: alma10},
+	"centos-stream-10": {release: stream10},
+	"fedora-45":        {release: fedora45},
+
+	"opensuse-16.0":       {release: leap160},
+	"opensuse-16.0-fixed": {release: leap160, fixed: true},
+	"opensuse-16.1":       {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+
+	"alpine-3.24":       {release: alpine24},
+	"alpine-3.24-fixed": {release: alpine24, fixed: true},
+	"alpine-3.24-nvme":  {release: alpine24, disks: []disk{{"nvme", 16}}},
+
+	"arch":       {release: arch, arch: "x86_64", onto: "/dev/sda"},
+	"arch-fixed": {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
+	"arch-nvme":  {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
+	"arch-bios":  {release: arch, arch: "x86_64", bios: true, onto: "/dev/sda"},
+}
+
+// What the machines are told, to see that it arrives. Nothing has these names, and nothing has
+// to: that a system wrote them down where it reads them is all there is to see.
+const (
+	domain     = "lab.netboot.invalid"
+	timeServer = "time.netboot.invalid"
+)
+
+// TestInstall takes machines from an empty disk to where somebody signs in on them.
+//
+// What an operator does goes through the API. All that comes after that has to happen by itself:
+// a machine asks what to boot, installs with nobody in front of it, says that it is done, starts
+// again, is sent to its own disk, and is there under the name and with the key that it was given.
+func TestInstall(t *testing.T) {
+	names := slices.Sorted(maps.Keys(installs))
+	for i, name := range names {
+		t.Run(name, func(t *testing.T) { installs[name].run(t, name, i+20) })
+	}
+}
+
+// Installs share a server, so that each system is only fetched once. A system comes either from
+// who makes it or out of an image, and one server does not have it both ways.
+var (
+	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors") })
+	withImages  = sync.OnceValues(func() (*server, error) {
+		dir, err := filepath.Abs(os.Getenv("CONFORMANCE_IMAGES"))
+		if err != nil {
+			return nil, err
+		}
+		return forInstalls("images", "MEDIA_IMPORT_DIR="+dir)
+	})
+)
+
+func forInstalls(name string, settings ...string) (*server, error) {
+	dir := filepath.Join(scratch, name)
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		return nil, err
+	}
+	s, err := start(dir, settings...)
+	if err != nil {
+		return nil, err
+	}
+	// QEMU's own network. Every machine has one like it to itself.
+	err = s.do("POST", "/networks", map[string]any{
+		"name": "Lab", "subnet": "10.0.2.0/24", "gateway": "10.0.2.2", "name_servers": []string{"10.0.2.3"}, "domain": domain, "mtu": 1400,
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return s, s.bootloaders()
+}
+
+// imageOf is the image whose name begins in a way, and is for an architecture.
+func imageOf(begins, arch string) string {
+	other := map[string]string{"x86_64": "amd64", "aarch64": "arm64"}[arch]
+	files, _ := filepath.Glob(filepath.Join(os.Getenv("CONFORMANCE_IMAGES"), begins+"*.iso"))
+	for _, file := range files {
+		if name := filepath.Base(file); strings.Contains(name, arch) || strings.Contains(name, other) {
+			return name
+		}
+	}
+	return ""
+}
+
+func (c install) run(t *testing.T, name string, number int) {
+	if c.arch == "" {
+		c.arch = thisArch()
+		if c.why != "" && thisArch() == "aarch64" {
+			t.Skip(c.why)
+		}
+	}
+	if !virtual(c.arch) {
+		if os.Getenv("CONFORMANCE_EMULATED") == "" {
+			t.Skip("CONFORMANCE_EMULATED=1 has it tried on this computer, which takes hours")
+		}
+		c.within *= 6
+	}
+	shared, image := withMirrors, ""
+	if c.image != "" {
+		if image = imageOf(c.image, c.arch); image == "" {
+			t.Skipf("there is no %s*.iso for %s in the folder CONFORMANCE_IMAGES", c.image, c.arch)
+		}
+		shared = withImages
+	}
+	t.Parallel()
+
+	s, err := shared()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := s.fetched(c.system, c.version, c.arch, image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.placed != nil {
+		entry = s.withDirectives(t, entry, name, c.placed)
+	}
+	if c.disks == nil {
+		c.disks = []disk{{"scsi", 16}}
+	}
+	kind, err := computerOf(c.arch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
+	h := hardware{
+		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks,
+		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
+	}
+	on.add(t, h, entry)
+	on.vm = newVM(t, s, h)
+	on.goes(t)
+}

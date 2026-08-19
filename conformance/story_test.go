@@ -1,0 +1,271 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//go:build conformance
+
+package conformance
+
+import (
+	_ "embed"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// installing is an install on its way: a machine of the inventory, and the virtual one that has
+// its MAC.
+type installing struct {
+	install
+
+	server *server
+	vm     *vm
+	name   string
+	id     uint64
+	told   map[string]string // the variables of the machine
+	fixed  string            // its address, when it has one for good
+}
+
+// add puts it into the inventory, and has it install.
+func (on *installing) add(t *testing.T, h hardware, entry uint64) {
+	t.Helper()
+	file, err := key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := os.ReadFile(file + ".pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on.told = map[string]string{
+		"root_authorized_keys": strings.TrimSpace(string(public)), "ntp_server": timeServer, "post_kernel_options": "console=" + h.console,
+	}
+	card := map[string]any{"name": "eth0", "mac": h.mac, "primary": true}
+	if on.install.fixed {
+		on.fixed = h.address
+		card["address"], card["fixed"] = h.address, true
+	}
+	var added machine
+	on.server.ask(t, "POST", "/machines", map[string]any{
+		"name": on.name, "boot_entry_id": entry, "variables": on.told, "cmdline": "console=" + h.console, "interfaces": []any{card},
+	}, &added)
+	on.id = added.ID
+	on.goAhead(t)
+}
+
+// goAhead is the button that has it install.
+func (on *installing) goAhead(t *testing.T) {
+	t.Helper()
+	on.server.ask(t, "POST", "/machines/install", map[string]any{"ids": []uint64{on.id}}, nil)
+	if now := on.server.machine(t, on.id); now.State != "ready" {
+		t.Fatalf("it was asked to install, and is %q: %s", now.State, now.Reason)
+	}
+}
+
+// goes is all that happens then.
+func (on *installing) goes(t *testing.T) {
+	t.Cleanup(func() {
+		if t.Failed() {
+			on.explain(t)
+		}
+	})
+	if on.tell != nil {
+		on.stopsToAsk(t)
+	}
+	on.vm.on(t)
+	on.until(t, "installed")
+	before := on.look(t)
+	happened := on.server.history(t, on.id)
+	if got := kinds(happened); !strings.HasSuffix(got, "booted started finished own_disk") {
+		t.Fatalf("what happened to it is %q", got)
+	}
+	if onto := happened[len(happened)-2].Detail; !strings.HasPrefix(onto, "/dev/") || !strings.HasPrefix(onto, on.onto) {
+		t.Errorf("its history says that it was installed onto %q", onto)
+	}
+
+	if on.again {
+		on.goAhead(t)
+		_, _ = on.vm.tell("reboot", "")
+		on.until(t, "installed")
+		if after := on.look(t); slices.Equal(before["id"], after["id"]) {
+			t.Error("it was installed again, and is still the system that was there before")
+		}
+	}
+}
+
+// stopsToAsk is what a machine does that has several disks to install onto: it touches none of
+// them, says what it has, and goes on when somebody has said which.
+func (on *installing) stopsToAsk(t *testing.T) {
+	on.vm.on(t)
+	on.until(t, "stopped")
+	on.vm.off()
+	why := on.server.machine(t, on.id).Reason
+	t.Logf("it stopped: %s", why)
+	for _, want := range append([]string{fmt.Sprintf("This machine has %d disks", len(on.disks))}, on.found...) {
+		has(t, "why it stopped", why, want)
+	}
+	for i := range on.disks {
+		if !on.empty(t, i) {
+			t.Errorf("it wrote on disk %d before anybody had said which", i)
+		}
+	}
+	maps.Copy(on.told, on.tell)
+	on.server.ask(t, "PATCH", fmt.Sprintf("/machines/%d", on.id), map[string]any{"variables": on.told}, nil)
+	on.goAhead(t)
+}
+
+// empty says whether nothing was ever written on one of its disks. The file of one that is new
+// has only a few hundred kilobytes.
+func (on *installing) empty(t *testing.T, i int) bool {
+	t.Helper()
+	file, err := os.Stat(on.vm.disks[i])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return file.Size() < 1<<20
+}
+
+// until waits for the server to say that it is so far.
+func (on *installing) until(t *testing.T, state string) {
+	began, was := time.Now(), ""
+	for {
+		now := on.server.machine(t, on.id)
+		if now.State != was {
+			t.Logf("%s: %s", time.Since(began).Round(time.Second), now.State)
+			was = now.State
+		}
+		switch {
+		case now.State == state:
+			return
+		case slices.Contains([]string{"stopped", "cannot_boot", "nothing", "installed", "own_disk"}, now.State):
+			t.Fatalf("it is %s, and was to be %s: %s", now.State, state, now.Reason)
+		case on.vm.isOff():
+			t.Fatalf("it went off while it was %s", now.State)
+		case on.vm.gaveUp():
+			t.Fatalf("it is at a prompt while it is %s", now.State)
+		case time.Since(began) > on.within:
+			t.Fatalf("it is still %s after %s", now.State, on.within)
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+
+// lookScript asks a system about itself. Each line of what it says is about one thing.
+//
+//go:embed look.sh
+var lookScript string
+
+// look signs in on it and has it say what it is, which it has to have right.
+func (on *installing) look(t *testing.T) map[string][]string {
+	began := time.Now()
+	text, err := on.vm.tell("sh", lookScript)
+	// Alpine lets people in before it installs, so until it has started again, that answers. Its
+	// kernel was told where its answer file is, and that of an installed system never was.
+	for ; err != nil || strings.Contains(text, "/autoinstall/"); text, err = on.vm.tell("sh", lookScript) {
+		if time.Since(began) > on.within/2 || on.vm.isOff() || on.vm.gaveUp() {
+			t.Fatalf("nobody can sign in on it: %v: %s", err, text)
+		}
+		time.Sleep(3 * time.Second)
+	}
+	t.Logf("somebody could sign in after %s:\n%s", time.Since(began).Round(time.Second), text)
+
+	says := map[string][]string{}
+	for line := range strings.Lines(text) {
+		if about, what, ok := strings.Cut(strings.TrimSpace(line), ": "); ok {
+			says[about] = append(says[about], what)
+		}
+	}
+	firmware := "UEFI"
+	if on.bios {
+		firmware = "BIOS"
+	}
+	wants := []struct{ about, want string }{
+		{"name", on.name}, {"system", on.release.name}, {"firmware", firmware}, {"root", "/dev/"}, {"root", on.onto},
+		{"kernel", on.told["post_kernel_options"]}, {"zone", "UTC"}, {"time server", timeServer},
+		{"keeps the time", ""}, // by whichever service, as long as there is one
+	}
+	if on.fixed != "" {
+		wants = append(wants, []struct{ about, want string }{{"address", on.fixed + "/24"}, {"mtu", "1400"}, {"domain", domain}}...)
+	}
+	for _, w := range wants {
+		if !slices.ContainsFunc(says[w.about], func(what string) bool { return strings.Contains(what, w.want) }) {
+			t.Errorf("of its %s it says %q, and there is no %q in that", w.about, says[w.about], w.want)
+		}
+	}
+	for i := range on.disks {
+		if i != on.chosen && !on.empty(t, i) {
+			t.Errorf("it wrote on disk %d, which nobody had chosen", i)
+		}
+	}
+	for _, q := range on.asked {
+		if answer, err := on.vm.tell(q.command, ""); err != nil || !strings.Contains(answer, q.want) {
+			t.Errorf("of its %s it says %q, and there is no %q in that: %v", q.about, answer, q.want, err)
+		}
+	}
+	return says
+}
+
+// explain says all that there is to know of one that went wrong.
+func (on *installing) explain(t *testing.T) {
+	if on.vm.process != nil && !on.vm.isOff() {
+		on.vm.picture(t)
+	}
+	t.Logf("what happened: %+v\nwhat QEMU says: %s\nthe end of what the machine said:\n%s",
+		on.server.history(t, on.id), last(10, on.vm.said.String()), last(60, on.vm.console()))
+}
+
+// withDirectives makes another boot entry of one that is there, whose answer file has some
+// directives put into it as the page about that does.
+func (s *server) withDirectives(t *testing.T, from uint64, name string, all []placed) uint64 {
+	t.Helper()
+	var entry map[string]any
+	s.ask(t, "GET", fmt.Sprintf("/boot-entries/%d", from), nil, &entry)
+	var file struct {
+		Format string `json:"format"`
+		Body   string `json:"body"`
+	}
+	s.ask(t, "GET", fmt.Sprintf("/templates/%v", entry["template"].(map[string]any)["id"]), nil, &file)
+
+	for _, one := range all {
+		var edit struct {
+			Line, Remove int
+			Lines        []string
+		}
+		s.ask(t, "POST", "/formats/"+file.Format+"/place", map[string]any{"body": file.Body, "directive": one.directive, "values": one.values}, &edit)
+		lines := strings.Split(file.Body, "\n")
+		file.Body = strings.Join(slices.Replace(lines, edit.Line-1, edit.Line-1+edit.Remove, edit.Lines...), "\n")
+	}
+	var read struct {
+		Problems []struct {
+			Title string `json:"title"`
+			Line  int    `json:"line"`
+		} `json:"problems"`
+	}
+	s.ask(t, "POST", "/formats/"+file.Format+"/read", map[string]any{"body": file.Body}, &read)
+	if len(read.Problems) > 0 {
+		t.Errorf("of what the page puts into the file, it says itself that it is wrong: %+v", read.Problems)
+	}
+	t.Logf("the answer file is\n%s", file.Body)
+
+	var made struct{ ID uint64 }
+	s.ask(t, "POST", "/templates", map[string]any{"name": name, "format": file.Format, "body": file.Body}, &made)
+	copied := map[string]any{"name": name, "template_id": made.ID}
+	for _, field := range []string{"icon", "arch", "method", "kernel", "initrds", "cmdline", "files", "variables"} {
+		copied[field] = entry[field]
+	}
+	s.ask(t, "POST", "/boot-entries", copied, &made)
+	return made.ID
+}
