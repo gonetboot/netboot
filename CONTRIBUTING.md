@@ -57,6 +57,32 @@ To sign in from outside without a provider of your own, run
 browser has the server. It is a directory, an OpenID Connect issuer and a SAML
 identity provider, and says what to fill in for them under Settings, Sign-in.
 
+### Real machines
+
+`make conformance` has virtual machines boot with real firmware and install real systems
+from their real mirrors, and signs in on each of them afterwards. Nothing else can say
+that an answer file works, because an installer reads it when it is halfway through. An
+install takes minutes, so run those that your change could touch:
+
+```bash
+make conformance RUN=TestInstall/debian
+make conformance RUN=TestFirmware
+```
+
+It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. A
+machine with another processor than your computer is done in software, which takes hours,
+so there are none of those unless you say `CONFORMANCE_EMULATED=1`. What each machine said
+is kept in the folder that `CONFORMANCE_KEEP` names.
+
+`make lab-vm` starts one that boots from the server you have running, for you to add and
+watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.
+
+Some of them are installed from an image, and are left out without it. The images go into
+one folder, which `CONFORMANCE_IMAGES` names, and keep the names that they have where they
+come from: Debian's `netinst`, Ubuntu's `live-server` and Rocky Linux's `minimal`. That of
+Windows Server is one that Microsoft gives only to somebody who agrees to its terms. Call
+it `Windows-Server-2025-x86_64.iso`.
+
 ## How the server is arranged
 
 Everything it consists of is put together in `app/`, in order, and handed what it
@@ -76,6 +102,7 @@ needs. There is no service anywhere that can be had without being handed it.
 | `migrations/` | The schema, and how a database gets to it |
 | `apierr/`, `middlewares/response/` | What can go wrong for a client, and every answer |
 | `testsupport/`, `app/apptest/` | A database, and the whole server, for a test |
+| `conformance/` | Real machines, which boot and install from the server as it is shipped |
 
 * A file for each endpoint, named for what it does: `post_machine.go`,
   `get_machines.go`. `handler.go` has the types, `routes.go` the addresses.

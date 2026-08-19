@@ -115,6 +115,10 @@ SIDE_BY_SIDE ?= 4
 conformance: ## Boot and install real machines, which takes QEMU, Docker and hours
 	go test -tags conformance -count=1 -v -timeout 24h -parallel $(SIDE_BY_SIDE) $(if $(RUN),-run '$(RUN)') ./conformance
 
+.PHONY: lab-vm
+lab-vm: ## Boot a virtual machine from the server that runs here, and watch it
+	@scripts/lab-vm.sh
+
 # ---- check --------------------------------------------------------------------------------
 
 .PHONY: check
