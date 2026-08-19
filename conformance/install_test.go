@@ -36,17 +36,24 @@ type release struct {
 }
 
 var (
+	debian11 = release{"debian", "11", "Debian GNU/Linux 11", 2560, 20 * time.Minute}
+	debian12 = release{"debian", "12", "Debian GNU/Linux 12", 2560, 20 * time.Minute}
 	debian13 = release{"debian", "13", "Debian GNU/Linux 13", 2560, 20 * time.Minute}
 	ubuntu24 = release{"ubuntu", "24.04", "Ubuntu 24.04", 10240, 40 * time.Minute}
 	ubuntu26 = release{"ubuntu", "26.04", "Ubuntu 26.04", 10240, 40 * time.Minute}
 	rocky8   = release{"rocky", "8", "Rocky Linux 8", 4096, 30 * time.Minute}
 	rocky9   = release{"rocky", "9", "Rocky Linux 9", 4096, 30 * time.Minute}
 	rocky10  = release{"rocky", "10", "Rocky Linux 10", 4096, 30 * time.Minute}
+	alma9    = release{"almalinux", "9", "AlmaLinux 9", 4096, 30 * time.Minute}
 	alma10   = release{"almalinux", "10", "AlmaLinux 10", 4096, 30 * time.Minute}
+	stream9  = release{"centos-stream", "9", "CentOS Stream 9", 4096, 30 * time.Minute}
 	stream10 = release{"centos-stream", "10", "CentOS Stream 10", 4096, 30 * time.Minute}
+	fedora44 = release{"fedora", "44", "Fedora Linux 44", 4096, 30 * time.Minute}
 	fedora45 = release{"fedora", "45", "Fedora Linux 45", 4096, 30 * time.Minute}
 	leap160  = release{"opensuse", "16.0", "openSUSE Leap 16.0", 4096, 40 * time.Minute}
 	leap161  = release{"opensuse", "16.1", "openSUSE Leap 16.1", 4096, 40 * time.Minute}
+	alpine22 = release{"alpine", "3.22", "Alpine Linux v3.22", 2048, 20 * time.Minute}
+	alpine23 = release{"alpine", "3.23", "Alpine Linux v3.23", 2048, 20 * time.Minute}
 	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
 	arch     = release{"arch", "rolling", "Arch Linux", 4096, 20 * time.Minute}
 )
@@ -92,6 +99,10 @@ type question struct{ about, command, want string }
 // installs are all there are, by name. A system is here on every bus, with and without a fixed
 // address, but not in every combination of them.
 var installs = map[string]install{
+	"debian-11":        {release: debian11},
+	"debian-11-image":  {release: debian11, image: "debian-11"},
+	"debian-12":        {release: debian12},
+	"debian-12-image":  {release: debian12, image: "debian-12"},
 	"debian-13":        {release: debian13},
 	"debian-13-fixed":  {release: debian13, fixed: true},
 	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
@@ -141,14 +152,19 @@ var installs = map[string]install{
 	"rocky-9-image":       {release: rocky9, image: "Rocky-9"},
 	"rocky-9-image-fixed": {release: rocky9, image: "Rocky-9", fixed: true},
 	"rocky-10":            {release: rocky10},
+	"almalinux-9":         {release: alma9},
 	"almalinux-10":        {release: alma10},
+	"centos-stream-9":     {release: stream9},
 	"centos-stream-10":    {release: stream10},
+	"fedora-44":           {release: fedora44},
 	"fedora-45":           {release: fedora45},
 
 	"opensuse-16.0":       {release: leap160},
 	"opensuse-16.0-fixed": {release: leap160, fixed: true},
 	"opensuse-16.1":       {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
 
+	"alpine-3.22":       {release: alpine22},
+	"alpine-3.23":       {release: alpine23},
 	"alpine-3.24":       {release: alpine24},
 	"alpine-3.24-fixed": {release: alpine24, fixed: true},
 	"alpine-3.24-nvme":  {release: alpine24, disks: []disk{{"nvme", 16}}},
