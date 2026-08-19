@@ -67,6 +67,7 @@ install takes minutes, so run those that your change could touch:
 ```bash
 make conformance RUN=TestInstall/debian
 make conformance RUN=TestFirmware
+make conformance RUN=TestMirrors    # only asks whether what the catalogue names is there
 ```
 
 It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. A

@@ -23,6 +23,7 @@
 //	install_test.go   whole installs in virtual machines, and what is there afterwards
 //	windows_test.go   what is asked of Windows, of which somebody has to have the image
 //	firmware_test.go  what firmware makes of DHCP and TFTP, on a network that nobody else is on
+//	mirrors_test.go   whether all that is to be fetched is still where the catalogue says
 //
 // They need QEMU, Docker and the internet, and most of them take minutes. So they are only run
 // by make conformance. What they can be told is in the environment:
