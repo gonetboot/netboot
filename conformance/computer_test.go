@@ -160,10 +160,20 @@ type hardware struct {
 
 	bios    bool
 	mac     string
-	address string // that it gets on QEMU's network, where this computer is 10.0.2.2
+	address string // that it gets on QEMU's network
 	card    string
 	memory  int // in megabytes
 	disks   []disk
+	cutOff  bool // there is nothing on its network but the server, and no way to anywhere else
+}
+
+// here is where a machine finds the server on its network. Where that leads nowhere, QEMU has
+// one address for it, and whoever connects to that is passed on.
+func (h hardware) here() string {
+	if h.cutOff {
+		return "10.0.2.100"
+	}
+	return "10.0.2.2"
 }
 
 // newVM makes one that asks s what to boot whenever it starts, and is still off. Its firmware is
@@ -184,7 +194,10 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 	}
 
 	network := "user,id=net0,dhcpstart=" + h.address + ",hostfwd=tcp:127.0.0.1:" + m.port + "-" + h.address + ":22" +
-		",bootfile=http://10.0.2.2:" + s.port + "/boot.ipxe"
+		",bootfile=http://" + h.here() + ":" + s.port + "/boot.ipxe"
+	if h.cutOff {
+		network += ",restrict=on,guestfwd=tcp:" + h.here() + ":" + s.port + "-cmd:nc 127.0.0.1 " + s.port
+	}
 	m.args = append(append(h.args, h.processor()...),
 		"-m", strconv.Itoa(h.memory), "-display", "none", "-monitor", "stdio", "-serial", "file:"+m.file("console.txt"), "-netdev", network)
 	if h.bios {

@@ -16,6 +16,7 @@
 package conformance
 
 import (
+	"cmp"
 	_ "embed"
 	"fmt"
 	"maps"
@@ -194,7 +195,7 @@ func (on *installing) look(t *testing.T) map[string][]string {
 	}
 	wants := []struct{ about, want string }{
 		{"name", on.name}, {"system", on.release.name}, {"firmware", firmware}, {"root", "/dev/"}, {"root", on.onto},
-		{"kernel", on.told["post_kernel_options"]}, {"zone", "UTC"}, {"time server", timeServer},
+		{"kernel", on.told["post_kernel_options"]}, {"zone", cmp.Or(on.zone, "UTC")}, {"time server", timeServer},
 		{"keeps the time", ""}, // by whichever service, as long as there is one
 	}
 	if on.fixed != "" {
@@ -204,6 +205,9 @@ func (on *installing) look(t *testing.T) map[string][]string {
 		if !slices.ContainsFunc(says[w.about], func(what string) bool { return strings.Contains(what, w.want) }) {
 			t.Errorf("of its %s it says %q, and there is no %q in that", w.about, says[w.about], w.want)
 		}
+	}
+	if leads := on.image == ""; (says["way out"] != nil) != leads || (says["name server"] != nil) != leads {
+		t.Errorf("its way out is %q and its name servers are %q, and that its network leads out is %t", says["way out"], says["name server"], leads)
 	}
 	for i := range on.disks {
 		if i != on.chosen && !on.empty(t, i) {

@@ -58,7 +58,8 @@ type install struct {
 	arch string // x86_64 where only that will do, and otherwise that of this computer
 	bios bool
 	// image is how the name of an image begins that the system is taken out of, instead of being
-	// fetched from who makes it.
+	// fetched from who makes it. Such a machine is on a network that leads nowhere, so that it is
+	// seen when anything is not in the image.
 	image string
 
 	disks []disk // it has one of 16 GB on SCSI when none are named
@@ -74,6 +75,7 @@ type install struct {
 	again bool // it is installed once more, over what is there
 
 	placed []placed // put into its answer file, as they are on the page
+	zone   string   // the time zone that it has by that, if not UTC
 	asked  []question
 	why    string // it cannot be tried on a Mac
 }
@@ -100,16 +102,18 @@ var installs = map[string]install{
 		release: debian13, disks: []disk{{"nvme", 16}, {"scsi", 24}}, onto: "/dev/nvme0n1p",
 		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
 	},
-	"debian-13-bios":  {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
-	"debian-13-image": {release: debian13, image: "debian-13"},
+	"debian-13-bios":        {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"debian-13-image":       {release: debian13, image: "debian-13"},
+	"debian-13-image-fixed": {release: debian13, image: "debian-13", fixed: true},
 
-	"ubuntu-24.04":       {release: ubuntu24},
-	"ubuntu-24.04-fixed": {release: ubuntu24, fixed: true},
-	"ubuntu-24.04-nvme":  {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
-	"ubuntu-26.04":       {release: ubuntu26},
-	"ubuntu-24.04-image": {release: ubuntu24, image: "ubuntu-24.04"},
+	"ubuntu-24.04":             {release: ubuntu24},
+	"ubuntu-24.04-fixed":       {release: ubuntu24, fixed: true},
+	"ubuntu-24.04-nvme":        {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"ubuntu-26.04":             {release: ubuntu26},
+	"ubuntu-24.04-image":       {release: ubuntu24, image: "ubuntu-24.04"},
+	"ubuntu-24.04-image-fixed": {release: ubuntu24, image: "ubuntu-24.04", fixed: true},
 	"ubuntu-24.04-directives": {
-		release: ubuntu24,
+		release: ubuntu24, zone: "Europe/London",
 		placed: []placed{
 			{"timezone", map[string]string{"zone": "Europe/London"}},
 			{"packages", map[string]string{"packages": "curl htop"}},
@@ -118,8 +122,6 @@ var installs = map[string]install{
 			{"late-command", map[string]string{"command": "curtin in-target -- touch /root/netboot-late-command"}},
 		},
 		asked: []question{
-			// Not timedatectl: at the first start that can read the zone too early, and stays with it.
-			{"time zone", "readlink /etc/localtime", "Europe/London"},
 			{"package that was asked for", "dpkg-query -W -f='${Status}' htop", "install ok installed"},
 			{"mirror", "grep -rhs '^URIs' /etc/apt/sources.list.d", "ubuntu.com"},
 			{"command at the end", "ls /root/netboot-late-command", "/root/netboot-late-command"},
@@ -135,12 +137,13 @@ var installs = map[string]install{
 		release: rocky9, disks: []disk{{"virtio", 16}, {"scsi", 24}}, onto: "/dev/sda",
 		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
 	},
-	"rocky-9-bios":     {release: rocky9, arch: "x86_64", bios: true, onto: "/dev/sda"},
-	"rocky-9-image":    {release: rocky9, image: "Rocky-9"},
-	"rocky-10":         {release: rocky10},
-	"almalinux-10":     {release: alma10},
-	"centos-stream-10": {release: stream10},
-	"fedora-45":        {release: fedora45},
+	"rocky-9-bios":        {release: rocky9, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"rocky-9-image":       {release: rocky9, image: "Rocky-9"},
+	"rocky-9-image-fixed": {release: rocky9, image: "Rocky-9", fixed: true},
+	"rocky-10":            {release: rocky10},
+	"almalinux-10":        {release: alma10},
+	"centos-stream-10":    {release: stream10},
+	"fedora-45":           {release: fedora45},
 
 	"opensuse-16.0":       {release: leap160},
 	"opensuse-16.0-fixed": {release: leap160, fixed: true},
@@ -198,10 +201,11 @@ func forInstalls(name string, settings ...string) (*server, error) {
 		return nil, err
 	}
 	// QEMU's own network. Every machine has one like it to itself.
-	err = s.do("POST", "/networks", map[string]any{
-		"name": "Lab", "subnet": "10.0.2.0/24", "gateway": "10.0.2.2", "name_servers": []string{"10.0.2.3"}, "domain": domain, "mtu": 1400,
-	}, nil)
-	if err != nil {
+	lab := map[string]any{"name": "Lab", "subnet": "10.0.2.0/24", "domain": domain, "mtu": 1400}
+	if name == "mirrors" {
+		lab["gateway"], lab["name_servers"] = "10.0.2.2", []string{"10.0.2.3"}
+	}
+	if err := s.do("POST", "/networks", lab, nil); err != nil {
 		return nil, err
 	}
 	return s, s.bootloaders()
@@ -261,7 +265,7 @@ func (c install) run(t *testing.T, name string, number int) {
 	}
 	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
 	h := hardware{
-		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks,
+		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, cutOff: c.image != "",
 		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
 	}
 	on.add(t, h, entry)

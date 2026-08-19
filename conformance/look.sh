@@ -14,6 +14,10 @@ say zone "$(readlink /etc/localtime || date +%Z)"
 ip -o addr show | while read -r _ card _ address _; do say address "$card $address"; done
 ip -o link show | while read -r line; do say mtu "$line"; done
 
+ip route show default | while read -r _ _ way _; do say "way out" "$way"; done
+# What stands for all of them where systemd looks names up is none that it was told of.
+grep -hs ^nameserver /etc/resolv.conf /run/systemd/resolve/resolv.conf | grep -v 127.0.0.53 | while read -r _ server; do say "name server" "$server"; done
+
 # A time server that is only written down is of no use. Something has to read that at every start.
 for service in chronyd chrony systemd-timesyncd; do
   [ "$(systemctl is-enabled $service 2>/dev/null)" = enabled ] && say "keeps the time" "$service"
