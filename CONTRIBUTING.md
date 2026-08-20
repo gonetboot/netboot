@@ -69,6 +69,7 @@ make conformance RUN=TestInstall/debian
 make conformance RUN=TestFirmware
 make conformance RUN=TestMirrors    # only asks whether what the catalogue names is there
 make conformance RUN=TestSignIn     # with OpenLDAP, Active Directory and Keycloak, in a minute
+make conformance RUN=TestReaders    # the installers' own tools read whatever the workbench can make
 ```
 
 It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. A

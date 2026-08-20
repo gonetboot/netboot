@@ -42,3 +42,4 @@ The tests put each directive into an empty file and into all that we have to beg
 fill all of them in for a machine, and read what comes out. That does not say what an installer
 makes of it. `WORKBENCH_FILES=<folder> go test ./services/library -run TestWhatIsPutIntoAFile`
 writes them all into a folder, for the tools that the makers of the installers have for that.
+`make conformance RUN=TestReaders` has those look at them.
