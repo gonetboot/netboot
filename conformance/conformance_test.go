@@ -13,7 +13,8 @@
 
 //go:build conformance
 
-// Package conformance has real machines boot and install from the real server.
+// Package conformance has real machines boot and install from the real server, and people sign in
+// to it through the servers that companies have for that.
 //
 // The other tests look at the answers that Netboot gives. Whether a machine can do anything with
 // them, only a machine knows: an installer reads its answer file when half of its work is done,
@@ -24,6 +25,7 @@
 //	windows_test.go   what is asked of Windows, of which somebody has to have the image
 //	firmware_test.go  what firmware makes of DHCP and TFTP, on a network that nobody else is on
 //	mirrors_test.go   whether all that is to be fetched is still where the catalogue says
+//	signin_test.go    people whose password OpenLDAP, Active Directory or Keycloak has
 //
 // They need QEMU, Docker and the internet, and most of them take minutes. So they are only run
 // by make conformance. What they can be told is in the environment:

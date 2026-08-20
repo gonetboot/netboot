@@ -68,6 +68,7 @@ install takes minutes, so run those that your change could touch:
 make conformance RUN=TestInstall/debian
 make conformance RUN=TestFirmware
 make conformance RUN=TestMirrors    # only asks whether what the catalogue names is there
+make conformance RUN=TestSignIn     # with OpenLDAP, Active Directory and Keycloak, in a minute
 ```
 
 It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. A
@@ -103,7 +104,7 @@ needs. There is no service anywhere that can be had without being handed it.
 | `migrations/` | The schema, and how a database gets to it |
 | `apierr/`, `middlewares/response/` | What can go wrong for a client, and every answer |
 | `testsupport/`, `app/apptest/` | A database, and the whole server, for a test |
-| `conformance/` | Real machines, which boot and install from the server as it is shipped |
+| `conformance/` | Real machines and real sign-in providers, for the server as it is shipped |
 
 * A file for each endpoint, named for what it does: `post_machine.go`,
   `get_machines.go`. `handler.go` has the types, `routes.go` the addresses.

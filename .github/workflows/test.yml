@@ -167,6 +167,23 @@ jobs:
             ${{ runner.temp }}/machines/**/*.png
           retention-days: 7
 
+  # Everybody signs in with a password that is kept somewhere else, by the servers that companies
+  # have for that: OpenLDAP, Active Directory as Samba does it, and Keycloak.
+  providers:
+    name: Real sign-in providers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: make conformance RUN=TestSignIn
+
   image:
     name: Container image
     runs-on: ubuntu-latest
