@@ -74,8 +74,9 @@ make conformance RUN=TestReaders    # the installers' own tools read whatever th
 
 It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. A
 machine with another processor than your computer is done in software, which takes hours,
-so there are none of those unless you say `CONFORMANCE_EMULATED=1`. What each machine said
-is kept in the folder that `CONFORMANCE_KEEP` names.
+so there are none of those unless you say `CONFORMANCE_EMULATED=1`. On a Mac,
+`CONFORMANCE_ARCH=x86_64` beside that tries what a PC gets. What each machine said is kept
+in the folder that `CONFORMANCE_KEEP` names.
 
 `make lab-vm` starts one that boots from the server you have running, for you to add and
 watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.

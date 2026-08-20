@@ -32,6 +32,8 @@
 //
 //	CONFORMANCE_EMULATED  1 to have the machines with another CPU than this computer as well,
 //	                      which are done in software and take hours
+//	CONFORMANCE_ARCH      x86_64 or aarch64, for the installs that can be on either. Without it
+//	                      they are on the one that this computer has.
 //	CONFORMANCE_IMAGES    a folder of installation images, for the installs that need one
 //	CONFORMANCE_KEEP      a folder for what each machine said, which can be read while it runs
 //	CONFORMANCE_CMDLINE   more for the kernel of every installer, to see why one stops: with

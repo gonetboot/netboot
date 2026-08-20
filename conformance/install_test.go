@@ -16,6 +16,7 @@
 package conformance
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -68,7 +69,7 @@ func (r release) isWindows() bool { return strings.HasPrefix(r.system, "windows"
 type install struct {
 	release
 
-	arch string // x86_64 where only that will do, and otherwise that of this computer
+	arch string // of the system, where only that will do
 	bios bool
 	// image is how the name of an image begins that the system is taken out of, instead of being
 	// fetched from who makes it. Such a machine is on a network that leads nowhere, so that it is
@@ -114,6 +115,7 @@ var installs = map[string]install{
 	"debian-11-image":  {release: debian11, image: "debian-11"},
 	"debian-12":        {release: debian12},
 	"debian-12-image":  {release: debian12, image: "debian-12"},
+	"debian-12-i386":   {release: debian12, arch: "i386", bios: true, asked: []question{{"architecture", "dpkg --print-architecture", "i386"}}},
 	"debian-13":        {release: debian13},
 	"debian-13-fixed":  {release: debian13, fixed: true},
 	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
@@ -404,7 +406,7 @@ func forInstalls(name string, settings ...string) (*server, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "data", "catalogue.yaml"), fmt.Appendf(nil, ofTheirOwn, thisArch(), map[string]string{"x86_64": "loader/"}[thisArch()]), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "data", "catalogue.yaml"), fmt.Appendf(nil, ofTheirOwn, eitherArch(), map[string]string{"x86_64": "loader/"}[eitherArch()]), 0o600); err != nil {
 		return nil, err
 	}
 	s, err := start(dir, settings...)
@@ -434,14 +436,19 @@ func imageOf(begins, arch string) string {
 	return ""
 }
 
+// eitherArch is the architecture of those that can have any.
+func eitherArch() string { return cmp.Or(os.Getenv("CONFORMANCE_ARCH"), thisArch()) }
+
 func (c install) run(t *testing.T, name string, number int) {
 	if c.why != "" && runtime.GOOS == "darwin" {
 		t.Skip(c.why)
 	}
 	if c.arch == "" {
-		c.arch = thisArch()
+		c.arch = eitherArch()
 	}
-	if !virtual(c.arch) {
+	// A PC of 64 bits is one of 32 as well, as long as it starts by its BIOS.
+	pc := strings.Replace(c.arch, "i386", "x86_64", 1)
+	if !virtual(pc) {
 		if os.Getenv("CONFORMANCE_EMULATED") == "" {
 			t.Skip("CONFORMANCE_EMULATED=1 has it tried on this computer, which takes hours")
 		}
@@ -470,7 +477,7 @@ func (c install) run(t *testing.T, name string, number int) {
 	if c.disks == nil {
 		c.disks = []disk{{"scsi", 16}}
 	}
-	kind, err := computerOf(c.arch)
+	kind, err := computerOf(pc)
 	if err != nil {
 		t.Fatal(err)
 	}
