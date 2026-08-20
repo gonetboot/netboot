@@ -270,19 +270,26 @@ func (on *installing) explain(t *testing.T) {
 		on.server.history(t, on.id), last(10, on.vm.said.String()), last(60, on.vm.console()))
 }
 
-// withDirectives makes another boot entry of one that is there, whose answer file has some
-// directives put into it as the page about that does.
-func (s *server) withDirectives(t *testing.T, from uint64, name string, all []placed) uint64 {
+// withFile makes another boot entry of one that is there, with an answer file that is put together
+// as somebody does that on its page.
+func (s *server) withFile(t *testing.T, from uint64, name string, c install) uint64 {
 	t.Helper()
 	var entry map[string]any
 	s.ask(t, "GET", fmt.Sprintf("/boot-entries/%d", from), nil, &entry)
-	var file struct {
+	file := struct {
 		Format string `json:"format"`
 		Body   string `json:"body"`
+	}{Format: c.format}
+	if comes, ok := entry["template"].(map[string]any); ok {
+		s.ask(t, "GET", fmt.Sprintf("/templates/%v", comes["id"]), nil, &file)
 	}
-	s.ask(t, "GET", fmt.Sprintf("/templates/%v", entry["template"].(map[string]any)["id"]), nil, &file)
+	if c.begun != nil {
+		var begun struct{ ID uint64 }
+		s.ask(t, "POST", "/templates", map[string]any{"name": name + "-begun", "format": file.Format, "choices": c.begun}, &begun)
+		s.ask(t, "GET", fmt.Sprintf("/templates/%d", begun.ID), nil, &file)
+	}
 
-	for _, one := range all {
+	for _, one := range c.placed {
 		var edit struct {
 			Line, Remove int
 			Lines        []string

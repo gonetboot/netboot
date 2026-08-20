@@ -53,6 +53,7 @@ var (
 	fedora45 = release{"fedora", "45", "Fedora Linux 45", 4096, 30 * time.Minute}
 	leap160  = release{"opensuse", "16.0", "openSUSE Leap 16.0", 4096, 40 * time.Minute}
 	leap161  = release{"opensuse", "16.1", "openSUSE Leap 16.1", 4096, 40 * time.Minute}
+	leap156  = release{"leap-autoyast", "15.6", "openSUSE Leap 15.6", 4096, 40 * time.Minute}
 	alpine22 = release{"alpine", "3.22", "Alpine Linux v3.22", 2048, 20 * time.Minute}
 	alpine23 = release{"alpine", "3.23", "Alpine Linux v3.23", 2048, 20 * time.Minute}
 	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
@@ -87,6 +88,10 @@ type install struct {
 	fixed bool // it has its address for good, and not from DHCP
 	again bool // it is installed once more, over what is there
 
+	// Its answer file is the one that its system comes with, unless a new one is begun on the page
+	// with some choices. That is of a format of its own where the system comes with none.
+	begun  map[string]string
+	format string
 	placed []placed // put into its answer file, as they are on the page
 	zone   string   // the time zone that it has by that, if not UTC
 	asked  []question
@@ -122,6 +127,36 @@ var installs = map[string]install{
 	"debian-13-bios":        {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
 	"debian-13-image":       {release: debian13, image: "debian-13"},
 	"debian-13-image-fixed": {release: debian13, image: "debian-13", fixed: true},
+	"debian-13-new-file":    {release: debian13, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
+	"debian-13-directives": {
+		release: debian13, onto: "/dev/mapper/", zone: "Europe/London", fixed: true, with: map[string]string{"user_password_crypted": someHash, "packages": "tmux"},
+		placed: []placed{
+			{"locale", map[string]string{"locale": "en_GB.UTF-8"}},
+			{"keymap", map[string]string{"keymap": "gb"}},
+			{"mirror", nil},
+			{"proxy", nil},
+			{"apt-nonfree", nil},
+			{"root-locked", nil},
+			{"user", nil},
+			{"timezone", map[string]string{"zone": "Europe/London"}},
+			{"ntp", nil},
+			{"partition-method", map[string]string{"method": "lvm"}},
+			{"recipe", map[string]string{"swap": "1024"}},
+			{"packages", map[string]string{"packages": "openssh-server, sudo python3 ca-certificates htop"}},
+			{"upgrade", map[string]string{"upgrade": "full-upgrade"}},
+			{"kernel-options", nil},
+			{"late-command", nil},
+		},
+		asked: append([]question{
+			{"language", "cat /etc/default/locale", "en_GB.UTF-8"},
+			{"keyboard", "cat /etc/default/keyboard", `XKBLAYOUT="gb"`},
+			{"kernel's own partition, which cannot be on LVM", "findmnt -no SOURCE /boot", "/dev/sda"},
+			{"swap, which is on LVM", "swapon --show=NAME,SIZE --noheadings; ls -l /dev/mapper", "swap"},
+			{"package that was typed", "dpkg-query -W -f='${Status}' htop", "install ok installed"},
+			{"package of its own", "dpkg-query -W -f='${Status}' tmux", "install ok installed"},
+			{"other parts of the archive", "grep -rhs '^deb\\|^Components' /etc/apt", "non-free"},
+		}, accountOf("ops", "sudo")...),
+	},
 
 	"ubuntu-24.04":             {release: ubuntu24},
 	"ubuntu-24.04-fixed":       {release: ubuntu24, fixed: true},
@@ -132,6 +167,7 @@ var installs = map[string]install{
 	"ubuntu-24.04-directives": {
 		release: ubuntu24, zone: "Europe/London",
 		placed: []placed{
+			{"locale", map[string]string{"locale": "en_GB.UTF-8"}},
 			{"timezone", map[string]string{"zone": "Europe/London"}},
 			{"packages", map[string]string{"packages": "curl htop"}},
 			{"updates", map[string]string{"which": "security"}},
@@ -139,10 +175,36 @@ var installs = map[string]install{
 			{"late-command", map[string]string{"command": "curtin in-target -- touch /root/netboot-late-command"}},
 		},
 		asked: []question{
+			{"language", "cat /etc/default/locale", "en_GB.UTF-8"},
 			{"package that was asked for", "dpkg-query -W -f='${Status}' htop", "install ok installed"},
 			{"mirror", "grep -rhs '^URIs' /etc/apt/sources.list.d", "ubuntu.com"},
 			{"command at the end", "ls /root/netboot-late-command", "/root/netboot-late-command"},
 		},
+	},
+	"ubuntu-24.04-account": {
+		release: ubuntu24, onto: "/dev/mapper/", with: map[string]string{"packages": "tmux"},
+		placed: []placed{
+			{"source", map[string]string{"id": "ubuntu-server-minimal"}},
+			{"kernel", map[string]string{"flavor": "hwe"}},
+			{"locale", map[string]string{"locale": "en_GB.UTF-8"}},
+			{"keyboard", map[string]string{"layout": "gb"}},
+			{"network-dhcp", nil},
+			{"proxy", nil},
+			{"storage", map[string]string{"layout": "lvm"}},
+			{"identity", nil},
+			{"ssh", nil},
+			{"packages", nil},
+			{"ubuntu-pro", nil},
+			{"finish", nil},
+			{"report-failure", nil},
+		},
+		asked: append([]question{
+			{"language, of which this one has none", "cat /etc/default/locale", "C.UTF-8"},
+			{"keyboard", "cat /etc/default/keyboard", `XKBLAYOUT="gb"`},
+			{"package of its own", "dpkg-query -W -f='${Status}' tmux", "install ok installed"},
+			{"kernel, which is the newer one", "dpkg-query -W -f='${Package} ${Status}\\n' 'linux-*hwe*'", "install ok installed"},
+			{"password of the account, which nobody can have", "getent shadow ubuntu", "ubuntu:*:"},
+		}, question{"account", "id -nG ubuntu", "sudo"}),
 	},
 
 	// Its kernel for Arm has pages of 64 KB, and Apple's processors have none of those.
@@ -158,16 +220,82 @@ var installs = map[string]install{
 	"rocky-9-image":       {release: rocky9, image: "Rocky-9"},
 	"rocky-9-image-fixed": {release: rocky9, image: "Rocky-9", fixed: true},
 	"rocky-10":            {release: rocky10},
-	"almalinux-9":         {release: alma9},
-	"almalinux-10":        {release: alma10},
-	"centos-stream-9":     {release: stream9},
-	"centos-stream-10":    {release: stream10},
-	"fedora-44":           {release: fedora44},
-	"fedora-45":           {release: fedora45},
+	"rocky-9-new-file":    {release: rocky9, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
+	"rocky-9-layout": {
+		release: rocky9, with: map[string]string{"packages": "tmux"},
+		placed: []placed{
+			{"extra-repo", nil},
+			{"network-dhcp", nil},
+			{"disk", nil},
+			{"disk-layout", map[string]string{"boot_size": "600", "swap": "2048"}},
+			{"packages", map[string]string{"packages": "openssh-server python3, curl chrony\nhtop"}},
+			{"authselect", nil},
+			{"post", nil},
+			{"report-failure", nil},
+		},
+		asked: []question{
+			{"swap", "cat /proc/swaps", "partition"},
+			{"kernel's own partition", "df -P /boot | tail -n 1", "/dev/sda"},
+			{"package that is only in the other repository", "rpm -q htop", "htop-"},
+			{"package of its own", "rpm -q tmux", "tmux-"},
+			{"way of making homes", "authselect current", "with-mkhomedir"},
+		},
+	},
+	"rocky-10-directives": {
+		release: rocky10, zone: "Europe/London", fixed: true, disks: []disk{{"scsi", 24}, {"nvme", 16}}, onto: "/dev/mapper/", chosen: 1,
+		with: map[string]string{"user_password_crypted": someHash, "disk_type": "nvme"},
+		placed: []placed{
+			{"url", nil},
+			{"lang", map[string]string{"lang": "en_GB.UTF-8"}},
+			{"keyboard", map[string]string{"layout": "gb"}},
+			{"timezone", map[string]string{"zone": "Europe/London"}},
+			{"network-static", nil},
+			{"rootpw-locked", nil},
+			{"user", nil},
+			{"sshkey", nil},
+			{"selinux", map[string]string{"mode": "permissive"}},
+			{"firewall", map[string]string{"services": "ssh http, https"}},
+			{"services", map[string]string{"enabled": "sshd, chronyd"}},
+			{"firstboot", nil},
+			{"disk", nil},
+			{"autopart", nil},
+			{"bootloader", nil},
+			{"packages", nil},
+		},
+		asked: append([]question{
+			{"language", "cat /etc/locale.conf", "en_GB.UTF-8"},
+			{"keyboard", "cat /etc/vconsole.conf", "gb"},
+			{"guard", "getenforce", "Permissive"},
+			{"firewall", "firewall-cmd --list-services", "http https"},
+			{"disk", "lsblk -no PKNAME,NAME", "nvme0n1"},
+		}, accountOf("admin", "wheel")...),
+	},
+	"almalinux-9":      {release: alma9},
+	"almalinux-10":     {release: alma10},
+	"centos-stream-9":  {release: stream9},
+	"centos-stream-10": {release: stream10},
+	"fedora-44":        {release: fedora44},
+	"fedora-45":        {release: fedora45},
 
 	"opensuse-16.0":       {release: leap160},
 	"opensuse-16.0-fixed": {release: leap160, fixed: true},
 	"opensuse-16.1":       {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
+	// answer file, and gets one that is made on the page.
+	"opensuse-15.6-new-file": {
+		release: leap156, begun: map[string]string{}, format: "autoyast", disks: []disk{{"nvme", 24}, {"scsi", 16}}, onto: "/dev/nvme0n1p",
+		with: map[string]string{"packages": "tmux", "locale": "en_GB.UTF-8", "keymap": "gb", "disk_type": "nvme", "timezone": "Europe/London"}, zone: "Europe/London",
+		placed: []placed{{"user", nil}, {"post-script", map[string]string{"command": "touch /root/netboot-post"}}},
+		asked: []question{
+			{"language", "cat /etc/locale.conf", "en_GB.UTF-8"},
+			{"keyboard", "cat /etc/vconsole.conf", "gb"},
+			{"package of its own", "rpm -q tmux", "tmux-"},
+			{"firewall", "firewall-cmd --list-services", "ssh"},
+			{"command at its first start", "ls /root/netboot-post", "/root/netboot-post"},
+			{"password of root, which nobody can have", "getent shadow root", "root:*:"},
+			{"password of the account, which nobody can have", "getent shadow ops", "ops:*:"},
+		},
+	},
 
 	"alpine-3.22":       {release: alpine22},
 	"alpine-3.23":       {release: alpine23},
@@ -203,6 +331,24 @@ var installs = map[string]install{
 	},
 }
 
+// someHash is that of a password, for an account that a file makes.
+const someHash = "$6$conformance$ZJVfcUREsNmKrCFj/oS4ZIViSlHRdJy/xur8gtq/vOwdnvi9TkHxv8Thm0f.Q4s4271bv15Mp8s/5jqVSCkZs0"
+
+// accountOf is what there is to see of an account that has that password.
+func accountOf(name, group string) []question {
+	return []question{
+		{"account", "id -nG " + name, group},
+		{"password of the account", "getent shadow " + name, name + ":" + someHash + ":"},
+		{"password of root, which nobody can have", "getent shadow root | cut -d: -f2 | grep -c '^[*!]'", "1"},
+	}
+}
+
+var onExt4WithSwap = []question{
+	{"filesystem", "findmnt -no FSTYPE /", "ext4"},
+	{"swap", "cat /proc/swaps", "partition"},
+	{"kernels, which are not on a partition of their own", "df -P /boot | tail -n 1", "% /\n"},
+}
+
 // What the machines are told, to see that it arrives. Nothing has these names, and nothing has
 // to: that a system wrote them down where it reads them is all there is to see.
 const (
@@ -235,9 +381,30 @@ var (
 	})
 )
 
+// ofTheirOwn is a catalogue beside that of Netboot, as somebody writes one who has a system that
+// Netboot does not know, or knows in another way.
+const ofTheirOwn = `families:
+  - id: leap-autoyast
+    name: Leap-AutoYaST
+    boot:
+      cmdline: install={{ repo_url }} autoyast={{ autoinstall_url }}
+    releases:
+      - version: "15.6"
+        arches: [%[1]s]
+        mirror_url: https://download.opensuse.org/distribution/leap/15.6/repo/oss
+        sync_files:
+          boot/linux: boot/{arch}/%[2]slinux
+          boot/initrd: boot/{arch}/%[2]sinitrd
+        variables:
+          repo_url: "{mirror}"
+`
+
 func forInstalls(name string, settings ...string) (*server, error) {
 	dir := filepath.Join(scratch, name)
-	if err := os.Mkdir(dir, 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data", "catalogue.yaml"), fmt.Appendf(nil, ofTheirOwn, thisArch(), map[string]string{"x86_64": "loader/"}[thisArch()]), 0o600); err != nil {
 		return nil, err
 	}
 	s, err := start(dir, settings...)
@@ -297,8 +464,8 @@ func (c install) run(t *testing.T, name string, number int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.placed != nil {
-		entry = s.withDirectives(t, entry, name, c.placed)
+	if c.placed != nil || c.begun != nil {
+		entry = s.withFile(t, entry, name, c)
 	}
 	if c.disks == nil {
 		c.disks = []disk{{"scsi", 16}}
