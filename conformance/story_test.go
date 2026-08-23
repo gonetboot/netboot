@@ -32,13 +32,17 @@ import (
 type installing struct {
 	install
 
-	server *server
-	vm     *vm
-	name   string
-	id     uint64
-	told   map[string]string // the variables of the machine
-	fixed  string            // its address, when it has one for good
+	server  *server
+	vm      *vm
+	name    string
+	id      uint64
+	told    map[string]string // the variables of the machine
+	fixed   string            // its address, when it has one for good
+	lasting []lasting         // all that it has for good, when it has two cards: those of the second one come first
 }
+
+// lasting is an address that a machine has for good, and by way of what it answers over that.
+type lasting struct{ address, prefix, gateway string }
 
 // oddKeys are for nobody to sign in with. They have everything in them that means something to a
 // shell, to a script of Windows, or to a file that a key is written into.
@@ -58,11 +62,21 @@ func (on *installing) add(t *testing.T, h hardware, entry uint64) {
 	}
 	on.told = map[string]string{"root_authorized_keys": oddKeys + "\n" + strings.TrimSpace(string(public)), "ntp_server": timeServer}
 	card := map[string]any{"name": "eth0", "mac": h.mac, "primary": true}
+	cards := []any{card}
 	if on.install.fixed {
 		on.fixed = h.address
 		card["address"], card["fixed"] = h.address, true
 	}
-	wanted := map[string]any{"name": on.name, "boot_entry_id": entry, "variables": on.told, "interfaces": []any{card}}
+	if h.second != "" {
+		cards = append(cards, map[string]any{"name": "eth1", "mac": h.second, "address": on.lasting[0].address, "fixed": true})
+		for i, a := range on.lasting {
+			if strings.Contains(a.address, ":") {
+				its := cards[len(cards)-1-i/2].(map[string]any)
+				its["ipv6_address"], its["ipv6_gateway"] = a.address, a.gateway
+			}
+		}
+	}
+	wanted := map[string]any{"name": on.name, "boot_entry_id": entry, "variables": on.told, "interfaces": cards}
 	if on.isWindows() {
 		on.told["windows_admin_password"] = "Conformance-Pass-4821!"
 	} else {
@@ -241,6 +255,9 @@ func (on *installing) look(t *testing.T) map[string][]string {
 			t.Errorf("of the keys that it was told it has %q, and there is no %q in that", says["key"], key)
 		}
 	}
+	if on.lasting != nil {
+		on.hasBothCards(t, says)
+	}
 	if says["did not start"] != nil {
 		t.Errorf("not all of it starts: %q", says["did not start"])
 	}
@@ -256,6 +273,33 @@ func (on *installing) look(t *testing.T) map[string][]string {
 		on.answers(t, q)
 	}
 	return says
+}
+
+// hasBothCards is about a machine with two. What came in over one of them is answered over that
+// one, whoever sent it, and all the rest goes out over the first.
+func (on *installing) hasBothCards(t *testing.T, says map[string][]string) {
+	t.Helper()
+	is := func(about, begins, has string) bool {
+		return slices.ContainsFunc(says[about], func(what string) bool { return strings.HasPrefix(what, begins) && strings.Contains(what, has) })
+	}
+	for _, a := range on.lasting {
+		network := " " + a.address[:strings.LastIndexAny(a.address, ".:")+1]
+		if !is("address", "", " "+a.address+a.prefix+" fixed") || slices.ContainsFunc(says["address"], func(what string) bool {
+			return strings.Contains(what, network) && strings.HasSuffix(what, " lent")
+		}) {
+			t.Errorf("of its addresses it says %q, and %s is not the only one that it has there, and for good", says["address"], a.address)
+		}
+		if !is("way far", a.address+" ", " via "+a.gateway+" ") || is("way next door", a.address+" ", " via ") {
+			t.Errorf("from %s it goes far away by %q, and next door by %q", a.address, says["way far"], says["way next door"])
+		}
+	}
+	out := []string{"10.0.2.2", "fe80::2"} // which is what the router there says of itself
+	if on.install.fixed {
+		out[1] = "fd00:20::2"
+	}
+	if got := slices.Concat(says["way out"], says["way out-6"]); !slices.Equal(got, out) || !is("mtu", "", " mtu 1300 ") {
+		t.Errorf("it goes out by way of %q, and not of %q, and the frames of its cards are %q", got, out, says["mtu"])
+	}
 }
 
 // answers asks one more thing. The first time that Windows starts it goes on with some of them

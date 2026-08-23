@@ -17,7 +17,24 @@ ip -o addr show | while read -r _ card _ address rest; do
 done
 ip -o link show | while read -r line; do say mtu "$line"; done
 
-ip route show default | while read -r _ _ way _; do say "way out" "$way"; done
+# Where ip is the one of busybox, it shows all the others as well.
+for version in "" -6; do
+  ip $version route show default | while read -r to way; do
+    [ "$to" = default ] || continue
+    case $way in *via*) way=${way#*via } ;; *) way=${way#*dev } ;; esac
+    say "way out$version" "${way%% *}"
+  done
+done
+# Nobody is at either of these addresses. What is asked is which way it would answer them.
+ip -o addr show scope global | while read -r _ _ family address _; do
+  address=${address%/*}
+  case $family in
+    inet) far=192.0.2.1 near=${address%.*}.99 version= ;;
+    *) far=2001:db8::1 near=${address%%::*}::99 version=-6 ;;
+  esac
+  say "way far" "$address $(ip $version route get "$far" from "$address" | head -n 1)"
+  say "way next door" "$address $(ip $version route get "$near" from "$address" | head -n 1)"
+done
 # Something can wait for a network that never comes, so there is time for all of it to start first.
 systemctl is-system-running --wait > /dev/null 2>&1
 systemctl --failed --plain --no-legend 2>/dev/null | while read -r unit _; do say "did not start" "$unit"; done

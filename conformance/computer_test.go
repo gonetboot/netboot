@@ -163,7 +163,9 @@ type hardware struct {
 	mac     string
 	address string // that it gets on QEMU's network
 	card    string
-	memory  int // in megabytes
+	second  string // the MAC of another card, which is on a network of its own
+	quiet   bool   // nobody has IPv6 on that network, or announces a router
+	memory  int    // in megabytes
 	disks   []disk
 	cutOff  bool // there is nothing on its network but the server, and no way to anywhere else
 }
@@ -199,10 +201,20 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 
 	network := "user,id=net0,dhcpstart=" + h.address + ",hostfwd=tcp:127.0.0.1:" + m.port + "-" + h.address + ":22" +
 		",bootfile=http://" + h.here() + ":" + s.port + "/boot.ipxe"
+	if h.second != "" {
+		// Its slot is before that of the card it boots over, so every system finds it first.
+		other := "user,id=net1,net=10.30.0.0/24,ipv6-net=fd00:30::/64,ipv6-host=fd00:30::2"
+		if h.quiet {
+			other = "user,id=net1,net=10.30.0.0/24,ipv6=off"
+		}
+		m.args = append(m.args, "-netdev", other, "-device", h.card+",netdev=net1,mac="+h.second+",romfile=,addr=0x8")
+		h.mac += ",addr=0x9"
+		network += ",ipv6-net=fd00:20::/64,ipv6-host=fd00:20::2"
+	}
 	if h.cutOff {
 		network += ",restrict=on,guestfwd=tcp:" + h.here() + ":" + s.port + "-cmd:nc 127.0.0.1 " + s.port
 	}
-	m.args = append(append(h.args, h.processor()...),
+	m.args = append(append(append(h.args, h.processor()...), m.args...),
 		"-m", strconv.Itoa(h.memory), "-display", "none", "-monitor", "stdio", "-serial", "file:"+m.file("console.txt"), "-netdev", network)
 	if h.bios {
 		// The iPXE that QEMU has on its network cards is the bootloader.

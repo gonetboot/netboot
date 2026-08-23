@@ -17,6 +17,7 @@ package conformance
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -87,6 +88,7 @@ type install struct {
 	chosen int
 
 	fixed bool // it has its address for good, and not from DHCP
+	two   bool // it has a second card, with addresses for good on a network that leads out as well
 	again bool // it is installed once more, over what is there
 
 	// Its answer file is the one that its system comes with, unless a new one is begun on the page
@@ -126,10 +128,12 @@ var installs = map[string]install{
 		release: debian13, disks: []disk{{"nvme", 16}, {"scsi", 24}}, onto: "/dev/nvme0n1p",
 		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
 	},
-	"debian-13-bios":        {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
-	"debian-13-image":       {release: debian13, image: "debian-13"},
-	"debian-13-image-fixed": {release: debian13, image: "debian-13", fixed: true},
-	"debian-13-new-file":    {release: debian13, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
+	"debian-13-bios":            {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"debian-13-two-cards":       {release: debian13, two: true},
+	"debian-13-two-cards-fixed": {release: debian13, two: true, fixed: true},
+	"debian-13-image":           {release: debian13, image: "debian-13"},
+	"debian-13-image-fixed":     {release: debian13, image: "debian-13", fixed: true},
+	"debian-13-new-file":        {release: debian13, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
 	"debian-13-directives": {
 		release: debian13, onto: "/dev/mapper/", zone: "Europe/London", fixed: true, with: map[string]string{"user_password_crypted": someHash, "packages": "tmux"},
 		placed: []placed{
@@ -160,12 +164,14 @@ var installs = map[string]install{
 		}, accountOf("ops", "sudo")...),
 	},
 
-	"ubuntu-24.04":             {release: ubuntu24},
-	"ubuntu-24.04-fixed":       {release: ubuntu24, fixed: true},
-	"ubuntu-24.04-nvme":        {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
-	"ubuntu-26.04":             {release: ubuntu26},
-	"ubuntu-24.04-image":       {release: ubuntu24, image: "ubuntu-24.04"},
-	"ubuntu-24.04-image-fixed": {release: ubuntu24, image: "ubuntu-24.04", fixed: true},
+	"ubuntu-24.04":                 {release: ubuntu24},
+	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
+	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"ubuntu-24.04-two-cards":       {release: ubuntu24, two: true},
+	"ubuntu-26.04":                 {release: ubuntu26},
+	"ubuntu-26.04-two-cards-fixed": {release: ubuntu26, two: true, fixed: true},
+	"ubuntu-24.04-image":           {release: ubuntu24, image: "ubuntu-24.04"},
+	"ubuntu-24.04-image-fixed":     {release: ubuntu24, image: "ubuntu-24.04", fixed: true},
 	"ubuntu-24.04-directives": {
 		release: ubuntu24, zone: "Europe/London",
 		placed: []placed{
@@ -218,11 +224,13 @@ var installs = map[string]install{
 		release: rocky9, disks: []disk{{"virtio", 16}, {"scsi", 24}}, onto: "/dev/sda",
 		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
 	},
-	"rocky-9-bios":        {release: rocky9, arch: "x86_64", bios: true, onto: "/dev/sda"},
-	"rocky-9-image":       {release: rocky9, image: "Rocky-9"},
-	"rocky-9-image-fixed": {release: rocky9, image: "Rocky-9", fixed: true},
-	"rocky-10":            {release: rocky10},
-	"rocky-9-new-file":    {release: rocky9, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
+	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"rocky-9-image":            {release: rocky9, image: "Rocky-9"},
+	"rocky-9-image-fixed":      {release: rocky9, image: "Rocky-9", fixed: true},
+	"rocky-9-two-cards":        {release: rocky9, two: true},
+	"rocky-10":                 {release: rocky10},
+	"rocky-10-two-cards-fixed": {release: rocky10, two: true, fixed: true},
+	"rocky-9-new-file":         {release: rocky9, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
 	"rocky-9-layout": {
 		release: rocky9, with: map[string]string{"packages": "tmux"},
 		placed: []placed{
@@ -279,9 +287,11 @@ var installs = map[string]install{
 	"fedora-44":        {release: fedora44},
 	"fedora-45":        {release: fedora45},
 
-	"opensuse-16.0":       {release: leap160},
-	"opensuse-16.0-fixed": {release: leap160, fixed: true},
-	"opensuse-16.1":       {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"opensuse-16.0":                 {release: leap160},
+	"opensuse-16.0-fixed":           {release: leap160, fixed: true},
+	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"opensuse-16.1-two-cards":       {release: leap161, two: true},
+	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
 	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
 	// answer file, and gets one that is made on the page.
 	"opensuse-15.6-new-file": {
@@ -299,16 +309,19 @@ var installs = map[string]install{
 		},
 	},
 
-	"alpine-3.22":       {release: alpine22},
-	"alpine-3.23":       {release: alpine23},
-	"alpine-3.24":       {release: alpine24},
-	"alpine-3.24-fixed": {release: alpine24, fixed: true},
-	"alpine-3.24-nvme":  {release: alpine24, disks: []disk{{"nvme", 16}}},
+	"alpine-3.22":                 {release: alpine22},
+	"alpine-3.23":                 {release: alpine23},
+	"alpine-3.24":                 {release: alpine24},
+	"alpine-3.24-fixed":           {release: alpine24, fixed: true},
+	"alpine-3.24-nvme":            {release: alpine24, disks: []disk{{"nvme", 16}}},
+	"alpine-3.24-two-cards":       {release: alpine24, two: true},
+	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
 
-	"arch":       {release: arch, arch: "x86_64", onto: "/dev/sda"},
-	"arch-fixed": {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
-	"arch-nvme":  {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
-	"arch-bios":  {release: arch, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda"},
+	"arch-fixed":     {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
+	"arch-two-cards": {release: arch, arch: "x86_64", two: true},
+	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
+	"arch-bios":      {release: arch, arch: "x86_64", bios: true, onto: "/dev/sda"},
 
 	"windows-server-2025": {
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
@@ -418,7 +431,9 @@ func forInstalls(name string, settings ...string) (*server, error) {
 	if name == "mirrors" {
 		lab["gateway"], lab["name_servers"] = "10.0.2.2", []string{"10.0.2.3"}
 	}
-	if err := s.do("POST", "/networks", lab, nil); err != nil {
+	// And one like this, when it has a second card.
+	storage := map[string]any{"name": "Storage", "subnet": "10.30.0.0/24", "gateway": "10.30.0.2", "mtu": 1300}
+	if err := errors.Join(s.do("POST", "/networks", lab, nil), s.do("POST", "/networks", storage, nil)); err != nil {
 		return nil, err
 	}
 	return s, s.bootloaders()
@@ -488,6 +503,14 @@ func (c install) run(t *testing.T, name string, number int) {
 	}
 	if c.isWindows() {
 		h.card = "e1000e" // Windows PE has no driver for the one that the others have
+	}
+	if c.two {
+		h.second, h.quiet = fmt.Sprintf("52:54:00:4e:43:%02x", number), !c.fixed
+		on.lasting = []lasting{{fmt.Sprintf("10.30.0.%d", number), "/24", "10.30.0.2"}}
+		if c.fixed {
+			on.lasting = append(on.lasting, lasting{fmt.Sprintf("fd00:30::%x", number), "/64", "fd00:30::2"},
+				lasting{h.address, "/24", "10.0.2.2"}, lasting{fmt.Sprintf("fd00:20::%x", number), "/64", "fd00:20::2"})
+		}
 	}
 	on.add(t, h, entry)
 	on.vm = newVM(t, s, h)
