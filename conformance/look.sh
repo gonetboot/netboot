@@ -18,6 +18,10 @@ done
 ip -o link show | while read -r line; do say mtu "$line"; done
 
 ip route show default | while read -r _ _ way _; do say "way out" "$way"; done
+# Something can wait for a network that never comes, so there is time for all of it to start first.
+systemctl is-system-running --wait > /dev/null 2>&1
+systemctl --failed --plain --no-legend 2>/dev/null | while read -r unit _; do say "did not start" "$unit"; done
+
 # What stands for all of them where systemd looks names up is none that it was told of.
 grep -hs ^nameserver /etc/resolv.conf /run/systemd/resolve/resolv.conf | grep -v 127.0.0.53 | while read -r _ server; do say "name server" "$server"; done
 

@@ -241,6 +241,9 @@ func (on *installing) look(t *testing.T) map[string][]string {
 			t.Errorf("of the keys that it was told it has %q, and there is no %q in that", says["key"], key)
 		}
 	}
+	if says["did not start"] != nil {
+		t.Errorf("not all of it starts: %q", says["did not start"])
+	}
 	if leads := on.image == ""; (says["way out"] != nil) != leads || (says["name server"] != nil) != leads {
 		t.Errorf("its way out is %q and its name servers are %q, and that its network leads out is %t", says["way out"], says["name server"], leads)
 	}
