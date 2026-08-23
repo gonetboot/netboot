@@ -1,7 +1,7 @@
 # What an installed system says of itself, for story_test.go: a line for each thing, with what it
 # is about in front. It has to work in the shell of every system, and with the tools that each
 # comes with.
-say() { echo "$1: $2"; }
+say() { printf "%s: %s\n" "$1" "$2"; }
 
 say id "$(cat /etc/machine-id 2>/dev/null || cat /etc/ssh/ssh_host_ed25519_key.pub)"
 say name "$(cat /proc/sys/kernel/hostname)"
@@ -29,3 +29,4 @@ rc-update show default 2>/dev/null | grep -q chronyd && say "keeps the time" chr
 say "time server" "$(grep -rhs netboot.invalid /etc/chrony.conf /etc/chrony/chrony.conf /etc/chrony.d /etc/systemd/timesyncd.conf.d | tr '\n' ' ')"
 say domain "$(grep -rhs netboot.invalid /etc/resolv.conf /etc/hosts /etc/hostname /etc/NetworkManager/system-connections /etc/netplan \
   /etc/systemd/network /etc/network/interfaces /run/systemd/resolve/resolv.conf | tr '\n' ' ')"
+while read -r key; do say key "$key"; done < /root/.ssh/authorized_keys

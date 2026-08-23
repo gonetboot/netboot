@@ -20,3 +20,4 @@ Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue | ForEac
 Get-Service w32time | Where-Object StartType -eq Automatic | ForEach-Object { say 'keeps the time' $_.Name }
 say 'time server' (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters').NtpServer
 say domain "$((Get-DnsClientGlobalSetting).SuffixSearchList) $($tcpip.Domain) $($tcpip.'NV Domain')"
+Get-Content "$env:ProgramData\ssh\administrators_authorized_keys" | ForEach-Object { say key $_ }

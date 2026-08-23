@@ -40,6 +40,11 @@ type installing struct {
 	fixed  string            // its address, when it has one for good
 }
 
+// oddKeys are for nobody to sign in with. They have everything in them that means something to a
+// shell, to a script of Windows, or to a file that a key is written into.
+const oddKeys = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAHd6aILgH5Zv0v5zn23dhg5GVBvLQJNtDahrwTbhmF Alice's & Bob's <100%> $HOME \n` + "`id`" + `
+from="10.0.0.0/8",command="/bin/echo 'no' \"$HOME\"" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAHd6aILgH5Zv0v5zn23dhg5GVBvLQJNtDahrwTbhmF backup`
+
 // add puts it into the inventory, and has it install.
 func (on *installing) add(t *testing.T, h hardware, entry uint64) {
 	t.Helper()
@@ -51,7 +56,7 @@ func (on *installing) add(t *testing.T, h hardware, entry uint64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	on.told = map[string]string{"root_authorized_keys": strings.TrimSpace(string(public)), "ntp_server": timeServer}
+	on.told = map[string]string{"root_authorized_keys": oddKeys + "\n" + strings.TrimSpace(string(public)), "ntp_server": timeServer}
 	card := map[string]any{"name": "eth0", "mac": h.mac, "primary": true}
 	if on.install.fixed {
 		on.fixed = h.address
@@ -229,6 +234,11 @@ func (on *installing) look(t *testing.T) map[string][]string {
 	for _, w := range wants {
 		if !slices.ContainsFunc(says[w.about], func(what string) bool { return strings.Contains(what, w.want) }) {
 			t.Errorf("of its %s it says %q, and there is no %q in that", w.about, says[w.about], w.want)
+		}
+	}
+	for key := range strings.Lines(oddKeys) {
+		if !slices.Contains(says["key"], strings.TrimSpace(key)) {
+			t.Errorf("of the keys that it was told it has %q, and there is no %q in that", says["key"], key)
 		}
 	}
 	if leads := on.image == ""; (says["way out"] != nil) != leads || (says["name server"] != nil) != leads {
