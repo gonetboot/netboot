@@ -129,6 +129,7 @@ var installs = map[string]install{
 		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
 	},
 	"debian-13-bios":            {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"debian-13-bios-large":      {release: debian13, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"debian-13-two-cards":       {release: debian13, two: true},
 	"debian-13-two-cards-fixed": {release: debian13, two: true, fixed: true},
 	"debian-13-image":           {release: debian13, image: "debian-13"},
@@ -167,6 +168,7 @@ var installs = map[string]install{
 	"ubuntu-24.04":                 {release: ubuntu24},
 	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
 	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"ubuntu-24.04-two-cards":       {release: ubuntu24, two: true},
 	"ubuntu-26.04":                 {release: ubuntu26},
 	"ubuntu-26.04-two-cards-fixed": {release: ubuntu26, two: true, fixed: true},
@@ -224,7 +226,7 @@ var installs = map[string]install{
 		release: rocky9, disks: []disk{{"virtio", 16}, {"scsi", 24}}, onto: "/dev/sda",
 		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
 	},
-	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"rocky-9-image":            {release: rocky9, image: "Rocky-9"},
 	"rocky-9-image-fixed":      {release: rocky9, image: "Rocky-9", fixed: true},
 	"rocky-9-two-cards":        {release: rocky9, two: true},
@@ -292,6 +294,7 @@ var installs = map[string]install{
 	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
 	"opensuse-16.1-two-cards":       {release: leap161, two: true},
 	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
+	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
 	// answer file, and gets one that is made on the page.
 	"opensuse-15.6-new-file": {
@@ -309,6 +312,10 @@ var installs = map[string]install{
 		},
 	},
 
+	"opensuse-15.6-bios": {
+		release: leap156, begun: map[string]string{}, format: "autoyast", arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt,
+	},
+
 	"alpine-3.22":                 {release: alpine22},
 	"alpine-3.23":                 {release: alpine23},
 	"alpine-3.24":                 {release: alpine24},
@@ -316,12 +323,14 @@ var installs = map[string]install{
 	"alpine-3.24-nvme":            {release: alpine24, disks: []disk{{"nvme", 16}}},
 	"alpine-3.24-two-cards":       {release: alpine24, two: true},
 	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
+	"alpine-3.24-bios":            {release: alpine24, arch: "x86_64", bios: true},
+	"alpine-3.24-bios-large":      {release: alpine24, arch: "x86_64", bios: true, disks: large, asked: usesAllOfIt},
 
 	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda"},
 	"arch-fixed":     {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
 	"arch-two-cards": {release: arch, arch: "x86_64", two: true},
 	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
-	"arch-bios":      {release: arch, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"arch-bios":      {release: arch, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 
 	"windows-server-2025": {
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
@@ -357,6 +366,16 @@ func accountOf(name, group string) []question {
 		{"password of root, which nobody can have", "getent shadow root | cut -d: -f2 | grep -c '^[*!]'", "1"},
 	}
 }
+
+// large is a disk of 3 TB, and usesAllOfIt whether a system does. The kind of partition table that
+// a BIOS has always known ends after 2 TB. With the other kind it needs a place for its bootloader.
+var (
+	large       = []disk{{"scsi", 3 << 10}}
+	usesAllOfIt = []question{
+		{"kind of partition table", "dd if=/dev/sda bs=1 skip=512 count=8 2> /dev/null", "EFI PART"},
+		{"size of its disk", "df -Pk / | awk 'NR == 2 && $2 > 2900000000 { print \"all of it\" }'", "all of it"},
+	}
+)
 
 var onExt4WithSwap = []question{
 	{"filesystem", "findmnt -no FSTYPE /", "ext4"},
