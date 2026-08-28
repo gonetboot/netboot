@@ -270,23 +270,30 @@ func (s *server) fetched(name, version, arch, image string) (uint64, error) {
 		if image != "" {
 			want["source"], want["from"] = "server", image
 		}
-		one := &system{}
-		if err := s.do("POST", "/media", want, one); err != nil {
-			return 0, err
-		}
-		one, err := arrived(one, func() (*system, error) {
-			now := &system{}
-			return now, s.do("GET", fmt.Sprintf("/media/%d", one.ID), nil, now)
-		})
+		one, err := s.gets(want)
 		if err != nil {
 			return 0, fmt.Errorf("%s %s: %w", name, version, err)
-		}
-		if one.BootEntryID == nil {
-			return 0, fmt.Errorf("%s %s came without a boot entry", name, version)
 		}
 		return *one.BootEntryID, nil
 	}))
 	return once.(func() (uint64, error))()
+}
+
+// gets has it get a system, and waits until that is here with its boot entry.
+func (s *server) gets(want map[string]any) (*system, error) {
+	one := &system{}
+	if err := s.do("POST", "/media", want, one); err != nil {
+		return nil, err
+	}
+	id := one.ID
+	one, err := arrived(one, func() (*system, error) {
+		now := &system{}
+		return now, s.do("GET", fmt.Sprintf("/media/%d", id), nil, now)
+	})
+	if err == nil && one.BootEntryID == nil {
+		err = errors.New("it came without a boot entry")
+	}
+	return one, err
 }
 
 // arrived waits until one is here.
