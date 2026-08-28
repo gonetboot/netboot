@@ -261,7 +261,7 @@ func (on *installing) look(t *testing.T) map[string][]string {
 	if says["did not start"] != nil {
 		t.Errorf("not all of it starts: %q", says["did not start"])
 	}
-	if leads := on.image == ""; (says["way out"] != nil) != leads || (says["name server"] != nil) != leads {
+	if leads := on.image == "" || on.online; (says["way out"] != nil) != leads || (says["name server"] != nil) != leads {
 		t.Errorf("its way out is %q and its name servers are %q, and that its network leads out is %t", says["way out"], says["name server"], leads)
 	}
 	for i := range on.disks {

@@ -83,9 +83,10 @@ watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.
 
 Some of them are installed from an image, and are left out without it. The images go into
 one folder, which `CONFORMANCE_IMAGES` names, and keep the names that they have where they
-come from: Debian's `netinst`, Ubuntu's `live-server` and Rocky Linux's `minimal`. That of
-Windows Server is one that Microsoft gives only to somebody who agrees to its terms. Call
-it `Windows-Server-2025-x86_64.iso`.
+come from: Debian's `netinst`, Ubuntu's `live-server`, the `minimal` of Rocky Linux 9, the
+`dvd` of Rocky Linux 10 and Fedora Server, openSUSE's `agama-installer`, Alpine's `standard`
+or `virt`, and the only one of Arch Linux. That of Windows Server is one that Microsoft gives
+only to somebody who agrees to its terms. Call it `Windows-Server-2025-x86_64.iso`.
 
 ## How the server is arranged
 

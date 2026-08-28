@@ -75,7 +75,8 @@ type install struct {
 	// image is how the name of an image begins that the system is taken out of, instead of being
 	// fetched from who makes it. Such a machine is on a network that leads nowhere, so that it is
 	// seen when anything is not in the image.
-	image string
+	image  string
+	online bool // unless not all of it is meant to be in there
 
 	disks []disk            // it has one of 16 GB on SCSI when none are named
 	onto  string            // how the name of what the system is on has to begin, when it matters
@@ -232,6 +233,7 @@ var installs = map[string]install{
 	"rocky-9-two-cards":        {release: rocky9, two: true},
 	"rocky-10":                 {release: rocky10},
 	"rocky-10-two-cards-fixed": {release: rocky10, two: true, fixed: true},
+	"rocky-10-image":           {release: rocky10, image: "Rocky-10*-dvd"}, // which is how Red Hat's own is arranged
 	"rocky-9-new-file":         {release: rocky9, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
 	"rocky-9-layout": {
 		release: rocky9, with: map[string]string{"packages": "tmux"},
@@ -288,12 +290,14 @@ var installs = map[string]install{
 	"centos-stream-10": {release: stream10},
 	"fedora-44":        {release: fedora44},
 	"fedora-45":        {release: fedora45},
+	"fedora-45-image":  {release: fedora45, image: "Fedora-Server-dvd"},
 
 	"opensuse-16.0":                 {release: leap160},
 	"opensuse-16.0-fixed":           {release: leap160, fixed: true},
 	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
 	"opensuse-16.1-two-cards":       {release: leap161, two: true},
 	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
+	"opensuse-16.1-image":           {release: leap161, image: "agama-installer", online: true},
 	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
 	// answer file, and gets one that is made on the page.
@@ -323,11 +327,13 @@ var installs = map[string]install{
 	"alpine-3.24-nvme":            {release: alpine24, disks: []disk{{"nvme", 16}}},
 	"alpine-3.24-two-cards":       {release: alpine24, two: true},
 	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
+	"alpine-3.24-image":           {release: alpine24, image: "alpine-*-3.24", online: true},
 	"alpine-3.24-bios":            {release: alpine24, arch: "x86_64", bios: true},
 	"alpine-3.24-bios-large":      {release: alpine24, arch: "x86_64", bios: true, disks: large, asked: usesAllOfIt},
 
 	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda"},
 	"arch-fixed":     {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
+	"arch-image":     {release: arch, arch: "x86_64", image: "archlinux", online: true},
 	"arch-two-cards": {release: arch, arch: "x86_64", two: true},
 	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
 	"arch-bios":      {release: arch, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
@@ -517,7 +523,7 @@ func (c install) run(t *testing.T, name string, number int) {
 	}
 	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
 	h := hardware{
-		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, cutOff: c.image != "",
+		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, cutOff: c.image != "" && !c.online,
 		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
 	}
 	if c.isWindows() {
