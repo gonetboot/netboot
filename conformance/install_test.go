@@ -317,7 +317,14 @@ var installs = map[string]install{
 	},
 
 	"opensuse-15.6-bios": {
-		release: leap156, begun: map[string]string{}, format: "autoyast", arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt,
+		release: leap156, begun: map[string]string{}, format: "autoyast", arch: "x86_64", bios: true, disks: large, onto: "/dev/sda",
+		placed: []placed{{"kdump", map[string]string{"dumps": "true"}}},
+		asked: append(slices.Clone(usesAllOfIt),
+			question{"memory for a kernel that comes when the first one crashes", "cat /proc/cmdline", "crashkernel="},
+			question{"other kernel", "cat /sys/kernel/kexec_crash_loaded", "1"},
+			// The first time that it is asked, it crashes. It is asked again until it is back.
+			question{"memory as it was then", "ls /var/crash/*/vmcore 2>/dev/null || { echo 1 > /proc/sys/kernel/sysrq; sync; echo c > /proc/sysrq-trigger; }", "/vmcore"},
+		),
 	},
 
 	"alpine-3.22":                 {release: alpine22},

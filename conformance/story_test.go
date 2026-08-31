@@ -119,6 +119,10 @@ func (on *installing) goes(t *testing.T) {
 	if onto := happened[len(happened)-2].Detail; !strings.HasPrefix(onto, on.namesDisks()) || !strings.HasPrefix(onto, on.onto) {
 		t.Errorf("its history says that it was installed onto %q", onto)
 	}
+	// One of them crashes over this, and starts from its disk once more.
+	for _, q := range on.asked {
+		on.answers(t, q)
+	}
 
 	if on.again {
 		on.goAhead(t)
@@ -268,9 +272,6 @@ func (on *installing) look(t *testing.T) map[string][]string {
 		if i != on.chosen && !on.empty(t, i) {
 			t.Errorf("it wrote on disk %d, which nobody had chosen", i)
 		}
-	}
-	for _, q := range on.asked {
-		on.answers(t, q)
 	}
 	return says
 }
