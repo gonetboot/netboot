@@ -55,6 +55,38 @@ sudo setcap cap_net_bind_service=+ep netboot
 
 Then open <http://localhost:8080>.
 
+## What it installs
+
+Choose a system on the Media page. Netboot fetches it, and makes a boot entry of it with an
+answer file, so that a machine which gets that one installs itself.
+
+| | | |
+|---|---|---|
+| Debian | 11, 12, 13 | x86_64, aarch64, and i386 up to 12 |
+| Ubuntu Server | 24.04, 26.04 | x86_64, aarch64 |
+| Rocky Linux, AlmaLinux | 8, 9, 10 | x86_64, aarch64 |
+| CentOS Stream | 9, 10 | x86_64, aarch64 |
+| Fedora Server | 44, 45 | x86_64, aarch64 |
+| openSUSE Leap | 16.0, 16.1 | x86_64, aarch64 |
+| Alpine Linux | 3.22, 3.23, 3.24 | x86_64, aarch64 |
+| Arch Linux | | x86_64 |
+| Red Hat Enterprise Linux | 8, 9, 10 | x86_64, aarch64 |
+| Windows Server | 2019, 2022, 2025 | x86_64 |
+| Windows | 10, 11 | x86_64, and 11 for aarch64 |
+
+The last three need an image from you, because Red Hat and Microsoft let nobody else fetch
+theirs. The others come from their own mirrors, or out of an image too.
+
+[Tests](CONTRIBUTING.md#real-machines) install the ones that come from a mirror on virtual
+machines, sign in on each, and see whether it is what its answer file says. Windows has not
+been through that yet.
+
+Of anything else, give it the image as “Something else”. What is made like one of these starts
+its own installer, which asks its questions at the machine. All the rest starts as if the image
+was a disc in a drive. A boot entry of your own can also have a kernel with its initrds, or an
+iPXE script. And [`catalogue.yaml`](services/catalogue/catalogue.yaml) says how a server gets
+to know a release that is not in this list.
+
 ## Settings
 
 Nothing has to be set. Most of what can be is on its pages, under Settings, and is

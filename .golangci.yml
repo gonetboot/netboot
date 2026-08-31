@@ -2,6 +2,7 @@ version: "2"
 
 run:
   timeout: 5m
+  build-tags: [conformance]
 
 linters:
   enable:
@@ -58,6 +59,8 @@ linters:
     rules:
       - path: (_test\.go|testsupport/|apptest/)
         linters: [errcheck, gosec, unparam]
+      - path: ^conformance/ # what is started there lives as long as the run
+        linters: [noctx]
 
 formatters:
   enable:

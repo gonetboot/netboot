@@ -1,0 +1,118 @@
+#!/bin/bash
+# Starts one machine on a network that nobody else is on, and keeps what came of it. It runs in a
+# container without any network, see firmware_test.go, so nothing that answers DHCP here is ever
+# heard by another machine.
+#
+#   lan ─┬─ machine   QEMU, with real firmware
+#        ├─ netboot   Netboot, at .2
+#        └─ other     the DHCP server that was there first, at .1, which knows nothing of booting
+#
+# Behind a router the machine is on a network of its own. The router passes DHCP on to the
+# servers on the other one, as "ip helper-address" has it do:
+#
+#   far ─┬─ machine
+#        └─ router    at .1, and on lan at .254
+#
+# What to do is in the environment:
+#
+#   NET       the first three numbers of the network that the machine is on
+#   MAC       the address of its card
+#   FIRMWARE  uefi, which knows nothing and loads a bootloader over TFTP, or bios, where the card
+#             itself has iPXE on it
+#   MODE      what Netboot does about DHCP: proxy or server
+#   OTHER     yes when there is the other DHCP server
+#   ROUTER    yes when the machine is behind one
+#   UNTIL     what has to appear on the console of the machine or in the log of the server
+#   WITHIN    in how many seconds
+#
+# The server is /netboot, and /given what it has on its disk. What was seen goes to /out.
+set -eu
+
+LAN=$NET
+ON=lan
+if [ "$ROUTER" = yes ]; then
+  LAN=10.99.0
+  ON=far
+fi
+
+# network <name>: a switch.
+network() {
+  ip link add "$1" type bridge
+  ip link set "$1" up
+}
+
+# join <who> <network> <address>: plugs somebody in, who is made when they are not there yet.
+join() {
+  ip netns add "$1" 2> /dev/null || true
+  ip link add "$1-$2" type veth peer name "$2-$1"
+  ip link set "$2-$1" master "$2" up
+  ip link set "$1-$2" netns "$1"
+  ip -n "$1" address add "$3/24" dev "$1-$2"
+  ip -n "$1" link set "$1-$2" up
+  ip -n "$1" link set lo up
+}
+
+network lan
+join netboot lan "$LAN.2"
+join other lan "$LAN.1"
+RELAYED=(--dhcp-relay="$NET.1,$LAN.2")
+if [ "$ROUTER" = yes ]; then
+  network far
+  join router lan "$LAN.254"
+  join router far "$NET.1"
+  ip netns exec router sysctl -qw net.ipv4.ip_forward=1
+  ip -n netboot route add default via "$LAN.254"
+  ip -n other route add default via "$LAN.254"
+  [ "$OTHER" = yes ] && RELAYED+=(--dhcp-relay="$NET.1,$LAN.1")
+  ip netns exec router dnsmasq --port=0 --no-resolv --user=root --pid-file= --log-dhcp --log-facility=/out/router.txt "${RELAYED[@]}"
+fi
+ip tuntap add machine mode tap
+ip link set machine master "$ON" up
+
+if [ "$OTHER" = yes ]; then
+  ip netns exec other dnsmasq --port=0 --no-resolv --user=root --pid-file= --log-dhcp --log-facility=/out/other.txt \
+    --dhcp-range="$NET.100,$NET.200,255.255.255.0,1h" --dhcp-option="3,$NET.1" --dhcp-option="6,$NET.1" --dhcp-leasefile=/tmp/leases
+fi
+
+tcpdump -i "$ON" -n -U -w /tmp/packets 'port 67 or port 68 or port 69 or port 4011' 2> /dev/null &
+TCPDUMP=$!
+
+cp -r /given /tmp/netboot
+cd /tmp/netboot
+ip netns exec netboot env ADDR=0.0.0.0:8080 DATA_DIR=/tmp/netboot/data DB_NAME=/tmp/netboot/netboot.db DHCP_MODE="$MODE" \
+  /netboot > /out/server.txt 2>&1 &
+for _ in $(seq 100); do
+  ip netns exec netboot curl -fs http://127.0.0.1:8080/health > /dev/null && break
+  sleep 0.2
+done
+NETBOOT=$(pidof netboot)
+
+ACCELERATED=tcg
+[ -e /dev/kvm ] && [ "$(uname -m)" = x86_64 ] && ACCELERATED=kvm
+if [ "$FIRMWARE" = uefi ]; then
+  # Without the iPXE that QEMU puts on the card, it is the firmware that asks the network.
+  cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/store
+  MACHINE=(-machine q35 -device "virtio-net-pci,netdev=net0,mac=$MAC,bootindex=1,romfile="
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/store)
+else
+  MACHINE=(-machine pc -device "virtio-net-pci,netdev=net0,mac=$MAC,bootindex=1")
+fi
+touch /out/console.txt
+qemu-system-x86_64 -accel "$ACCELERATED" -m 1024 -display none -no-reboot -serial file:/out/console.txt \
+  -netdev tap,id=net0,ifname=machine,script=no,downscript=no "${MACHINE[@]}" > /out/qemu.txt 2>&1 &
+QEMU=$!
+
+for _ in $(seq "$WITHIN"); do
+  grep -aqE "$UNTIL" /out/console.txt /out/server.txt && break
+  kill -0 $QEMU 2> /dev/null || break
+  sleep 1
+done
+sleep 3 # for what the machine is about to say of it, and for the server to write it down
+
+# What the server knows by now is read from its folder, which it leaves whole when it is stopped.
+kill $QEMU $TCPDUMP 2> /dev/null || true
+kill "$NETBOOT"
+while kill -0 "$NETBOOT" 2> /dev/null; do sleep 0.1; done
+cp netboot.db /out/
+tcpdump -r /tmp/packets -n -v > /out/packets.txt 2> /dev/null
+chmod -R a+rwX /out

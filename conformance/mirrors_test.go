@@ -1,0 +1,91 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//go:build conformance
+
+package conformance
+
+import (
+	"maps"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gonetboot/netboot/services/catalogue"
+)
+
+// addresses are those in what a machine is told, but for the ones of the server itself.
+var addresses = regexp.MustCompile(`https?://[^\s;"']+`)
+
+// TestMirrors asks for everything that the catalogue names, and fetches none of it. Whoever makes
+// a system moves its files when the next release is out, or takes them away when nobody is to use
+// them any more, and nothing here would tell before a machine does.
+func TestMirrors(t *testing.T) {
+	all, err := catalogue.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, system := range all.Systems() {
+		for _, release := range system.Releases {
+			for _, arch := range release.Arches {
+				from, published := release.Download(arch)
+				if !published {
+					continue // which takes an image that somebody has
+				}
+				t.Run(catalogue.Slug(system.Name, release.Version, arch), func(t *testing.T) {
+					t.Parallel()
+					files := slices.Collect(maps.Values(from.Files))
+					if from.Inside != "" {
+						files = []string{from.URL}
+					}
+					var bytes int64
+					for _, file := range files {
+						bytes += sizeOf(t, file)
+					}
+					// What the page says that it takes is only roughly right, but it has to be that.
+					if says := from.Bytes; says < bytes*3/4 || says > bytes*5/4 {
+						t.Errorf("the catalogue says that it is %d MB, and it is %d", says/1e6, bytes/1e6)
+					}
+
+					told := release.Boot(arch)
+					for _, text := range append(slices.Collect(maps.Values(told.Variables)), told.Cmdline) {
+						for _, address := range addresses.FindAllString(text, -1) {
+							if !strings.Contains(address, "{{") {
+								sizeOf(t, address)
+							}
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// sizeOf fails the test unless something is at an address, and says how large it is.
+func sizeOf(t *testing.T, address string) int64 {
+	t.Helper()
+	client := http.Client{Timeout: time.Minute}
+	res, err := client.Head(address)
+	if err != nil {
+		t.Error(err)
+		return 0
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("%s: %s", address, res.Status)
+	}
+	return max(0, res.ContentLength)
+}

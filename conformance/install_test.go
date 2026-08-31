@@ -1,0 +1,553 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//go:build conformance
+
+package conformance
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// release is an operating system that is installed here.
+type release struct {
+	system, version string
+	name            string        // what it calls itself when it runs
+	memory          int           // what its installer takes, in megabytes
+	within          time.Duration // the longest that an install may take
+}
+
+var (
+	debian11 = release{"debian", "11", "Debian GNU/Linux 11", 2560, 20 * time.Minute}
+	debian12 = release{"debian", "12", "Debian GNU/Linux 12", 2560, 20 * time.Minute}
+	debian13 = release{"debian", "13", "Debian GNU/Linux 13", 2560, 20 * time.Minute}
+	ubuntu24 = release{"ubuntu", "24.04", "Ubuntu 24.04", 10240, 40 * time.Minute}
+	ubuntu26 = release{"ubuntu", "26.04", "Ubuntu 26.04", 10240, 40 * time.Minute}
+	rocky8   = release{"rocky", "8", "Rocky Linux 8", 4096, 30 * time.Minute}
+	rocky9   = release{"rocky", "9", "Rocky Linux 9", 4096, 30 * time.Minute}
+	rocky10  = release{"rocky", "10", "Rocky Linux 10", 4096, 30 * time.Minute}
+	alma9    = release{"almalinux", "9", "AlmaLinux 9", 4096, 30 * time.Minute}
+	alma10   = release{"almalinux", "10", "AlmaLinux 10", 4096, 30 * time.Minute}
+	stream9  = release{"centos-stream", "9", "CentOS Stream 9", 4096, 30 * time.Minute}
+	stream10 = release{"centos-stream", "10", "CentOS Stream 10", 4096, 30 * time.Minute}
+	fedora44 = release{"fedora", "44", "Fedora Linux 44", 4096, 30 * time.Minute}
+	fedora45 = release{"fedora", "45", "Fedora Linux 45", 4096, 30 * time.Minute}
+	leap160  = release{"opensuse", "16.0", "openSUSE Leap 16.0", 4096, 40 * time.Minute}
+	leap161  = release{"opensuse", "16.1", "openSUSE Leap 16.1", 4096, 40 * time.Minute}
+	leap156  = release{"leap-autoyast", "15.6", "openSUSE Leap 15.6", 4096, 40 * time.Minute}
+	alpine22 = release{"alpine", "3.22", "Alpine Linux v3.22", 2048, 20 * time.Minute}
+	alpine23 = release{"alpine", "3.23", "Alpine Linux v3.23", 2048, 20 * time.Minute}
+	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
+	arch     = release{"arch", "rolling", "Arch Linux", 4096, 20 * time.Minute}
+
+	server2025 = release{"windows-server", "2025", "Windows Server 2025", 6144, 2 * time.Hour}
+)
+
+func (r release) isWindows() bool { return strings.HasPrefix(r.system, "windows") }
+
+// install is a machine, and what is to become of it.
+type install struct {
+	release
+
+	arch string // of the system, where only that will do
+	bios bool
+	// image is how the name of an image begins that the system is taken out of, instead of being
+	// fetched from who makes it. Such a machine is on a network that leads nowhere, so that it is
+	// seen when anything is not in the image.
+	image  string
+	online bool // unless not all of it is meant to be in there
+
+	disks []disk            // it has one of 16 GB on SCSI when none are named
+	onto  string            // how the name of what the system is on has to begin, when it matters
+	with  map[string]string // variables that it has besides those that all have
+
+	// Of a machine with several disks, found is what it says that it has when it stops because of
+	// them, tell what it is told then, and chosen the disk that this means.
+	found  []string
+	tell   map[string]string
+	chosen int
+
+	fixed bool // it has its address for good, and not from DHCP
+	two   bool // it has a second card, with addresses for good on a network that leads out as well
+	again bool // it is installed once more, over what is there
+
+	// Its answer file is the one that its system comes with, unless a new one is begun on the page
+	// with some choices. That is of a format of its own where the system comes with none.
+	begun  map[string]string
+	format string
+	placed []placed // put into its answer file, as they are on the page
+	zone   string   // the time zone that it has by that, if not UTC
+	asked  []question
+	why    string // it cannot be tried on a Mac
+}
+
+// placed is a directive, and what somebody filled in.
+type placed struct {
+	directive string
+	values    map[string]string
+}
+
+// question is something that an installed machine is asked, and what has to be in its answer.
+type question struct{ about, command, want string }
+
+// installs are all there are, by name. A system is here on every bus, with and without a fixed
+// address, but not in every combination of them.
+var installs = map[string]install{
+	"debian-11":        {release: debian11},
+	"debian-11-image":  {release: debian11, image: "debian-11"},
+	"debian-12":        {release: debian12},
+	"debian-12-image":  {release: debian12, image: "debian-12"},
+	"debian-12-i386":   {release: debian12, arch: "i386", bios: true, asked: []question{{"architecture", "dpkg --print-architecture", "i386"}}},
+	"debian-13":        {release: debian13},
+	"debian-13-fixed":  {release: debian13, fixed: true},
+	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
+	"debian-13-virtio": {release: debian13, disks: []disk{{"virtio", 16}}, onto: "/dev/vda"},
+	// QEMU's firmware for Arm has no driver for SATA, so what is installed there cannot be started.
+	"debian-13-sata": {release: debian13, arch: "x86_64", disks: []disk{{"sata", 16}}, onto: "/dev/sda"},
+	"debian-13-two-disks": {
+		release: debian13, disks: []disk{{"nvme", 16}, {"scsi", 24}}, onto: "/dev/nvme0n1p",
+		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
+	},
+	"debian-13-bios":            {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"debian-13-bios-large":      {release: debian13, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+	"debian-13-two-cards":       {release: debian13, two: true},
+	"debian-13-two-cards-fixed": {release: debian13, two: true, fixed: true},
+	"debian-13-image":           {release: debian13, image: "debian-13"},
+	"debian-13-image-fixed":     {release: debian13, image: "debian-13", fixed: true},
+	"debian-13-new-file":        {release: debian13, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
+	"debian-13-directives": {
+		release: debian13, onto: "/dev/mapper/", zone: "Europe/London", fixed: true, with: map[string]string{"user_password_crypted": someHash, "packages": "tmux"},
+		placed: []placed{
+			{"locale", map[string]string{"locale": "en_GB.UTF-8"}},
+			{"keymap", map[string]string{"keymap": "gb"}},
+			{"mirror", nil},
+			{"proxy", nil},
+			{"apt-nonfree", nil},
+			{"root-locked", nil},
+			{"user", nil},
+			{"timezone", map[string]string{"zone": "Europe/London"}},
+			{"ntp", nil},
+			{"partition-method", map[string]string{"method": "lvm"}},
+			{"recipe", map[string]string{"swap": "1024"}},
+			{"packages", map[string]string{"packages": "openssh-server, sudo python3 ca-certificates htop"}},
+			{"upgrade", map[string]string{"upgrade": "full-upgrade"}},
+			{"kernel-options", nil},
+			{"late-command", nil},
+		},
+		asked: append([]question{
+			{"language", "cat /etc/default/locale", "en_GB.UTF-8"},
+			{"keyboard", "cat /etc/default/keyboard", `XKBLAYOUT="gb"`},
+			{"kernel's own partition, which cannot be on LVM", "findmnt -no SOURCE /boot", "/dev/sda"},
+			{"swap, which is on LVM", "swapon --show=NAME,SIZE --noheadings; ls -l /dev/mapper", "swap"},
+			{"package that was typed", "dpkg-query -W -f='${Status}' htop", "install ok installed"},
+			{"package of its own", "dpkg-query -W -f='${Status}' tmux", "install ok installed"},
+			{"other parts of the archive", "grep -rhs '^deb\\|^Components' /etc/apt", "non-free"},
+		}, accountOf("ops", "sudo")...),
+	},
+
+	"ubuntu-24.04":                 {release: ubuntu24},
+	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
+	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+	"ubuntu-24.04-two-cards":       {release: ubuntu24, two: true},
+	"ubuntu-26.04":                 {release: ubuntu26},
+	"ubuntu-26.04-two-cards-fixed": {release: ubuntu26, two: true, fixed: true},
+	"ubuntu-24.04-image":           {release: ubuntu24, image: "ubuntu-24.04"},
+	"ubuntu-24.04-image-fixed":     {release: ubuntu24, image: "ubuntu-24.04", fixed: true},
+	"ubuntu-24.04-directives": {
+		release: ubuntu24, zone: "Europe/London",
+		placed: []placed{
+			{"locale", map[string]string{"locale": "en_GB.UTF-8"}},
+			{"timezone", map[string]string{"zone": "Europe/London"}},
+			{"packages", map[string]string{"packages": "curl htop"}},
+			{"updates", map[string]string{"which": "security"}},
+			{"mirror", nil},
+			{"late-command", map[string]string{"command": "curtin in-target -- touch /root/netboot-late-command"}},
+		},
+		asked: []question{
+			{"language", "cat /etc/default/locale", "en_GB.UTF-8"},
+			{"package that was asked for", "dpkg-query -W -f='${Status}' htop", "install ok installed"},
+			{"mirror", "grep -rhs '^URIs' /etc/apt/sources.list.d", "ubuntu.com"},
+			{"command at the end", "ls /root/netboot-late-command", "/root/netboot-late-command"},
+		},
+	},
+	"ubuntu-24.04-account": {
+		release: ubuntu24, onto: "/dev/mapper/", with: map[string]string{"packages": "tmux"},
+		placed: []placed{
+			{"source", map[string]string{"id": "ubuntu-server-minimal"}},
+			{"kernel", map[string]string{"flavor": "hwe"}},
+			{"locale", map[string]string{"locale": "en_GB.UTF-8"}},
+			{"keyboard", map[string]string{"layout": "gb"}},
+			{"network-dhcp", nil},
+			{"proxy", nil},
+			{"storage", map[string]string{"layout": "lvm"}},
+			{"identity", nil},
+			{"ssh", nil},
+			{"packages", nil},
+			{"ubuntu-pro", nil},
+			{"finish", nil},
+			{"report-failure", nil},
+		},
+		asked: append([]question{
+			{"language, of which this one has none", "cat /etc/default/locale", "C.UTF-8"},
+			{"keyboard", "cat /etc/default/keyboard", `XKBLAYOUT="gb"`},
+			{"package of its own", "dpkg-query -W -f='${Status}' tmux", "install ok installed"},
+			{"kernel, which is the newer one", "dpkg-query -W -f='${Package} ${Status}\\n' 'linux-*hwe*'", "install ok installed"},
+			{"password of the account, which nobody can have", "getent shadow ubuntu", "ubuntu:*:"},
+		}, question{"account", "id -nG ubuntu", "sudo"}),
+	},
+
+	// Its kernel for Arm has pages of 64 KB, and Apple's processors have none of those.
+	"rocky-8":       {release: rocky8, arch: "x86_64"},
+	"rocky-9":       {release: rocky9},
+	"rocky-9-fixed": {release: rocky9, fixed: true},
+	"rocky-9-nvme":  {release: rocky9, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
+	"rocky-9-named-disk": {
+		release: rocky9, disks: []disk{{"virtio", 16}, {"scsi", 24}}, onto: "/dev/sda",
+		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
+	},
+	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+	"rocky-9-image":            {release: rocky9, image: "Rocky-9"},
+	"rocky-9-image-fixed":      {release: rocky9, image: "Rocky-9", fixed: true},
+	"rocky-9-two-cards":        {release: rocky9, two: true},
+	"rocky-10":                 {release: rocky10},
+	"rocky-10-two-cards-fixed": {release: rocky10, two: true, fixed: true},
+	"rocky-10-image":           {release: rocky10, image: "Rocky-10*-dvd"}, // which is how Red Hat's own is arranged
+	"rocky-9-new-file":         {release: rocky9, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
+	"rocky-9-layout": {
+		release: rocky9, with: map[string]string{"packages": "tmux"},
+		placed: []placed{
+			{"extra-repo", nil},
+			{"network-dhcp", nil},
+			{"disk", nil},
+			{"disk-layout", map[string]string{"boot_size": "600", "swap": "2048"}},
+			{"packages", map[string]string{"packages": "openssh-server python3, curl chrony\nhtop"}},
+			{"authselect", nil},
+			{"post", nil},
+			{"report-failure", nil},
+		},
+		asked: []question{
+			{"swap", "cat /proc/swaps", "partition"},
+			{"kernel's own partition", "df -P /boot | tail -n 1", "/dev/sda"},
+			{"package that is only in the other repository", "rpm -q htop", "htop-"},
+			{"package of its own", "rpm -q tmux", "tmux-"},
+			{"way of making homes", "authselect current", "with-mkhomedir"},
+		},
+	},
+	"rocky-10-directives": {
+		release: rocky10, zone: "Europe/London", fixed: true, disks: []disk{{"scsi", 24}, {"nvme", 16}}, onto: "/dev/mapper/", chosen: 1,
+		with: map[string]string{"user_password_crypted": someHash, "disk_type": "nvme"},
+		placed: []placed{
+			{"url", nil},
+			{"lang", map[string]string{"lang": "en_GB.UTF-8"}},
+			{"keyboard", map[string]string{"layout": "gb"}},
+			{"timezone", map[string]string{"zone": "Europe/London"}},
+			{"network-static", nil},
+			{"rootpw-locked", nil},
+			{"user", nil},
+			{"sshkey", nil},
+			{"selinux", map[string]string{"mode": "permissive"}},
+			{"firewall", map[string]string{"services": "ssh http, https"}},
+			{"services", map[string]string{"enabled": "sshd, chronyd"}},
+			{"firstboot", nil},
+			{"disk", nil},
+			{"autopart", nil},
+			{"bootloader", nil},
+			{"packages", nil},
+		},
+		asked: append([]question{
+			{"language", "cat /etc/locale.conf", "en_GB.UTF-8"},
+			{"keyboard", "cat /etc/vconsole.conf", "gb"},
+			{"guard", "getenforce", "Permissive"},
+			{"firewall", "firewall-cmd --list-services", "http https"},
+			{"disk", "lsblk -no PKNAME,NAME", "nvme0n1"},
+		}, accountOf("admin", "wheel")...),
+	},
+	"almalinux-9":      {release: alma9},
+	"almalinux-10":     {release: alma10},
+	"centos-stream-9":  {release: stream9},
+	"centos-stream-10": {release: stream10},
+	"fedora-44":        {release: fedora44},
+	"fedora-45":        {release: fedora45},
+	"fedora-45-image":  {release: fedora45, image: "Fedora-Server-dvd"},
+
+	"opensuse-16.0":                 {release: leap160},
+	"opensuse-16.0-fixed":           {release: leap160, fixed: true},
+	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"opensuse-16.1-two-cards":       {release: leap161, two: true},
+	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
+	"opensuse-16.1-image":           {release: leap161, image: "agama-installer", online: true},
+	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
+	// answer file, and gets one that is made on the page.
+	"opensuse-15.6-new-file": {
+		release: leap156, begun: map[string]string{}, format: "autoyast", disks: []disk{{"nvme", 24}, {"scsi", 16}}, onto: "/dev/nvme0n1p",
+		with: map[string]string{"packages": "tmux", "locale": "en_GB.UTF-8", "keymap": "gb", "disk_type": "nvme", "timezone": "Europe/London"}, zone: "Europe/London",
+		placed: []placed{{"user", nil}, {"post-script", map[string]string{"command": "touch /root/netboot-post"}}},
+		asked: []question{
+			{"language", "cat /etc/locale.conf", "en_GB.UTF-8"},
+			{"keyboard", "cat /etc/vconsole.conf", "gb"},
+			{"package of its own", "rpm -q tmux", "tmux-"},
+			{"firewall", "firewall-cmd --list-services", "ssh"},
+			{"command at its first start", "ls /root/netboot-post", "/root/netboot-post"},
+			{"password of root, which nobody can have", "getent shadow root", "root:*:"},
+			{"password of the account, which nobody can have", "getent shadow ops", "ops:*:"},
+		},
+	},
+
+	"opensuse-15.6-bios": {
+		release: leap156, begun: map[string]string{}, format: "autoyast", arch: "x86_64", bios: true, disks: large, onto: "/dev/sda",
+		placed: []placed{{"kdump", map[string]string{"dumps": "true"}}},
+		asked: append(slices.Clone(usesAllOfIt),
+			question{"memory for a kernel that comes when the first one crashes", "cat /proc/cmdline", "crashkernel="},
+			question{"other kernel", "cat /sys/kernel/kexec_crash_loaded", "1"},
+			// The first time that it is asked, it crashes. It is asked again until it is back.
+			question{"memory as it was then", "ls /var/crash/*/vmcore 2>/dev/null || { echo 1 > /proc/sys/kernel/sysrq; sync; echo c > /proc/sysrq-trigger; }", "/vmcore"},
+		),
+	},
+
+	"alpine-3.22":                 {release: alpine22},
+	"alpine-3.23":                 {release: alpine23},
+	"alpine-3.24":                 {release: alpine24},
+	"alpine-3.24-fixed":           {release: alpine24, fixed: true},
+	"alpine-3.24-nvme":            {release: alpine24, disks: []disk{{"nvme", 16}}},
+	"alpine-3.24-two-cards":       {release: alpine24, two: true},
+	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
+	"alpine-3.24-image":           {release: alpine24, image: "alpine-*-3.24", online: true},
+	"alpine-3.24-bios":            {release: alpine24, arch: "x86_64", bios: true},
+	"alpine-3.24-bios-large":      {release: alpine24, arch: "x86_64", bios: true, disks: large, asked: usesAllOfIt},
+
+	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda"},
+	"arch-fixed":     {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
+	"arch-image":     {release: arch, arch: "x86_64", image: "archlinux", online: true},
+	"arch-two-cards": {release: arch, arch: "x86_64", two: true},
+	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
+	"arch-bios":      {release: arch, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+
+	"windows-server-2025": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
+		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
+	},
+	"windows-server-2025-bios": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 64}}, bios: true,
+		why: "the QEMU of Homebrew cannot run what starts Windows PE on a BIOS",
+	},
+	// One with a desktop has a first start of its own to get through.
+	"windows-server-2025-desktop": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, with: map[string]string{"windows_image": "ServerDataCenter"},
+		asked: []question{{"edition", whichEdition, "ServerDatacenter"}, {"kind", whichKind, "REG_SZ    Server\r"}},
+	},
+	"windows-server-2025-two-disks": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 40}, {"nvme", 64}},
+		tell: map[string]string{"disk_type": "nvme"}, chosen: 1,
+	},
+	"windows-server-2025-directives": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, with: forDirectives, zone: "GMT Standard Time",
+		placed: directivesOfWindows, asked: whatThoseDo,
+	},
+}
+
+// someHash is that of a password, for an account that a file makes.
+const someHash = "$6$conformance$ZJVfcUREsNmKrCFj/oS4ZIViSlHRdJy/xur8gtq/vOwdnvi9TkHxv8Thm0f.Q4s4271bv15Mp8s/5jqVSCkZs0"
+
+// accountOf is what there is to see of an account that has that password.
+func accountOf(name, group string) []question {
+	return []question{
+		{"account", "id -nG " + name, group},
+		{"password of the account", "getent shadow " + name, name + ":" + someHash + ":"},
+		{"password of root, which nobody can have", "getent shadow root | cut -d: -f2 | grep -c '^[*!]'", "1"},
+	}
+}
+
+// large is a disk of 3 TB, and usesAllOfIt whether a system does. The kind of partition table that
+// a BIOS has always known ends after 2 TB. With the other kind it needs a place for its bootloader.
+var (
+	large       = []disk{{"scsi", 3 << 10}}
+	usesAllOfIt = []question{
+		{"kind of partition table", "dd if=/dev/sda bs=1 skip=512 count=8 2> /dev/null", "EFI PART"},
+		{"size of its disk", "df -Pk / | awk 'NR == 2 && $2 > 2900000000 { print \"all of it\" }'", "all of it"},
+	}
+)
+
+var onExt4WithSwap = []question{
+	{"filesystem", "findmnt -no FSTYPE /", "ext4"},
+	{"swap", "cat /proc/swaps", "partition"},
+	{"kernels, which are not on a partition of their own", "df -P /boot | tail -n 1", "% /\n"},
+}
+
+// What the machines are told, to see that it arrives. Nothing has these names, and nothing has
+// to: that a system wrote them down where it reads them is all there is to see.
+const (
+	domain     = "lab.netboot.invalid"
+	timeServer = "time.netboot.invalid"
+)
+
+// TestInstall takes machines from an empty disk to where somebody signs in on them.
+//
+// What an operator does goes through the API. All that comes after that has to happen by itself:
+// a machine asks what to boot, installs with nobody in front of it, says that it is done, starts
+// again, is sent to its own disk, and is there under the name and with the key that it was given.
+func TestInstall(t *testing.T) {
+	names := slices.Sorted(maps.Keys(installs))
+	for i, name := range names {
+		t.Run(name, func(t *testing.T) { installs[name].run(t, name, i+20) })
+	}
+}
+
+// Installs share a server, so that each system is only fetched once. A system comes either from
+// who makes it or out of an image, and one server does not have it both ways.
+var (
+	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors") })
+	withImages  = sync.OnceValues(func() (*server, error) {
+		dir, err := filepath.Abs(os.Getenv("CONFORMANCE_IMAGES"))
+		if err != nil {
+			return nil, err
+		}
+		return forInstalls("images", "MEDIA_IMPORT_DIR="+dir)
+	})
+)
+
+// ofTheirOwn is a catalogue beside that of Netboot, as somebody writes one who has a system that
+// Netboot does not know, or knows in another way.
+const ofTheirOwn = `families:
+  - id: leap-autoyast
+    name: Leap-AutoYaST
+    boot:
+      cmdline: install={{ repo_url }} autoyast={{ autoinstall_url }}
+    releases:
+      - version: "15.6"
+        arches: [%[1]s]
+        mirror_url: https://download.opensuse.org/distribution/leap/15.6/repo/oss
+        sync_files:
+          boot/linux: boot/{arch}/%[2]slinux
+          boot/initrd: boot/{arch}/%[2]sinitrd
+        variables:
+          repo_url: "{mirror}"
+`
+
+func forInstalls(name string, settings ...string) (*server, error) {
+	dir := filepath.Join(scratch, name)
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data", "catalogue.yaml"), fmt.Appendf(nil, ofTheirOwn, eitherArch(), map[string]string{"x86_64": "loader/"}[eitherArch()]), 0o600); err != nil {
+		return nil, err
+	}
+	s, err := start(dir, settings...)
+	if err != nil {
+		return nil, err
+	}
+	// QEMU's own network. Every machine has one like it to itself.
+	lab := map[string]any{"name": "Lab", "subnet": "10.0.2.0/24", "domain": domain, "mtu": 1400}
+	if name == "mirrors" {
+		lab["gateway"], lab["name_servers"] = "10.0.2.2", []string{"10.0.2.3"}
+	}
+	// And one like this, when it has a second card.
+	storage := map[string]any{"name": "Storage", "subnet": "10.30.0.0/24", "gateway": "10.30.0.2", "mtu": 1300}
+	if err := errors.Join(s.do("POST", "/networks", lab, nil), s.do("POST", "/networks", storage, nil)); err != nil {
+		return nil, err
+	}
+	return s, s.bootloaders()
+}
+
+// imageOf is the image whose name begins in a way, and is for an architecture.
+func imageOf(begins, arch string) string {
+	other := map[string]string{"x86_64": "amd64", "aarch64": "arm64"}[arch]
+	files, _ := filepath.Glob(filepath.Join(os.Getenv("CONFORMANCE_IMAGES"), begins+"*.iso"))
+	for _, file := range files {
+		if name := filepath.Base(file); strings.Contains(name, arch) || strings.Contains(name, other) {
+			return name
+		}
+	}
+	return ""
+}
+
+// eitherArch is the architecture of those that can have any.
+func eitherArch() string { return cmp.Or(os.Getenv("CONFORMANCE_ARCH"), thisArch()) }
+
+func (c install) run(t *testing.T, name string, number int) {
+	if c.why != "" && runtime.GOOS == "darwin" {
+		t.Skip(c.why)
+	}
+	if c.arch == "" {
+		c.arch = eitherArch()
+	}
+	// A PC of 64 bits is one of 32 as well, as long as it starts by its BIOS.
+	pc := strings.Replace(c.arch, "i386", "x86_64", 1)
+	if !virtual(pc) {
+		if os.Getenv("CONFORMANCE_EMULATED") == "" {
+			t.Skip("CONFORMANCE_EMULATED=1 has it tried on this computer, which takes hours")
+		}
+		c.within *= 6
+	}
+	shared, image := withMirrors, ""
+	if c.image != "" {
+		if image = imageOf(c.image, c.arch); image == "" {
+			t.Skipf("there is no %s*.iso for %s in the folder CONFORMANCE_IMAGES", c.image, c.arch)
+		}
+		shared = withImages
+	}
+	t.Parallel()
+
+	s, err := shared()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := s.fetched(c.system, c.version, c.arch, image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.placed != nil || c.begun != nil {
+		entry = s.withFile(t, entry, name, c)
+	}
+	if c.disks == nil {
+		c.disks = []disk{{"scsi", 16}}
+	}
+	kind, err := computerOf(pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
+	h := hardware{
+		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, cutOff: c.image != "" && !c.online,
+		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
+	}
+	if c.isWindows() {
+		h.card = "e1000e" // Windows PE has no driver for the one that the others have
+	}
+	if c.two {
+		h.second, h.quiet = fmt.Sprintf("52:54:00:4e:43:%02x", number), !c.fixed
+		on.lasting = []lasting{{fmt.Sprintf("10.30.0.%d", number), "/24", "10.30.0.2"}}
+		if c.fixed {
+			on.lasting = append(on.lasting, lasting{fmt.Sprintf("fd00:30::%x", number), "/64", "fd00:30::2"},
+				lasting{h.address, "/24", "10.0.2.2"}, lasting{fmt.Sprintf("fd00:20::%x", number), "/64", "fd00:20::2"})
+		}
+	}
+	on.add(t, h, entry)
+	on.vm = newVM(t, s, h)
+	if c.isWindows() {
+		on.vm.account = "Administrator"
+	}
+	on.goes(t)
+}

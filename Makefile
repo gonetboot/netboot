@@ -109,6 +109,16 @@ test-ui: frontend/node_modules/.package-lock.json ## Run the interface's checks 
 e2e: build ## Build everything and try it in Chromium, Firefox and WebKit
 	cd frontend && npm run e2e
 
+# Each machine takes 2 to 10 GB of memory. RUN=TestInstall/debian has only some of them.
+SIDE_BY_SIDE ?= 4
+.PHONY: conformance
+conformance: ## Boot and install real machines, which takes QEMU, Docker and hours
+	go test -tags conformance -count=1 -v -timeout 24h -parallel $(SIDE_BY_SIDE) $(if $(RUN),-run '$(RUN)') ./conformance
+
+.PHONY: lab-vm
+lab-vm: ## Boot a virtual machine from the server that runs here, and watch it
+	@scripts/lab-vm.sh
+
 # ---- check --------------------------------------------------------------------------------
 
 .PHONY: check

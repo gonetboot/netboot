@@ -34,6 +34,7 @@ release notes from pull request labels, not here.
 * [FEATURE] The menu says what is meant to run on the server and does not, and which bootloaders are missing, with a way to try again.
 * [FEATURE] A search at the head of the pages that finds a machine by a part of its name, its MAC or its address, and groups, networks, boot entries, answer files and settings by their names. The `/` key goes to it.
 * [FEATURE] Metrics of how the machines are doing, how installs ended, and whether TFTP and DHCP run.
+* [FEATURE] A script in each release for Linux that makes a service of it, and puts a newer one in its place.
 * [FEATURE] The inventory as a file: `netboot export` writes it as YAML, and `netboot apply` has a server be what a file says, and can say first what that would change. No machine installs because of a file, unless you say that it may.
 * [FEATURE] A reference of all that a script can ask the server, with examples, in `docs/api.md`.
 * [FEATURE] What somebody has not saved yet stays on the page when their session ends, until they are signed in again.
