@@ -14,6 +14,7 @@
 package media
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -421,14 +422,14 @@ var families = map[string]images.Family{
 	"debian": images.FamilyDebian, "ubuntu": images.FamilyUbuntu, "opensuse": images.FamilySUSE,
 	"alpine": images.FamilyAlpine, "arch": images.FamilyArch,
 	"rocky": images.FamilyRHEL, "almalinux": images.FamilyRHEL, "centos-stream": images.FamilyRHEL, "fedora": images.FamilyRHEL, "rhel": images.FamilyRHEL,
-	"windows": images.FamilyWindows, "windows-server": images.FamilyWindows,
+	"windows": images.FamilyWindows, "windows-server": images.FamilyWindowsServer,
 }
 
 // inWords is what each family is called in a sentence.
 var inWords = map[images.Family]string{
 	images.FamilyDebian: "Debian", images.FamilyUbuntu: "Ubuntu", images.FamilySUSE: "openSUSE",
 	images.FamilyAlpine: "Alpine Linux", images.FamilyArch: "Arch Linux",
-	images.FamilyRHEL: "a system of the Red Hat family", images.FamilyWindows: "Windows",
+	images.FamilyRHEL: "a system of the Red Hat family", images.FamilyWindows: "Windows", images.FamilyWindowsServer: "Windows Server",
 }
 
 // suits refuses an image that is of something else than what was chosen: its installer would be
@@ -436,6 +437,9 @@ var inWords = map[images.Family]string{
 // which a machine would only find out in the middle of it.
 func suits(m models.Media, system catalogue.System, release catalogue.Release, found images.System) error {
 	family, known := families[system.ID]
+	if found.Method == models.MethodWindows && found.NoPackages && (family == images.FamilyWindows || family == images.FamilyWindowsServer) {
+		return apierr.Invalid("%s", cmp.Or(found.Note, "This image has no install.wim and no install.esd, so nothing can be installed from it."))
+	}
 	if known && found.Family != "" && found.Family != family {
 		return apierr.Invalid("This is an image of %s, and not of %s.", inWords[found.Family], system.Label)
 	}

@@ -195,6 +195,10 @@ func TestWindowsStartsFromFourFilesOfItsImage(t *testing.T) {
 	editions, err := h.Store.Editions(entry.Files["boot.wim"])
 	check.OK(t, err)
 	check.Equal(t, "what can be installed", len(editions), 4)
+
+	older := h.got(media.Want{System: "windows-server", Version: "2022", Arch: models.ArchX8664, From: h.byHand("server.iso", disc.Windows.Image(windowsServer))})
+	h.is(older, models.MediaReady, "")
+	check.Equal(t, "of another release than was chosen", older.Note, "Its image says that it is version 2025. "+got.Note)
 }
 
 func TestWhatNothingIsKnownOfIsStartedWhole(t *testing.T) {
@@ -264,6 +268,10 @@ func TestItSaysThatAnImageIsBeingUnpacked(t *testing.T) {
 func TestAnImageThatIsNotWhatWasChosenIsRefused(t *testing.T) {
 	h := start(t)
 	debianImage := disc.Linux.Image(debianDVD)
+	starts := maps.Clone(windowsServer)
+	delete(starts, "sources/install.wim")
+	broken := maps.Clone(windowsServer)
+	broken["sources/install.wim"] = "no file of Windows images"
 	bootOnly := disc.Linux.Image(texts{
 		".discinfo": "1794524859.565394\n10.3\nx86_64\n", "images/pxeboot/vmlinuz": "a kernel", "images/pxeboot/initrd.img": "an initrd", "images/install.img": "its installer",
 	})
@@ -279,9 +287,12 @@ func TestAnImageThatIsNotWhatWasChosenIsRefused(t *testing.T) {
 			media.Want{System: "rhel", Version: "10", Arch: models.ArchX8664, From: h.byHand("boot.iso", bootOnly)},
 			"There are no packages in this image, so nothing can be installed from it. Take a larger one, such as the DVD.",
 		},
-		"another system": {media.Want{System: "ubuntu", Version: "24.04", Arch: models.ArchX8664, From: h.byHand("debian.iso", debianImage)}, "This is an image of Debian, and not of Ubuntu Server."},
-		"no image":       {media.Want{System: "windows", Version: "11", Arch: models.ArchX8664, From: h.byHand("page.iso", []byte("<html>"))}, "This is not an installation image, or it is broken."},
-		"half of one":    {media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: h.byHand("half.iso", debianImage[:len(debianImage)-2048])}, "This image is not whole: it ends before "},
+		"another system":   {media.Want{System: "ubuntu", Version: "24.04", Arch: models.ArchX8664, From: h.byHand("debian.iso", debianImage)}, "This is an image of Debian, and not of Ubuntu Server."},
+		"another Windows":  {media.Want{System: "windows", Version: "11", Arch: models.ArchX8664, From: h.byHand("server.iso", disc.Windows.Image(windowsServer))}, "This is an image of Windows Server, and not of Windows."},
+		"no Windows in it": {media.Want{System: "windows-server", Version: "2025", Arch: models.ArchX8664, From: h.byHand("starts.iso", disc.Windows.Image(starts))}, "This image has no install.wim and no install.esd, so nothing can be installed from it."},
+		"a broken Windows": {media.Want{System: "windows-server", Version: "2025", Arch: models.ArchX8664, From: h.byHand("broken.iso", disc.Windows.Image(broken))}, "This is Windows, but what it can install cannot be read, so the image may be broken."},
+		"no image":         {media.Want{System: "windows", Version: "11", Arch: models.ArchX8664, From: h.byHand("page.iso", []byte("<html>"))}, "This is not an installation image, or it is broken."},
+		"half of one":      {media.Want{System: "debian", Version: "13", Arch: models.ArchX8664, From: h.byHand("half.iso", debianImage[:len(debianImage)-2048])}, "This image is not whole: it ends before "},
 	} {
 		got := h.got(c.want)
 		check.Equal(t, name, got.State, models.MediaFailed)
@@ -290,7 +301,7 @@ func TestAnImageThatIsNotWhatWasChosenIsRefused(t *testing.T) {
 	check.Equal(t, "what machines can fetch", h.files(), texts{})
 	check.Equal(t, "what they can boot", h.entries(), []string{})
 	check.Equal(t, "what is left of them", h.onItsWay(), texts{})
-	check.Equal(t, "the images are theirs", len(check.Must[[]media.Image](t)(h.Store.Images())), 4)
+	check.Equal(t, "the images are theirs", len(check.Must[[]media.Image](t)(h.Store.Images())), 7)
 
 	// Whoever says that it is something else knows what to do with it.
 	relative := h.got(other("A relative", "10", h.byHand("boot.iso", bootOnly)))

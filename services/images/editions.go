@@ -40,6 +40,15 @@ type Edition struct {
 // Editions says what an image of Windows can install. One that is no such image, or has only
 // what starts in it, installs nothing, and that is no error.
 func Editions(tree Tree) ([]Edition, error) {
+	all, err := windowsImages(tree)
+	if len(all) == 0 {
+		return nil, err
+	}
+	return editionsOf(all), nil
+}
+
+// windowsImages is what an image of Windows says about each of the systems in it.
+func windowsImages(tree Tree) ([]wimImage, error) {
 	for _, name := range []string{"sources/install.wim", "sources/install.esd"} {
 		file, err := tree.Open(name)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -48,11 +57,11 @@ func Editions(tree Tree) ([]Edition, error) {
 		if err != nil {
 			return nil, err
 		}
-		editions, err := readWIM(file)
+		all, err := readWIM(file)
 		if err := errors.Join(err, file.Close()); err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
-		return editions, nil
+		return all, nil
 	}
 	return nil, nil
 }
@@ -84,7 +93,7 @@ type wimImage struct {
 
 // readWIM reads what is in a file of Windows images. It says so itself, in XML at a place that
 // its beginning points at, so that nothing has to be unpacked.
-func readWIM(file io.ReaderAt) ([]Edition, error) {
+func readWIM(file io.ReaderAt) ([]wimImage, error) {
 	const (
 		mostText   = 4 << 20 // bytes. With ten editions it is a few thousand
 		mostImages = 1000
@@ -123,7 +132,7 @@ func readWIM(file io.ReaderAt) ([]Edition, error) {
 	if len(wim.Images) > mostImages {
 		return nil, fmt.Errorf("it says that it has %d images, which cannot be", len(wim.Images))
 	}
-	return editionsOf(wim.Images), nil
+	return wim.Images, nil
 }
 
 func editionsOf(images []wimImage) []Edition {
