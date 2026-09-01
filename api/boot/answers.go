@@ -46,7 +46,7 @@ func (h *Handler) Overlay(c *gin.Context) {
 	c.Data(http.StatusOK, "application/gzip", packed)
 }
 
-// InstallCmd is what Windows PE runs. It asks for its answer file last of all, so to ask for
+// InstallCmd is what Windows PE runs. It only asks for its answer file from there, so to ask for
 // this is what an install begins with.
 func (h *Handler) InstallCmd(c *gin.Context) {
 	if text, ok := h.written(c, (*boot.Sent).InstallCmd); ok {

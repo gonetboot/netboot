@@ -10,6 +10,15 @@ wpeutil WaitForNetwork
 wpeutil UpdateBootInfo
 set FETCH=netboot-fetch.exe
 
+rem The answer file comes first, while there is nothing lost yet. Without a network, or with a
+rem mistake in the file, this is as far as it goes.
+set STEP=fetch the answer file
+%FETCH% get "{{ autoinstall_url }}" X:\netboot-unattend.xml
+if errorlevel 1 (
+  echo netboot: if the server was not reached, Windows PE may have no driver for this network card. It has none for vmxnet3 or virtio.
+  goto failed
+)
+
 {% if windows_disk %}
 set DISK={{ windows_disk }}
 {% else %}
@@ -106,10 +115,10 @@ set STEP=set up the boot loader
 if "%FIRMWARE%"=="0x2" (bcdboot W:\Windows /s S: /f UEFI) else (bcdboot W:\Windows /s S: /f BIOS)
 if errorlevel 1 goto failed
 
-set STEP=fetch the answer file
+set STEP=put the answer file in its place
 mkdir W:\Windows\Panther
-%FETCH% get "{{ autoinstall_url }}" W:\Windows\Panther\unattend.xml
-if errorlevel 1 goto failed
+copy X:\netboot-unattend.xml W:\Windows\Panther\unattend.xml
+if %ERRORLEVEL% neq 0 goto failed
 
 rem An edition with a desktop stops at a page asking for a product key the first time it
 rem starts, unless it has one, and nobody is there to answer. Windows goes by this to know

@@ -467,6 +467,9 @@ func TestWindowsPEDecidesWhichDiskBeforeItWipesOne(t *testing.T) {
 		l.hasNot("when told "+name, text, one.not...)
 		decided, wiped := strings.Index(text, "set DISK="), strings.Index(text, "diskpart /s %LAYOUT%")
 		check.True(t, "it knows which before it wipes one, when told "+name, decided >= 0 && decided < wiped)
+		// Which it cannot have without a network, nor with a mistake in it.
+		has := strings.Index(text, `get "http://10.20.0.5:8080/autoinstall/T0KEN" X:\netboot-unattend.xml`)
+		check.True(t, "it has its answer file before that, when told "+name, has >= 0 && has < decided)
 	}
 }
 
