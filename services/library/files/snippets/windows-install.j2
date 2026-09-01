@@ -93,7 +93,8 @@ if "%FIRMWARE%"=="0x2" (
 >> %LAYOUT% echo format quick fs=ntfs label=Windows
 >> %LAYOUT% echo assign letter=W
 diskpart /s %LAYOUT%
-if errorlevel 1 goto failed
+rem Not "errorlevel 1": what these tools end with when something is wrong can be below zero.
+if %ERRORLEVEL% neq 0 goto failed
 
 rem .wim or .esd, whichever this image has.
 set STEP=fetch the image
@@ -108,12 +109,12 @@ if errorlevel 1 goto failed
 
 set STEP=apply the image
 dism /Apply-Image /ImageFile:%IMAGE% /Index:{{ windows_image | default("1", true) }} /ApplyDir:W:\
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 rmdir /s /q W:\netboot
 
 set STEP=set up the boot loader
 if "%FIRMWARE%"=="0x2" (bcdboot W:\Windows /s S: /f UEFI) else (bcdboot W:\Windows /s S: /f BIOS)
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 
 set STEP=put the answer file in its place
 mkdir W:\Windows\Panther
@@ -125,11 +126,11 @@ rem starts, unless it has one, and nobody is there to answer. Windows goes by th
 rem whether it has asked. What the key is for can be done later, or by windows_product_key.
 set STEP=write what Windows has already asked
 reg load HKLM\NETBOOT W:\Windows\System32\config\SOFTWARE
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 reg add HKLM\NETBOOT\Microsoft\Windows\CurrentVersion\Setup\OOBE /v SetupDisplayedProductKey /t REG_DWORD /d 1 /f
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 reg unload HKLM\NETBOOT
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 
 rem What runs the first time Windows starts, as SYSTEM, once it has finished setting up.
 set STEP=write what runs first

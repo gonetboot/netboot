@@ -512,6 +512,30 @@ func TestWindowsPERunsOnlyWhatItHas(t *testing.T) {
 	}
 }
 
+// Diskpart and DISM end with numbers below zero when something is wrong, and “errorlevel 1” is only
+// for those from 1 on. An install went on without a disk to install onto.
+func TestWindowsPENoticesWhatGoesWrong(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	runs := regexp.MustCompile(`^(?:if .*\()?(diskpart|dism|bcdboot|copy|reg) `)
+	ran := map[string]bool{}
+	was := ""
+	for line := range strings.SplitSeq(l.windowsPE(nil), "\r\n") {
+		if strings.HasPrefix(line, "rem ") || line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "if errorlevel ") {
+			check.True(t, was+" ends with nothing below zero", strings.HasPrefix(was, "%FETCH% ") || was == ":fetched")
+		}
+		if tool := runs.FindStringSubmatch(was); tool != nil {
+			ran[tool[1]] = true
+			check.Equal(t, "what comes after "+was, line, "if %ERRORLEVEL% neq 0 goto failed")
+		}
+		was = line
+	}
+	check.Equal(t, "how many of them it runs", len(ran), 5)
+}
+
 // ---- all of them ---------------------------------------------------------------------------
 
 // What nobody has set is empty, so a slip in a name would only be seen in a file with something
