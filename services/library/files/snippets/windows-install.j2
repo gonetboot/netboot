@@ -73,9 +73,13 @@ if not "%FOUND%"=="1" (
 rem UEFI is 0x2 and BIOS is 0x1. The layout is the one thing that differs.
 for /f "tokens=3" %%F in ('reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType') do set FIRMWARE=%%F
 
+rem A disk on SAS or SCSI is offline here and cannot be written on, in case another server has it
+rem as well. That is what those of VMware are on. All but the chosen one stay as they are.
 set STEP=lay out the disk
 set LAYOUT=X:\netboot-disk.txt
 > %LAYOUT% echo select disk %DISK%
+>> %LAYOUT% echo online disk noerr
+>> %LAYOUT% echo attributes disk clear readonly noerr
 >> %LAYOUT% echo clean
 if "%FIRMWARE%"=="0x2" (
   >> %LAYOUT% echo convert gpt

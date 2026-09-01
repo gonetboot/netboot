@@ -479,6 +479,8 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 	text := l.windowsPE(nil)
 	l.has("what it runs", text,
 		`get "http://10.20.0.5:8080/media/windows/sources/install.wim"`, `get "http://10.20.0.5:8080/media/windows/sources/install.esd"`,
+		// Or a disk on SAS or SCSI cannot be written on.
+		"select disk %DISK%\r\n>> %LAYOUT% echo online disk noerr\r\n>> %LAYOUT% echo attributes disk clear readonly noerr\r\n>> %LAYOUT% echo clean\r\n",
 		"/Index:1 ", `bcdboot W:\Windows /s S: /f UEFI`, `bcdboot W:\Windows /s S: /f BIOS`,
 		`get "http://10.20.0.5:8080/autoinstall/T0KEN"`, `post "http://10.20.0.5:8080/install/T0KEN/done?root=disk+%DISK%"`, "wpeutil reboot",
 		`/install/T0KEN/failed?reason=Windows+PE+could+not+%STEP: =+%.`,
