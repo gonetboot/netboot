@@ -450,7 +450,7 @@ func TestWindowsPEDecidesWhichDiskBeforeItWipesOne(t *testing.T) {
 		said     told
 		has, not []string
 	}{
-		"nothing": {nil, []string{`Services\disk\Enum /v Count`, "set DISK=0", "This+machine+has+%DISKS%+disks"}, nil},
+		"nothing": {nil, []string{`Services\disk\Enum /v Count`, "set DISK=0", "This+machine+has+%DISKS%+disks", "No+disk+was+found."}, nil},
 		"a disk":  {told{"windows_disk": "2"}, []string{"set DISK=2"}, []string{`Services\disk\Enum`}},
 		"the one of a kind": {
 			told{"disk_type": "nvme"},

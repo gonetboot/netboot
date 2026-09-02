@@ -22,7 +22,14 @@ if errorlevel 1 (
 {% if windows_disk %}
 set DISK={{ windows_disk }}
 {% else %}
+set DISKS=0
 for /f "tokens=3" %%N in ('reg query HKLM\SYSTEM\CurrentControlSet\Services\disk\Enum /v Count') do set /a DISKS=%%N
+if "%DISKS%"=="0" (
+  echo netboot: no disk was found. This machine has none, or Windows PE has no driver for its controller.
+  %FETCH% post "{{ report_failed_url }}?reason=No+disk+was+found.+This+machine+has+none,+or+Windows+PE+has+no+driver+for+its+controller.+It+has+one+for+NVMe,+SATA+and+LSI+Logic+SAS."
+  cmd
+  exit /b 1
+)
 {% if disk_type == "auto" %}
 rem The one disk there is. With more than one this stops rather than choose, as it does on
 rem every other operating system here: what comes next wipes it.
