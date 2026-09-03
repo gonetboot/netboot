@@ -494,7 +494,8 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two",
 		// Or sshd does not start, in many of its versions.
 		`"%%ProgramData%%\ssh" /inheritance:r`,
-		"net start sshd")
+		// Those before Windows Server 2025 do not have it.
+		"sc query sshd ^|^| dism /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0", "net start sshd")
 
 	// What means something to a batch file is written so that it does not.
 	l.has("a key with options", l.windowsPE(told{"root_authorized_keys": `from="10.0.0.0/8" ssh-ed25519 AAAA R&D <100%> Alice's^`}),

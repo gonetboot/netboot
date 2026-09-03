@@ -23,7 +23,9 @@
                              same, and is activated later.
     ntp_server               a time server            (default: what Windows comes with)
     locale                   e.g. en-US (default: en-US)
-    root_authorized_keys     SSH public keys for Administrator, one per line
+    root_authorized_keys     SSH public keys for Administrator, one per line. Only Windows
+                             Server 2025 has SSH in it. The others get it from Microsoft
+                             the first time they start, and need a way there.
 
   A password here goes into this file as it is, so it can be read by anyone who can read
   the variables, and by the machine while it installs.

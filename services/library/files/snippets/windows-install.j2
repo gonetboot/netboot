@@ -164,7 +164,8 @@ rem the card is set for: more than 1500 needs Jumbo Packet turned on in the card
 {% endif %}
 {% endfor %}
 {% if root_authorized_keys %}
-rem SSH, for the keys in root_authorized_keys. Windows Server has it, and leaves it off.
+rem SSH, for the keys in root_authorized_keys. Windows Server 2025 has it, and leaves it off.
+rem The others get it from Microsoft when they first start, so those need a way out for that.
 mkdir W:\ProgramData\ssh
 {% for key in root_authorized_keys.splitlines() %}
 {% if key.strip() %}
@@ -176,6 +177,7 @@ rem of its versions do not start when somebody can.
 >> %FIRST% echo icacls "%%ProgramData%%\ssh" /inheritance:r /grant *S-1-5-18:(OI)(CI)F /grant *S-1-5-32-544:(OI)(CI)F /grant *S-1-5-11:(OI)(CI)RX
 >> %FIRST% echo icacls "%%ProgramData%%\ssh\administrators_authorized_keys" /inheritance:r /grant *S-1-5-32-544:F /grant *S-1-5-18:F
 >> %FIRST% echo netsh advfirewall firewall add rule name=OpenSSH-Server dir=in action=allow protocol=TCP localport=22
+>> %FIRST% echo sc query sshd ^|^| dism /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0
 >> %FIRST% echo sc config sshd start= auto
 >> %FIRST% echo net start sshd
 {% endif %}
