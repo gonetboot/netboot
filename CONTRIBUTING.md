@@ -87,9 +87,10 @@ one folder, which `CONFORMANCE_IMAGES` names, and keep the names that they have 
 come from: Debian's `netinst`, Ubuntu's `live-server`, the `minimal` of Rocky Linux 9, the
 `dvd` of Rocky Linux 10 and Fedora Server, openSUSE's `agama-installer`, Alpine's `standard`
 or `virt`, and the only one of Arch Linux. `TestSomethingElse` takes them too, and beside
-them Kali's `netinst` and both the `DVD` and the `NET` of openSUSE 15.6. That of Windows
-Server is one that Microsoft gives only to somebody who agrees to its terms. Call it
-`Windows-Server-2025-x86_64.iso`.
+them Kali's `netinst` and both the `DVD` and the `NET` of openSUSE 15.6. Those of Windows
+Server are for whoever agrees to Microsoft's terms. Call them `Windows-Server-2025-x86_64.iso`,
+and the same with 2022 and 2019. The older two have no SSH in them and get it from Microsoft,
+so they are the only ones of an image whose network leads anywhere.
 
 ## How the server is arranged
 

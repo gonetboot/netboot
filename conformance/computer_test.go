@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -134,6 +135,8 @@ func (d disk) attached(i int, file string, bios bool) []string {
 		return append(args, "-device", "virtio-blk-pci,drive="+id+order)
 	case "sata":
 		return append(args, "-device", "ich9-ahci,id=on"+id, "-device", "ide-hd,bus=on"+id+".0,drive="+id+order)
+	case "pvscsi", "mptsas1068": // which VMware calls paravirtual, and LSI Logic SAS
+		return append(args, "-device", d.bus+",id=on"+id, "-device", "scsi-hd,bus=on"+id+".0,drive="+id+order)
 	default:
 		return append(args, "-device", "virtio-scsi-pci,id=on"+id, "-device", "scsi-hd,bus=on"+id+".0,drive="+id+order)
 	}
@@ -171,10 +174,10 @@ type hardware struct {
 }
 
 // here is where a machine finds the server on its network. Where that leads nowhere, QEMU has
-// one address for it, and whoever connects to that is passed on.
+// one address for it, and whoever connects to that is passed on. The machines come after it.
 func (h hardware) here() string {
 	if h.cutOff {
-		return "10.0.2.100"
+		return "10.0.2.10"
 	}
 	return "10.0.2.2"
 }
@@ -338,7 +341,7 @@ func (m *vm) picture(t *testing.T) {
 // key is what the tests open every machine with. The half that a machine is told is beside it.
 var key = sync.OnceValues(func() (string, error) {
 	file := filepath.Join(scratch, "key")
-	if said, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", file).CombinedOutput(); err != nil {
+	if said, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "conformance", "-f", file).CombinedOutput(); err != nil {
 		return "", fmt.Errorf("ssh-keygen: %w: %s", err, said)
 	}
 	return file, nil
@@ -346,12 +349,33 @@ var key = sync.OnceValues(func() (string, error) {
 
 // tell has it run a command, which can read stdin, and returns what that said.
 func (m *vm) tell(command, stdin string) (string, error) {
+	return m.ssh(m.account, command, stdin, nil, "-i", m.key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes")
+}
+
+// askpass is the program that ssh gets a password from, when nobody is there to type it.
+var askpass = sync.OnceValues(func() (string, error) {
+	file := filepath.Join(scratch, "askpass")
+	return file, os.WriteFile(file, []byte("#!/bin/sh\necho \"$PASSWORD\"\n"), 0o700) //nolint:gosec // it is to be run
+})
+
+// letsIn has somebody sign in with a password and not with a key.
+func (m *vm) letsIn(account, password string) (string, error) {
+	program, err := askpass()
+	if err != nil {
+		return "", err
+	}
+	return m.ssh(account, "exit", "", []string{"SSH_ASKPASS=" + program, "SSH_ASKPASS_REQUIRE=force", "PASSWORD=" + password},
+		"-o", "PubkeyAuthentication=no", "-o", "NumberOfPasswordPrompts=1")
+}
+
+func (m *vm) ssh(account, command, stdin string, environment []string, options ...string) (string, error) {
 	ctx, stop := context.WithTimeout(context.Background(), m.patient)
 	defer stop()
-	ssh := exec.CommandContext(ctx, "ssh", "-i", m.key, "-p", m.port, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
-		"-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
-		"-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", m.account+"@127.0.0.1", command)
-	ssh.Stdin = strings.NewReader(stdin)
+	ssh := exec.CommandContext(ctx, "ssh", slices.Concat(options, []string{
+		"-p", m.port, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+		"-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", account + "@127.0.0.1", command,
+	})...)
+	ssh.Stdin, ssh.Env = strings.NewReader(stdin), append(os.Environ(), environment...)
 	said, err := ssh.CombinedOutput()
 	return string(said), err
 }

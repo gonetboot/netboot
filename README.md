@@ -77,9 +77,12 @@ answer file, so that a machine which gets that one installs itself.
 The last three need an image from you, because Red Hat and Microsoft let nobody else fetch
 theirs. The others come from their own mirrors, or out of an image too.
 
-[Tests](CONTRIBUTING.md#real-machines) install the ones that come from a mirror on virtual
-machines, sign in on each, and see whether it is what its answer file says. Windows has not
-been through that yet.
+[Tests](CONTRIBUTING.md#real-machines) install the ones that come from a mirror, and Windows
+Server, on virtual machines. They sign in on each, and see whether it is what its answer file
+says. Red Hat Enterprise Linux and Windows 10 and 11 have not been through that yet.
+
+Windows is installed by a small Windows, which has no driver for the network cards vmxnet3 and
+virtio. A virtual machine needs an e1000e for that.
 
 Of anything else, give it the image as “Something else”. What is made like one of these starts
 its own installer, which asks its questions at the machine. All the rest starts as if the image
