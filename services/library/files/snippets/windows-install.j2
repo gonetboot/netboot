@@ -171,6 +171,9 @@ mkdir W:\ProgramData\ssh
 >> W:\ProgramData\ssh\administrators_authorized_keys echo {{ key.strip() | replace("^", "^^") | replace('"', '^"') | replace("&", "^&") | replace("|", "^|") | replace("<", "^<") | replace(">", "^>") | replace("%", "%%") }}
 {% endif %}
 {% endfor %}
+rem Nobody else may write in that folder, which is how sshd makes it where there is none. Many
+rem of its versions do not start when somebody can.
+>> %FIRST% echo icacls "%%ProgramData%%\ssh" /inheritance:r /grant *S-1-5-18:(OI)(CI)F /grant *S-1-5-32-544:(OI)(CI)F /grant *S-1-5-11:(OI)(CI)RX
 >> %FIRST% echo icacls "%%ProgramData%%\ssh\administrators_authorized_keys" /inheritance:r /grant *S-1-5-32-544:F /grant *S-1-5-18:F
 >> %FIRST% echo netsh advfirewall firewall add rule name=OpenSSH-Server dir=in action=allow protocol=TCP localport=22
 >> %FIRST% echo sc config sshd start= auto

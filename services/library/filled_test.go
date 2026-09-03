@@ -490,8 +490,11 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 
 	l.has("with more to do", l.windowsPE(told{
 		"windows_image": "4", "ntp_server": "time.example.com", "root_authorized_keys": "ssh-ed25519 AAAA one\nssh-ed25519 BBBB two",
-	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`, "net start sshd", "%%ProgramData%%",
-		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two")
+	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`,
+		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two",
+		// Or sshd does not start, in many of its versions.
+		`"%%ProgramData%%\ssh" /inheritance:r`,
+		"net start sshd")
 
 	// What means something to a batch file is written so that it does not.
 	l.has("a key with options", l.windowsPE(told{"root_authorized_keys": `from="10.0.0.0/8" ssh-ed25519 AAAA R&D <100%> Alice's^`}),
