@@ -142,6 +142,9 @@ The machines have to reach these ports:
 | 67 UDP | DHCP, unless that is off |
 | 4011 UDP | DHCP once more, beside your DHCP server |
 
+Secure Boot has to be off on machines with UEFI. It only starts programs that are signed, and
+the iPXE that they are sent from here is not.
+
 What a machine asks everybody ends at the next router, unless that passes it on, as a
 DHCP relay or to a helper address. Give it the address of Netboot, beside that of your
 DHCP server if you have one.
