@@ -22,29 +22,13 @@ if errorlevel 1 (
 {% if windows_disk %}
 set DISK={{ windows_disk }}
 {% else %}
-set DISKS=0
-for /f "tokens=3" %%N in ('reg query HKLM\SYSTEM\CurrentControlSet\Services\disk\Enum /v Count') do set /a DISKS=%%N
-if "%DISKS%"=="0" (
-  echo netboot: no disk was found. This machine has none, or Windows PE has no driver for its controller.
-  %FETCH% post "{{ report_failed_url }}?reason=No+disk+was+found.+This+machine+has+none,+or+Windows+PE+has+no+driver+for+its+controller.+It+has+one+for+NVMe,+SATA+and+LSI+Logic+SAS."
-  cmd
-  exit /b 1
-)
-{% if disk_type == "auto" %}
-rem The one disk there is. With more than one this stops rather than choose, as it does on
-rem every other operating system here: what comes next wipes it.
-if not "%DISKS%"=="1" (
-  echo netboot: this machine has %DISKS% disks. Say which on its page, and install it again.
-  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks.+Say+which+on+its+page,+and+install+it+again."
-  cmd
-  exit /b 1
-)
-set DISK=0
-{% else %}
-rem The one disk there is of the kind it was told, going by what diskpart calls each. With
-rem none or more than one this stops rather than choose: what comes next wipes it. Windows
-rem PE has no findstr, and a pipe to something that is not there ends this without a word,
-rem so what diskpart says is read with what cmd can do by itself.
+rem The one disk there is, or the one of the kind it was told. With none or more than one this
+rem stops rather than choose, as it does on every other operating system here: what comes next
+rem wipes it. One on USB does not count. That is a stick somebody has left in, or what the
+rem remote console of a server has there.
+rem
+rem What each is on, diskpart says. Windows PE has no findstr, and a pipe to something that is
+rem not there ends this without a word, so that is read with what cmd can do by itself.
 {% if disk_type == "nvme" %}
 {% set kinds = "NVMe" %}
 {% elif disk_type == "scsi" %}
@@ -52,29 +36,60 @@ rem so what diskpart says is read with what cmd can do by itself.
 {% else %}
 {% set kinds = disk_type %}
 {% endif %}
+set COUNT=0
+for /f "tokens=3" %%N in ('reg query HKLM\SYSTEM\CurrentControlSet\Services\disk\Enum /v Count') do set /a COUNT=%%N
+set DISKS=0
 set FOUND=0
-set /a LAST=DISKS-1
+set /a LAST=COUNT-1
 for /L %%N in (0,1,%LAST%) do (
   > X:\netboot-look.txt echo select disk %%N
   >> X:\netboot-look.txt echo detail disk
+  set STICK=
+  set MEANT={{ "1" if disk_type == "auto" }}
   for /f "tokens=1,2 delims=: " %%A in ('diskpart /s X:\netboot-look.txt') do (
-    if /i "%%A"=="Type" (
+    if /i "%%B"=="USB" set STICK=1
+{% if disk_type != "auto" %}
 {% for kind in kinds.split(" ") %}
-      if /i "%%B"=="{{ kind }}" (
-        set /a FOUND+=1
-        set DISK=%%N
-      )
+    if /i "%%A"=="Type" if /i "%%B"=="{{ kind }}" set MEANT=1
 {% endfor %}
+{% endif %}
+  )
+  if not defined STICK (
+    set /a DISKS+=1
+    if defined MEANT (
+      set /a FOUND+=1
+      set DISK=%%N
     )
   )
 )
-if not "%FOUND%"=="1" (
-  echo netboot: this machine has %DISKS% disks, and %FOUND% of them {{ disk_type }}. Say which on its page, and install it again.
-  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+{{ disk_type }}.+Say+which+on+its+page,+and+install+it+again."
+if "%DISKS%"=="0" (
+  echo netboot: no disk was found. This machine has none, or Windows PE has no driver for its controller.
+  %FETCH% post "{{ report_failed_url }}?reason=No+disk+was+found.+This+machine+has+none,+or+Windows+PE+has+no+driver+for+its+controller.+It+has+one+for+NVMe,+SATA+and+LSI+Logic+SAS."
   cmd
   exit /b 1
 )
-{% endif %}
+{% set of_them = "" if disk_type == "auto" else ", and %FOUND% of them " ~ disk_type %}
+if not "%FOUND%"=="1" (
+  echo netboot: this machine has %DISKS% disks{{ of_them }}. Say which on its page, and install it again.
+  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks{{ of_them | replace(" ", "+") }}.+Say+which+on+its+page,+and+install+it+again."
+  cmd
+  exit /b 1
+)
+
+rem Nor does it guess when it cannot see them all. What is on a controller without a driver could
+rem be the disk of this machine, and the one that was found could have data on it.
+set UNSEEN=
+for /f "tokens=1* delims=\" %%A in ('reg query HKLM\SYSTEM\CurrentControlSet\Enum\PCI /s /d /f PCI\CC_01') do (
+  if "%%A"=="HKEY_LOCAL_MACHINE" (
+    reg query "HKLM\%%B" /v Service > nul 2>&1 || set UNSEEN=1
+  )
+)
+if defined UNSEEN (
+  echo netboot: Windows PE has no driver for one of the disk controllers of this machine, so there may be disks that it does not see. Say which on its page, and install it again.
+  %FETCH% post "{{ report_failed_url }}?reason=Windows+PE+has+no+driver+for+one+of+the+disk+controllers+of+this+machine,+so+there+may+be+disks+that+it+does+not+see.+Say+which+on+its+page,+and+install+it+again."
+  cmd
+  exit /b 1
+)
 {% endif %}
 
 rem UEFI is 0x2 and BIOS is 0x1. The layout is the one thing that differs.

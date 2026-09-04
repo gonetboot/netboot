@@ -135,6 +135,8 @@ func (d disk) attached(i int, file string, bios bool) []string {
 		return append(args, "-device", "virtio-blk-pci,drive="+id+order)
 	case "sata":
 		return append(args, "-device", "ich9-ahci,id=on"+id, "-device", "ide-hd,bus=on"+id+".0,drive="+id+order)
+	case "usb": // a stick, that is
+		return append(args, "-device", "qemu-xhci,id=on"+id, "-device", "usb-storage,bus=on"+id+".0,drive="+id+order)
 	case "pvscsi", "mptsas1068": // which VMware calls paravirtual, and LSI Logic SAS
 		return append(args, "-device", d.bus+",id=on"+id, "-device", "scsi-hd,bus=on"+id+".0,drive="+id+order)
 	default:

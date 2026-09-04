@@ -122,7 +122,7 @@ var installs = map[string]install{
 	"debian-12-i386":   {release: debian12, arch: "i386", bios: true, asked: []question{{"architecture", "dpkg --print-architecture", "i386"}}},
 	"debian-13":        {release: debian13},
 	"debian-13-fixed":  {release: debian13, fixed: true},
-	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
+	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}, {"usb", 16}}, onto: "/dev/nvme0n1p", again: true},
 	"debian-13-virtio": {release: debian13, disks: []disk{{"virtio", 16}}, onto: "/dev/vda"},
 	// QEMU's firmware for Arm has no driver for SATA, so what is installed there cannot be started.
 	"debian-13-sata": {release: debian13, arch: "x86_64", disks: []disk{{"sata", 16}}, onto: "/dev/sda"},
@@ -351,7 +351,7 @@ var installs = map[string]install{
 		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true,
 	},
 	"windows-server-2022": {
-		release: server2022, arch: "x86_64", image: "Windows-Server-2022", online: true, disks: []disk{{"nvme", 64}}, fixed: true,
+		release: server2022, arch: "x86_64", image: "Windows-Server-2022", online: true, disks: []disk{{"usb", 16}, {"nvme", 64}}, chosen: 1, fixed: true,
 	},
 	// The disks of VMware, one on each of its controllers. The BIOS of QEMU knows both, and its UEFI
 	// neither. Of the paravirtual one the Windows PE of 2019 knows nothing.
@@ -363,6 +363,11 @@ var installs = map[string]install{
 	},
 	"windows-server-2019-pvscsi": {
 		release: server2019, arch: "x86_64", image: "Windows-Server-2019", disks: []disk{{"pvscsi", 64}}, stops: "No disk was found.",
+	},
+	// The one that it sees could be anything: one with data on it, or one that others have as well.
+	"windows-server-2019-unseen-disk": {
+		release: server2019, arch: "x86_64", image: "Windows-Server-2019", disks: []disk{{"pvscsi", 64}, {"sata", 64}},
+		stops: "Windows PE has no driver for one of the disk controllers of this machine",
 	},
 	"windows-server-2019-directives": {
 		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true,

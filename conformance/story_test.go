@@ -113,7 +113,9 @@ func (on *installing) goes(t *testing.T) {
 	on.vm.on(t)
 	if on.stops != "" {
 		on.until(t, "stopped")
+		on.vm.off()
 		has(t, "why it stopped", on.server.machine(t, on.id).Reason, on.stops)
+		on.touchedNoDisk(t)
 		return
 	}
 	on.until(t, "installed")
@@ -167,14 +169,20 @@ func (on *installing) stopsToAsk(t *testing.T) {
 	for _, want := range append([]string{fmt.Sprintf("This machine has %d disks", len(on.disks))}, on.found...) {
 		has(t, "why it stopped", why, want)
 	}
+	on.touchedNoDisk(t)
+	maps.Copy(on.told, on.tell)
+	on.server.ask(t, "PATCH", fmt.Sprintf("/machines/%d", on.id), map[string]any{"variables": on.told}, nil)
+	on.goAhead(t)
+}
+
+// touchedNoDisk is that it left all of them alone, because nobody had said which one it may wipe.
+func (on *installing) touchedNoDisk(t *testing.T) {
+	t.Helper()
 	for i := range on.disks {
 		if !on.empty(t, i) {
 			t.Errorf("it wrote on disk %d before anybody had said which", i)
 		}
 	}
-	maps.Copy(on.told, on.tell)
-	on.server.ask(t, "PATCH", fmt.Sprintf("/machines/%d", on.id), map[string]any{"variables": on.told}, nil)
-	on.goAhead(t)
 }
 
 // empty says whether nothing was ever written on one of its disks. The file of one that is new

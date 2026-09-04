@@ -450,16 +450,21 @@ func TestWindowsPEDecidesWhichDiskBeforeItWipesOne(t *testing.T) {
 		said     told
 		has, not []string
 	}{
-		"nothing": {nil, []string{`Services\disk\Enum /v Count`, "set DISK=0", "This+machine+has+%DISKS%+disks", "No+disk+was+found."}, nil},
-		"a disk":  {told{"windows_disk": "2"}, []string{"set DISK=2"}, []string{`Services\disk\Enum`}},
+		"nothing": {
+			nil, []string{`Services\disk\Enum /v Count`, "set MEANT=1\r\n", "This+machine+has+%DISKS%+disks.+Say", "No+disk+was+found.", "there+may+be+disks+that+it+does+not+see"},
+			[]string{`"Type"`, "%FOUND%+of+them"},
+		},
+		"a disk": {told{"windows_disk": "2"}, []string{"set DISK=2"}, []string{`Services\disk\Enum`, "it+does+not+see"}},
 		"the one of a kind": {
 			told{"disk_type": "nvme"},
-			[]string{`in ('diskpart /s X:\netboot-look.txt') do (`, `if /i "%%B"=="NVMe" (`, "This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+nvme"},
-			[]string{"set DISK=0"},
+			[]string{
+				`in ('diskpart /s X:\netboot-look.txt') do (`, "set MEANT=\r\n", `if /i "%%A"=="Type" if /i "%%B"=="NVMe" set MEANT=1`,
+				"This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+nvme.+Say", "there+may+be+disks+that+it+does+not+see",
+			},
+			nil,
 		},
 		"another kind": {
-			told{"disk_type": "scsi"}, []string{`if /i "%%B"=="SATA" (`, `if /i "%%B"=="SAS" (`, `if /i "%%B"=="SCSI" (`},
-			[]string{"set DISK=0", `"NVMe"`},
+			told{"disk_type": "scsi"}, []string{`if /i "%%B"=="SATA" set`, `if /i "%%B"=="SAS" set`, `if /i "%%B"=="SCSI" set`}, []string{`"NVMe"`},
 		},
 	} {
 		text := l.windowsPE(one.said)

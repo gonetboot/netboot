@@ -15,8 +15,10 @@
                              comes first in the image is the default, which on Windows
                              Server is Standard with no desktop.
     windows_disk             which disk, as Windows numbers them, on a machine with more
-                             than one. disk_type says which by what it is instead, nvme or
-                             scsi. It stops and says so if it could mean more than one.
+                             than one, where those on USB do not count. disk_type says
+                             which by what it is instead, nvme or scsi. It stops and says
+                             so if it could mean more than one, or if there may be another
+                             that Windows PE has no driver for.
     windows_timezone         a Windows name, e.g. Eastern Standard Time (default: UTC)
     windows_product_key      a product key, which those pages have a field for. A key fits
                              only its own edition. Without one Windows installs all the
