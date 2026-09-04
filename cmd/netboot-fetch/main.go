@@ -32,8 +32,10 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -81,16 +83,20 @@ func (f *fetcher) run(args []string) int {
 		return failed
 	}
 
-	err := try()
+	err, said := try(), ""
 	for n := 1; n < f.attempts && mayPass(err); n++ {
-		f.say("netboot-fetch: %v. Trying again.", err)
+		// Once, or it pushes off the screen what somebody has come to read there.
+		if why := sentence(err); why != said {
+			f.say("netboot-fetch: %s Trying again every %s.", why, f.pause)
+			said = why
+		}
 		time.Sleep(f.pause)
 		err = try()
 	}
 	if err == nil {
 		return done
 	}
-	f.say("netboot-fetch: %v.", err)
+	f.say("netboot-fetch: %s", sentence(err))
 	if errors.Is(err, errMissing) {
 		return missing
 	}
@@ -105,15 +111,18 @@ func mayPass(err error) bool {
 
 func (f *fetcher) say(format string, args ...any) { _, _ = fmt.Fprintf(f.out, format+"\n", args...) }
 
+// sentence is what is wrong with one full stop after it, which some of what Windows says has.
+func sentence(err error) string { return strings.TrimSuffix(err.Error(), ".") + "." }
+
 // ask sends a request and has the answer read. It is given up when nothing has come for too
 // long, so whoever reads calls alive each time that something has.
-func (f *fetcher) ask(method, url string, header http.Header, read func(answer *http.Response, alive func()) error) error {
+func (f *fetcher) ask(method, address string, header http.Header, read func(answer *http.Response, alive func()) error) error {
 	ctx, giveUp := context.WithCancelCause(context.Background())
 	defer giveUp(nil)
 	watch := time.AfterFunc(f.silence, func() { giveUp(fmt.Errorf("nothing has come for %s", f.silence)) })
 	defer watch.Stop()
 
-	request, err := http.NewRequestWithContext(ctx, method, url, http.NoBody) //nolint:gosec // it is there to ask what it is told to
+	request, err := http.NewRequestWithContext(ctx, method, address, http.NoBody) //nolint:gosec // it is there to ask what it is told to
 	if err != nil {
 		return err
 	}
@@ -122,6 +131,8 @@ func (f *fetcher) ask(method, url string, header http.Header, read func(answer *
 	if err == nil {
 		err = read(answer, func() { watch.Reset(f.silence) })
 		_ = answer.Body.Close()
+	} else if about, is := errors.AsType[*url.Error](err); is {
+		err = about.Err // without the address, which has in it what this machine is let in by
 	}
 	return cmp.Or(context.Cause(ctx), err)
 }
@@ -133,8 +144,8 @@ func unwanted(answer *http.Response) error {
 	return fmt.Errorf("the server answered %s", answer.Status)
 }
 
-func (f *fetcher) post(url string) error {
-	return f.ask(http.MethodPost, url, http.Header{}, func(answer *http.Response, _ func()) error {
+func (f *fetcher) post(address string) error {
+	return f.ask(http.MethodPost, address, http.Header{}, func(answer *http.Response, _ func()) error {
 		if answer.StatusCode/100 != 2 {
 			return unwanted(answer)
 		}

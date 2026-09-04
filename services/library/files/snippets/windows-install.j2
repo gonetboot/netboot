@@ -10,25 +10,25 @@ wpeutil WaitForNetwork
 wpeutil UpdateBootInfo
 set FETCH=netboot-fetch.exe
 
+rem The answer file comes first, while there is nothing lost yet. Without a network, or with a
+rem mistake in the file, this is as far as it goes.
+set STEP=fetch the answer file
+%FETCH% get "{{ autoinstall_url }}" X:\netboot-unattend.xml
+if errorlevel 1 (
+  echo netboot: if the server was not reached, Windows PE may have no driver for this network card. It has none for vmxnet3 or virtio.
+  goto failed
+)
+
 {% if windows_disk %}
 set DISK={{ windows_disk }}
 {% else %}
-for /f "tokens=3" %%N in ('reg query HKLM\SYSTEM\CurrentControlSet\Services\disk\Enum /v Count') do set /a DISKS=%%N
-{% if disk_type == "auto" %}
-rem The one disk there is. With more than one this stops rather than choose, as it does on
-rem every other operating system here: what comes next wipes it.
-if not "%DISKS%"=="1" (
-  echo netboot: this machine has %DISKS% disks. Say which on its page, and install it again.
-  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks.+Say+which+on+its+page,+and+install+it+again."
-  cmd
-  exit /b 1
-)
-set DISK=0
-{% else %}
-rem The one disk there is of the kind it was told, going by what diskpart calls each. With
-rem none or more than one this stops rather than choose: what comes next wipes it. Windows
-rem PE has no findstr, and a pipe to something that is not there ends this without a word,
-rem so what diskpart says is read with what cmd can do by itself.
+rem The one disk there is, or the one of the kind it was told. With none or more than one this
+rem stops rather than choose, as it does on every other operating system here: what comes next
+rem wipes it. One on USB does not count. That is a stick somebody has left in, or what the
+rem remote console of a server has there.
+rem
+rem What each is on, diskpart says. Windows PE has no findstr, and a pipe to something that is
+rem not there ends this without a word, so that is read with what cmd can do by itself.
 {% if disk_type == "nvme" %}
 {% set kinds = "NVMe" %}
 {% elif disk_type == "scsi" %}
@@ -36,37 +36,72 @@ rem so what diskpart says is read with what cmd can do by itself.
 {% else %}
 {% set kinds = disk_type %}
 {% endif %}
+set COUNT=0
+for /f "tokens=3" %%N in ('reg query HKLM\SYSTEM\CurrentControlSet\Services\disk\Enum /v Count') do set /a COUNT=%%N
+set DISKS=0
 set FOUND=0
-set /a LAST=DISKS-1
+set /a LAST=COUNT-1
 for /L %%N in (0,1,%LAST%) do (
   > X:\netboot-look.txt echo select disk %%N
   >> X:\netboot-look.txt echo detail disk
+  set STICK=
+  set MEANT={{ "1" if disk_type == "auto" }}
   for /f "tokens=1,2 delims=: " %%A in ('diskpart /s X:\netboot-look.txt') do (
-    if /i "%%A"=="Type" (
+    if /i "%%B"=="USB" set STICK=1
+{% if disk_type != "auto" %}
 {% for kind in kinds.split(" ") %}
-      if /i "%%B"=="{{ kind }}" (
-        set /a FOUND+=1
-        set DISK=%%N
-      )
+    if /i "%%A"=="Type" if /i "%%B"=="{{ kind }}" set MEANT=1
 {% endfor %}
+{% endif %}
+  )
+  if not defined STICK (
+    set /a DISKS+=1
+    if defined MEANT (
+      set /a FOUND+=1
+      set DISK=%%N
     )
   )
 )
-if not "%FOUND%"=="1" (
-  echo netboot: this machine has %DISKS% disks, and %FOUND% of them {{ disk_type }}. Say which on its page, and install it again.
-  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+{{ disk_type }}.+Say+which+on+its+page,+and+install+it+again."
+if "%DISKS%"=="0" (
+  echo netboot: no disk was found. This machine has none, or Windows PE has no driver for its controller.
+  %FETCH% post "{{ report_failed_url }}?reason=No+disk+was+found.+This+machine+has+none,+or+Windows+PE+has+no+driver+for+its+controller.+It+has+one+for+NVMe,+SATA+and+LSI+Logic+SAS."
   cmd
   exit /b 1
 )
-{% endif %}
+{% set of_them = "" if disk_type == "auto" else ", and %FOUND% of them " ~ disk_type %}
+if not "%FOUND%"=="1" (
+  echo netboot: this machine has %DISKS% disks{{ of_them }}. Say which on its page, and install it again.
+  %FETCH% post "{{ report_failed_url }}?reason=This+machine+has+%DISKS%+disks{{ of_them | replace(" ", "+") }}.+Say+which+on+its+page,+and+install+it+again."
+  cmd
+  exit /b 1
+)
+
+rem Nor does it guess when it cannot see them all. What is on a controller without a driver could
+rem be the disk of this machine, and the one that was found could have data on it.
+set UNSEEN=
+for /f "tokens=1* delims=\" %%A in ('reg query HKLM\SYSTEM\CurrentControlSet\Enum\PCI /s /d /f PCI\CC_01') do (
+  if "%%A"=="HKEY_LOCAL_MACHINE" (
+    reg query "HKLM\%%B" /v Service > nul 2>&1 || set UNSEEN=1
+  )
+)
+if defined UNSEEN (
+  echo netboot: Windows PE has no driver for one of the disk controllers of this machine, so there may be disks that it does not see. Say which on its page, and install it again.
+  %FETCH% post "{{ report_failed_url }}?reason=Windows+PE+has+no+driver+for+one+of+the+disk+controllers+of+this+machine,+so+there+may+be+disks+that+it+does+not+see.+Say+which+on+its+page,+and+install+it+again."
+  cmd
+  exit /b 1
+)
 {% endif %}
 
 rem UEFI is 0x2 and BIOS is 0x1. The layout is the one thing that differs.
 for /f "tokens=3" %%F in ('reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType') do set FIRMWARE=%%F
 
+rem A disk on SAS or SCSI is offline here and cannot be written on, in case another server has it
+rem as well. That is what those of VMware are on. All but the chosen one stay as they are.
 set STEP=lay out the disk
 set LAYOUT=X:\netboot-disk.txt
 > %LAYOUT% echo select disk %DISK%
+>> %LAYOUT% echo online disk noerr
+>> %LAYOUT% echo attributes disk clear readonly noerr
 >> %LAYOUT% echo clean
 if "%FIRMWARE%"=="0x2" (
   >> %LAYOUT% echo convert gpt
@@ -84,7 +119,8 @@ if "%FIRMWARE%"=="0x2" (
 >> %LAYOUT% echo format quick fs=ntfs label=Windows
 >> %LAYOUT% echo assign letter=W
 diskpart /s %LAYOUT%
-if errorlevel 1 goto failed
+rem Not "errorlevel 1": what these tools end with when something is wrong can be below zero.
+if %ERRORLEVEL% neq 0 goto failed
 
 rem .wim or .esd, whichever this image has.
 set STEP=fetch the image
@@ -99,28 +135,28 @@ if errorlevel 1 goto failed
 
 set STEP=apply the image
 dism /Apply-Image /ImageFile:%IMAGE% /Index:{{ windows_image | default("1", true) }} /ApplyDir:W:\
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 rmdir /s /q W:\netboot
 
 set STEP=set up the boot loader
 if "%FIRMWARE%"=="0x2" (bcdboot W:\Windows /s S: /f UEFI) else (bcdboot W:\Windows /s S: /f BIOS)
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 
-set STEP=fetch the answer file
+set STEP=put the answer file in its place
 mkdir W:\Windows\Panther
-%FETCH% get "{{ autoinstall_url }}" W:\Windows\Panther\unattend.xml
-if errorlevel 1 goto failed
+copy X:\netboot-unattend.xml W:\Windows\Panther\unattend.xml
+if %ERRORLEVEL% neq 0 goto failed
 
 rem An edition with a desktop stops at a page asking for a product key the first time it
 rem starts, unless it has one, and nobody is there to answer. Windows goes by this to know
 rem whether it has asked. What the key is for can be done later, or by windows_product_key.
 set STEP=write what Windows has already asked
 reg load HKLM\NETBOOT W:\Windows\System32\config\SOFTWARE
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 reg add HKLM\NETBOOT\Microsoft\Windows\CurrentVersion\Setup\OOBE /v SetupDisplayedProductKey /t REG_DWORD /d 1 /f
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 reg unload HKLM\NETBOOT
-if errorlevel 1 goto failed
+if %ERRORLEVEL% neq 0 goto failed
 
 rem What runs the first time Windows starts, as SYSTEM, once it has finished setting up.
 set STEP=write what runs first
@@ -143,15 +179,20 @@ rem the card is set for: more than 1500 needs Jumbo Packet turned on in the card
 {% endif %}
 {% endfor %}
 {% if root_authorized_keys %}
-rem SSH, for the keys in root_authorized_keys. Windows Server has it, and leaves it off.
+rem SSH, for the keys in root_authorized_keys. Windows Server 2025 has it, and leaves it off.
+rem The others get it from Microsoft when they first start, so those need a way out for that.
 mkdir W:\ProgramData\ssh
 {% for key in root_authorized_keys.splitlines() %}
 {% if key.strip() %}
 >> W:\ProgramData\ssh\administrators_authorized_keys echo {{ key.strip() | replace("^", "^^") | replace('"', '^"') | replace("&", "^&") | replace("|", "^|") | replace("<", "^<") | replace(">", "^>") | replace("%", "%%") }}
 {% endif %}
 {% endfor %}
+rem Nobody else may write in that folder, which is how sshd makes it where there is none. Many
+rem of its versions do not start when somebody can.
+>> %FIRST% echo icacls "%%ProgramData%%\ssh" /inheritance:r /grant *S-1-5-18:(OI)(CI)F /grant *S-1-5-32-544:(OI)(CI)F /grant *S-1-5-11:(OI)(CI)RX
 >> %FIRST% echo icacls "%%ProgramData%%\ssh\administrators_authorized_keys" /inheritance:r /grant *S-1-5-32-544:F /grant *S-1-5-18:F
 >> %FIRST% echo netsh advfirewall firewall add rule name=OpenSSH-Server dir=in action=allow protocol=TCP localport=22
+>> %FIRST% echo sc query sshd ^|^| dism /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0
 >> %FIRST% echo sc config sshd start= auto
 >> %FIRST% echo net start sshd
 {% endif %}

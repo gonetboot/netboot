@@ -30,13 +30,14 @@ type Family string
 
 // The families.
 const (
-	FamilyAlpine  Family = "alpine"
-	FamilyArch    Family = "arch"
-	FamilyDebian  Family = "debian"
-	FamilyRHEL    Family = "rhel" // Fedora too, and everything that is made from the two
-	FamilySUSE    Family = "suse"
-	FamilyUbuntu  Family = "ubuntu"
-	FamilyWindows Family = "windows"
+	FamilyAlpine        Family = "alpine"
+	FamilyArch          Family = "arch"
+	FamilyDebian        Family = "debian"
+	FamilyRHEL          Family = "rhel" // Fedora too, and everything that is made from the two
+	FamilySUSE          Family = "suse"
+	FamilyUbuntu        Family = "ubuntu"
+	FamilyWindows       Family = "windows"
+	FamilyWindowsServer Family = "windows-server"
 )
 
 // System is what an image turned out to be. The files that it names are in the tree, and what
@@ -256,10 +257,20 @@ var windowsFiles = map[string]string{
 	"bootmgr": "bootmgr", "bcd": "boot/bcd", "boot.sdi": "boot/boot.sdi", "boot.wim": "sources/boot.wim",
 }
 
+// windowsVersion is in what each edition is called: Windows Server 2022 Standard, Windows 11 Pro.
+var windowsVersion = regexp.MustCompile(`(?i)\bWindows (?:Server )?(\d{1,4}(?:\.\d)?)\b`)
+
 func detectWindows(tree Tree) System {
+	all, err := windowsImages(tree)
 	s := System{
 		Family: FamilyWindows, Method: models.MethodWindows, Files: map[string]string{},
-		Arch: cmp.Or(loaderArch(tree), models.ArchX8664),
+		Arch: cmp.Or(loaderArch(tree), models.ArchX8664), NoPackages: len(all) == 0,
+	}
+	for _, one := range all {
+		if strings.HasPrefix(one.Kind, "Server") || strings.Contains(one.title(), "Windows Server") {
+			s.Family = FamilyWindowsServer
+		}
+		s.Version = cmp.Or(s.Version, find(windowsVersion, one.title()))
 	}
 	var lacks []string
 	for _, name := range models.WindowsFiles {
@@ -270,15 +281,14 @@ func detectWindows(tree Tree) System {
 		}
 	}
 
-	editions, err := Editions(tree)
 	switch {
 	case len(lacks) > 0:
 		// Without one of them it stops at a black screen with a number, which says nothing.
 		s.Note = fmt.Sprintf("This is Windows, which starts from four files, and the image lacks %s.", names.Some(lacks))
 	case err != nil:
 		s.Note = "This is Windows, but what it can install cannot be read, so the image may be broken."
-	case len(editions) > 1:
-		s.Note = fmt.Sprintf("There are %d editions in it. Which one it installs is chosen on its boot entry.", len(editions))
+	case len(all) > 1:
+		s.Note = fmt.Sprintf("There are %d editions in it. Which one it installs is chosen on its boot entry.", len(all))
 	}
 	return s
 }

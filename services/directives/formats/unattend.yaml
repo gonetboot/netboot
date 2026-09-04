@@ -286,9 +286,11 @@ directives:
     label: Join a domain
     section: domain
     description: >-
-      Joins the domain as the account in windows_join_user, the name alone rather than
-      user@domain, with the password in windows_join_password, both plain text in the file
-      the machine fetches. A machine with no password set is not joined.
+      Joins the domain of the machine's network, or the one you type, as the account in
+      windows_join_user, the name alone rather than user@domain, with the password in
+      windows_join_password. Both are plain text in the file the machine fetches. A machine
+      with no password set is not joined, nor is one that has no domain from either. One that
+      cannot reach its domain tries for a quarter of an hour, and goes on without it.
     path: unattend/settings[pass=specialize]
     fields:
       - { name: domain, label: Domain, type: text, default: '{{ domain }}' }

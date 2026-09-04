@@ -311,18 +311,23 @@ func TestWhatAnImageOfWindowsIs(t *testing.T) {
 	}
 	oneEdition := windows(`<WIM><IMAGE INDEX="1"><NAME>Only</NAME></IMAGE></WIM>`)
 	check.Equal(t, "with one edition", images.Detect(open(t, disc.Windows.Image(oneEdition))), want)
-	delete(oneEdition, "sources/install.wim")
-	check.Equal(t, "with none", images.Detect(open(t, disc.Windows.Image(oneEdition))), want)
 	delete(oneEdition, "efi/boot/bootx64.efi")
 	check.Equal(t, "without a loader", images.Detect(open(t, disc.Windows.Image(oneEdition))), want)
+	delete(oneEdition, "sources/install.wim")
+	want.NoPackages = true
+	check.Equal(t, "with none", images.Detect(open(t, disc.Windows.Image(oneEdition))), want)
+	want.NoPackages = false
 	oneEdition["efi/boot/bootaa64.efi"] = "e"
 	check.Equal(t, "for Arm", images.Detect(open(t, disc.Windows.Image(oneEdition))).Arch, arm64)
 
+	want.Note = "This is Windows, but what it can install cannot be read, so the image may be broken."
+	want.NoPackages = true
+	check.Equal(t, "with something else in place of them", images.Detect(open(t, disc.Windows.Image(windows("no XML <")))), want)
+	want.NoPackages = false
+
+	want.Family, want.Version = "windows-server", "2025"
 	want.Note = "There are 4 editions in it. Which one it installs is chosen on its boot entry."
 	check.Equal(t, "with several", images.Detect(open(t, disc.Windows.Image(windows(disc.WindowsServer)))), want)
-
-	want.Note = "This is Windows, but what it can install cannot be read, so the image may be broken."
-	check.Equal(t, "with something else in place of them", images.Detect(open(t, disc.Windows.Image(windows("no XML <")))), want)
 
 	files := windows(disc.WindowsServer)
 	delete(files, "Boot/BCD")
@@ -332,4 +337,25 @@ func TestWhatAnImageOfWindowsIs(t *testing.T) {
 	check.Equal(t, "without two of its four files", images.Detect(open(t, disc.Windows.Image(files))), want)
 	delete(files, "bootmgr")
 	check.Contains(t, images.Detect(open(t, disc.Windows.Image(files))).Note, "lacks bootmgr, bcd and boot.sdi.")
+}
+
+func TestWhichWindowsAnImageIs(t *testing.T) {
+	t.Parallel()
+	one := func(name, kind string) string {
+		return `<IMAGE INDEX="1"><NAME>` + name + `</NAME><WINDOWS><INSTALLATIONTYPE>` + kind + `</INSTALLATIONTYPE></WINDOWS></IMAGE>`
+	}
+	for says, want := range map[string]string{
+		one("Windows 11 Pro", "Client"):                                          "windows 11",
+		one("Windows 10 Enterprise LTSC 2021", "Client"):                         "windows 10",
+		one("Windows 8.1 Pro", "Client"):                                         "windows 8.1",
+		one("Windows Server 2019 SERVERSTANDARDCORE", "Server Core"):             "windows-server 2019",
+		one("Windows Server 2012 R2 SERVERSTANDARD", "Server"):                   "windows-server 2012",
+		one("Our own", "Server"):                                                 "windows-server ",
+		one("Our own", "Client"):                                                 "windows ",
+		one("Windows Server 2022 Standard", ""):                                  "windows-server 2022",
+		one("Our own", "Server") + one("Windows Server 2022 Standard", "Server"): "windows-server 2022",
+	} {
+		is := images.Detect(openPath(t, unpacked(t, windows("<WIM>"+says+"</WIM>"))))
+		check.Equal(t, says, string(is.Family)+" "+is.Version, want)
+	}
 }

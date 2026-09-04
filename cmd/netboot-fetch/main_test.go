@@ -15,6 +15,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -166,8 +167,8 @@ func TestItGivesUpInTheEnd(t *testing.T) {
 	var said strings.Builder
 	check.Equal(t, "how it ends", quick(&said).run([]string{"post", url}), failed)
 	check.Equal(t, "how often it asks", len(*asked), 5)
-	check.Contains(t, said.String(), "netboot-fetch: the server answered 500 Internal Server Error. Trying again.\n")
-	check.True(t, "it says why", strings.HasSuffix(said.String(), "netboot-fetch: the server answered 500 Internal Server Error.\n"))
+	check.Equal(t, "what it says", said.String(), "netboot-fetch: the server answered 500 Internal Server Error. Trying again every 1ms.\n"+
+		"netboot-fetch: the server answered 500 Internal Server Error.\n")
 
 	check.Equal(t, "with an address that is none", quick(io.Discard).run([]string{"post", "http://[::1"}), failed)
 }
@@ -187,13 +188,36 @@ func TestAServerThatFallsSilentIsAskedAgain(t *testing.T) {
 	to := filepath.Join(t.TempDir(), "file")
 	check.Equal(t, "how it ends", f.run([]string{"get", url, to}), done)
 	check.Equal(t, "what it asks", *asked, []string{"GET", "GET bytes=1024-"})
-	check.Contains(t, said.String(), "netboot-fetch: nothing has come for 100ms. Trying again.\n")
+	check.Contains(t, said.String(), "netboot-fetch: nothing has come for 100ms. Trying again every 1ms.\n")
 
-	// One that has not even begun to answer has the address in its error, and the token in that.
+	// Or one that has not even begun to answer.
 	url, _ = server(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }, status(204))
 	said.Reset()
 	check.Equal(t, "how it ends", f.run([]string{"post", url}), done)
-	check.Equal(t, "what it says", said.String(), "netboot-fetch: nothing has come for 100ms. Trying again.\n")
+	check.Equal(t, "what it says", said.String(), "netboot-fetch: nothing has come for 100ms. Trying again every 1ms.\n")
+}
+
+// unreachable is a network that cannot be reached at first, in the words of Windows.
+type unreachable struct{ times int }
+
+func (u *unreachable) RoundTrip(*http.Request) (*http.Response, error) {
+	if u.times--; u.times >= 0 {
+		return nil, errors.New("connectex: A socket operation was attempted to an unreachable network.")
+	}
+	return &http.Response{Status: "502 Bad Gateway", StatusCode: http.StatusBadGateway, Header: http.Header{}, Body: http.NoBody}, nil
+}
+
+func TestItSaysOnceWhatIsWrong(t *testing.T) {
+	t.Parallel()
+	var said strings.Builder
+	f := quick(&said)
+	f.client = &http.Client{Transport: &unreachable{times: 3}}
+	check.Equal(t, "how it ends", f.run([]string{"post", "http://10.20.0.5/install/T0KEN/done"}), failed)
+	// The address is not in it, because of the token.
+	check.Equal(t, "what it says", said.String(),
+		"netboot-fetch: connectex: A socket operation was attempted to an unreachable network. Trying again every 1ms.\n"+
+			"netboot-fetch: the server answered 502 Bad Gateway. Trying again every 1ms.\n"+
+			"netboot-fetch: the server answered 502 Bad Gateway.\n")
 }
 
 // slow sends a part of a file now and then.

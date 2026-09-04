@@ -15,21 +15,26 @@
                              comes first in the image is the default, which on Windows
                              Server is Standard with no desktop.
     windows_disk             which disk, as Windows numbers them, on a machine with more
-                             than one. disk_type says which by what it is instead, nvme or
-                             scsi. It stops and says so if it could mean more than one.
+                             than one, where those on USB do not count. disk_type says
+                             which by what it is instead, nvme or scsi. It stops and says
+                             so if it could mean more than one, or if there may be another
+                             that Windows PE has no driver for.
     windows_timezone         a Windows name, e.g. Eastern Standard Time (default: UTC)
     windows_product_key      a product key, which those pages have a field for. A key fits
                              only its own edition. Without one Windows installs all the
                              same, and is activated later.
     ntp_server               a time server            (default: what Windows comes with)
     locale                   e.g. en-US (default: en-US)
-    root_authorized_keys     SSH public keys for Administrator, one per line
+    root_authorized_keys     SSH public keys for Administrator, one per line. Only Windows
+                             Server 2025 has SSH in it. The others get it from Microsoft
+                             the first time they start, and need a way there.
 
   A password here goes into this file as it is, so it can be read by anyone who can read
   the variables, and by the machine while it installs.
 
-  Windows PE has its own drivers for NVMe, SATA, VMware's paravirtual SCSI and Intel's
-  network cards, which covers VMware's e1000e. It has none for vmxnet3 or virtio.
+  Windows PE has its own drivers for NVMe, SATA, LSI Logic SAS and Intel's network cards,
+  which covers VMware's e1000e, and from Windows Server 2022 on for VMware's paravirtual
+  SCSI. It has none for vmxnet3 or virtio.
 
   A later version of Netboot updates this file for as long as nobody has changed it.
   Change it, and it is yours: nothing overwrites it from then on.

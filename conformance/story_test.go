@@ -39,6 +39,7 @@ type installing struct {
 	told    map[string]string // the variables of the machine
 	fixed   string            // its address, when it has one for good
 	lasting []lasting         // all that it has for good, when it has two cards: those of the second one come first
+	watched time.Time         // when there was last a picture of its screen
 }
 
 // lasting is an address that a machine has for good, and by way of what it answers over that.
@@ -110,14 +111,29 @@ func (on *installing) goes(t *testing.T) {
 		on.stopsToAsk(t)
 	}
 	on.vm.on(t)
+	if on.stops != "" {
+		on.until(t, "stopped")
+		on.vm.off()
+		has(t, "why it stopped", on.server.machine(t, on.id).Reason, on.stops)
+		on.touchedNoDisk(t)
+		return
+	}
 	on.until(t, "installed")
 	before := on.look(t)
 	happened := on.server.history(t, on.id)
+	for i := len(happened) - 2; on.isWindows() && i > 0 && happened[i].Kind == "own_disk"; i-- {
+		happened = happened[:i+1] // The first time that it starts, it starts once more by itself.
+	}
 	if got := kinds(happened); !strings.HasSuffix(got, "booted started finished own_disk") {
 		t.Fatalf("what happened to it is %q", got)
 	}
 	if onto := happened[len(happened)-2].Detail; !strings.HasPrefix(onto, on.namesDisks()) || !strings.HasPrefix(onto, on.onto) {
 		t.Errorf("its history says that it was installed onto %q", onto)
+	}
+	for account, its := range map[string]string{"Administrator": "windows_admin_password", "ops": "windows_user_password"} {
+		if on.told[its] != "" {
+			on.signsIn(t, account, on.told[its])
+		}
 	}
 	// One of them crashes over this, and starts from its disk once more.
 	for _, q := range on.asked {
@@ -153,14 +169,20 @@ func (on *installing) stopsToAsk(t *testing.T) {
 	for _, want := range append([]string{fmt.Sprintf("This machine has %d disks", len(on.disks))}, on.found...) {
 		has(t, "why it stopped", why, want)
 	}
+	on.touchedNoDisk(t)
+	maps.Copy(on.told, on.tell)
+	on.server.ask(t, "PATCH", fmt.Sprintf("/machines/%d", on.id), map[string]any{"variables": on.told}, nil)
+	on.goAhead(t)
+}
+
+// touchedNoDisk is that it left all of them alone, because nobody had said which one it may wipe.
+func (on *installing) touchedNoDisk(t *testing.T) {
+	t.Helper()
 	for i := range on.disks {
 		if !on.empty(t, i) {
 			t.Errorf("it wrote on disk %d before anybody had said which", i)
 		}
 	}
-	maps.Copy(on.told, on.tell)
-	on.server.ask(t, "PATCH", fmt.Sprintf("/machines/%d", on.id), map[string]any{"variables": on.told}, nil)
-	on.goAhead(t)
 }
 
 // empty says whether nothing was ever written on one of its disks. The file of one that is new
@@ -174,10 +196,20 @@ func (on *installing) empty(t *testing.T, i int) bool {
 	return file.Size() < 1<<20
 }
 
+// watch keeps a picture of the screen of a Windows, once a minute, for whoever wants to see how far
+// it is. All others say that on their console.
+func (on *installing) watch(t *testing.T) {
+	if on.isWindows() && time.Since(on.watched) > time.Minute {
+		on.vm.picture(t)
+		on.watched = time.Now()
+	}
+}
+
 // until waits for the server to say that it is so far.
 func (on *installing) until(t *testing.T, state string) {
 	began, was := time.Now(), ""
 	for {
+		on.watch(t)
 		now := on.server.machine(t, on.id)
 		if now.State != was {
 			t.Logf("%s: %s", time.Since(began).Round(time.Second), now.State)
@@ -221,6 +253,7 @@ func (on *installing) look(t *testing.T) map[string][]string {
 		if time.Since(began) > on.within/2 || on.vm.isOff() || on.vm.gaveUp() {
 			t.Fatalf("nobody can sign in on it: %v: %s", err, text)
 		}
+		on.watch(t)
 		time.Sleep(3 * time.Second)
 	}
 	t.Logf("somebody could sign in after %s:\n%s", time.Since(began).Round(time.Second), text)
@@ -258,6 +291,9 @@ func (on *installing) look(t *testing.T) map[string][]string {
 		if !slices.Contains(says["key"], strings.TrimSpace(key)) {
 			t.Errorf("of the keys that it was told it has %q, and there is no %q in that", says["key"], key)
 		}
+	}
+	if writes := slices.Sorted(slices.Values(says["writes beside the keys"])); on.isWindows() && !slices.Equal(writes, []string{`BUILTIN\Administrators`, `NT AUTHORITY\SYSTEM`}) {
+		t.Errorf("beside its keys %q may write, and with others there many an sshd does not start", writes)
 	}
 	if on.lasting != nil {
 		on.hasBothCards(t, says)
@@ -300,6 +336,21 @@ func (on *installing) hasBothCards(t *testing.T, says map[string][]string) {
 	}
 	if got := slices.Concat(says["way out"], says["way out-6"]); !slices.Equal(got, out) || !is("mtu", "", " mtu 1300 ") {
 		t.Errorf("it goes out by way of %q, and not of %q, and the frames of its cards are %q", got, out, says["mtu"])
+	}
+}
+
+// signsIn is what somebody does who has no key. When a Windows restarts just then, they try again.
+func (on *installing) signsIn(t *testing.T, account, password string) {
+	t.Helper()
+	for began := time.Now(); ; time.Sleep(5 * time.Second) {
+		said, err := on.vm.letsIn(account, password)
+		if err == nil {
+			return
+		}
+		if strings.Contains(said, "Permission denied") || time.Since(began) > on.within/24 {
+			t.Errorf("%s cannot sign in with the password that it was given: %v: %s", account, err, said)
+			return
+		}
 	}
 }
 

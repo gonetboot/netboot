@@ -450,16 +450,21 @@ func TestWindowsPEDecidesWhichDiskBeforeItWipesOne(t *testing.T) {
 		said     told
 		has, not []string
 	}{
-		"nothing": {nil, []string{`Services\disk\Enum /v Count`, "set DISK=0", "This+machine+has+%DISKS%+disks"}, nil},
-		"a disk":  {told{"windows_disk": "2"}, []string{"set DISK=2"}, []string{`Services\disk\Enum`}},
+		"nothing": {
+			nil, []string{`Services\disk\Enum /v Count`, "set MEANT=1\r\n", "This+machine+has+%DISKS%+disks.+Say", "No+disk+was+found.", "there+may+be+disks+that+it+does+not+see"},
+			[]string{`"Type"`, "%FOUND%+of+them"},
+		},
+		"a disk": {told{"windows_disk": "2"}, []string{"set DISK=2"}, []string{`Services\disk\Enum`, "it+does+not+see"}},
 		"the one of a kind": {
 			told{"disk_type": "nvme"},
-			[]string{`in ('diskpart /s X:\netboot-look.txt') do (`, `if /i "%%B"=="NVMe" (`, "This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+nvme"},
-			[]string{"set DISK=0"},
+			[]string{
+				`in ('diskpart /s X:\netboot-look.txt') do (`, "set MEANT=\r\n", `if /i "%%A"=="Type" if /i "%%B"=="NVMe" set MEANT=1`,
+				"This+machine+has+%DISKS%+disks,+and+%FOUND%+of+them+nvme.+Say", "there+may+be+disks+that+it+does+not+see",
+			},
+			nil,
 		},
 		"another kind": {
-			told{"disk_type": "scsi"}, []string{`if /i "%%B"=="SATA" (`, `if /i "%%B"=="SAS" (`, `if /i "%%B"=="SCSI" (`},
-			[]string{"set DISK=0", `"NVMe"`},
+			told{"disk_type": "scsi"}, []string{`if /i "%%B"=="SATA" set`, `if /i "%%B"=="SAS" set`, `if /i "%%B"=="SCSI" set`}, []string{`"NVMe"`},
 		},
 	} {
 		text := l.windowsPE(one.said)
@@ -467,6 +472,9 @@ func TestWindowsPEDecidesWhichDiskBeforeItWipesOne(t *testing.T) {
 		l.hasNot("when told "+name, text, one.not...)
 		decided, wiped := strings.Index(text, "set DISK="), strings.Index(text, "diskpart /s %LAYOUT%")
 		check.True(t, "it knows which before it wipes one, when told "+name, decided >= 0 && decided < wiped)
+		// Which it cannot have without a network, nor with a mistake in it.
+		has := strings.Index(text, `get "http://10.20.0.5:8080/autoinstall/T0KEN" X:\netboot-unattend.xml`)
+		check.True(t, "it has its answer file before that, when told "+name, has >= 0 && has < decided)
 	}
 }
 
@@ -476,6 +484,8 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 	text := l.windowsPE(nil)
 	l.has("what it runs", text,
 		`get "http://10.20.0.5:8080/media/windows/sources/install.wim"`, `get "http://10.20.0.5:8080/media/windows/sources/install.esd"`,
+		// Or a disk on SAS or SCSI cannot be written on.
+		"select disk %DISK%\r\n>> %LAYOUT% echo online disk noerr\r\n>> %LAYOUT% echo attributes disk clear readonly noerr\r\n>> %LAYOUT% echo clean\r\n",
 		"/Index:1 ", `bcdboot W:\Windows /s S: /f UEFI`, `bcdboot W:\Windows /s S: /f BIOS`,
 		`get "http://10.20.0.5:8080/autoinstall/T0KEN"`, `post "http://10.20.0.5:8080/install/T0KEN/done?root=disk+%DISK%"`, "wpeutil reboot",
 		`/install/T0KEN/failed?reason=Windows+PE+could+not+%STEP: =+%.`,
@@ -485,8 +495,12 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 
 	l.has("with more to do", l.windowsPE(told{
 		"windows_image": "4", "ntp_server": "time.example.com", "root_authorized_keys": "ssh-ed25519 AAAA one\nssh-ed25519 BBBB two",
-	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`, "net start sshd", "%%ProgramData%%",
-		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two")
+	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`,
+		"administrators_authorized_keys echo ssh-ed25519 AAAA one", "administrators_authorized_keys echo ssh-ed25519 BBBB two",
+		// Or sshd does not start, in many of its versions.
+		`"%%ProgramData%%\ssh" /inheritance:r`,
+		// Those before Windows Server 2025 do not have it.
+		"sc query sshd ^|^| dism /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0", "net start sshd")
 
 	// What means something to a batch file is written so that it does not.
 	l.has("a key with options", l.windowsPE(told{"root_authorized_keys": `from="10.0.0.0/8" ssh-ed25519 AAAA R&D <100%> Alice's^`}),
@@ -507,6 +521,30 @@ func TestWindowsPERunsOnlyWhatItHas(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Diskpart and DISM end with numbers below zero when something is wrong, and “errorlevel 1” is only
+// for those from 1 on. An install went on without a disk to install onto.
+func TestWindowsPENoticesWhatGoesWrong(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	runs := regexp.MustCompile(`^(?:if .*\()?(diskpart|dism|bcdboot|copy|reg) `)
+	ran := map[string]bool{}
+	was := ""
+	for line := range strings.SplitSeq(l.windowsPE(nil), "\r\n") {
+		if strings.HasPrefix(line, "rem ") || line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "if errorlevel ") {
+			check.True(t, was+" ends with nothing below zero", strings.HasPrefix(was, "%FETCH% ") || was == ":fetched")
+		}
+		if tool := runs.FindStringSubmatch(was); tool != nil {
+			ran[tool[1]] = true
+			check.Equal(t, "what comes after "+was, line, "if %ERRORLEVEL% neq 0 goto failed")
+		}
+		was = line
+	}
+	check.Equal(t, "how many of them it runs", len(ran), 5)
 }
 
 // ---- all of them ---------------------------------------------------------------------------

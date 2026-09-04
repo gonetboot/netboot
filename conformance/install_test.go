@@ -22,7 +22,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -61,6 +60,8 @@ var (
 	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
 	arch     = release{"arch", "rolling", "Arch Linux", 4096, 20 * time.Minute}
 
+	server2019 = release{"windows-server", "2019", "Windows Server 2019", 6144, 2 * time.Hour}
+	server2022 = release{"windows-server", "2022", "Windows Server 2022", 6144, 2 * time.Hour}
 	server2025 = release{"windows-server", "2025", "Windows Server 2025", 6144, 2 * time.Hour}
 )
 
@@ -87,6 +88,7 @@ type install struct {
 	found  []string
 	tell   map[string]string
 	chosen int
+	stops  string // what it says when it cannot be installed at all
 
 	fixed bool // it has its address for good, and not from DHCP
 	two   bool // it has a second card, with addresses for good on a network that leads out as well
@@ -99,7 +101,6 @@ type install struct {
 	placed []placed // put into its answer file, as they are on the page
 	zone   string   // the time zone that it has by that, if not UTC
 	asked  []question
-	why    string // it cannot be tried on a Mac
 }
 
 // placed is a directive, and what somebody filled in.
@@ -121,7 +122,7 @@ var installs = map[string]install{
 	"debian-12-i386":   {release: debian12, arch: "i386", bios: true, asked: []question{{"architecture", "dpkg --print-architecture", "i386"}}},
 	"debian-13":        {release: debian13},
 	"debian-13-fixed":  {release: debian13, fixed: true},
-	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
+	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}, {"usb", 16}}, onto: "/dev/nvme0n1p", again: true},
 	"debian-13-virtio": {release: debian13, disks: []disk{{"virtio", 16}}, onto: "/dev/vda"},
 	// QEMU's firmware for Arm has no driver for SATA, so what is installed there cannot be started.
 	"debian-13-sata": {release: debian13, arch: "x86_64", disks: []disk{{"sata", 16}}, onto: "/dev/sda"},
@@ -345,13 +346,39 @@ var installs = map[string]install{
 	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
 	"arch-bios":      {release: arch, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 
+	// These two have no SSH in them, and get it from Microsoft.
+	"windows-server-2019": {
+		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true,
+	},
+	"windows-server-2022": {
+		release: server2022, arch: "x86_64", image: "Windows-Server-2022", online: true, disks: []disk{{"usb", 16}, {"nvme", 64}}, chosen: 1, fixed: true,
+	},
+	// The disks of VMware, one on each of its controllers. The BIOS of QEMU knows both, and its UEFI
+	// neither. Of the paravirtual one the Windows PE of 2019 knows nothing.
+	"windows-server-2019-bios": {
+		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"mptsas1068", 64}}, bios: true,
+	},
+	"windows-server-2022-bios": {
+		release: server2022, arch: "x86_64", image: "Windows-Server-2022", online: true, disks: []disk{{"pvscsi", 64}}, bios: true,
+	},
+	"windows-server-2019-pvscsi": {
+		release: server2019, arch: "x86_64", image: "Windows-Server-2019", disks: []disk{{"pvscsi", 64}}, stops: "No disk was found.",
+	},
+	// The one that it sees could be anything: one with data on it, or one that others have as well.
+	"windows-server-2019-unseen-disk": {
+		release: server2019, arch: "x86_64", image: "Windows-Server-2019", disks: []disk{{"pvscsi", 64}, {"sata", 64}},
+		stops: "Windows PE has no driver for one of the disk controllers of this machine",
+	},
+	"windows-server-2019-directives": {
+		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true,
+		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
+	},
 	"windows-server-2025": {
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
 		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
 	},
 	"windows-server-2025-bios": {
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 64}}, bios: true,
-		why: "the QEMU of Homebrew cannot run what starts Windows PE on a BIOS",
 	},
 	// One with a desktop has a first start of its own to get through.
 	"windows-server-2025-desktop": {
@@ -363,8 +390,8 @@ var installs = map[string]install{
 		tell: map[string]string{"disk_type": "nvme"}, chosen: 1,
 	},
 	"windows-server-2025-directives": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, with: forDirectives, zone: "GMT Standard Time",
-		placed: directivesOfWindows, asked: whatThoseDo,
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
+		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
 	},
 }
 
@@ -416,17 +443,22 @@ func TestInstall(t *testing.T) {
 }
 
 // Installs share a server, so that each system is only fetched once. A system comes either from
-// who makes it or out of an image, and one server does not have it both ways.
+// who makes it or out of an image, and one server does not have it both ways. Nor does the network
+// of one lead both somewhere and nowhere.
 var (
-	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors") })
-	withImages  = sync.OnceValues(func() (*server, error) {
-		dir, err := filepath.Abs(os.Getenv("CONFORMANCE_IMAGES"))
-		if err != nil {
-			return nil, err
-		}
-		return forInstalls("images", "MEDIA_IMPORT_DIR="+dir)
-	})
+	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors", true) })
+	withImages  = sync.OnceValues(func() (*server, error) { return forInstalls("images", false, images()) })
+	withBoth    = sync.OnceValues(func() (*server, error) { return forInstalls("both", true, images()) })
 )
+
+// images is the folder that images are in, as a server is told of it.
+func images() string {
+	dir, err := filepath.Abs(os.Getenv("CONFORMANCE_IMAGES"))
+	if err != nil {
+		panic(err) // The folder that this runs in is gone.
+	}
+	return "MEDIA_IMPORT_DIR=" + dir
+}
 
 // ofTheirOwn is a catalogue beside that of Netboot, as somebody writes one who has a system that
 // Netboot does not know, or knows in another way.
@@ -446,7 +478,7 @@ const ofTheirOwn = `families:
           repo_url: "{mirror}"
 `
 
-func forInstalls(name string, settings ...string) (*server, error) {
+func forInstalls(name string, leadsOut bool, settings ...string) (*server, error) {
 	dir := filepath.Join(scratch, name)
 	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
 		return nil, err
@@ -460,7 +492,7 @@ func forInstalls(name string, settings ...string) (*server, error) {
 	}
 	// QEMU's own network. Every machine has one like it to itself.
 	lab := map[string]any{"name": "Lab", "subnet": "10.0.2.0/24", "domain": domain, "mtu": 1400}
-	if name == "mirrors" {
+	if leadsOut {
 		lab["gateway"], lab["name_servers"] = "10.0.2.2", []string{"10.0.2.3"}
 	}
 	// And one like this, when it has a second card.
@@ -487,9 +519,6 @@ func imageOf(begins, arch string) string {
 func eitherArch() string { return cmp.Or(os.Getenv("CONFORMANCE_ARCH"), thisArch()) }
 
 func (c install) run(t *testing.T, name string, number int) {
-	if c.why != "" && runtime.GOOS == "darwin" {
-		t.Skip(c.why)
-	}
 	if c.arch == "" {
 		c.arch = eitherArch()
 	}
@@ -506,7 +535,9 @@ func (c install) run(t *testing.T, name string, number int) {
 		if image = imageOf(c.image, c.arch); image == "" {
 			t.Skipf("there is no %s*.iso for %s in the folder CONFORMANCE_IMAGES", c.image, c.arch)
 		}
-		shared = withImages
+		if shared = withImages; c.online {
+			shared = withBoth
+		}
 	}
 	t.Parallel()
 
