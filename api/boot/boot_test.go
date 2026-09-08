@@ -85,7 +85,7 @@ func (l *lab) boots(path string) string {
 func (l *lab) ownDisk(path string) string {
 	l.t.Helper()
 	script := l.boots(path)
-	check.True(l.t, "it ends with going on to its own disk", strings.HasSuffix(script, "\nexit\n"))
+	check.True(l.t, "it ends with going on to its own disk", strings.HasSuffix(script, "\nexit 1\n"))
 	_, said, _ := strings.Cut(script, "\necho Netboot: ")
 	said, _, _ = strings.Cut(said, "\n")
 	return said

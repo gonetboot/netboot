@@ -341,8 +341,8 @@ func TestWhatIsTheServersOwnFaultIsNoMistakeOfTheirs(t *testing.T) {
 func TestWhatIPXEShowsMeansNothingToIt(t *testing.T) {
 	t.Parallel()
 	check.Equal(t, "the script", boot.OwnDisk("“web01” can’t wait… ${serial} && reboot || shell ; #1 a;b\n\x1b[2J"),
-		"#!ipxe\necho Netboot: \"web01\" can't wait... $ {serial} \"&&\" reboot \"||\" shell \";\" \"#1\" a;b [2J\nexit\n")
-	check.Equal(t, "one to read", boot.Trouble("No."), "#!ipxe\necho Netboot: No.\nprompt --timeout 10000 ||\nexit\n")
+		"#!ipxe\necho Netboot: \"web01\" can't wait... $ {serial} \"&&\" reboot \"||\" shell \";\" \"#1\" a;b [2J\nexit 1\n")
+	check.Equal(t, "one to read", boot.Trouble("No."), "#!ipxe\necho Netboot: No.\nprompt --timeout 10000 ||\nexit 1\n")
 
 	b := newBench(t)
 	entry := seed.Entry(t, b.db, "Memory test ${serial}", func(e *models.BootEntry) { e.Kernel = "/m" })

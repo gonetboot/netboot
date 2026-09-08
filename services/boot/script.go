@@ -125,14 +125,18 @@ func (s *Sent) cmdline(ctx context.Context) (string, error) {
 // OwnDisk is a script that says why, and has a machine go on to its own disk. That is for its
 // firmware to find, which knows where it is: a guess at the number of a drive is wrong on
 // many machines.
+//
+// It ends as if it had failed. After a program that ends well, UEFI shows its menu and waits for
+// somebody, and only after one that does not it goes on to the next that it can start. To a BIOS
+// it is all the same.
 func OwnDisk(why string) string {
-	return "#!ipxe\necho Netboot: " + plain(why) + "\nexit\n"
+	return "#!ipxe\necho Netboot: " + plain(why) + "\nexit 1\n"
 }
 
 // Trouble is the same for something that whoever stands in front of the machine should read.
 // It waits ten seconds, or for a key.
 func Trouble(why string) string {
-	return "#!ipxe\necho Netboot: " + plain(why) + "\nprompt --timeout 10000 ||\nexit\n"
+	return "#!ipxe\necho Netboot: " + plain(why) + "\nprompt --timeout 10000 ||\nexit 1\n"
 }
 
 // typed is what is on every keyboard for what is not on every console.
