@@ -16,6 +16,8 @@
 package conformance
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,13 +30,15 @@ import (
 
 // boot is a machine that starts on a network, and what is there.
 type boot struct {
-	net    string // the first three numbers of that network
-	mac    string
-	bios   bool
-	mode   string // what Netboot does about DHCP
-	other  bool   // there is a DHCP server already, which knows nothing of booting
-	router bool   // the machine is behind one that passes DHCP on
-	until  string // what is to appear on its console, or in the log of the server
+	net string // the first three numbers of that network
+	mac string
+	// firmware is uefi, unless something else is here: uefi32 or bios, which know nothing of iPXE
+	// either, or ipxe, which is a BIOS with a network card that has iPXE on it.
+	firmware string
+	mode     string // what Netboot does about DHCP
+	other    bool   // there is a DHCP server already, which knows nothing of booting
+	router   bool   // the machine is behind one that passes DHCP on
+	until    string // what is to appear on its console, or in the log of the server
 }
 
 // What the networks and the machines on them are. The server knows all but the last.
@@ -49,11 +53,18 @@ const (
 	aloneAt   = "52:54:00:aa:00:03" // and on cutOff
 	isDone    = "52:54:00:aa:00:04" // boots from its own disk
 	stranger  = "52:54:00:aa:00:05"
+	isOld     = "52:54:00:aa:00:06" // on lan at .52, and waits to install Debian for 32 bits
+	hasDisc   = "52:54:00:aa:00:07" // boots from the image of a disc
 )
 
-// answersRead is the line of the log when an installer has fetched its answer file. The kernel,
-// the network and the installer have to work for it to get there.
-const answersRead = `path=/autoinstall/`
+const (
+	// answersRead is the line of the log when an installer has fetched its answer file. The kernel,
+	// the network and the installer have to work for it to get there.
+	answersRead = `path=/autoinstall/`
+	// ownDisk and theDisc are what the program there says when it is started, see starts.sh.
+	ownDisk = "This is its own disk."
+	theDisc = "This is the disc."
+)
 
 // boots are what is tried, and what has to have happened then.
 var boots = map[string]struct {
@@ -68,8 +79,18 @@ var boots = map[string]struct {
 		},
 	},
 	"beside another DHCP server, with a BIOS": {
-		boot{net: lan, mac: toInstall, mode: "proxy", other: true, bios: true, until: answersRead},
-		func(t *testing.T, seen *seen) { seen.installs(t, "Installs here") },
+		boot{net: lan, mac: toInstall, mode: "proxy", other: true, firmware: "bios", until: answersRead},
+		func(t *testing.T, seen *seen) {
+			seen.loaded(t)
+			seen.installs(t, "Installs here")
+		},
+	},
+	"beside another DHCP server, with iPXE on its card": {
+		boot{net: lan, mac: toInstall, mode: "proxy", other: true, firmware: "ipxe", until: answersRead},
+		func(t *testing.T, seen *seen) {
+			seen.loaded(t)
+			seen.installs(t, "Installs here")
+		},
 	},
 	"with addresses from here": {
 		boot{net: lan, mac: toInstall, mode: "server", until: answersRead},
@@ -84,10 +105,19 @@ var boots = map[string]struct {
 		},
 	},
 	"with addresses from here, with a BIOS": {
-		boot{net: lan, mac: toInstall, mode: "server", bios: true, until: answersRead},
+		boot{net: lan, mac: toInstall, mode: "server", firmware: "bios", until: answersRead},
 		func(t *testing.T, seen *seen) {
+			seen.loaded(t)
 			seen.installs(t, "Installs here")
 			seen.has(t, "10.99.0.50", toInstall)
+		},
+	},
+	"with addresses from here, with a UEFI of 32 bits": {
+		boot{net: lan, mac: isOld, mode: "server", firmware: "uefi32", until: answersRead},
+		func(t *testing.T, seen *seen) {
+			seen.loaded(t)
+			seen.installs(t, "Is old")
+			seen.has(t, "10.99.0.52", isOld)
 		},
 	},
 	// An installer that finds neither a name server nor a way out asks what to do about that,
@@ -115,27 +145,51 @@ var boots = map[string]struct {
 			seen.has(t, "10.98.0.50", farAway)
 		},
 	},
+	// What Netboot has no answers for, and knows no kernel in, starts as a disc in a drive does.
+	"the image of a disc": {
+		boot{net: lan, mac: hasDisc, mode: "server", until: theDisc},
+		func(t *testing.T, seen *seen) { seen.loaded(t) },
+	},
+	"the image of a disc, with a BIOS": {
+		boot{net: lan, mac: hasDisc, mode: "server", firmware: "bios", until: theDisc},
+		func(t *testing.T, seen *seen) { seen.loaded(t) },
+	},
 	// A machine that is done, and one that nobody has added, are to find what is on their disks.
 	// Were they given anything else, a system would be lost.
 	"a machine that is done": {
-		boot{net: lan, mac: isDone, mode: "proxy", other: true, until: "boots from its own disk"},
+		boot{net: lan, mac: isDone, mode: "proxy", other: true, until: ownDisk},
 		func(t *testing.T, seen *seen) {
-			has(t, "its console", seen.read(t, "console.txt"), "Is done boots from its own disk.")
-			seen.leftAlone(t)
+			seen.loaded(t)
+			seen.goesOn(t, "Is done boots from its own disk.")
+		},
+	},
+	"a machine that is done, with a BIOS": {
+		boot{net: lan, mac: isDone, mode: "proxy", other: true, firmware: "bios", until: ownDisk},
+		func(t *testing.T, seen *seen) {
+			seen.loaded(t)
+			seen.goesOn(t, "Is done boots from its own disk.")
 		},
 	},
 	"a machine that nobody has added": {
-		boot{net: lan, mac: stranger, mode: "proxy", other: true, until: "boots from its own disk"},
+		boot{net: lan, mac: stranger, mode: "proxy", other: true, until: ownDisk},
 		func(t *testing.T, seen *seen) {
-			has(t, "its console", seen.read(t, "console.txt"), stranger+" boots from its own disk. Nobody has added it to Netboot.")
-			seen.leftAlone(t)
+			seen.goesOn(t, stranger+" boots from its own disk. Nobody has added it to Netboot.")
 			seen.listed(t)
 		},
 	},
+	// UEFI asks four times, in a way of its own each, and an address is all that it has to get.
 	"a machine that nobody has added, where addresses are given out": {
-		boot{net: guests, mac: stranger, mode: "server", until: "boots from its own disk"},
+		boot{net: guests, mac: stranger, mode: "server", until: ownDisk},
 		func(t *testing.T, seen *seen) {
-			seen.leftAlone(t)
+			seen.goesOn(t, stranger+" boots from its own disk. Nobody has added it to Netboot.")
+			seen.listed(t)
+			seen.has(t, "10.97.0.100", stranger)
+		},
+	},
+	"a machine that nobody has added, where addresses are given out, with a BIOS": {
+		boot{net: guests, mac: stranger, mode: "server", firmware: "bios", until: ownDisk},
+		func(t *testing.T, seen *seen) {
+			seen.goesOn(t, stranger+" boots from its own disk. Nobody has added it to Netboot.")
 			seen.listed(t)
 			seen.has(t, "10.97.0.100", stranger)
 		},
@@ -172,32 +226,44 @@ var rig = sync.OnceValues(func() (string, error) {
 	return name, inProject(nil, "docker", "build", "-q", "-t", name, "conformance/rig")
 })
 
-// forRig is the server for that. It is for the processors that Docker has here, and says
-// nothing of the one that the machines get.
+// forRig are the programs for that, the server and the one of card/main.go. They are for the
+// processors that Docker has here, and that says nothing of the one that the machines get.
 var forRig = sync.OnceValues(func() (string, error) {
 	arch, err := exec.Command("docker", "version", "--format", "{{.Server.Arch}}").Output()
 	if err != nil {
 		return "", fmt.Errorf("docker does not run: %w", err)
 	}
-	file := filepath.Join(scratch, "netboot-linux")
-	return file, build(file, "linux", strings.TrimSpace(string(arch)))
+	dir := filepath.Join(scratch, "for-rig")
+	return dir, errors.Join(
+		build(filepath.Join(dir, "netboot"), "linux", strings.TrimSpace(string(arch)), "."),
+		build(filepath.Join(dir, "card"), "linux", strings.TrimSpace(string(arch)), "./conformance/rig/card"),
+	)
 })
 
 // prepared is the folder of a server that has all that the machines need, and has stopped.
 var prepared = sync.OnceValues(func() (string, error) {
 	dir := filepath.Join(scratch, "prepared")
-	if err := os.Mkdir(dir, 0o750); err != nil {
+	images := filepath.Join(dir, "images")
+	if err := os.MkdirAll(images, 0o750); err != nil {
 		return "", err
 	}
-	s, err := start(dir)
+	s, err := start(dir, "MEDIA_IMPORT_DIR="+images)
 	if err != nil {
 		return "", err
 	}
 	defer s.stop()
-	if err := s.bootloaders(); err != nil {
+	if err := errors.Join(s.bootloaders(), makeDisc(dir, images)); err != nil {
 		return "", err
 	}
-	entry, err := s.fetched("debian", "13", "x86_64", "")
+	debian, err := s.fetched("debian", "13", "x86_64", "")
+	if err != nil {
+		return "", err
+	}
+	old, err := s.fetched("debian", "12", "i386", "")
+	if err != nil {
+		return "", err
+	}
+	disc, err := s.gets(map[string]any{"system": "other", "name": "A disc", "version": "1", "arch": "x86_64", "icon": "other", "source": "server", "from": "disc-x86_64.iso"})
 	if err != nil {
 		return "", err
 	}
@@ -211,13 +277,17 @@ var prepared = sync.OnceValues(func() (string, error) {
 			return "", err
 		}
 	}
-	for _, m := range []struct{ name, mac, address string }{
-		{"Installs here", toInstall, lan + ".50"}, {"Installs far away", farAway, far + ".50"},
-		{"Installs alone", aloneAt, cutOff + ".50"}, {"Is done", isDone, lan + ".51"},
+	for _, m := range []struct {
+		name, mac, address string
+		entry              uint64
+	}{
+		{"Installs here", toInstall, lan + ".50", debian}, {"Installs far away", farAway, far + ".50", debian},
+		{"Installs alone", aloneAt, cutOff + ".50", debian}, {"Is done", isDone, lan + ".51", debian},
+		{"Is old", isOld, lan + ".52", old}, {"Has a disc", hasDisc, lan + ".53", *disc.BootEntryID},
 	} {
 		var added machine
 		err := s.do("POST", "/machines", map[string]any{
-			"name": m.name, "boot_entry_id": entry, "cmdline": "console=ttyS0",
+			"name": m.name, "boot_entry_id": m.entry, "cmdline": "console=ttyS0",
 			"interfaces": []any{map[string]any{"name": "eth0", "mac": m.mac, "address": m.address, "primary": true}},
 		}, &added)
 		if err == nil && m.mac == isDone {
@@ -230,6 +300,20 @@ var prepared = sync.OnceValues(func() (string, error) {
 	return dir, nil
 })
 
+// makeDisc puts the image of a disc into a folder. The bootloaders have to be in that of the server.
+func makeDisc(given, into string) error {
+	image, err := rig()
+	if err != nil {
+		return err
+	}
+	scripts, err := filepath.Abs("rig")
+	if err != nil {
+		return err
+	}
+	return inProject(nil, "docker", "run", "--rm", "--network", "none",
+		"-v", given+":/given:ro", "-v", scripts+":/rig:ro", "-v", into+":/out", image, "bash", "/rig/disc.sh")
+}
+
 // start has the machine started, and returns what there was to see.
 func (b boot) start(t *testing.T) *seen {
 	t.Helper()
@@ -237,7 +321,7 @@ func (b boot) start(t *testing.T) *seen {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := forRig()
+	programs, err := forRig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,9 +336,9 @@ func (b boot) start(t *testing.T) *seen {
 
 	see := &seen{boot: b, dir: folder(t)}
 	run := exec.Command("docker", "run", "--rm", "--network", "none", "--privileged",
-		"-v", server+":/netboot:ro", "-v", given+":/given:ro", "-v", scripts+":/rig:ro", "-v", see.dir+":/out",
+		"-v", programs+"/netboot:/netboot:ro", "-v", programs+"/card:/card:ro", "-v", given+":/given:ro", "-v", scripts+":/rig:ro", "-v", see.dir+":/out",
 		"-e", "NET="+b.net, "-e", "MAC="+b.mac, "-e", "MODE="+b.mode, "-e", "OTHER="+yes(b.other), "-e", "ROUTER="+yes(b.router),
-		"-e", "FIRMWARE="+map[bool]string{true: "bios", false: "uefi"}[b.bios], "-e", "UNTIL="+b.until, "-e", "WITHIN="+strconv.Itoa(600),
+		"-e", "FIRMWARE="+cmp.Or(b.firmware, "uefi"), "-e", "UNTIL="+b.until, "-e", "WITHIN="+strconv.Itoa(600),
 		image, "bash", "/rig/rig.sh")
 	if said, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, said)
@@ -291,6 +375,16 @@ func (s *seen) read(t *testing.T, name string) string {
 	return colours.ReplaceAllString(string(raw), "")
 }
 
+// said is that something was on the screen of the machine. That of a BIOS goes on in the next line
+// after 80 letters.
+func (s *seen) said(t *testing.T, about, want string) {
+	t.Helper()
+	console := s.read(t, "console.txt")
+	if !strings.Contains(strings.NewReplacer("\r", "", "\n", "").Replace(console), want) {
+		t.Errorf("%s: %q is not in\n%s", about, want, last(40, console))
+	}
+}
+
 func (s *seen) server(t *testing.T) *server {
 	t.Helper()
 	if s.again == nil {
@@ -303,17 +397,26 @@ func (s *seen) server(t *testing.T) *server {
 }
 
 // loaded is the way of a machine that knows nothing: its firmware asks the network, loads iPXE,
-// and that asks again and loads the script.
+// and that asks again and loads the script. One that has iPXE already loads nothing before that.
 func (s *seen) loaded(t *testing.T) {
 	t.Helper()
-	console := s.read(t, "console.txt")
-	has(t, "what its firmware was told to load", console, "NBP filename is ipxe/snponly.efi")
+	switch s.firmware {
+	case "ipxe":
+		if packets := s.read(t, "packets.txt"); strings.Contains(packets, "RRQ") {
+			t.Errorf("it was told to load something first:\n%s", last(40, packets))
+		}
+	case "bios":
+		s.said(t, "what its card was told to load", "Filename: ipxe/undionly.kpxe")
+	case "uefi32":
+		s.said(t, "what its firmware was told to load", "NBP filename is ipxe/snponly-i386.efi")
+	default:
+		s.said(t, "what its firmware was told to load", "NBP filename is ipxe/snponly.efi")
+	}
 	server := s.net + ".2"
 	if s.router {
 		server = lan + ".2"
 	}
-	has(t, "what iPXE was told to load", console, "Filename: http://"+server+":8080/boot.ipxe?mac="+s.mac)
-	has(t, "the kernel", console, "Linux version")
+	s.said(t, "what iPXE was told to load", "Filename: http://"+server+":8080/boot.ipxe?mac="+s.mac)
 }
 
 // installs has the server know that the machine is at it.
@@ -364,9 +467,12 @@ func (s *seen) listed(t *testing.T) {
 	}
 }
 
-// leftAlone is that nothing was started on it.
-func (s *seen) leftAlone(t *testing.T) {
+// goesOn is that a machine is told why nothing is started on it from here, and that its firmware
+// starts what is on its disk after that.
+func (s *seen) goesOn(t *testing.T, why string) {
 	t.Helper()
+	s.said(t, "why", why)
+	s.said(t, "its disk", ownDisk)
 	if console := s.read(t, "console.txt"); strings.Contains(console, "Linux version") {
 		t.Errorf("something was started on it:\n%s", last(40, console))
 	}

@@ -17,16 +17,18 @@
 #
 #   NET       the first three numbers of the network that the machine is on
 #   MAC       the address of its card
-#   FIRMWARE  uefi, which knows nothing and loads a bootloader over TFTP, or bios, where the card
-#             itself has iPXE on it
+#   FIRMWARE  uefi, uefi32 or bios, which know nothing and load a bootloader over TFTP, or ipxe,
+#             which is a BIOS too, but the network card has iPXE on it
 #   MODE      what Netboot does about DHCP: proxy or server
 #   OTHER     yes when there is the other DHCP server
 #   ROUTER    yes when the machine is behind one
 #   UNTIL     what has to appear on the console of the machine or in the log of the server
 #   WITHIN    in how many seconds
 #
-# The server is /netboot, and /given what it has on its disk. What was seen goes to /out.
+# The server is /netboot, and /given what it has on its disk. /card is card/main.go. What was seen
+# goes to /out.
 set -eu
+. /rig/starts.sh
 
 LAN=$NET
 ON=lan
@@ -89,17 +91,38 @@ NETBOOT=$(pidof netboot)
 
 ACCELERATED=tcg
 [ -e /dev/kvm ] && [ "$(uname -m)" = x86_64 ] && ACCELERATED=kvm
-if [ "$FIRMWARE" = uefi ]; then
-  # Without the iPXE that QEMU puts on the card, it is the firmware that asks the network.
-  cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/store
-  MACHINE=(-machine q35 -device "virtio-net-pci,netdev=net0,mac=$MAC,bootindex=1,romfile="
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/store)
-else
-  MACHINE=(-machine pc -device "virtio-net-pci,netdev=net0,mac=$MAC,bootindex=1")
-fi
+case "$FIRMWARE" in
+  uefi*)
+    CODE=OVMF_CODE_4M.fd
+    MACHINE=(-machine q35)
+    if [ "$FIRMWARE" = uefi32 ]; then
+      # There is only one that could do Secure Boot, which has to be able to lock its flash.
+      CODE=OVMF32_CODE_4M.secboot.fd
+      MACHINE=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on)
+    fi
+    cp "/usr/share/OVMF/OVMF${FIRMWARE#uefi}_VARS_4M.fd" /tmp/store
+    for_uefi /tmp/disk "This is its own disk."
+    # Without the iPXE that QEMU puts on the card, it is the firmware that asks the network.
+    MACHINE+=(-device "virtio-net-pci,netdev=net0,mac=$MAC,bootindex=1,romfile="
+      -drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/$CODE" -drive if=pflash,format=raw,file=/tmp/store)
+    ;;
+  bios)
+    # What the machine sends goes through the last of the filters first.
+    /card /tmp/says /tmp/passes &
+    for_bios /tmp/disk "This is its own disk."
+    MACHINE=(-machine pc,graphics=off -device "e1000,netdev=net0,mac=$MAC,bootindex=1"
+      -chardev socket,id=says,path=/tmp/says,server=on,wait=on -chardev socket,id=passes,path=/tmp/passes,server=on,wait=on
+      -object filter-redirector,id=in,netdev=net0,queue=rx,indev=passes -object filter-redirector,id=out,netdev=net0,queue=rx,outdev=says)
+    ;;
+  ipxe)
+    for_bios /tmp/disk "This is its own disk."
+    MACHINE=(-machine pc,graphics=off -device "virtio-net-pci,netdev=net0,mac=$MAC,bootindex=1")
+    ;;
+esac
 touch /out/console.txt
 qemu-system-x86_64 -accel "$ACCELERATED" -m 1024 -display none -no-reboot -serial file:/out/console.txt \
-  -netdev tap,id=net0,ifname=machine,script=no,downscript=no "${MACHINE[@]}" > /out/qemu.txt 2>&1 &
+  -netdev tap,id=net0,ifname=machine,script=no,downscript=no "${MACHINE[@]}" \
+  -drive if=none,id=own,format=raw,file=/tmp/disk -device ide-hd,drive=own,bootindex=2 > /out/qemu.txt 2>&1 &
 QEMU=$!
 
 for _ in $(seq "$WITHIN"); do

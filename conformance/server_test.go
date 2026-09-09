@@ -56,18 +56,19 @@ var program = sync.OnceValues(func() (string, error) {
 		return filepath.Abs(given)
 	}
 	file := filepath.Join(scratch, "netboot")
-	return file, build(file, runtime.GOOS, runtime.GOARCH)
+	return file, build(file, runtime.GOOS, runtime.GOARCH, ".")
 })
 
 // forWindows is what Windows PE is given, which goes into the server when that is compiled.
 var forWindows = sync.OnceValue(func() error { return inProject(nil, "make", "winpe") })
 
-// build compiles the server for a sort of computer.
-func build(file, system, arch string) error {
+// build compiles a program for a sort of computer. The one at the top of the project is the server.
+func build(file, system, arch, folder string) error {
 	if err := forWindows(); err != nil {
 		return err
 	}
-	return inProject([]string{"CGO_ENABLED=0", "GOOS=" + system, "GOARCH=" + arch}, "go", "build", "-trimpath", "-o", file, ".")
+	return inProject([]string{"CGO_ENABLED=0", "GOOS=" + system, "GOARCH=" + arch},
+		"go", "build", "-tags", "conformance", "-trimpath", "-o", file, folder)
 }
 
 func inProject(env []string, name string, args ...string) error {
