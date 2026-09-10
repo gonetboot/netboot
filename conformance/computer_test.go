@@ -42,23 +42,15 @@ type computer struct {
 	// with a BIOS has neither.
 	code, store string
 	loader      string // the iPXE that it is started with
+	fetches     bool   // that, from the network, as real firmware does
 	console     string // its serial port, as Linux calls it
 }
 
 // computerOf is one of an architecture. Its processor is the one of this computer, when it is
 // the same, and otherwise software, which takes ten times as long.
 func computerOf(arch string) (computer, error) {
-	c := computer{arch: arch, program: "qemu-system-" + arch, loader: "ipxe.efi", console: "ttyS0", args: []string{"-M", "q35"}}
-	ofPC := "/usr/share/OVMF"
-	if arch == "x86_64" && !there(ofPC) {
-		var err error
-		if ofPC, err = outOfRig(); err != nil {
-			return c, err
-		}
-	}
-	c.code, c.store = filepath.Join(ofPC, "OVMF_CODE_4M.fd"), filepath.Join(ofPC, "OVMF_VARS_4M.fd")
 	if arch == "aarch64" {
-		c.loader, c.console, c.args = "ipxe-arm64.efi", "ttyAMA0", []string{"-M", "virt"}
+		c := computer{arch: arch, program: "qemu-system-aarch64", args: []string{"-M", "virt"}, loader: "ipxe-arm64.efi", console: "ttyAMA0"}
 		c.code, c.store = "/usr/share/AAVMF/AAVMF_CODE.fd", "/usr/share/AAVMF/AAVMF_VARS.fd"
 		if file, err := exec.LookPath(c.program); err == nil && runtime.GOOS == "darwin" {
 			beside := filepath.Join(filepath.Dir(file), "../share/qemu")
@@ -67,7 +59,26 @@ func computerOf(arch string) (computer, error) {
 				c.store = filepath.Join(beside, "edk2-arm-vars.fd") // as QEMU called it before 11.2
 			}
 		}
+		return c, nil
 	}
+
+	c := computer{arch: pcOf(arch), program: "qemu-system-" + pcOf(arch), args: []string{"-M", "q35"}, loader: "ipxe.efi", console: "ttyS0"}
+	code, store := "OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd"
+	if arch == "i386" {
+		// The only UEFI of 32 bits is one that could do Secure Boot, which has to be able to lock its
+		// flash. The iPXE for it works with the firmware's driver, and only for who fetched it that way.
+		code, store = "OVMF32_CODE_4M.secboot.fd", "OVMF32_VARS_4M.fd"
+		c.args = []string{"-M", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on"}
+		c.loader, c.fetches = "snponly-i386.efi", true
+	}
+	dir := "/usr/share/OVMF"
+	if !there(filepath.Join(dir, code)) {
+		var err error
+		if dir, err = outOfRig(); err != nil {
+			return c, err
+		}
+	}
+	c.code, c.store = filepath.Join(dir, code), filepath.Join(dir, store)
 	return c, nil
 }
 
@@ -84,6 +95,9 @@ var outOfRig = sync.OnceValues(func() (string, error) {
 	}
 	return dir, inProject(nil, "docker", "run", "--rm", "--network", "none", "-v", dir+":/out", image, "cp", "-rL", "/usr/share/OVMF/.", "/out")
 })
+
+// pcOf is what has the processor for an architecture. One of 64 bits runs what is for 32 as well.
+func pcOf(arch string) string { return strings.Replace(arch, "i386", "x86_64", 1) }
 
 // thisArch is the architecture of this computer, as Linux calls it.
 func thisArch() string {
@@ -120,12 +134,12 @@ type disk struct {
 	size int
 }
 
-// attached is how QEMU is told of it, each with a controller of its own. The boot order is only
-// for a BIOS, which has to be told that a disk comes after the network.
-func (d disk) attached(i int, file string, bios bool) []string {
+// attached is how QEMU is told of it, each with a controller of its own. The place in the boot
+// order is only for firmware that starts from the network by itself, and otherwise 0.
+func (d disk) attached(i int, file string, place int) []string {
 	id, order := fmt.Sprintf("disk%d", i), ""
-	if bios {
-		order = fmt.Sprintf(",bootindex=%d", i+2)
+	if place > 0 {
+		order = fmt.Sprintf(",bootindex=%d", place)
 	}
 	args := []string{"-drive", "if=none,format=qcow2,id=" + id + ",file=" + file}
 	switch d.bus {
@@ -172,7 +186,9 @@ type hardware struct {
 	quiet   bool   // nobody has IPv6 on that network, or announces a router
 	memory  int    // in megabytes
 	disks   []disk
-	cutOff  bool // there is nothing on its network but the server, and no way to anywhere else
+	first   int    // the disk that comes first in the setup of a BIOS, which starts from no other
+	cutOff  bool   // there is nothing on its network but the server, and no way to anywhere else
+	was     string // the folder of the machine that it has been so far, whose disks it has
 }
 
 // here is where a machine finds the server on its network. Where that leads nowhere, QEMU has
@@ -189,7 +205,10 @@ func (h hardware) here() string {
 // are about.
 func newVM(t *testing.T, s *server, h hardware) *vm {
 	t.Helper()
-	m := &vm{dir: folder(t), account: "root", patient: 5 * time.Minute}
+	m := &vm{dir: h.was, account: "root", patient: 5 * time.Minute}
+	if h.was == "" {
+		m.dir = folder(t)
+	}
 	if !virtual(h.arch) {
 		m.patient *= 6
 	}
@@ -204,8 +223,13 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 		h.card = "virtio-net-pci"
 	}
 
-	network := "user,id=net0,dhcpstart=" + h.address + ",hostfwd=tcp:127.0.0.1:" + m.port + "-" + h.address + ":22" +
-		",bootfile=http://" + h.here() + ":" + s.port + "/boot.ipxe"
+	network := "user,id=net0,dhcpstart=" + h.address + ",hostfwd=tcp:127.0.0.1:" + m.port + "-" + h.address + ":22"
+	script, fetches := "http://"+h.here()+":"+s.port+"/boot.ipxe", h.fetches && !h.bios
+	if fetches {
+		network += ",tftp=" + m.dir + ",bootfile=" + h.loader
+	} else {
+		network += ",bootfile=" + script
+	}
 	if h.second != "" {
 		// Its slot is before that of the card it boots over, so every system finds it first.
 		other := "user,id=net1,net=10.30.0.0/24,ipv6-net=fd00:30::/64,ipv6-host=fd00:30::2"
@@ -229,17 +253,33 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 			t.Fatal(err)
 		}
 		m.args = append(m.args,
-			"-drive", "if=pflash,format=raw,readonly=on,file="+h.code, "-drive", "if=pflash,format=raw,file="+m.file("firmware"),
-			"-device", h.card+",netdev=net0,mac="+h.mac+",romfile=", "-kernel", m.file(h.loader))
+			"-drive", "if=pflash,format=raw,readonly=on,file="+h.code, "-drive", "if=pflash,format=raw,file="+m.file("firmware"))
+		if fetches {
+			// QEMU's own network would send iPXE to itself, so this is beside it, where it looks first.
+			if err := os.WriteFile(m.file("autoexec.ipxe"), []byte("#!ipxe\ndhcp\nchain "+script+"?mac=${netX/mac}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m.args = append(m.args, "-device", h.card+",netdev=net0,mac="+h.mac+",romfile=,bootindex=1")
+		} else {
+			m.args = append(m.args, "-device", h.card+",netdev=net0,mac="+h.mac+",romfile=", "-kernel", m.file(h.loader))
+		}
 	}
 	m.args = append([]string{h.program}, m.args...)
 	for i, d := range h.disks {
 		file := m.file(fmt.Sprintf("disk%d", i))
-		if said, err := exec.Command("qemu-img", "create", "-q", "-f", "qcow2", file, fmt.Sprintf("%dG", d.size)).CombinedOutput(); err != nil {
-			t.Fatalf("qemu-img: %v: %s", err, said)
+		if h.was == "" {
+			if said, err := exec.Command("qemu-img", "create", "-q", "-f", "qcow2", file, fmt.Sprintf("%dG", d.size)).CombinedOutput(); err != nil {
+				t.Fatalf("qemu-img: %v: %s", err, said)
+			}
 		}
 		m.disks = append(m.disks, file)
-		m.args = append(m.args, d.attached(i, file, h.bios)...)
+		place := 0
+		if h.bios || fetches { // which try the network, then the first disk, and then the others
+			if place = i + 3; i == h.first {
+				place = 2
+			}
+		}
+		m.args = append(m.args, d.attached(i, file, place)...)
 	}
 	t.Cleanup(m.off)
 	return m

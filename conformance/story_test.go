@@ -34,6 +34,7 @@ type installing struct {
 
 	server  *server
 	vm      *vm
+	made    hardware // what that is made from
 	name    string
 	id      uint64
 	told    map[string]string // the variables of the machine
@@ -49,6 +50,15 @@ type lasting struct{ address, prefix, gateway string }
 // shell, to a script of Windows, or to a file that a key is written into.
 const oddKeys = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAHd6aILgH5Zv0v5zn23dhg5GVBvLQJNtDahrwTbhmF Alice's & Bob's <100%> $HOME \n` + "`id`" + `
 from="10.0.0.0/8",command="/bin/echo 'no' \"$HOME\"" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAHd6aILgH5Zv0v5zn23dhg5GVBvLQJNtDahrwTbhmF backup`
+
+// make puts the machine together.
+func (on *installing) make(t *testing.T, h hardware) {
+	t.Helper()
+	on.vm, on.made, on.bios = newVM(t, on.server, h), h, h.bios
+	if on.isWindows() {
+		on.vm.account = "Administrator"
+	}
+}
 
 // add puts it into the inventory, and has it install.
 func (on *installing) add(t *testing.T, h hardware, entry uint64) {
@@ -142,7 +152,14 @@ func (on *installing) goes(t *testing.T) {
 
 	if on.again {
 		on.goAhead(t)
-		_, _ = on.vm.tell("reboot", "")
+		if on.other {
+			on.vm.off()
+			on.made.bios, on.made.was = !on.made.bios, on.vm.dir
+			on.make(t, on.made)
+			on.vm.on(t)
+		} else {
+			_, _ = on.vm.tell("reboot", "")
+		}
 		on.until(t, "installed")
 		if after := on.look(t); slices.Equal(before["id"], after["id"]) {
 			t.Error("it was installed again, and is still the system that was there before")

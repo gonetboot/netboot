@@ -27,6 +27,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/gonetboot/netboot/services/catalogue"
 )
 
 // release is an operating system that is installed here.
@@ -46,6 +48,7 @@ var (
 	rocky8   = release{"rocky", "8", "Rocky Linux 8", 4096, 30 * time.Minute}
 	rocky9   = release{"rocky", "9", "Rocky Linux 9", 4096, 30 * time.Minute}
 	rocky10  = release{"rocky", "10", "Rocky Linux 10", 4096, 30 * time.Minute}
+	alma8    = release{"almalinux", "8", "AlmaLinux 8", 4096, 30 * time.Minute}
 	alma9    = release{"almalinux", "9", "AlmaLinux 9", 4096, 30 * time.Minute}
 	alma10   = release{"almalinux", "10", "AlmaLinux 10", 4096, 30 * time.Minute}
 	stream9  = release{"centos-stream", "9", "CentOS Stream 9", 4096, 30 * time.Minute}
@@ -59,10 +62,15 @@ var (
 	alpine23 = release{"alpine", "3.23", "Alpine Linux v3.23", 2048, 20 * time.Minute}
 	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
 	arch     = release{"arch", "rolling", "Arch Linux", 4096, 20 * time.Minute}
+	rhel8    = release{"rhel", "8", "Red Hat Enterprise Linux 8", 4096, 30 * time.Minute}
+	rhel9    = release{"rhel", "9", "Red Hat Enterprise Linux 9", 4096, 30 * time.Minute}
+	rhel10   = release{"rhel", "10", "Red Hat Enterprise Linux 10", 4096, 30 * time.Minute}
 
 	server2019 = release{"windows-server", "2019", "Windows Server 2019", 6144, 2 * time.Hour}
 	server2022 = release{"windows-server", "2022", "Windows Server 2022", 6144, 2 * time.Hour}
 	server2025 = release{"windows-server", "2025", "Windows Server 2025", 6144, 2 * time.Hour}
+	windows10  = release{"windows", "10", "Windows 10", 6144, 2 * time.Hour}
+	windows11  = release{"windows", "11", "Windows 11", 6144, 2 * time.Hour}
 )
 
 func (r release) isWindows() bool { return strings.HasPrefix(r.system, "windows") }
@@ -73,6 +81,7 @@ type install struct {
 
 	arch string // of the system, where only that will do
 	bios bool
+	both bool // there is another like it that has a BIOS, called the same with "-bios" behind it
 	// image is how the name of an image begins that the system is taken out of, instead of being
 	// fetched from who makes it. Such a machine is on a network that leads nowhere, so that it is
 	// seen when anything is not in the image.
@@ -93,6 +102,7 @@ type install struct {
 	fixed bool // it has its address for good, and not from DHCP
 	two   bool // it has a second card, with addresses for good on a network that leads out as well
 	again bool // it is installed once more, over what is there
+	other bool // and has the other firmware for that, as a machine that is switched to UEFI one day
 
 	// Its answer file is the one that its system comes with, unless a new one is begun on the page
 	// with some choices. That is of a format of its own where the system comes with none.
@@ -112,15 +122,17 @@ type placed struct {
 // question is something that an installed machine is asked, and what has to be in its answer.
 type question struct{ about, command, want string }
 
-// installs are all there are, by name. A system is here on every bus, with and without a fixed
-// address, but not in every combination of them.
-var installs = map[string]install{
-	"debian-11":        {release: debian11},
+// installs are all there are, by name. A release is here with a BIOS and with UEFI, which
+// TestFirmwares sees to. A system is on every bus, with and without a fixed address, but not in
+// every combination of them.
+var installs = withBIOS(map[string]install{
+	"debian-11":        {release: debian11, both: true},
 	"debian-11-image":  {release: debian11, image: "debian-11"},
-	"debian-12":        {release: debian12},
+	"debian-12":        {release: debian12, both: true},
 	"debian-12-image":  {release: debian12, image: "debian-12"},
-	"debian-12-i386":   {release: debian12, arch: "i386", bios: true, asked: []question{{"architecture", "dpkg --print-architecture", "i386"}}},
-	"debian-13":        {release: debian13},
+	"debian-11-i386":   {release: debian11, arch: "i386", asked: for32Bits, both: true},
+	"debian-12-i386":   {release: debian12, arch: "i386", asked: for32Bits, both: true},
+	"debian-13":        {release: debian13, onto: "/dev/sda", both: true},
 	"debian-13-fixed":  {release: debian13, fixed: true},
 	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}, {"usb", 16}}, onto: "/dev/nvme0n1p", again: true},
 	"debian-13-virtio": {release: debian13, disks: []disk{{"virtio", 16}}, onto: "/dev/vda"},
@@ -130,15 +142,15 @@ var installs = map[string]install{
 		release: debian13, disks: []disk{{"nvme", 16}, {"scsi", 24}}, onto: "/dev/nvme0n1p",
 		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
 	},
-	"debian-13-bios":            {release: debian13, arch: "x86_64", bios: true, onto: "/dev/sda"},
+	"debian-13-switched":        {release: debian13, arch: "x86_64", bios: true, again: true, other: true},
 	"debian-13-bios-large":      {release: debian13, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"debian-13-two-cards":       {release: debian13, two: true},
 	"debian-13-two-cards-fixed": {release: debian13, two: true, fixed: true},
-	"debian-13-image":           {release: debian13, image: "debian-13"},
+	"debian-13-image":           {release: debian13, image: "debian-13", both: true},
 	"debian-13-image-fixed":     {release: debian13, image: "debian-13", fixed: true},
 	"debian-13-new-file":        {release: debian13, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
 	"debian-13-directives": {
-		release: debian13, onto: "/dev/mapper/", zone: "Europe/London", fixed: true, with: map[string]string{"user_password_crypted": someHash, "packages": "tmux"},
+		release: debian13, both: true, onto: "/dev/mapper/", zone: "Europe/London", fixed: true, with: map[string]string{"user_password_crypted": someHash, "packages": "tmux"},
 		placed: []placed{
 			{"locale", map[string]string{"locale": "en_GB.UTF-8"}},
 			{"keymap", map[string]string{"keymap": "gb"}},
@@ -171,10 +183,11 @@ var installs = map[string]install{
 	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
 	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
 	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+	"ubuntu-24.04-switched":        {release: ubuntu24, arch: "x86_64", bios: true, again: true, other: true},
 	"ubuntu-24.04-two-cards":       {release: ubuntu24, two: true},
-	"ubuntu-26.04":                 {release: ubuntu26},
+	"ubuntu-26.04":                 {release: ubuntu26, both: true},
 	"ubuntu-26.04-two-cards-fixed": {release: ubuntu26, two: true, fixed: true},
-	"ubuntu-24.04-image":           {release: ubuntu24, image: "ubuntu-24.04"},
+	"ubuntu-24.04-image":           {release: ubuntu24, image: "ubuntu-24.04", both: true},
 	"ubuntu-24.04-image-fixed":     {release: ubuntu24, image: "ubuntu-24.04", fixed: true},
 	"ubuntu-24.04-directives": {
 		release: ubuntu24, zone: "Europe/London",
@@ -194,7 +207,7 @@ var installs = map[string]install{
 		},
 	},
 	"ubuntu-24.04-account": {
-		release: ubuntu24, onto: "/dev/mapper/", with: map[string]string{"packages": "tmux"},
+		release: ubuntu24, both: true, onto: "/dev/mapper/", with: map[string]string{"packages": "tmux"},
 		placed: []placed{
 			{"source", map[string]string{"id": "ubuntu-server-minimal"}},
 			{"kernel", map[string]string{"flavor": "hwe"}},
@@ -220,7 +233,7 @@ var installs = map[string]install{
 	},
 
 	// Its kernel for Arm has pages of 64 KB, and Apple's processors have none of those.
-	"rocky-8":       {release: rocky8, arch: "x86_64"},
+	"rocky-8":       {release: rocky8, arch: "x86_64", both: true},
 	"rocky-9":       {release: rocky9},
 	"rocky-9-fixed": {release: rocky9, fixed: true},
 	"rocky-9-nvme":  {release: rocky9, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
@@ -229,15 +242,16 @@ var installs = map[string]install{
 		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
 	},
 	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"rocky-9-image":            {release: rocky9, image: "Rocky-9"},
+	"rocky-9-switched":         {release: rocky9, arch: "x86_64", bios: true, again: true, other: true},
+	"rocky-9-image":            {release: rocky9, image: "Rocky-9", both: true},
 	"rocky-9-image-fixed":      {release: rocky9, image: "Rocky-9", fixed: true},
 	"rocky-9-two-cards":        {release: rocky9, two: true},
-	"rocky-10":                 {release: rocky10},
+	"rocky-10":                 {release: rocky10, both: true},
 	"rocky-10-two-cards-fixed": {release: rocky10, two: true, fixed: true},
 	"rocky-10-image":           {release: rocky10, image: "Rocky-10*-dvd"}, // which is how Red Hat's own is arranged
 	"rocky-9-new-file":         {release: rocky9, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
 	"rocky-9-layout": {
-		release: rocky9, with: map[string]string{"packages": "tmux"},
+		release: rocky9, both: true, with: map[string]string{"packages": "tmux"},
 		placed: []placed{
 			{"extra-repo", nil},
 			{"network-dhcp", nil},
@@ -257,8 +271,8 @@ var installs = map[string]install{
 		},
 	},
 	"rocky-10-directives": {
-		release: rocky10, zone: "Europe/London", fixed: true, disks: []disk{{"scsi", 24}, {"nvme", 16}}, onto: "/dev/mapper/", chosen: 1,
-		with: map[string]string{"user_password_crypted": someHash, "disk_type": "nvme"},
+		release: rocky10, both: true, zone: "Europe/London", fixed: true, disks: []disk{{"scsi", 24}, {"virtio", 16}}, onto: "/dev/mapper/", chosen: 1,
+		with: map[string]string{"user_password_crypted": someHash, "disk_type": "virtio"}, // QEMU's BIOS does not see each NVMe
 		placed: []placed{
 			{"url", nil},
 			{"lang", map[string]string{"lang": "en_GB.UTF-8"}},
@@ -282,24 +296,29 @@ var installs = map[string]install{
 			{"keyboard", "cat /etc/vconsole.conf", "gb"},
 			{"guard", "getenforce", "Permissive"},
 			{"firewall", "firewall-cmd --list-services", "http https"},
-			{"disk", "lsblk -no PKNAME,NAME", "nvme0n1"},
+			{"disk", "pvs --noheadings -o pv_name", "/dev/vda"},
 		}, accountOf("admin", "wheel")...),
 	},
-	"almalinux-9":      {release: alma9},
-	"almalinux-10":     {release: alma10},
-	"centos-stream-9":  {release: stream9},
-	"centos-stream-10": {release: stream10},
-	"fedora-44":        {release: fedora44},
-	"fedora-45":        {release: fedora45},
+	"almalinux-8":      {release: alma8, arch: "x86_64", both: true},
+	"almalinux-9":      {release: alma9, both: true},
+	"almalinux-10":     {release: alma10, both: true},
+	"centos-stream-9":  {release: stream9, both: true},
+	"centos-stream-10": {release: stream10, both: true},
+	"fedora-44":        {release: fedora44, both: true},
+	"fedora-45":        {release: fedora45, both: true},
 	"fedora-45-image":  {release: fedora45, image: "Fedora-Server-dvd"},
+	"rhel-8-image":     {release: rhel8, arch: "x86_64", image: "rhel-8*-dvd", both: true},
+	"rhel-9-image":     {release: rhel9, image: "rhel-9*-dvd", both: true},
+	"rhel-10-image":    {release: rhel10, image: "rhel-10*-dvd", both: true},
 
-	"opensuse-16.0":                 {release: leap160},
+	"opensuse-16.0":                 {release: leap160, both: true},
 	"opensuse-16.0-fixed":           {release: leap160, fixed: true},
 	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
 	"opensuse-16.1-two-cards":       {release: leap161, two: true},
 	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
 	"opensuse-16.1-image":           {release: leap161, image: "agama-installer", online: true},
 	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+	"opensuse-16.1-switched":        {release: leap161, arch: "x86_64", bios: true, again: true, other: true},
 	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
 	// answer file, and gets one that is made on the page.
 	"opensuse-15.6-new-file": {
@@ -328,15 +347,15 @@ var installs = map[string]install{
 		),
 	},
 
-	"alpine-3.22":                 {release: alpine22},
-	"alpine-3.23":                 {release: alpine23},
-	"alpine-3.24":                 {release: alpine24},
+	"alpine-3.22":                 {release: alpine22, both: true},
+	"alpine-3.23":                 {release: alpine23, both: true},
+	"alpine-3.24":                 {release: alpine24, both: true},
 	"alpine-3.24-fixed":           {release: alpine24, fixed: true},
 	"alpine-3.24-nvme":            {release: alpine24, disks: []disk{{"nvme", 16}}},
 	"alpine-3.24-two-cards":       {release: alpine24, two: true},
 	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
 	"alpine-3.24-image":           {release: alpine24, image: "alpine-*-3.24", online: true},
-	"alpine-3.24-bios":            {release: alpine24, arch: "x86_64", bios: true},
+	"alpine-3.24-switched":        {release: alpine24, arch: "x86_64", bios: true, again: true, other: true},
 	"alpine-3.24-bios-large":      {release: alpine24, arch: "x86_64", bios: true, disks: large, asked: usesAllOfIt},
 
 	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda"},
@@ -345,6 +364,7 @@ var installs = map[string]install{
 	"arch-two-cards": {release: arch, arch: "x86_64", two: true},
 	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
 	"arch-bios":      {release: arch, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
+	"arch-switched":  {release: arch, arch: "x86_64", bios: true, again: true, other: true},
 
 	// These two have no SSH in them, and get it from Microsoft.
 	"windows-server-2019": {
@@ -377,8 +397,12 @@ var installs = map[string]install{
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
 		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
 	},
+	// No Windows starts by a BIOS from the kind of partition table that goes beyond 2 TB.
 	"windows-server-2025-bios": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 64}}, bios: true,
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 3 << 10}}, bios: true,
+	},
+	"windows-server-2025-switched": {
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 64}}, bios: true, again: true, other: true,
 	},
 	// One with a desktop has a first start of its own to get through.
 	"windows-server-2025-desktop": {
@@ -389,10 +413,24 @@ var installs = map[string]install{
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 40}, {"nvme", 64}},
 		tell: map[string]string{"disk_type": "nvme"}, chosen: 1,
 	},
+	// Of these two nobody has had an image here yet.
+	"windows-10": {release: windows10, arch: "x86_64", image: "Windows-10", online: true, disks: []disk{{"sata", 64}}, both: true},
+	"windows-11": {release: windows11, arch: "x86_64", image: "Windows-11", online: true, disks: []disk{{"sata", 64}}, both: true},
 	"windows-server-2025-directives": {
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
 		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
 	},
+})
+
+// withBIOS adds those that are tried with a BIOS too. Nothing but a PC has one.
+func withBIOS(all map[string]install) map[string]install {
+	for name, c := range maps.Clone(all) {
+		if c.both {
+			c.arch, c.bios = cmp.Or(c.arch, "x86_64"), true
+			all[name+"-bios"] = c
+		}
+	}
+	return all
 }
 
 // someHash is that of a password, for an account that a file makes.
@@ -417,6 +455,8 @@ var (
 	}
 )
 
+var for32Bits = []question{{"architecture", "dpkg --print-architecture", "i386"}}
+
 var onExt4WithSwap = []question{
 	{"filesystem", "findmnt -no FSTYPE /", "ext4"},
 	{"swap", "cat /proc/swaps", "partition"},
@@ -439,6 +479,40 @@ func TestInstall(t *testing.T) {
 	names := slices.Sorted(maps.Keys(installs))
 	for i, name := range names {
 		t.Run(name, func(t *testing.T) { installs[name].run(t, name, i+20) })
+	}
+}
+
+// TestFirmwares is that every release of the catalogue is installed on a PC with a BIOS and on one
+// with UEFI. That one of them works says nothing of the other: each starts a system in its own way,
+// from a place that only its own layout of the disk has.
+func TestFirmwares(t *testing.T) {
+	all, err := catalogue.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type tried struct {
+		system, version, arch string
+		bios                  bool
+	}
+	some := map[tried]bool{}
+	for _, c := range installs {
+		// The catalogue has no answer file for the openSUSE before Agama, so that is one of their own.
+		system := strings.Replace(c.system, "leap-autoyast", "opensuse", 1)
+		some[tried{system, c.version, cmp.Or(c.arch, "x86_64"), c.bios}] = true
+	}
+	for _, system := range all.Systems() {
+		for _, r := range system.Releases {
+			for _, arch := range r.Arches {
+				if system.Bootloader || !strings.HasSuffix(string(arch), "86_64") && arch != "i386" {
+					continue // The others have no BIOS.
+				}
+				for _, bios := range []bool{true, false} {
+					if !some[tried{system.ID, r.Version, string(arch), bios}] {
+						t.Errorf("%s is not installed anywhere with a BIOS: %t", catalogue.Slug(system.Name, r.Version, arch), bios)
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -522,9 +596,7 @@ func (c install) run(t *testing.T, name string, number int) {
 	if c.arch == "" {
 		c.arch = eitherArch()
 	}
-	// A PC of 64 bits is one of 32 as well, as long as it starts by its BIOS.
-	pc := strings.Replace(c.arch, "i386", "x86_64", 1)
-	if !virtual(pc) {
+	if !virtual(pcOf(c.arch)) {
 		if os.Getenv("CONFORMANCE_EMULATED") == "" {
 			t.Skip("CONFORMANCE_EMULATED=1 has it tried on this computer, which takes hours")
 		}
@@ -555,13 +627,13 @@ func (c install) run(t *testing.T, name string, number int) {
 	if c.disks == nil {
 		c.disks = []disk{{"scsi", 16}}
 	}
-	kind, err := computerOf(pc)
+	kind, err := computerOf(c.arch)
 	if err != nil {
 		t.Fatal(err)
 	}
 	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
 	h := hardware{
-		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, cutOff: c.image != "" && !c.online,
+		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, first: c.chosen, cutOff: c.image != "" && !c.online,
 		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
 	}
 	if c.isWindows() {
@@ -576,9 +648,6 @@ func (c install) run(t *testing.T, name string, number int) {
 		}
 	}
 	on.add(t, h, entry)
-	on.vm = newVM(t, s, h)
-	if c.isWindows() {
-		on.vm.account = "Administrator"
-	}
+	on.make(t, h)
 	on.goes(t)
 }
