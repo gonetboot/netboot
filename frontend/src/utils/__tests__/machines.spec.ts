@@ -100,12 +100,12 @@ describe("how a machine is doing", () => {
     const deed = { words: "Keep its own disk", does: "own_disk" };
     expect(story("ready")).toEqual({
       line: "Installs at its next boot",
-      said: "Restart it, and it installs Debian 13. Nothing happens until then.",
+      said: "Restart it from the network, and it installs Debian 13. Nothing happens until then.",
       deed,
     });
     expect(story("ready", MEMTEST)).toEqual({
       line: "Starts at its next boot",
-      said: "Restart it, and it starts Memtest86+ 7. Nothing happens until then.",
+      said: "Restart it from the network, and it starts Memtest86+ 7. Nothing happens until then.",
       deed,
     });
   });

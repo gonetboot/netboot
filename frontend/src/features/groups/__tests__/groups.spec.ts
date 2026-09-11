@@ -704,7 +704,7 @@ describe("having all machines of a group install", () => {
     expect(said()).toEqual([
       [
         "3 machines install at their next boot.",
-        "Restart the others. web02, web05, web06 and 2 more stay as they are.",
+        "Restart the others from the network. web02, web05, web06 and 2 more stay as they are.",
       ],
     ]);
   });
@@ -759,7 +759,7 @@ describe("having all machines of a group install", () => {
     page.server.answers["POST /machines/start"] = { asked: 3, not_asked: [] } satisfies Asked;
     await page.press("Start all");
     expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", expect.anything());
-    expect(said()).toEqual([["3 machines start at their next boot.", "Restart them, and it begins."]]);
+    expect(said()).toEqual([["3 machines start at their next boot.", "Restart them from the network, and it begins."]]);
   });
 
   it("can start several systems at once", async () => {
@@ -793,12 +793,18 @@ describe("having all machines of a group install", () => {
   });
 
   it.each<[Asked, [string, string]]>([
-    [{ asked: 6, not_asked: [] }, ["6 machines install at their next boot.", "Restart them, and it begins."]],
+    [
+      { asked: 6, not_asked: [] },
+      ["6 machines install at their next boot.", "Restart them from the network, and it begins."],
+    ],
     [
       { asked: 1, not_asked: [{ id: WEB03.id, name: "web03", why: "It has nothing to boot." }] },
-      ["1 machine installs at its next boot.", "Restart the others. web03 stays as it is."],
+      ["1 machine installs at its next boot.", "Restart the others from the network. web03 stays as it is."],
     ],
-    [{ asked: 1200, not_asked: [] }, ["1,200 machines install at their next boot.", "Restart them, and it begins."]],
+    [
+      { asked: 1200, not_asked: [] },
+      ["1,200 machines install at their next boot.", "Restart them from the network, and it begins."],
+    ],
     [
       { asked: 0, not_asked: [{ id: WEB03.id, name: "web03", why: "It has nothing to boot." }] },
       ["No machine was asked.", "What they are set to has changed in the meantime."],

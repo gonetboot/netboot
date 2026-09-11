@@ -54,7 +54,7 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> =
   }),
   ready: ({ system, installs }) => ({
     line: `${installs ? "Installs" : "Starts"} at its next boot`,
-    said: `Restart it, and it ${installs ? "installs" : "starts"} ${system}. Nothing happens until then.`,
+    said: `Restart it from the network, and it ${installs ? "installs" : "starts"} ${system}. Nothing happens until then.`,
     deed: { words: "Keep its own disk", does: "own_disk" },
   }),
   cannot_boot: ({ system, lacks, boot_entry_id }) => ({

@@ -144,6 +144,11 @@ The machines have to reach these ports:
 | 67 UDP | DHCP, unless that is off |
 | 4011 UDP | DHCP once more, beside your DHCP server |
 
+Have a machine try the network before its own disk. Whenever there is nothing to install, it is
+sent on to that. With UEFI most systems put themselves first when they are installed. Such a
+machine has to be started from the network once, out of the boot menu of its firmware, before it
+installs again.
+
 Secure Boot has to be off on machines with UEFI. It only starts programs that are signed, and
 the iPXE that they are sent from here is not.
 

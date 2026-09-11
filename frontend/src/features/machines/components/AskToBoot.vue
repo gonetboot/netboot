@@ -28,9 +28,11 @@ const { run, busy, error } = useAction(async () => {
   const others = props.machines.filter((one) => !meant.includes(one) || not_asked.some(({ id }) => id === one.id));
   const does = installs ? "install" : "start";
   if (asked && props.machines.length === 1) {
-    toasts.done(`${props.machines[0]!.name} ${does}s at its next boot.`, "Restart it, and it begins.");
+    toasts.done(`${props.machines[0]!.name} ${does}s at its next boot.`, "Restart it from the network, and it begins.");
   } else if (asked) {
-    const more = others.length ? `Restart the others. ${asItIs(others)}.` : "Restart them, and it begins.";
+    const more = others.length
+      ? `Restart the others from the network. ${asItIs(others)}.`
+      : "Restart them from the network, and it begins.";
     toasts.done(`${count(asked, `machine ${does}s at its`, `machines ${does} at their`)} next boot.`, more);
   } else {
     toasts.failed("No machine was asked.", "What they are set to has changed in the meantime.");
