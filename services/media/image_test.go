@@ -125,7 +125,7 @@ func TestDebianHasItsDiscComeAlong(t *testing.T) {
 	check.Equal(t, "nothing is odd about it", got.Note, "")
 	entry := h.entry(got.EntryID)
 	check.Equal(t, "what machines load", entry.Initrds, []string{"/media/debian-13-x86_64/install.amd/initrd.gz", "/media/debian-13-x86_64/disc.cpio"})
-	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}")
+	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }} rootfstype=ramfs")
 	check.Equal(t, "its answer file", entry.Template.Name, "debian-preseed")
 	check.Equal(t, "its variables", entry.Variables, texts{"mirror_host": "none", "suite": "trixie"})
 }
@@ -220,7 +220,7 @@ func TestWhatNothingIsKnownOfIsStartedWhole(t *testing.T) {
 	live := h.got(other("Our Debian", "13", h.byHand("our.iso", disc.Linux.Image(debianDVD))))
 	h.is(live, models.MediaReady, "")
 	entry = h.entry(live.EntryID)
-	check.Equal(t, "it boots as what it is", []any{entry.Method, entry.Kernel, entry.Cmdline}, []any{models.MethodLinux, "/media/our-debian-13-x86_64/install.amd/vmlinuz", ""})
+	check.Equal(t, "it boots as what it is", []any{entry.Method, entry.Kernel, entry.Cmdline}, []any{models.MethodLinux, "/media/our-debian-13-x86_64/install.amd/vmlinuz", "rootfstype=ramfs"})
 	check.Equal(t, "with its disc", entry.Initrds[1:], []string{"/media/our-debian-13-x86_64/disc.cpio"})
 	check.True(t, "with no answer file", entry.TemplateID == nil)
 }

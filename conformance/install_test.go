@@ -40,9 +40,9 @@ type release struct {
 }
 
 var (
-	debian11 = release{"debian", "11", "Debian GNU/Linux 11", 2560, 20 * time.Minute}
-	debian12 = release{"debian", "12", "Debian GNU/Linux 12", 2560, 20 * time.Minute}
-	debian13 = release{"debian", "13", "Debian GNU/Linux 13", 2560, 20 * time.Minute}
+	debian11 = release{"debian", "11", "Debian GNU/Linux 11", 2048, 20 * time.Minute}
+	debian12 = release{"debian", "12", "Debian GNU/Linux 12", 2048, 20 * time.Minute}
+	debian13 = release{"debian", "13", "Debian GNU/Linux 13", 2048, 20 * time.Minute}
 	ubuntu24 = release{"ubuntu", "24.04", "Ubuntu 24.04", 10240, 40 * time.Minute}
 	ubuntu26 = release{"ubuntu", "26.04", "Ubuntu 26.04", 10240, 40 * time.Minute}
 	rocky8   = release{"rocky", "8", "Rocky Linux 8", 4096, 30 * time.Minute}

@@ -43,6 +43,10 @@ const (
 	wholeImage = "image.iso"
 	// discInMemory is what a kernel unpacks for an installer that looks for its disc in a drive.
 	discInMemory = "disc.cpio"
+	// withoutLimit has the kernel unpack that into a filesystem that may take all of the memory.
+	// The usual one may take half of what is free at that moment, when with UEFI there are two
+	// copies of the disc already. An installer whose disc did not fit comes up, and just waits.
+	withoutLimit = "rootfstype=ramfs"
 )
 
 // result is what came of a system, once all of it is there.
@@ -280,6 +284,7 @@ func entryFor(slug string, boot catalogue.Boot, found images.System) (entry entr
 		entry = linux(slug, found.Kernel, found.Initrd, boot.Cmdline)
 		if found.WantsDisc {
 			*entry.Initrds = append(*entry.Initrds, folder+discInMemory)
+			*entry.Cmdline = strings.TrimSpace(*entry.Cmdline + " " + withoutLimit)
 		}
 	}
 	entry.Variables = &boot.Variables
