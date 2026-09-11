@@ -148,8 +148,10 @@ func freePort() (string, error) {
 	return port, err
 }
 
+// answers waits until it does. A Mac looks through a new program before it runs that, which takes a
+// while when there is much else to do.
 func (s *server) answers() error {
-	for range 300 {
+	for range 1800 {
 		if res, err := s.client.Get(s.url + "/health"); err == nil {
 			_ = res.Body.Close()
 			return nil
