@@ -132,7 +132,7 @@ jobs:
           retention-days: 7
 
   # Whether a machine boots, only a machine can say. This is all that firmware does with the
-  # server, and installs by the two installers that most have, with a BIOS and with other disks.
+  # server, and installs by the two installers that most have, each with a BIOS and with UEFI.
   # `make conformance` has the rest, for whoever has a few hours.
   machines:
     name: Real machines
@@ -154,7 +154,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: make conformance SIDE_BY_SIDE=2 RUN='TestFirmware|TestInstall/(debian-13|debian-13-nvme|debian-13-two-disks|debian-13-bios|rocky-9)$$'
+      - run: make conformance SIDE_BY_SIDE=2 RUN='TestFirmware|TestInstall/(debian-13|debian-13-bios|debian-13-nvme|debian-13-two-disks|rocky-9|rocky-9-bios)$$'
         env:
           CONFORMANCE_KEEP: ${{ runner.temp }}/machines
       - name: Keep what the machines said of a failure

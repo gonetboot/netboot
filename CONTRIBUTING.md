@@ -61,8 +61,9 @@ identity provider, and says what to fill in for them under Settings, Sign-in.
 
 `make conformance` has virtual machines boot with real firmware and install real systems
 from their real mirrors, and signs in on each of them afterwards. Nothing else can say
-that an answer file works, because an installer reads it when it is halfway through. An
-install takes minutes, so run those that your change could touch:
+that an answer file works, because an installer reads it when it is halfway through. Every
+release is installed on a PC with a BIOS and on one with UEFI, and `TestFirmwares` fails until
+a new one is. An install takes minutes, so run those that your change could touch:
 
 ```bash
 make conformance RUN=TestInstall/debian
@@ -85,12 +86,12 @@ watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.
 Some of them are installed from an image, and are left out without it. The images go into
 one folder, which `CONFORMANCE_IMAGES` names, and keep the names that they have where they
 come from: Debian's `netinst`, Ubuntu's `live-server`, the `minimal` of Rocky Linux 9, the
-`dvd` of Rocky Linux 10 and Fedora Server, openSUSE's `agama-installer`, Alpine's `standard`
-or `virt`, and the only one of Arch Linux. `TestSomethingElse` takes them too, and beside
-them Kali's `netinst` and both the `DVD` and the `NET` of openSUSE 15.6. Those of Windows
-Server are for whoever agrees to Microsoft's terms. Call them `Windows-Server-2025-x86_64.iso`,
-and the same with 2022 and 2019. The older two have no SSH in them and get it from Microsoft,
-so they are the only ones of an image whose network leads anywhere.
+`dvd` of Rocky Linux 10, Red Hat Enterprise Linux and Fedora Server, openSUSE's
+`agama-installer`, Alpine's `standard` or `virt`, and the only one of Arch Linux.
+`TestSomethingElse` takes them too, and beside them Kali's `netinst` and both the `DVD` and the
+`NET` of openSUSE 15.6. Those of Windows are for whoever agrees to Microsoft's terms. Call them
+`Windows-Server-2025-x86_64.iso`, `Windows-11-x86_64.iso` and so on. Only Windows Server 2025 has
+SSH in it, and the others get that from Microsoft.
 
 ## How the server is arranged
 

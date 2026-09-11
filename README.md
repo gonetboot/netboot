@@ -77,9 +77,11 @@ answer file, so that a machine which gets that one installs itself.
 The last three need an image from you, because Red Hat and Microsoft let nobody else fetch
 theirs. The others come from their own mirrors, or out of an image too.
 
-[Tests](CONTRIBUTING.md#real-machines) install the ones that come from a mirror, and Windows
-Server, on virtual machines. They sign in on each, and see whether it is what its answer file
-says. Red Hat Enterprise Linux and Windows 10 and 11 have not been through that yet.
+All of them install on machines with a BIOS and on those with UEFI, which is what Microsoft
+[asks for](https://learn.microsoft.com/en-us/windows/whats-new/windows-11-requirements) with
+Windows 11. [Tests](CONTRIBUTING.md#real-machines) do both on virtual machines, with the ones that
+come from a mirror and with Windows Server. They sign in on each, and see whether it is what its
+answer file says. Red Hat Enterprise Linux and Windows 10 and 11 have not been through that yet.
 
 Windows is installed by a small Windows, which has no driver for the network cards vmxnet3 and
 virtio. A virtual machine needs an e1000e for that.
@@ -161,6 +163,7 @@ each kind of firmware, and for iPXE, which is what those files are:
 | BIOS | 0 | `ipxe/undionly.kpxe` |
 | UEFI, x86_64 | 7 and 9 | `ipxe/snponly.efi` |
 | UEFI, arm64 | 11 | `ipxe/snponly-arm64.efi` |
+| UEFI, i386 | 6 | `ipxe/snponly-i386.efi` |
 
 For ISC's `dhcpd`, that is this, with the address of your Netboot:
 
@@ -174,6 +177,8 @@ if exists user-class and option user-class = "iPXE" {
   filename "ipxe/snponly-arm64.efi";
 } elsif option arch = 00:07 or option arch = 00:09 {
   filename "ipxe/snponly.efi";
+} elsif option arch = 00:06 {
+  filename "ipxe/snponly-i386.efi";
 } else {
   filename "ipxe/undionly.kpxe";
 }
