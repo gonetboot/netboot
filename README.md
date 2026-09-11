@@ -124,6 +124,10 @@ client_max_body_size 0;
 proxy_request_buffering off;
 ```
 
+Machines need an address that begins with `http://`, because the iPXE for a BIOS has no HTTPS.
+If the proxy takes nothing else, have them go past it, and enter where they reach Netboot then
+under Settings.
+
 ## How machines find it
 
 Under Settings, Network boot. A machine that boots from the network asks its DHCP server
