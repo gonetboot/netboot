@@ -128,6 +128,13 @@ func TestDebianHasItsDiscComeAlong(t *testing.T) {
 	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }} rootfstype=ramfs")
 	check.Equal(t, "its answer file", entry.Template.Name, "debian-preseed")
 	check.Equal(t, "its variables", entry.Variables, texts{"mirror_host": "none", "suite": "trixie"})
+
+	// The disc has less room beside a kernel of 32 bits.
+	small := h.got(media.Want{System: "debian", Version: "12", Arch: models.ArchI386, From: h.byHand("small.iso", disc.Linux.Image(texts{
+		".disk/info": `Debian GNU/Linux 12.15.0 "Bookworm" - Official i386 NETINST`, "install.386/vmlinuz": "a kernel", "install.386/initrd.gz": "an initrd",
+	}))})
+	h.is(small, models.MediaReady, "")
+	check.Equal(t, "what a kernel of 32 bits is told", h.entry(small.EntryID).Cmdline, entry.Cmdline+" nokaslr")
 }
 
 // A kernel that comes over the network has nothing but its initrd, and is told where the rest is.

@@ -148,6 +148,7 @@ var installs = withBIOS(map[string]install{
 	"debian-13-two-cards-fixed": {release: debian13, two: true, fixed: true},
 	"debian-13-image":           {release: debian13, image: "debian-13", both: true},
 	"debian-13-image-fixed":     {release: debian13, image: "debian-13", fixed: true},
+	"debian-12-i386-image":      {release: debian12, arch: "i386", image: "debian-12", asked: for32Bits, both: true},
 	"debian-13-new-file":        {release: debian13, begun: map[string]string{"filesystem": "ext4", "swap": "1024", "separate_boot": "false"}, asked: onExt4WithSwap},
 	"debian-13-directives": {
 		release: debian13, both: true, onto: "/dev/mapper/", zone: "Europe/London", fixed: true, with: map[string]string{"user_password_crypted": someHash, "packages": "tmux"},
@@ -579,7 +580,7 @@ func forInstalls(name string, leadsOut bool, settings ...string) (*server, error
 
 // imageOf is the image whose name begins in a way, and is for an architecture.
 func imageOf(begins, arch string) string {
-	other := map[string]string{"x86_64": "amd64", "aarch64": "arm64"}[arch]
+	other := map[string]string{"x86_64": "amd64", "aarch64": "arm64", "i386": "i386"}[arch]
 	files, _ := filepath.Glob(filepath.Join(os.Getenv("CONFORMANCE_IMAGES"), begins+"*.iso"))
 	for _, file := range files {
 		if name := filepath.Base(file); strings.Contains(name, arch) || strings.Contains(name, other) {

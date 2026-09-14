@@ -43,10 +43,6 @@ const (
 	wholeImage = "image.iso"
 	// discInMemory is what a kernel unpacks for an installer that looks for its disc in a drive.
 	discInMemory = "disc.cpio"
-	// withoutLimit has the kernel unpack that into a filesystem that may take all of the memory.
-	// The usual one may take half of what is free at that moment, when with UEFI there are two
-	// copies of the disc already. An installer whose disc did not fit comes up, and just waits.
-	withoutLimit = "rootfstype=ramfs"
 )
 
 // result is what came of a system, once all of it is there.
@@ -284,11 +280,26 @@ func entryFor(slug string, boot catalogue.Boot, found images.System) (entry entr
 		entry = linux(slug, found.Kernel, found.Initrd, boot.Cmdline)
 		if found.WantsDisc {
 			*entry.Initrds = append(*entry.Initrds, folder+discInMemory)
-			*entry.Cmdline = strings.TrimSpace(*entry.Cmdline + " " + withoutLimit)
+			*entry.Cmdline = strings.TrimSpace(*entry.Cmdline + " " + roomForDisc(found.Arch))
 		}
 	}
 	entry.Variables = &boot.Variables
 	return entry, boot.Template
+}
+
+// roomForDisc is what a kernel is told, so that a whole disc fits into memory.
+//
+// It unpacks that into a filesystem that may take half of what is free at that moment, when with
+// UEFI there are two copies of the disc already. An installer whose disc did not fit comes up, and
+// just waits. The other kind of filesystem has no limit.
+//
+// A kernel of 32 bits wants the disc in one piece, within the first GB. It would put itself
+// anywhere in there, to be hard to find, and when that is in the middle there is no such piece.
+func roomForDisc(arch models.Arch) string {
+	if arch == models.ArchI386 {
+		return "rootfstype=ramfs nokaslr"
+	}
+	return "rootfstype=ramfs"
 }
 
 // takeStart takes only the kernel and the initrd out of an image.
