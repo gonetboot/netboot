@@ -92,7 +92,8 @@ if defined UNSEEN (
 )
 {% endif %}
 
-rem UEFI is 0x2 and BIOS is 0x1. The layout is the one thing that differs.
+rem UEFI is 0x2 and BIOS is 0x1. The layout is the one thing that differs. An empty disk of more
+rem than 2 TB would become GPT by itself, which no Windows starts from with a BIOS.
 for /f "tokens=3" %%F in ('reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType') do set FIRMWARE=%%F
 
 rem A disk on SAS or SCSI is offline here and cannot be written on, in case another server has it
@@ -110,6 +111,7 @@ if "%FIRMWARE%"=="0x2" (
   >> %LAYOUT% echo assign letter=S
   >> %LAYOUT% echo create partition msr size=16
 ) else (
+  >> %LAYOUT% echo convert mbr noerr
   >> %LAYOUT% echo create partition primary size=500
   >> %LAYOUT% echo format quick fs=ntfs label=System
   >> %LAYOUT% echo active

@@ -176,7 +176,7 @@ describe("the page of a machine", () => {
     const page = await open(web02);
     expect(hero(page)).toEqual([
       "web02Next boot",
-      "Restart it, and it installs Debian 13. Nothing happens until then.",
+      "Restart it from the network, and it installs Debian 13. Nothing happens until then.",
     ]);
     expect(titles(page)).toEqual([
       "Its network",
@@ -576,7 +576,9 @@ describe("a machine that has nothing to boot", () => {
     become(page, given(DEBIAN, { state: "ready" }));
     await page.press("Use it");
     expect(page.server.asked).toHaveBeenCalledWith(PATCH, { boot_entry_id: 1 });
-    expect(said()).toEqual([["kiosk-lobby installs Debian 13 at its next boot.", "Restart it, and it begins."]]);
+    expect(said()).toEqual([
+      ["kiosk-lobby installs Debian 13 at its next boot.", "Restart it from the network, and it begins."],
+    ]);
     expect(hero(page)[0]).toBe("kiosk-lobbyNext boot");
   });
 
@@ -584,7 +586,7 @@ describe("a machine that has nothing to boot", () => {
     [
       given(MEMTEST, { state: "ready" }),
       "kiosk-lobby starts Memtest86+ 7 at its next boot.",
-      "Restart it, and it begins.",
+      "Restart it from the network, and it begins.",
     ],
     [
       given(RESCUE, { state: "cannot_boot", lacks: ["kernel"] }),
@@ -664,7 +666,7 @@ describe("the next boot of a machine", () => {
     become(page, inFull({ ...WEB01, state: "ready" }));
     await page.press("Install again");
     expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", asShown(WEB01));
-    expect(said()).toEqual([["web01 installs at its next boot.", "Restart it, and it begins."]]);
+    expect(said()).toEqual([["web01 installs at its next boot.", "Restart it from the network, and it begins."]]);
     expect([page.at(), dialog(page).exists(), chosen(page)]).toEqual(["/machines/5", false, "Installs Debian 13"]);
     expect(choices(page)[0]).toBe("Starts from its own diskNothing is installed.");
   });

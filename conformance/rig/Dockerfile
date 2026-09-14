@@ -7,6 +7,6 @@ FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      qemu-system-x86 ovmf seabios ipxe-qemu \
-      dnsmasq-base iproute2 tcpdump curl procps ca-certificates \
+      qemu-system-x86 ovmf ovmf-ia32 seabios ipxe-qemu \
+      dnsmasq-base iproute2 tcpdump curl procps ca-certificates mtools xorriso \
  && rm -rf /var/lib/apt/lists/*

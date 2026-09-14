@@ -41,13 +41,14 @@ var bootloaders = []Bootloader{
 func Bootloaders() []Bootloader { return slices.Clone(bootloaders) }
 
 // bootFile is what a machine is told to load: the bootloader for its firmware, or the script
-// if it runs iPXE already. To send iPXE to iPXE would have it start itself for ever.
+// if it runs an iPXE already that can fetch one. To send iPXE to that would have it start itself
+// for ever.
 //
 // A machine that does not say what it is, or says something new, is sent the first one, and
 // sure is false. If that does not run, the machine says so on its screen. If it were sent
 // nothing, it would say nothing.
 func bootFile(p *packet, script string) (file string, sure bool) {
-	if p.isIPXE() {
+	if p.runsScript() {
 		return script, true
 	}
 	if number, said := p.architecture(); said {

@@ -46,7 +46,10 @@ export function nowBoots({
   lacks,
 }: MachineInFull): [words: string, more: string] {
   if (state === "ready")
-    return [`${name} ${installs ? "installs" : "starts"} ${system} at its next boot.`, "Restart it, and it begins."];
+    return [
+      `${name} ${installs ? "installs" : "starts"} ${system} at its next boot.`,
+      "Restart it from the network, and it begins.",
+    ];
   const why = group?.paused ? `Network boot is off for ${group.name}.` : `${system} ${lacking(lacks)}.`;
   return [`${name} is set to boot ${system}.`, why];
 }

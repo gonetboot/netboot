@@ -115,7 +115,7 @@ function asPicked(machines: Machine[], asked: Machine[]): Spoken {
     all: { every: "", asked: "" },
     on: "",
     when: say(asked, "the next time it boots", "the next time they boot"),
-    then: ` Nothing happens until you restart ${them}.`,
+    then: ` Nothing happens until you restart ${them} from the network.`,
   };
 }
 

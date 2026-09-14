@@ -688,7 +688,7 @@ describe("picking several machines", () => {
     const window = await ask(page, "Install again…");
     expect(texts(window, "h2, p")).toEqual([
       "Install 2 machines again?",
-      "ceph01 and web01 install from the start the next time they boot. Nothing happens until you restart them.",
+      "ceph01 and web01 install from the start the next time they boot. Nothing happens until you restart them from the network.",
     ]);
     expect(will(window)).toEqual([
       "Everything on their disks goes | The installers use the whole disk.",
@@ -707,7 +707,9 @@ describe("picking several machines", () => {
     };
     await page.press("Install again");
     expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", asShown(CEPH01, WEB01));
-    expect(said()).toEqual([["2 machines install at their next boot.", "Restart them, and it begins."]]);
+    expect(said()).toEqual([
+      ["2 machines install at their next boot.", "Restart them from the network, and it begins."],
+    ]);
     expect([bar(page), page.app.find("dialog").exists()]).toEqual(["2 picked", false]);
 
     page.server.answers["POST /machines/own-disk"] = undefined;
@@ -728,11 +730,11 @@ describe("picking several machines", () => {
     const one = await ask(page, "Install again…");
     expect(texts(one, "h2, p")).toEqual([
       "Install web01 again?",
-      "It installs from the start the next time it boots. Nothing happens until you restart it.",
+      "It installs from the start the next time it boots. Nothing happens until you restart it from the network.",
     ]);
     expect(one.findAll(".nb-ico-lg")).toHaveLength(1);
     await page.press("Install again");
-    expect(said()).toEqual([["web01 installs at its next boot.", "Restart it, and it begins."]]);
+    expect(said()).toEqual([["web01 installs at its next boot.", "Restart it from the network, and it begins."]]);
 
     const many = Array.from({ length: 1200 }, (_, i) => machine(`db${i + 1}`, WEB, DEBIAN));
     page.server.answers[ALL] = { ...FLEET, items: many };
@@ -742,7 +744,7 @@ describe("picking several machines", () => {
     expect(texts(window, "h2, p, .nb-pictures")).toEqual([
       "+1,195",
       "Install 1,200 machines again?",
-      "db1, db2, db3 and 1,197 more install from the start the next time they boot. Nothing happens until you restart them.",
+      "db1, db2, db3 and 1,197 more install from the start the next time they boot. Nothing happens until you restart them from the network.",
     ]);
   });
 
@@ -755,7 +757,7 @@ describe("picking several machines", () => {
     const window = await ask(page, "Install…");
     expect(texts(window, "h2")).toEqual(["Install web02?"]);
     expect(texts(window, "p")).toEqual([
-      "web02 installs from the start the next time it boots. Nothing happens until you restart it.",
+      "web02 installs from the start the next time it boots. Nothing happens until you restart it from the network.",
     ]);
     expect(will(window).slice(-3)).toEqual([
       "lab01 stays as it is | Network boot is off for Lab.",
@@ -781,7 +783,7 @@ describe("picking several machines", () => {
     const window = await ask(page, "Start Memtest86+ 7…");
     expect(texts(window, "h2, p")).toEqual([
       "Start Memtest86+ 7 on 2 machines?",
-      "web05 and bench01 start it the next time they boot. Nothing happens until you restart them.",
+      "web05 and bench01 start it the next time they boot. Nothing happens until you restart them from the network.",
     ]);
     await page.press("Start it");
     expect(page.server.asked).toHaveBeenCalledWith("POST /machines/start", asShown(WEB05, BENCH01));

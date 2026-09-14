@@ -32,6 +32,7 @@ import (
 // that it runs in.
 type asking struct {
 	image, arch, asks string
+	bios              bool // on a PC with one, instead of UEFI
 	online            bool // unless not all of it is meant to be in there
 	memory            int  // in megabytes, where it takes more than others
 }
@@ -53,7 +54,10 @@ var somethingElse = map[string]asking{
 
 func TestSomethingElse(t *testing.T) {
 	for i, name := range slices.Sorted(maps.Keys(somethingElse)) {
-		t.Run(name, func(t *testing.T) { somethingElse[name].run(t, name, i+200) })
+		uefi, bios := somethingElse[name], somethingElse[name]
+		bios.arch, bios.bios = "x86_64", true
+		t.Run(name, func(t *testing.T) { uefi.run(t, name, i+200) })
+		t.Run(name+"-bios", func(t *testing.T) { bios.run(t, name+"-bios", i+220) })
 	}
 }
 
@@ -84,7 +88,7 @@ func (a asking) run(t *testing.T, name string, number int) {
 		t.Fatal(err)
 	}
 	h := hardware{
-		computer: kind, memory: cmp.Or(a.memory, 4096), disks: []disk{{"scsi", 16}}, cutOff: !a.online,
+		computer: kind, bios: a.bios, memory: cmp.Or(a.memory, 4096), disks: []disk{{"scsi", 16}}, cutOff: !a.online,
 		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
 	}
 	s.ask(t, "POST", "/machines", map[string]any{

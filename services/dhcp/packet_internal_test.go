@@ -73,6 +73,7 @@ func TestAMachineBeginsToBootOnce(t *testing.T) {
 		"firmware looks for a server": {"\x35\x01\x01\x3c\x09PXEClient", true, true},
 		"it takes what it is offered": {"\x35\x01\x03\x3c\x09PXEClient", true, false},
 		"iPXE looks for a server":     {"\x35\x01\x01\x3c\x09PXEClient\x4d\x04iPXE", true, false},
+		"one that is of no use does":  {"\x35\x01\x01\x3c\x09PXEClient\x4d\x04iPXE\xaf\x03\x10\x01\x02", true, true},
 		"a laptop looks for one":      {"\x35\x01\x01\x3c\x08MSFT 5.0", false, false},
 		"something says nothing":      {"\x35\x01\x01", false, false},
 	} {

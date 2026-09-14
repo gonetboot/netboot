@@ -62,7 +62,7 @@ const asked = ref<"make" | "drop" | null>(null);
               label="Address machines are told"
               mono
               placeholder="http://10.20.0.5:8080"
-              help="Empty: the address a machine reached this server on. Set it behind a proxy, or for a server on several networks."
+              help="Empty: the address a machine reached this server on. Set it behind a proxy, or for a server on several networks. Machines with a BIOS need http://."
               :fixed="general.fixed.public_url"
               :wrong="fields.public_url"
             />

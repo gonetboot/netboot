@@ -64,6 +64,10 @@ const (
 	optGUID             = 97
 	optIPXE             = 175
 	optEnd              = 255
+
+	// These are in that one, where iPXE lists what it was built with.
+	optIPXEHasHTTP  = 19
+	optIPXEHasHTTPS = 20
 )
 
 const (
@@ -162,17 +166,24 @@ func (p *packet) wantsToBoot() bool {
 	return bytes.HasPrefix(p.options[optVendorClass], []byte("PXEClient"))
 }
 
-// isIPXE reports whether it is iPXE that asks. It says so in its user class, and one that was
-// built without still sends its own options.
-func (p *packet) isIPXE() bool {
-	_, own := p.options[optIPXE]
-	return own || bytes.Contains(bytes.ToLower(p.options[optUserClass]), []byte("ipxe"))
+// runsScript reports whether it is iPXE that asks, and one that can fetch a script. It says who it
+// is in its user class, and what it was built with in options of its own. To fit on a network card
+// it can have been built without HTTP and HTTPS, and has no use for a script then.
+func (p *packet) runsScript() bool {
+	own, lists := p.options[optIPXE]
+	if !lists {
+		return bytes.Contains(bytes.ToLower(p.options[optUserClass]), []byte("ipxe"))
+	}
+	has, err := readOptions(own)
+	_, http := has[optIPXEHasHTTP]
+	_, https := has[optIPXEHasHTTPS]
+	return http || https || err != nil
 }
 
 // isFirst reports whether this is the first that is heard of a machine that boots. The same
 // machine is heard again when it takes what it was offered, and when it runs iPXE.
 func (p *packet) isFirst() bool {
-	return p.kind == discover && p.wantsToBoot() && !p.isIPXE()
+	return p.kind == discover && p.wantsToBoot() && !p.runsScript()
 }
 
 // architecture is what programs its firmware can run, as RFC 4578 numbers them, if it says

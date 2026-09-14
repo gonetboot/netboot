@@ -54,7 +54,10 @@ func TestTheBootloaderGoesByTheArchitecture(t *testing.T) {
 		"iPXE":                          {firmware(map[byte]string{optArchitecture: "\x00\x07", optUserClass: "iPXE"}), script, true},
 		"iPXE, with a length before it": {firmware(map[byte]string{optUserClass: "\x04iPXE"}), script, true},
 		"iPXE, among others":            {firmware(map[byte]string{optUserClass: "\x04home\x04IPXE"}), script, true},
-		"iPXE, by its own options":      {firmware(map[byte]string{optArchitecture: "\x00\x00", optIPXE: ""}), script, true},
+		"iPXE, by its own options":      {firmware(map[byte]string{optArchitecture: "\x00\x00", optIPXE: "\x10\x01\x02\x13\x01\x01"}), script, true},
+		"iPXE, whose own are not whole": {firmware(map[byte]string{optArchitecture: "\x00\x00", optIPXE: "\x10\x01\x02\x13"}), script, true},
+		"iPXE that has only HTTPS":      {firmware(map[byte]string{optArchitecture: "\x00\x00", optUserClass: "iPXE", optIPXE: "\x10\x01\x02\x14\x01\x01"}), script, true},
+		"iPXE that has neither":         {firmware(map[byte]string{optArchitecture: "\x00\x00", optUserClass: "iPXE", optIPXE: "\x10\x01\x02\x15\x01\x01"}), "ipxe/undionly.kpxe", true},
 		"what only looks like it":       {firmware(map[byte]string{optArchitecture: "\x00\x07", optUserClass: "gPXE"}), "ipxe/snponly.efi", true},
 	} {
 		p := &packet{options: map[byte][]byte{}}

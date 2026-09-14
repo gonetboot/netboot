@@ -125,9 +125,16 @@ func TestDebianHasItsDiscComeAlong(t *testing.T) {
 	check.Equal(t, "nothing is odd about it", got.Note, "")
 	entry := h.entry(got.EntryID)
 	check.Equal(t, "what machines load", entry.Initrds, []string{"/media/debian-13-x86_64/install.amd/initrd.gz", "/media/debian-13-x86_64/disc.cpio"})
-	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}")
+	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }} rootfstype=ramfs")
 	check.Equal(t, "its answer file", entry.Template.Name, "debian-preseed")
 	check.Equal(t, "its variables", entry.Variables, texts{"mirror_host": "none", "suite": "trixie"})
+
+	// The disc has less room beside a kernel of 32 bits.
+	small := h.got(media.Want{System: "debian", Version: "12", Arch: models.ArchI386, From: h.byHand("small.iso", disc.Linux.Image(texts{
+		".disk/info": `Debian GNU/Linux 12.15.0 "Bookworm" - Official i386 NETINST`, "install.386/vmlinuz": "a kernel", "install.386/initrd.gz": "an initrd",
+	}))})
+	h.is(small, models.MediaReady, "")
+	check.Equal(t, "what a kernel of 32 bits is told", h.entry(small.EntryID).Cmdline, entry.Cmdline+" nokaslr")
 }
 
 // A kernel that comes over the network has nothing but its initrd, and is told where the rest is.
@@ -220,7 +227,7 @@ func TestWhatNothingIsKnownOfIsStartedWhole(t *testing.T) {
 	live := h.got(other("Our Debian", "13", h.byHand("our.iso", disc.Linux.Image(debianDVD))))
 	h.is(live, models.MediaReady, "")
 	entry = h.entry(live.EntryID)
-	check.Equal(t, "it boots as what it is", []any{entry.Method, entry.Kernel, entry.Cmdline}, []any{models.MethodLinux, "/media/our-debian-13-x86_64/install.amd/vmlinuz", ""})
+	check.Equal(t, "it boots as what it is", []any{entry.Method, entry.Kernel, entry.Cmdline}, []any{models.MethodLinux, "/media/our-debian-13-x86_64/install.amd/vmlinuz", "rootfstype=ramfs"})
 	check.Equal(t, "with its disc", entry.Initrds[1:], []string{"/media/our-debian-13-x86_64/disc.cpio"})
 	check.True(t, "with no answer file", entry.TemplateID == nil)
 }
