@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"time"
 
 	"github.com/gonetboot/netboot/apierr"
 )
@@ -29,7 +28,6 @@ import (
 type archive struct {
 	to     io.Writer
 	buffer []byte
-	made   int64         // the time that all of its files have
 	number int           // of the file before
 	names  map[place]int // how many names a file has
 	known  map[place]int // the number that a file has by the first of them
@@ -39,14 +37,16 @@ type archive struct {
 // name.
 type place struct{ at, size int64 }
 
-// What a file is, and who may do what with it.
+// What a file is, and who may do what with it. All of them are from the first second of the year
+// 2000, so that an image makes the same archive whenever it is packed.
 const (
 	aFolder = 0o040755
 	aFile   = 0o100644
+	made    = 946_684_800
 )
 
 func newArchive(to io.Writer) *archive {
-	return &archive{to: to, buffer: make([]byte, 1<<20), made: time.Now().Unix(), names: map[place]int{}, known: map[place]int{}}
+	return &archive{to: to, buffer: make([]byte, 1<<20), names: map[place]int{}, known: map[place]int{}}
 }
 
 // expect says that a file is going to come, so that it is known by then how many names it has.
@@ -105,7 +105,7 @@ func (a *archive) close() error { return a.begin("TRAILER!!!", 0, 0, 1, 0) }
 func (a *archive) begin(name string, mode, number, names int, size int64) error {
 	const nobody, device = 0, 0
 	_, err := a.to.Write(filled(fmt.Appendf(nil, "070701%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%s\x00",
-		number, mode, nobody, nobody, names, a.made, size, device, device, device, device, len(name)+1, 0, name)))
+		number, mode, nobody, nobody, names, made, size, device, device, device, device, len(name)+1, 0, name)))
 	return err
 }
 

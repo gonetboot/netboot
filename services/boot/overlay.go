@@ -32,7 +32,7 @@ func Overlay(script string) ([]byte, error) {
 	zip := gzip.NewWriter(&packed)
 	archive := tar.NewWriter(zip)
 	var wrong []error
-	now := time.Now()
+	made := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC) // so the same answers make the same overlay
 	for _, h := range []tar.Header{
 		{Name: "etc/", Typeflag: tar.TypeDir, Mode: 0o755},
 		{Name: "etc/.default_boot_services", Typeflag: tar.TypeReg, Mode: 0o644},
@@ -42,7 +42,7 @@ func Overlay(script string) ([]byte, error) {
 		{Name: "etc/runlevels/default/", Typeflag: tar.TypeDir, Mode: 0o755},
 		{Name: "etc/runlevels/default/local", Typeflag: tar.TypeSymlink, Mode: 0o777, Linkname: "/etc/init.d/local"},
 	} {
-		h.ModTime = now
+		h.ModTime = made
 		wrong = append(wrong, archive.WriteHeader(&h))
 		if h.Size > 0 {
 			_, err := archive.Write([]byte(script))
