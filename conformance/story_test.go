@@ -60,18 +60,61 @@ func (on *installing) make(t *testing.T, h hardware) {
 	}
 }
 
-// add puts it into the inventory, and has it install.
-func (on *installing) add(t *testing.T, h hardware, entry uint64) {
+// at gives it its addresses, by a number that no other machine has.
+func (on *installing) at(h hardware, number int) hardware {
+	h.mac, h.address = fmt.Sprintf("52:54:00:4e:42:%02x", number), fmt.Sprintf("10.0.2.%d", number)
+	if on.two {
+		h.second, h.quiet = fmt.Sprintf("52:54:00:4e:43:%02x", number), !on.install.fixed
+		on.lasting = []lasting{{fmt.Sprintf("10.30.0.%d", number), "/24", "10.30.0.2"}}
+		if on.install.fixed {
+			on.lasting = append(on.lasting, lasting{fmt.Sprintf("fd00:30::%x", number), "/64", "fd00:30::2"},
+				lasting{h.address, "/24", "10.0.2.2"}, lasting{fmt.Sprintf("fd00:20::%x", number), "/64", "fd00:20::2"})
+		}
+	}
+	return h
+}
+
+// proof is what it stands on: what it is and what is asked of it, the tests that do that, and all
+// that its machine is sent, also when that is told more or has its firmware switched halfway.
+func (on *installing) proof(t *testing.T, h hardware, entry uint64, image string) proof {
 	t.Helper()
-	file, err := key()
-	if err != nil {
-		t.Fatal(err)
+	is := on.install
+	is.within = 0
+	parts := []string{strings.ReplaceAll(fmt.Sprintf("%#v", is), ", ", ",\n"), sumsOf(t, "story_test.go", "look.sh", "look.ps1")}
+	if image != "" {
+		parts = append(parts, sizeOfImage(t, image))
 	}
-	public, err := os.ReadFile(file + ".pub")
-	if err != nil {
-		t.Fatal(err)
+	if on.always {
+		file, err := program()
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, sumsOf(t, file))
 	}
-	on.told = map[string]string{"root_authorized_keys": oddKeys + "\n" + strings.TrimSpace(string(public)), "ntp_server": timeServer}
+	sent := func(h hardware, tell map[string]string) {
+		double := *on
+		double.with = maps.Collect(maps.All(on.with))
+		maps.Copy(double.with, tell)
+		h = double.at(h, aDouble)
+		all := on.server.sentTo(t, h, func() uint64 { double.add(t, h, entry, ""); return double.id })
+		has(t, "what it is sent", all, "/autoinstall/its-token\n") // without its answers it would say nothing
+		parts = append(parts, all)
+	}
+	sent(h, nil)
+	if on.tell != nil {
+		sent(h, on.tell)
+	}
+	if on.switched {
+		h.bios = !h.bios
+		sent(h, nil)
+	}
+	return proofOf(t, on.arch, parts...)
+}
+
+// add puts it into the inventory, and has it install. Whoever has the key can sign in on it.
+func (on *installing) add(t *testing.T, h hardware, entry uint64, key string) {
+	t.Helper()
+	on.told = map[string]string{"root_authorized_keys": oddKeys + "\n" + key, "ntp_server": timeServer}
 	card := map[string]any{"name": "eth0", "mac": h.mac, "primary": true}
 	cards := []any{card}
 	if on.install.fixed {

@@ -22,6 +22,8 @@
 // when its install in here goes through.
 //
 //	install_test.go   whole installs in virtual machines, and what is there afterwards
+//	something_test.go what Netboot has no answers for, up to where its installer asks
+//	passed_test.go    what has passed, so that only what is new is installed again
 //	windows_test.go   what is asked of Windows, of which somebody has to have the image
 //	firmware_test.go  what firmware makes of DHCP and TFTP, on a network that nobody else is on
 //	mirrors_test.go   whether all that is to be fetched is still where the catalogue says
@@ -30,6 +32,7 @@
 // They need QEMU, Docker and the internet, and most of them take minutes. So they are only run
 // by make conformance. What they can be told is in the environment:
 //
+//	CONFORMANCE_AGAIN     1 to install what has passed as well, when nothing of it is new
 //	CONFORMANCE_EMULATED  1 to have the machines with another CPU than this computer as well,
 //	                      which are done in software and take hours
 //	CONFORMANCE_ARCH      x86_64 or aarch64, for the installs that can be on either. Without it

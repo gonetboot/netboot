@@ -87,15 +87,26 @@ func (a asking) run(t *testing.T, name string, number int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := hardware{
-		computer: kind, bios: a.bios, memory: cmp.Or(a.memory, 4096), disks: []disk{{"scsi", 16}}, cutOff: !a.online,
-		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
+	at := func(number int) hardware {
+		return hardware{
+			computer: kind, bios: a.bios, memory: cmp.Or(a.memory, 4096), disks: []disk{{"scsi", 16}}, cutOff: !a.online,
+			mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
+		}
 	}
-	s.ask(t, "POST", "/machines", map[string]any{
-		"name": "else-" + strings.ReplaceAll(name, ".", "-"), "boot_entry_id": *came.BootEntryID, "cmdline": "console=" + h.console,
-		"interfaces": []any{map[string]any{"name": "eth0", "mac": h.mac, "primary": true}},
-	}, nil)
+	add := func(h hardware) uint64 {
+		var added machine
+		s.ask(t, "POST", "/machines", map[string]any{
+			"name": "else-" + strings.ReplaceAll(name, ".", "-"), "boot_entry_id": *came.BootEntryID, "cmdline": "console=" + h.console,
+			"interfaces": []any{map[string]any{"name": "eth0", "mac": h.mac, "primary": true}},
+		}, &added)
+		return added.ID
+	}
+	double := at(aDouble)
+	proof := proofOf(t, a.arch, fmt.Sprintf("%#v", a), sizeOfImage(t, image), s.sentTo(t, double, func() uint64 { return add(double) }))
+	proof.skipIfPassed(t)
 
+	h := at(number)
+	add(h)
 	m := newVM(t, s, h)
 	m.on(t)
 	for by := time.Now().Add(within); !strings.Contains(m.console(), a.asks); time.Sleep(time.Second) {
@@ -104,4 +115,5 @@ func (a asking) run(t *testing.T, name string, number int) {
 		}
 	}
 	t.Logf("it asks, %q", a.asks)
+	proof.keep(t)
 }

@@ -65,9 +65,15 @@ that an answer file works, because an installer reads it when it is halfway thro
 release is installed on a PC with a BIOS, and on the same one again once that is switched to
 UEFI. `TestFirmwares` fails until a new one is.
 
-An install takes minutes, so run those that your change could touch:
+An install takes minutes, so one that has passed is not done again until something of it is
+new: what its machine would be sent, the image that it is installed from, or what the test
+asks of it. To find that out takes seconds, so run all of them after any change, and only
+those are installed that it could touch. What has passed is noted in the cache of your account.
+After a month it is due again, because the mirrors have changed by then, and with
+`CONFORMANCE_AGAIN=1` it is right away.
 
 ```bash
+make conformance                        # all that is not known to work
 make conformance RUN=TestInstall/debian
 make conformance RUN=TestFirmware
 make conformance RUN=TestSomethingElse  # what Netboot has no answers for starts, and asks

@@ -46,10 +46,11 @@ ui: frontend/node_modules/.package-lock.json ## Build only the interface
 frontend/node_modules/.package-lock.json: frontend/package-lock.json
 	cd frontend && npm ci
 
+# It would have the commit in it, and be another file after each of them.
 .PHONY: winpe
 winpe: ## Build only what Windows PE fetches files with
-	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o build/winpe/netboot-fetch-x86_64.exe ./cmd/netboot-fetch
-	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o build/winpe/netboot-fetch-aarch64.exe ./cmd/netboot-fetch
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w" -o build/winpe/netboot-fetch-x86_64.exe ./cmd/netboot-fetch
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags "-s -w" -o build/winpe/netboot-fetch-aarch64.exe ./cmd/netboot-fetch
 
 .PHONY: build-bin
 build-bin: ## Build only the server, with what goes into it as it was last built
@@ -112,7 +113,7 @@ e2e: build ## Build everything and try it in Chromium, Firefox and WebKit
 # Each machine takes 2 to 10 GB of memory. RUN=TestInstall/debian has only some of them.
 SIDE_BY_SIDE ?= 4
 .PHONY: conformance
-conformance: ## Boot and install real machines, which takes QEMU, Docker and hours
+conformance: ## Boot and install real machines, those of which something is new: takes QEMU, Docker and time
 	go test -tags conformance -count=1 -v -timeout 24h -parallel $(SIDE_BY_SIDE) $(if $(RUN),-run '$(RUN)') ./conformance
 
 .PHONY: lab-vm
