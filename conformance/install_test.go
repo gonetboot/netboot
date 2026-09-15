@@ -81,7 +81,7 @@ type install struct {
 
 	arch string // of the system, where only that will do
 	bios bool
-	both bool // there is another like it that has a BIOS, called the same with "-bios" behind it
+	both bool // there is another like it for PCs, called the same with "-bios" behind it: see withBIOS
 	// image is how the name of an image begins that the system is taken out of, instead of being
 	// fetched from who makes it. Such a machine is on a network that leads nowhere, so that it is
 	// seen when anything is not in the image.
@@ -102,7 +102,8 @@ type install struct {
 	fixed bool // it has its address for good, and not from DHCP
 	two   bool // it has a second card, with addresses for good on a network that leads out as well
 	again bool // it is installed once more, over what is there
-	other bool // and has the other firmware for that, as a machine that is switched to UEFI one day
+	// switched is the same for one with a BIOS, which is switched to UEFI for that.
+	switched bool
 
 	// Its answer file is the one that its system comes with, unless a new one is begun on the page
 	// with some choices. That is of a format of its own where the system comes with none.
@@ -142,7 +143,6 @@ var installs = withBIOS(map[string]install{
 		release: debian13, disks: []disk{{"nvme", 16}, {"scsi", 24}}, onto: "/dev/nvme0n1p",
 		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
 	},
-	"debian-13-switched":        {release: debian13, arch: "x86_64", bios: true, again: true, other: true},
 	"debian-13-bios-large":      {release: debian13, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"debian-13-two-cards":       {release: debian13, two: true},
 	"debian-13-two-cards-fixed": {release: debian13, two: true, fixed: true},
@@ -183,8 +183,7 @@ var installs = withBIOS(map[string]install{
 	"ubuntu-24.04":                 {release: ubuntu24},
 	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
 	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
-	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"ubuntu-24.04-switched":        {release: ubuntu24, arch: "x86_64", bios: true, again: true, other: true},
+	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"ubuntu-24.04-two-cards":       {release: ubuntu24, two: true},
 	"ubuntu-26.04":                 {release: ubuntu26, both: true},
 	"ubuntu-26.04-two-cards-fixed": {release: ubuntu26, two: true, fixed: true},
@@ -242,8 +241,7 @@ var installs = withBIOS(map[string]install{
 		release: rocky9, disks: []disk{{"virtio", 16}, {"scsi", 24}}, onto: "/dev/sda",
 		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
 	},
-	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"rocky-9-switched":         {release: rocky9, arch: "x86_64", bios: true, again: true, other: true},
+	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"rocky-9-image":            {release: rocky9, image: "Rocky-9", both: true},
 	"rocky-9-image-fixed":      {release: rocky9, image: "Rocky-9", fixed: true},
 	"rocky-9-two-cards":        {release: rocky9, two: true},
@@ -318,8 +316,7 @@ var installs = withBIOS(map[string]install{
 	"opensuse-16.1-two-cards":       {release: leap161, two: true},
 	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
 	"opensuse-16.1-image":           {release: leap161, image: "agama-installer", online: true},
-	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"opensuse-16.1-switched":        {release: leap161, arch: "x86_64", bios: true, again: true, other: true},
+	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
 	// answer file, and gets one that is made on the page.
 	"opensuse-15.6-new-file": {
@@ -356,7 +353,6 @@ var installs = withBIOS(map[string]install{
 	"alpine-3.24-two-cards":       {release: alpine24, two: true},
 	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
 	"alpine-3.24-image":           {release: alpine24, image: "alpine-*-3.24", online: true},
-	"alpine-3.24-switched":        {release: alpine24, arch: "x86_64", bios: true, again: true, other: true},
 	"alpine-3.24-bios-large":      {release: alpine24, arch: "x86_64", bios: true, disks: large, asked: usesAllOfIt},
 
 	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda"},
@@ -364,8 +360,7 @@ var installs = withBIOS(map[string]install{
 	"arch-image":     {release: arch, arch: "x86_64", image: "archlinux", online: true},
 	"arch-two-cards": {release: arch, arch: "x86_64", two: true},
 	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
-	"arch-bios":      {release: arch, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"arch-switched":  {release: arch, arch: "x86_64", bios: true, again: true, other: true},
+	"arch-bios":      {release: arch, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 
 	// These two have no SSH in them, and get it from Microsoft.
 	"windows-server-2019": {
@@ -400,10 +395,7 @@ var installs = withBIOS(map[string]install{
 	},
 	// No Windows starts by a BIOS from the kind of partition table that goes beyond 2 TB.
 	"windows-server-2025-bios": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 3 << 10}}, bios: true,
-	},
-	"windows-server-2025-switched": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 64}}, bios: true, again: true, other: true,
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 3 << 10}}, bios: true, switched: true,
 	},
 	// One with a desktop has a first start of its own to get through.
 	"windows-server-2025-desktop": {
@@ -423,11 +415,12 @@ var installs = withBIOS(map[string]install{
 	},
 })
 
-// withBIOS adds those that are tried with a BIOS too. Nothing but a PC has one.
+// withBIOS adds the PCs. Each is installed with a BIOS, then switched to UEFI and installed again.
+// So it is one machine for both, and shows that what was there before is in nobody's way.
 func withBIOS(all map[string]install) map[string]install {
 	for name, c := range maps.Clone(all) {
 		if c.both {
-			c.arch, c.bios = cmp.Or(c.arch, "x86_64"), true
+			c.arch, c.both, c.bios, c.switched = cmp.Or(c.arch, "x86_64"), false, true, true
 			all[name+"-bios"] = c
 		}
 	}
@@ -498,8 +491,12 @@ func TestFirmwares(t *testing.T) {
 	some := map[tried]bool{}
 	for _, c := range installs {
 		// The catalogue has no answer file for the openSUSE before Agama, so that is one of their own.
-		system := strings.Replace(c.system, "leap-autoyast", "opensuse", 1)
-		some[tried{system, c.version, cmp.Or(c.arch, "x86_64"), c.bios}] = true
+		one := tried{strings.Replace(c.system, "leap-autoyast", "opensuse", 1), c.version, cmp.Or(c.arch, "x86_64"), c.bios}
+		some[one] = true
+		if c.switched {
+			one.bios = !one.bios
+			some[one] = true
+		}
 	}
 	for _, system := range all.Systems() {
 		for _, r := range system.Releases {
@@ -596,6 +593,9 @@ func eitherArch() string { return cmp.Or(os.Getenv("CONFORMANCE_ARCH"), thisArch
 func (c install) run(t *testing.T, name string, number int) {
 	if c.arch == "" {
 		c.arch = eitherArch()
+	}
+	if c.both && pcOf(c.arch) == "x86_64" {
+		t.Skipf("%s-bios is installed with UEFI as well", name)
 	}
 	if !virtual(pcOf(c.arch)) {
 		if os.Getenv("CONFORMANCE_EMULATED") == "" {

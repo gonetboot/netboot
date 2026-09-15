@@ -128,8 +128,28 @@ func (on *installing) goes(t *testing.T) {
 		on.touchedNoDisk(t)
 		return
 	}
+	before := on.arrives(t)
+	if !on.again && !on.switched {
+		return
+	}
+	on.goAhead(t)
+	if on.switched {
+		on.vm.off()
+		on.made.bios, on.made.was = !on.made.bios, on.vm.dir
+		on.make(t, on.made)
+		on.vm.on(t)
+	} else {
+		_, _ = on.vm.tell("reboot", "")
+	}
+	if after := on.arrives(t); slices.Equal(before["id"], after["id"]) {
+		t.Error("it was installed again, and is still the system that was there before")
+	}
+}
+
+// arrives is its install up to where somebody signs in on it, and asks it all that there is to ask.
+func (on *installing) arrives(t *testing.T) map[string][]string {
 	on.until(t, "installed")
-	before := on.look(t)
+	says := on.look(t)
 	happened := on.server.history(t, on.id)
 	for i := len(happened) - 2; on.isWindows() && i > 0 && happened[i].Kind == "own_disk"; i-- {
 		happened = happened[:i+1] // The first time that it starts, it starts once more by itself.
@@ -149,22 +169,7 @@ func (on *installing) goes(t *testing.T) {
 	for _, q := range on.asked {
 		on.answers(t, q)
 	}
-
-	if on.again {
-		on.goAhead(t)
-		if on.other {
-			on.vm.off()
-			on.made.bios, on.made.was = !on.made.bios, on.vm.dir
-			on.make(t, on.made)
-			on.vm.on(t)
-		} else {
-			_, _ = on.vm.tell("reboot", "")
-		}
-		on.until(t, "installed")
-		if after := on.look(t); slices.Equal(before["id"], after["id"]) {
-			t.Error("it was installed again, and is still the system that was there before")
-		}
-	}
+	return says
 }
 
 // namesDisks is how the names of disks begin on its system.

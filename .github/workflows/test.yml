@@ -154,7 +154,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: make conformance SIDE_BY_SIDE=2 RUN='TestFirmware|TestInstall/(debian-13|debian-13-bios|debian-13-nvme|debian-13-two-disks|rocky-9|rocky-9-bios)$$'
+      - run: make conformance SIDE_BY_SIDE=2 RUN='TestFirmware|TestInstall/^(debian-13-bios|debian-13-nvme|debian-13-two-disks|rocky-9|rocky-9-bios)$$'
         env:
           CONFORMANCE_KEEP: ${{ runner.temp }}/machines
       - name: Keep what the machines said of a failure
