@@ -40,16 +40,16 @@ type asking struct {
 // somethingElse are images that the server is not told anything of. What Netboot knows more of has
 // to do as well, because it is looked for in the same places.
 var somethingElse = map[string]asking{
-	"alpine":            {image: "alpine-standard-3.24", asks: "localhost login:"},
-	"alpine-virt":       {image: "alpine-virt-3.24", asks: "localhost login:"},
+	"alpine-3.24":       {image: "alpine-standard-3.24", asks: "localhost login:"},
+	"alpine-3.24-virt":  {image: "alpine-virt-3.24", asks: "localhost login:"},
 	"arch":              {image: "archlinux", arch: "x86_64", asks: "archiso login:"},
-	"debian":            {image: "debian-13", asks: "Choose the language to be used"},
+	"debian-13":         {image: "debian-13", asks: "Choose the language to be used"},
 	"kali":              {image: "kali-linux", asks: "Choose the language to be used"},
 	"opensuse-15.6":     {image: "openSUSE-Leap-15.6-DVD", asks: "License Agreement"},
 	"opensuse-15.6-net": {image: "openSUSE-Leap-15.6-NET", asks: "License Agreement", online: true},
 	"opensuse-16.1":     {image: "agama-installer", asks: "Connect to the Agama installer using these URLs:"},
-	"rocky":             {image: "Rocky-9", asks: "Please make a selection from the above"},
-	"ubuntu":            {image: "ubuntu-24.04", asks: "the installer is running on a serial console", memory: 10240},
+	"rocky-9":           {image: "Rocky-9", asks: "Please make a selection from the above"},
+	"ubuntu-24.04":      {image: "ubuntu-24.04", asks: "the installer is running on a serial console", memory: 10240},
 }
 
 func TestSomethingElse(t *testing.T) {

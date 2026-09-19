@@ -87,7 +87,8 @@ What each machine said is kept in the folder that `CONFORMANCE_KEEP` names.
 
 A machine with another processor than your computer is done in software, which takes about five
 times as long, so there are none of those unless you say `CONFORMANCE_EMULATED=1`. On a Mac,
-`CONFORMANCE_ARCH=x86_64` beside that tries what a PC gets.
+`CONFORMANCE_ARCH=x86_64` beside that tries what a PC gets. The workflow `Installs` has a PC for
+each system. It runs once a week, and whenever somebody starts it on the Actions page.
 
 Some systems are installed from an image, and are left out without it. The images are in one
 folder, which `CONFORMANCE_IMAGES` names, and are called as their makers call them. With

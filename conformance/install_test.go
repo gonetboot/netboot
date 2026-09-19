@@ -28,6 +28,8 @@ import (
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/gonetboot/netboot/services/catalogue"
 )
 
@@ -513,6 +515,40 @@ func TestFirmwares(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// TestInstallsOnGitHub is that a workflow has all of them that take no image of somebody's own. It
+// has a runner for each system, and there the machines whose names begin like that.
+func TestInstallsOnGitHub(t *testing.T) {
+	text, err := os.ReadFile("../.github/workflows/installs.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs struct {
+			Install struct {
+				Strategy struct{ Matrix struct{ System []string } }
+			}
+		}
+	}
+	if err := yaml.Unmarshal(text, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	systems := workflow.Jobs.Install.Strategy.Matrix.System
+	for name, c := range installs {
+		if c.image != "" && published[c.image] == nil {
+			continue
+		}
+		if in := slices.DeleteFunc(slices.Clone(systems), func(system string) bool { return !strings.HasPrefix(name+"-", system+"-") }); len(in) != 1 {
+			t.Errorf("%s belongs to %q there, and has to belong to one", name, in)
+		}
+	}
+	for _, system := range systems {
+		_, asks := somethingElse[system]
+		if installs[system].system == "" && installs[system+"-bios"].system == "" && !asks {
+			t.Errorf("%s has a runner there, and nothing is called like that", system)
 		}
 	}
 }

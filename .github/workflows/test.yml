@@ -133,7 +133,7 @@ jobs:
 
   # Whether a machine boots, only a machine can say. This is all that firmware does with the
   # server, and installs by the two installers that most have, each with a BIOS and with UEFI.
-  # `make conformance` has the rest, for whoever has a few hours.
+  # installs.yml has the rest once a week.
   machines:
     name: Real machines
     runs-on: ubuntu-latest
