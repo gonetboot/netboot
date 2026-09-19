@@ -355,7 +355,7 @@ var installs = withBIOS(map[string]install{
 	"alpine-3.24-nvme":            {release: alpine24, disks: []disk{{"nvme", 16}}},
 	"alpine-3.24-two-cards":       {release: alpine24, two: true},
 	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
-	"alpine-3.24-image":           {release: alpine24, image: "alpine-*-3.24", online: true},
+	"alpine-3.24-image":           {release: alpine24, image: "alpine-standard-3.24", online: true},
 	"alpine-3.24-bios-large":      {release: alpine24, arch: "x86_64", bios: true, disks: large, asked: usesAllOfIt},
 
 	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda", always: true},
@@ -528,7 +528,7 @@ var (
 
 // images is the folder that images are in, as a server is told of it.
 func images() string {
-	dir, err := filepath.Abs(os.Getenv("CONFORMANCE_IMAGES"))
+	dir, err := filepath.Abs(imagesIn())
 	if err != nil {
 		panic(err) // The folder that this runs in is gone.
 	}
@@ -578,22 +578,10 @@ func forInstalls(name string, leadsOut bool, settings ...string) (*server, error
 	return s, s.bootloaders()
 }
 
-// imageOf is the image whose name begins in a way, and is for an architecture.
-func imageOf(begins, arch string) string {
-	other := map[string]string{"x86_64": "amd64", "aarch64": "arm64", "i386": "i386"}[arch]
-	files, _ := filepath.Glob(filepath.Join(os.Getenv("CONFORMANCE_IMAGES"), begins+"*.iso"))
-	for _, file := range files {
-		if name := filepath.Base(file); strings.Contains(name, arch) || strings.Contains(name, other) {
-			return name
-		}
-	}
-	return ""
-}
-
 // sizeOfImage is an image by its name and its size, which is enough to tell it from another one.
 func sizeOfImage(t *testing.T, image string) string {
 	t.Helper()
-	file, err := os.Stat(filepath.Join(os.Getenv("CONFORMANCE_IMAGES"), image))
+	file, err := os.Stat(filepath.Join(imagesIn(), image))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -618,9 +606,7 @@ func (c install) run(t *testing.T, name string, number int) {
 	}
 	shared, image := withMirrors, ""
 	if c.image != "" {
-		if image = imageOf(c.image, c.arch); image == "" {
-			t.Skipf("there is no %s*.iso for %s in the folder CONFORMANCE_IMAGES", c.image, c.arch)
-		}
+		image = imageOf(t, c.image, c.arch)
 		if shared = withImages; c.online {
 			shared = withBoth
 		}

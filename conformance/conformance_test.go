@@ -24,6 +24,7 @@
 //	install_test.go   whole installs in virtual machines, and what is there afterwards
 //	something_test.go what Netboot has no answers for, up to where its installer asks
 //	passed_test.go    what has passed, so that only what is new is installed again
+//	images_test.go    the images that anybody may have, and where their makers keep them
 //	windows_test.go   what is asked of Windows, of which somebody has to have the image
 //	firmware_test.go  what firmware makes of DHCP and TFTP, on a network that nobody else is on
 //	mirrors_test.go   whether all that is to be fetched is still where the catalogue says
@@ -38,6 +39,7 @@
 //	CONFORMANCE_ARCH      x86_64 or aarch64, for the installs that can be on either. Without it
 //	                      they are on the one that this computer has.
 //	CONFORMANCE_IMAGES    a folder of installation images, for the installs that need one
+//	CONFORMANCE_FETCH     1 to have those fetched into it that anybody may have
 //	CONFORMANCE_KEEP      a folder for what each machine said, which can be read while it runs
 //	CONFORMANCE_CMDLINE   more for the kernel of every installer, to see why one stops: with
 //	                      log_host=10.0.2.2 log_port=5514 that of Debian says all it does to

@@ -77,7 +77,7 @@ make conformance                        # all that is not known to work
 make conformance RUN=TestInstall/debian
 make conformance RUN=TestFirmware
 make conformance RUN=TestSomethingElse  # what Netboot has no answers for starts, and asks
-make conformance RUN=TestMirrors        # only asks whether what the catalogue names is there
+make conformance RUN='TestMirrors|TestImages'  # only whether what is to be fetched is there
 make conformance RUN=TestSignIn         # with OpenLDAP, Active Directory and Keycloak, in a minute
 make conformance RUN=TestReaders        # the installers' own tools read whatever the workbench can make
 ```
@@ -89,18 +89,15 @@ A machine with another processor than your computer is done in software, which t
 times as long, so there are none of those unless you say `CONFORMANCE_EMULATED=1`. On a Mac,
 `CONFORMANCE_ARCH=x86_64` beside that tries what a PC gets.
 
+Some systems are installed from an image, and are left out without it. The images are in one
+folder, which `CONFORMANCE_IMAGES` names, and are called as their makers call them. With
+`CONFORMANCE_FETCH=1` those that anybody may have are fetched into it, up to 11 GB each.
+Red Hat's `dvd` is for whoever has an account there, and Windows for whoever agrees to
+Microsoft's terms. Call that `Windows-Server-2025-x86_64.iso`, `Windows-11-x86_64.iso` and so
+on. Only Windows Server 2025 has SSH in it, and the others get that from Microsoft.
+
 `make lab-vm` starts one that boots from the server you have running, for you to add and
 watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.
-
-Some of them are installed from an image, and are left out without it. The images go into
-one folder, which `CONFORMANCE_IMAGES` names, and keep the names that they have where they
-come from: Debian's `netinst`, Ubuntu's `live-server`, the `minimal` of Rocky Linux 9, the
-`dvd` of Rocky Linux 10, Red Hat Enterprise Linux and Fedora Server, openSUSE's
-`agama-installer`, Alpine's `standard` or `virt`, and the only one of Arch Linux.
-`TestSomethingElse` takes them too, and beside them Kali's `netinst` and both the `DVD` and the
-`NET` of openSUSE 15.6. Those of Windows are for whoever agrees to Microsoft's terms. Call them
-`Windows-Server-2025-x86_64.iso`, `Windows-11-x86_64.iso` and so on. Only Windows Server 2025 has
-SSH in it, and the others get that from Microsoft.
 
 ## How the server is arranged
 

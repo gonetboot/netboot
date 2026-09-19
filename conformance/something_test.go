@@ -40,16 +40,16 @@ type asking struct {
 // somethingElse are images that the server is not told anything of. What Netboot knows more of has
 // to do as well, because it is looked for in the same places.
 var somethingElse = map[string]asking{
-	"alpine":            {image: "alpine-standard-", asks: "localhost login:"},
-	"alpine-virt":       {image: "alpine-virt-", asks: "localhost login:"},
-	"arch":              {image: "archlinux-", arch: "x86_64", asks: "archiso login:"},
-	"debian":            {image: "debian-", asks: "Choose the language to be used"},
-	"kali":              {image: "kali-linux-", asks: "Choose the language to be used"},
-	"opensuse-15.6":     {image: "openSUSE-Leap-15.6-DVD-", asks: "License Agreement"},
-	"opensuse-15.6-net": {image: "openSUSE-Leap-15.6-NET-", asks: "License Agreement", online: true},
-	"opensuse-16.1":     {image: "agama-installer.", asks: "Connect to the Agama installer using these URLs:"},
-	"rocky":             {image: "Rocky-", asks: "Please make a selection from the above"},
-	"ubuntu":            {image: "ubuntu-", asks: "the installer is running on a serial console", memory: 10240},
+	"alpine":            {image: "alpine-standard-3.24", asks: "localhost login:"},
+	"alpine-virt":       {image: "alpine-virt-3.24", asks: "localhost login:"},
+	"arch":              {image: "archlinux", arch: "x86_64", asks: "archiso login:"},
+	"debian":            {image: "debian-13", asks: "Choose the language to be used"},
+	"kali":              {image: "kali-linux", asks: "Choose the language to be used"},
+	"opensuse-15.6":     {image: "openSUSE-Leap-15.6-DVD", asks: "License Agreement"},
+	"opensuse-15.6-net": {image: "openSUSE-Leap-15.6-NET", asks: "License Agreement", online: true},
+	"opensuse-16.1":     {image: "agama-installer", asks: "Connect to the Agama installer using these URLs:"},
+	"rocky":             {image: "Rocky-9", asks: "Please make a selection from the above"},
+	"ubuntu":            {image: "ubuntu-24.04", asks: "the installer is running on a serial console", memory: 10240},
 }
 
 func TestSomethingElse(t *testing.T) {
@@ -69,10 +69,7 @@ func (a asking) run(t *testing.T, name string, number int) {
 	if !virtual(a.arch) {
 		within *= 6
 	}
-	image := imageOf(a.image, a.arch)
-	if image == "" {
-		t.Skipf("there is no %s*.iso for %s in the folder CONFORMANCE_IMAGES", a.image, a.arch)
-	}
+	image := imageOf(t, a.image, a.arch)
 	t.Parallel()
 
 	s, err := withImages()
