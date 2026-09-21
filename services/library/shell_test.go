@@ -166,6 +166,15 @@ func TestNothingIsWipedWithoutADisk(t *testing.T) {
 	check.True(t, "it stops", !through)
 }
 
+// Alpine's kernel starts mdev for every device that comes or goes, side by side. By BIOS and on a disk
+// of more than 2 TB, one that was late took a new partition away 85 times out of 150.
+func TestNobodyTakesNewPartitionsAwayFromAlpine(t *testing.T) {
+	t.Parallel()
+	before, _, found := strings.Cut(open(t).starter("alpine-install", nil), "\nERASE_DISKS=")
+	check.True(t, "it partitions the disk", found)
+	check.True(t, "and has mdev left out by then", strings.Contains(before, "\necho > /proc/sys/kernel/hotplug\n"))
+}
+
 // Of a larger one Alpine would leave the rest alone, on a machine that was booted by BIOS.
 func TestAlpineUsesAllOfADiskOverTwoTerabytes(t *testing.T) {
 	t.Parallel()

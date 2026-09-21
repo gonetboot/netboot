@@ -141,6 +141,12 @@ lbu add /root
 # ends after 2 TB. A larger disk gets the new kind, or the rest of it would never be used.
 [ "$(cat "/sys/class/block/$DISK_NAME/size")" -lt 4294967296 ] || export DISKLABEL=gpt
 
+# The kernel starts a program for every device that comes or goes, all of them at once. With
+# that kind of partition table and a BIOS, the partitions come, go and come again, and the one
+# for "gone" may be last, which leaves a partition that nobody can write to. Without that
+# program setup-disk finds all of them by itself.
+echo > /proc/sys/kernel/hotplug
+
 ERASE_DISKS="$DISK" ROOTFS={{ filesystem }} SWAP_SIZE=0 KERNELOPTS="quiet{% if post_kernel_options %} {{ post_kernel_options }}{% endif %}" \
   setup-disk -m sys "$DISK" || stop "setup-disk stopped, and the console says why."
 
