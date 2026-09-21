@@ -107,7 +107,7 @@ func (a asking) run(t *testing.T, name string, number int) {
 	m := newVM(t, s, h)
 	m.on(t)
 	for by := time.Now().Add(within); !strings.Contains(m.console(), a.asks); time.Sleep(time.Second) {
-		if m.isOff() || m.gaveUp() || time.Now().After(by) {
+		if m.isOff() || m.gaveUp() || m.idles() || time.Now().After(by) {
 			t.Fatalf("its installer never wrote %q. The end of its console:\n%s", a.asks, last(40, m.console()))
 		}
 	}

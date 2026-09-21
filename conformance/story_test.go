@@ -289,6 +289,8 @@ func (on *installing) until(t *testing.T, state string) {
 			t.Fatalf("it went off while it was %s", now.State)
 		case on.vm.gaveUp():
 			t.Fatalf("it is at a prompt while it is %s", now.State)
+		case on.vm.idles():
+			t.Fatalf("it is %s, and has done nothing for twenty minutes", now.State)
 		case time.Since(began) > on.within:
 			t.Fatalf("it is still %s after %s", now.State, on.within)
 		}
@@ -315,7 +317,7 @@ func (on *installing) look(t *testing.T) map[string][]string {
 	// Alpine lets people in before it installs, so until it has started again, that answers. Its
 	// kernel was told where its answer file is, and that of an installed system never was.
 	for ; err != nil || strings.Contains(text, "/autoinstall/"); text, err = on.vm.tell(shell, script) {
-		if time.Since(began) > on.within/2 || on.vm.isOff() || on.vm.gaveUp() {
+		if time.Since(began) > on.within/2 || on.vm.isOff() || on.vm.gaveUp() || on.vm.idles() {
 			t.Fatalf("nobody can sign in on it: %v: %s", err, text)
 		}
 		on.watch(t)
