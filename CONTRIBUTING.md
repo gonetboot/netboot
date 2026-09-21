@@ -82,8 +82,10 @@ make conformance RUN=TestSignIn         # with OpenLDAP, Active Directory and Ke
 make conformance RUN=TestReaders        # the installers' own tools read whatever the workbench can make
 ```
 
-It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network.
-What each machine said is kept in the folder that `CONFORMANCE_KEEP` names.
+It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. Two
+machines run at a time, and give way to all else that your computer has to do.
+`SIDE_BY_SIDE=4` has four. What each machine said is kept in the folder that
+`CONFORMANCE_KEEP` names.
 
 A machine with another processor than your computer is done in software, which takes about five
 times as long, so there are none of those unless you say `CONFORMANCE_EMULATED=1`. On a Mac,
