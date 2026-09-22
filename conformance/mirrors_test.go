@@ -74,6 +74,22 @@ func TestMirrors(t *testing.T) {
 	}
 }
 
+// TestImages is the same for the images that anybody may have. It looks for each on the page of its
+// maker, and for the sum of it.
+func TestImages(t *testing.T) {
+	for begins := range published {
+		t.Run(begins, func(t *testing.T) {
+			t.Parallel()
+			found, err := findImage(begins, "x86_64")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%s%s, %s", found.page, found.name, found.sum)
+			sizeOf(t, found.page+found.name)
+		})
+	}
+}
+
 // sizeOf fails the test unless something is at an address, and says how large it is.
 func sizeOf(t *testing.T, address string) int64 {
 	t.Helper()

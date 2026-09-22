@@ -40,16 +40,16 @@ type asking struct {
 // somethingElse are images that the server is not told anything of. What Netboot knows more of has
 // to do as well, because it is looked for in the same places.
 var somethingElse = map[string]asking{
-	"alpine":            {image: "alpine-standard-", asks: "localhost login:"},
-	"alpine-virt":       {image: "alpine-virt-", asks: "localhost login:"},
-	"arch":              {image: "archlinux-", arch: "x86_64", asks: "archiso login:"},
-	"debian":            {image: "debian-", asks: "Choose the language to be used"},
-	"kali":              {image: "kali-linux-", asks: "Choose the language to be used"},
-	"opensuse-15.6":     {image: "openSUSE-Leap-15.6-DVD-", asks: "License Agreement"},
-	"opensuse-15.6-net": {image: "openSUSE-Leap-15.6-NET-", asks: "License Agreement", online: true},
-	"opensuse-16.1":     {image: "agama-installer.", asks: "Connect to the Agama installer using these URLs:"},
-	"rocky":             {image: "Rocky-", asks: "Please make a selection from the above"},
-	"ubuntu":            {image: "ubuntu-", asks: "the installer is running on a serial console", memory: 10240},
+	"alpine-3.24":       {image: "alpine-standard-3.24", asks: "localhost login:"},
+	"alpine-3.24-virt":  {image: "alpine-virt-3.24", asks: "localhost login:"},
+	"arch":              {image: "archlinux", arch: "x86_64", asks: "archiso login:"},
+	"debian-13":         {image: "debian-13", asks: "Choose the language to be used"},
+	"kali":              {image: "kali-linux", asks: "Choose the language to be used"},
+	"opensuse-15.6":     {image: "openSUSE-Leap-15.6-DVD", asks: "License Agreement"},
+	"opensuse-15.6-net": {image: "openSUSE-Leap-15.6-NET", asks: "License Agreement", online: true},
+	"opensuse-16.1":     {image: "agama-installer", asks: "Connect to the Agama installer using these URLs:"},
+	"rocky-9":           {image: "Rocky-9", asks: "Please make a selection from the above"},
+	"ubuntu-24.04":      {image: "ubuntu-24.04", asks: "the installer is running on a serial console", memory: 10240},
 }
 
 func TestSomethingElse(t *testing.T) {
@@ -69,10 +69,7 @@ func (a asking) run(t *testing.T, name string, number int) {
 	if !virtual(a.arch) {
 		within *= 6
 	}
-	image := imageOf(a.image, a.arch)
-	if image == "" {
-		t.Skipf("there is no %s*.iso for %s in the folder CONFORMANCE_IMAGES", a.image, a.arch)
-	}
+	image := imageOf(t, a.image, a.arch)
 	t.Parallel()
 
 	s, err := withImages()
@@ -87,21 +84,33 @@ func (a asking) run(t *testing.T, name string, number int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := hardware{
-		computer: kind, bios: a.bios, memory: cmp.Or(a.memory, 4096), disks: []disk{{"scsi", 16}}, cutOff: !a.online,
-		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
+	at := func(number int) hardware {
+		return hardware{
+			computer: kind, bios: a.bios, memory: cmp.Or(a.memory, 4096), disks: []disk{{"scsi", 16}}, cutOff: !a.online,
+			mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
+		}
 	}
-	s.ask(t, "POST", "/machines", map[string]any{
-		"name": "else-" + strings.ReplaceAll(name, ".", "-"), "boot_entry_id": *came.BootEntryID, "cmdline": "console=" + h.console,
-		"interfaces": []any{map[string]any{"name": "eth0", "mac": h.mac, "primary": true}},
-	}, nil)
+	add := func(h hardware) uint64 {
+		var added machine
+		s.ask(t, "POST", "/machines", map[string]any{
+			"name": "else-" + strings.ReplaceAll(name, ".", "-"), "boot_entry_id": *came.BootEntryID, "cmdline": "console=" + h.console,
+			"interfaces": []any{map[string]any{"name": "eth0", "mac": h.mac, "primary": true}},
+		}, &added)
+		return added.ID
+	}
+	double := at(aDouble)
+	proof := proofOf(t, a.arch, fmt.Sprintf("%#v", a), sizeOfImage(t, image), s.sentTo(t, double, func() uint64 { return add(double) }))
+	proof.skipIfPassed(t)
 
+	h := at(number)
+	add(h)
 	m := newVM(t, s, h)
 	m.on(t)
 	for by := time.Now().Add(within); !strings.Contains(m.console(), a.asks); time.Sleep(time.Second) {
-		if m.isOff() || m.gaveUp() || time.Now().After(by) {
+		if m.isOff() || m.gaveUp() || m.idles() || time.Now().After(by) {
 			t.Fatalf("its installer never wrote %q. The end of its console:\n%s", a.asks, last(40, m.console()))
 		}
 	}
 	t.Logf("it asks, %q", a.asks)
+	proof.keep(t)
 }

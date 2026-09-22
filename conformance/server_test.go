@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -62,13 +63,31 @@ var program = sync.OnceValues(func() (string, error) {
 // forWindows is what Windows PE is given, which goes into the server when that is compiled.
 var forWindows = sync.OnceValue(func() error { return inProject(nil, "make", "winpe") })
 
+// withoutInterface has the compiler overlook the web interface, as it may have been built here. No
+// machine sees any of it, and with it the server would be another one after each change of a page.
+var withoutInterface = sync.OnceValues(func() (string, error) {
+	overlooked := map[string]string{}
+	err := filepath.WalkDir(filepath.Join("..", "build", "spa"), func(name string, is fs.DirEntry, err error) error {
+		if err != nil || is.IsDir() || is.Name() == ".gitkeep" {
+			return err
+		}
+		name, err = filepath.Abs(name)
+		overlooked[name] = ""
+		return err
+	})
+	text, _ := json.Marshal(map[string]any{"Replace": overlooked})
+	file := filepath.Join(scratch, "without-interface.json")
+	return file, errors.Join(err, os.WriteFile(file, text, 0o600))
+})
+
 // build compiles a program for a sort of computer. The one at the top of the project is the server.
 func build(file, system, arch, folder string) error {
-	if err := forWindows(); err != nil {
+	without, err := withoutInterface()
+	if err = errors.Join(err, forWindows()); err != nil {
 		return err
 	}
 	return inProject([]string{"CGO_ENABLED=0", "GOOS=" + system, "GOARCH=" + arch},
-		"go", "build", "-tags", "conformance", "-trimpath", "-o", file, folder)
+		"go", "build", "-tags", "conformance", "-trimpath", "-buildvcs=false", "-overlay", without, "-o", file, folder)
 }
 
 func inProject(env []string, name string, args ...string) error {

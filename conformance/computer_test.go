@@ -168,6 +168,10 @@ type vm struct {
 	patient time.Duration // how long it may take over a command
 	disks   []string
 
+	slow   bool // it is done in software
+	looked time.Time
+	worked []float64 // the seconds that it has worked for by each minute
+
 	process *exec.Cmd
 	exited  chan struct{}
 	said    output
@@ -209,7 +213,7 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 	if h.was == "" {
 		m.dir = folder(t)
 	}
-	if !virtual(h.arch) {
+	if m.slow = !virtual(h.arch); m.slow {
 		m.patient *= 6
 	}
 	var err error
@@ -346,12 +350,13 @@ func (m *vm) off() {
 	}
 }
 
+// isOff says whether it is off, or as good as that, because its kernel has crashed.
 func (m *vm) isOff() bool {
 	select {
 	case <-m.exited:
 		return true
 	default:
-		return false
+		return strings.Contains(m.console(), "end Kernel panic")
 	}
 }
 
@@ -369,6 +374,29 @@ func (m *vm) console() string {
 func (m *vm) gaveUp() bool {
 	said := m.console()
 	return strings.Contains(said, "Shell> ") || strings.Contains(said, "(initramfs) ") || strings.Contains(said, "[rootfs ~]# ")
+}
+
+// idles says whether it has done next to nothing for twenty minutes, like one whose download has
+// fallen silent, or that waits for somebody to type. A machine in software is given hours, and not
+// for that. The longest that one has waited and then gone on was a quarter of an hour, by a Windows
+// whose domain does not answer.
+func (m *vm) idles() bool {
+	if !m.slow || time.Since(m.looked) < time.Minute {
+		return false
+	}
+	m.looked = time.Now()
+	said, err := exec.Command("ps", "-o", "time=", "-p", strconv.Itoa(m.process.Process.Pid)).Output()
+	if err != nil {
+		return false // because it is off
+	}
+	worked := 0.0
+	for _, part := range strings.FieldsFunc(string(said), func(r rune) bool { return strings.ContainsRune("-: \n", r) }) {
+		n, _ := strconv.ParseFloat(part, 64)
+		worked = 60*worked + n
+	}
+	m.worked = append(m.worked, worked)
+	before := len(m.worked) - 1 - 20
+	return before >= 0 && worked-m.worked[before] < 2*60
 }
 
 // picture writes what is on its screen to a file. Windows says nothing anywhere else, and nor

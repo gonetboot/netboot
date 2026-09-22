@@ -46,6 +46,20 @@ stop() {
   exit 1
 }
 
+# Alpine fetches its drivers while it starts. At the first trouble on the way it goes on
+# without them, and then it sees no disk. So they are fetched until they are here, and loaded
+# once more, because Alpine only tries again when it has done that. A disk needs a moment to
+# show up.
+TRIES=0
+until rc-service -q modloop start; do
+  TRIES=$((TRIES + 1))
+  [ "$TRIES" -lt 5 ] || stop "Alpine could not fetch its drivers, and the console says why."
+  rm -f /lib/modloop-*
+  sleep 10
+done
+rc-service -q hwdrivers restart
+sleep 3
+
 {% include "find-disk" %}
 
 # What an interface is called here, by its MAC. It is to keep that name on the installed
@@ -140,6 +154,12 @@ lbu add /root
 # A machine that was booted by BIOS gets the old kind of partition table from Alpine, which
 # ends after 2 TB. A larger disk gets the new kind, or the rest of it would never be used.
 [ "$(cat "/sys/class/block/$DISK_NAME/size")" -lt 4294967296 ] || export DISKLABEL=gpt
+
+# The kernel starts a program for every device that comes or goes, all of them at once. With
+# that kind of partition table and a BIOS, the partitions come, go and come again, and the one
+# for "gone" may be last, which leaves a partition that nobody can write to. Without that
+# program setup-disk finds all of them by itself.
+echo > /proc/sys/kernel/hotplug
 
 ERASE_DISKS="$DISK" ROOTFS={{ filesystem }} SWAP_SIZE=0 KERNELOPTS="quiet{% if post_kernel_options %} {{ post_kernel_options }}{% endif %}" \
   setup-disk -m sys "$DISK" || stop "setup-disk stopped, and the console says why."

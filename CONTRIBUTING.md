@@ -62,36 +62,45 @@ identity provider, and says what to fill in for them under Settings, Sign-in.
 `make conformance` has virtual machines boot with real firmware and install real systems
 from their real mirrors, and signs in on each of them afterwards. Nothing else can say
 that an answer file works, because an installer reads it when it is halfway through. Every
-release is installed on a PC with a BIOS and on one with UEFI, and `TestFirmwares` fails until
-a new one is. An install takes minutes, so run those that your change could touch:
+release is installed on a PC with a BIOS, and on the same one again once that is switched to
+UEFI. `TestFirmwares` fails until a new one is.
+
+An install takes minutes, so one that has passed is not done again until something of it is
+new: what its machine would be sent, the image that it is installed from, or what the test
+asks of it. To find that out takes seconds, so run all of them after any change, and only
+those are installed that it could touch. What has passed is noted in the cache of your account.
+After a month it is due again, because the mirrors have changed by then, and with
+`CONFORMANCE_AGAIN=1` it is right away.
 
 ```bash
+make conformance                        # all that is not known to work
 make conformance RUN=TestInstall/debian
 make conformance RUN=TestFirmware
 make conformance RUN=TestSomethingElse  # what Netboot has no answers for starts, and asks
-make conformance RUN=TestMirrors        # only asks whether what the catalogue names is there
+make conformance RUN='TestMirrors|TestImages'  # only whether what is to be fetched is there
 make conformance RUN=TestSignIn         # with OpenLDAP, Active Directory and Keycloak, in a minute
 make conformance RUN=TestReaders        # the installers' own tools read whatever the workbench can make
 ```
 
-It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. A
-machine with another processor than your computer is done in software, which takes hours,
-so there are none of those unless you say `CONFORMANCE_EMULATED=1`. On a Mac,
-`CONFORMANCE_ARCH=x86_64` beside that tries what a PC gets. What each machine said is kept
-in the folder that `CONFORMANCE_KEEP` names.
+It takes QEMU, and Docker for the firmware. Nothing that it starts is on your network. Two
+machines run at a time, and give way to all else that your computer has to do.
+`SIDE_BY_SIDE=4` has four. What each machine said is kept in the folder that
+`CONFORMANCE_KEEP` names.
+
+A machine with another processor than your computer is done in software, which takes about five
+times as long, so there are none of those unless you say `CONFORMANCE_EMULATED=1`. On a Mac,
+`CONFORMANCE_ARCH=x86_64` beside that tries what a PC gets. The workflow `Installs` has a PC for
+each system. It runs once a week, and whenever somebody starts it on the Actions page.
+
+Some systems are installed from an image, and are left out without it. The images are in one
+folder, which `CONFORMANCE_IMAGES` names, and are called as their makers call them. With
+`CONFORMANCE_FETCH=1` those that anybody may have are fetched into it, up to 11 GB each.
+Red Hat's `dvd` is for whoever has an account there, and Windows for whoever agrees to
+Microsoft's terms. Call that `Windows-Server-2025-x86_64.iso`, `Windows-11-x86_64.iso` and so
+on. Only Windows Server 2025 has SSH in it, and the others get that from Microsoft.
 
 `make lab-vm` starts one that boots from the server you have running, for you to add and
 watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.
-
-Some of them are installed from an image, and are left out without it. The images go into
-one folder, which `CONFORMANCE_IMAGES` names, and keep the names that they have where they
-come from: Debian's `netinst`, Ubuntu's `live-server`, the `minimal` of Rocky Linux 9, the
-`dvd` of Rocky Linux 10, Red Hat Enterprise Linux and Fedora Server, openSUSE's
-`agama-installer`, Alpine's `standard` or `virt`, and the only one of Arch Linux.
-`TestSomethingElse` takes them too, and beside them Kali's `netinst` and both the `DVD` and the
-`NET` of openSUSE 15.6. Those of Windows are for whoever agrees to Microsoft's terms. Call them
-`Windows-Server-2025-x86_64.iso`, `Windows-11-x86_64.iso` and so on. Only Windows Server 2025 has
-SSH in it, and the others get that from Microsoft.
 
 ## How the server is arranged
 

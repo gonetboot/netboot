@@ -242,6 +242,7 @@ func TestAlpineRunsAnOverlayWhenItHasStarted(t *testing.T) {
 			break
 		}
 		names = append(names, entry.Name)
+		check.Equal(t, "the time of "+entry.Name+", which is no news", entry.ModTime.Unix(), int64(946_684_800))
 		switch entry.Name {
 		case "etc/local.d/netboot-install.start":
 			check.Equal(t, "who may run it", entry.Mode, int64(0o755))

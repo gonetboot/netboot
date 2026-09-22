@@ -28,6 +28,8 @@ import (
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/gonetboot/netboot/services/catalogue"
 )
 
@@ -81,7 +83,10 @@ type install struct {
 
 	arch string // of the system, where only that will do
 	bios bool
-	both bool // there is another like it that has a BIOS, called the same with "-bios" behind it
+	both bool // there is another like it for PCs, called the same with "-bios" behind it: see withBIOS
+	// always has it installed again whenever the server is another one, and not only when that sends
+	// something else. There is one like this for each installer.
+	always bool
 	// image is how the name of an image begins that the system is taken out of, instead of being
 	// fetched from who makes it. Such a machine is on a network that leads nowhere, so that it is
 	// seen when anything is not in the image.
@@ -102,7 +107,8 @@ type install struct {
 	fixed bool // it has its address for good, and not from DHCP
 	two   bool // it has a second card, with addresses for good on a network that leads out as well
 	again bool // it is installed once more, over what is there
-	other bool // and has the other firmware for that, as a machine that is switched to UEFI one day
+	// switched is the same for one with a BIOS, which is switched to UEFI for that.
+	switched bool
 
 	// Its answer file is the one that its system comes with, unless a new one is begun on the page
 	// with some choices. That is of a format of its own where the system comes with none.
@@ -132,7 +138,7 @@ var installs = withBIOS(map[string]install{
 	"debian-12-image":  {release: debian12, image: "debian-12"},
 	"debian-11-i386":   {release: debian11, arch: "i386", asked: for32Bits, both: true},
 	"debian-12-i386":   {release: debian12, arch: "i386", asked: for32Bits, both: true},
-	"debian-13":        {release: debian13, onto: "/dev/sda", both: true},
+	"debian-13":        {release: debian13, onto: "/dev/sda", both: true, always: true},
 	"debian-13-fixed":  {release: debian13, fixed: true},
 	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}, {"usb", 16}}, onto: "/dev/nvme0n1p", again: true},
 	"debian-13-virtio": {release: debian13, disks: []disk{{"virtio", 16}}, onto: "/dev/vda"},
@@ -142,7 +148,6 @@ var installs = withBIOS(map[string]install{
 		release: debian13, disks: []disk{{"nvme", 16}, {"scsi", 24}}, onto: "/dev/nvme0n1p",
 		found: []string{"nvme0n1 (16 GB)", "sda (24 GB)"}, tell: map[string]string{"disk_type": "nvme"},
 	},
-	"debian-13-switched":        {release: debian13, arch: "x86_64", bios: true, again: true, other: true},
 	"debian-13-bios-large":      {release: debian13, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"debian-13-two-cards":       {release: debian13, two: true},
 	"debian-13-two-cards-fixed": {release: debian13, two: true, fixed: true},
@@ -180,11 +185,10 @@ var installs = withBIOS(map[string]install{
 		}, accountOf("ops", "sudo")...),
 	},
 
-	"ubuntu-24.04":                 {release: ubuntu24},
+	"ubuntu-24.04":                 {release: ubuntu24, always: true},
 	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
 	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
-	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"ubuntu-24.04-switched":        {release: ubuntu24, arch: "x86_64", bios: true, again: true, other: true},
+	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"ubuntu-24.04-two-cards":       {release: ubuntu24, two: true},
 	"ubuntu-26.04":                 {release: ubuntu26, both: true},
 	"ubuntu-26.04-two-cards-fixed": {release: ubuntu26, two: true, fixed: true},
@@ -235,15 +239,14 @@ var installs = withBIOS(map[string]install{
 
 	// Its kernel for Arm has pages of 64 KB, and Apple's processors have none of those.
 	"rocky-8":       {release: rocky8, arch: "x86_64", both: true},
-	"rocky-9":       {release: rocky9},
+	"rocky-9":       {release: rocky9, always: true},
 	"rocky-9-fixed": {release: rocky9, fixed: true},
 	"rocky-9-nvme":  {release: rocky9, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
 	"rocky-9-named-disk": {
 		release: rocky9, disks: []disk{{"virtio", 16}, {"scsi", 24}}, onto: "/dev/sda",
 		found: []string{"sda (24 GB)", "vda (16 GB)"}, tell: map[string]string{"disk": "/dev/sda"}, chosen: 1,
 	},
-	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"rocky-9-switched":         {release: rocky9, arch: "x86_64", bios: true, again: true, other: true},
+	"rocky-9-bios":             {release: rocky9, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	"rocky-9-image":            {release: rocky9, image: "Rocky-9", both: true},
 	"rocky-9-image-fixed":      {release: rocky9, image: "Rocky-9", fixed: true},
 	"rocky-9-two-cards":        {release: rocky9, two: true},
@@ -314,16 +317,15 @@ var installs = withBIOS(map[string]install{
 
 	"opensuse-16.0":                 {release: leap160, both: true},
 	"opensuse-16.0-fixed":           {release: leap160, fixed: true},
-	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
+	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p", always: true},
 	"opensuse-16.1-two-cards":       {release: leap161, two: true},
 	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
 	"opensuse-16.1-image":           {release: leap161, image: "agama-installer", online: true},
-	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"opensuse-16.1-switched":        {release: leap161, arch: "x86_64", bios: true, again: true, other: true},
+	"opensuse-16.1-bios":            {release: leap161, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
 	// answer file, and gets one that is made on the page.
 	"opensuse-15.6-new-file": {
-		release: leap156, begun: map[string]string{}, format: "autoyast", disks: []disk{{"nvme", 24}, {"scsi", 16}}, onto: "/dev/nvme0n1p",
+		release: leap156, begun: map[string]string{}, format: "autoyast", disks: []disk{{"nvme", 24}, {"scsi", 16}}, onto: "/dev/nvme0n1p", always: true,
 		with: map[string]string{"packages": "tmux", "locale": "en_GB.UTF-8", "keymap": "gb", "disk_type": "nvme", "timezone": "Europe/London"}, zone: "Europe/London",
 		placed: []placed{{"user", nil}, {"post-script", map[string]string{"command": "touch /root/netboot-post"}}},
 		asked: []question{
@@ -350,22 +352,20 @@ var installs = withBIOS(map[string]install{
 
 	"alpine-3.22":                 {release: alpine22, both: true},
 	"alpine-3.23":                 {release: alpine23, both: true},
-	"alpine-3.24":                 {release: alpine24, both: true},
+	"alpine-3.24":                 {release: alpine24, both: true, always: true},
 	"alpine-3.24-fixed":           {release: alpine24, fixed: true},
 	"alpine-3.24-nvme":            {release: alpine24, disks: []disk{{"nvme", 16}}},
 	"alpine-3.24-two-cards":       {release: alpine24, two: true},
 	"alpine-3.24-two-cards-fixed": {release: alpine24, two: true, fixed: true},
-	"alpine-3.24-image":           {release: alpine24, image: "alpine-*-3.24", online: true},
-	"alpine-3.24-switched":        {release: alpine24, arch: "x86_64", bios: true, again: true, other: true},
+	"alpine-3.24-image":           {release: alpine24, image: "alpine-standard-3.24", online: true},
 	"alpine-3.24-bios-large":      {release: alpine24, arch: "x86_64", bios: true, disks: large, asked: usesAllOfIt},
 
-	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda"},
+	"arch":           {release: arch, arch: "x86_64", onto: "/dev/sda", always: true},
 	"arch-fixed":     {release: arch, arch: "x86_64", onto: "/dev/sda", fixed: true},
 	"arch-image":     {release: arch, arch: "x86_64", image: "archlinux", online: true},
 	"arch-two-cards": {release: arch, arch: "x86_64", two: true},
 	"arch-nvme":      {release: arch, arch: "x86_64", disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p"},
-	"arch-bios":      {release: arch, arch: "x86_64", bios: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
-	"arch-switched":  {release: arch, arch: "x86_64", bios: true, again: true, other: true},
+	"arch-bios":      {release: arch, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
 
 	// These two have no SSH in them, and get it from Microsoft.
 	"windows-server-2019": {
@@ -395,15 +395,12 @@ var installs = withBIOS(map[string]install{
 		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
 	},
 	"windows-server-2025": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true, always: true,
 		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
 	},
 	// No Windows starts by a BIOS from the kind of partition table that goes beyond 2 TB.
 	"windows-server-2025-bios": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 3 << 10}}, bios: true,
-	},
-	"windows-server-2025-switched": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 64}}, bios: true, again: true, other: true,
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 3 << 10}}, bios: true, switched: true,
 	},
 	// One with a desktop has a first start of its own to get through.
 	"windows-server-2025-desktop": {
@@ -423,11 +420,12 @@ var installs = withBIOS(map[string]install{
 	},
 })
 
-// withBIOS adds those that are tried with a BIOS too. Nothing but a PC has one.
+// withBIOS adds the PCs. Each is installed with a BIOS, then switched to UEFI and installed again.
+// So it is one machine for both, and shows that what was there before is in nobody's way.
 func withBIOS(all map[string]install) map[string]install {
 	for name, c := range maps.Clone(all) {
 		if c.both {
-			c.arch, c.bios = cmp.Or(c.arch, "x86_64"), true
+			c.arch, c.both, c.bios, c.switched = cmp.Or(c.arch, "x86_64"), false, true, true
 			all[name+"-bios"] = c
 		}
 	}
@@ -498,8 +496,12 @@ func TestFirmwares(t *testing.T) {
 	some := map[tried]bool{}
 	for _, c := range installs {
 		// The catalogue has no answer file for the openSUSE before Agama, so that is one of their own.
-		system := strings.Replace(c.system, "leap-autoyast", "opensuse", 1)
-		some[tried{system, c.version, cmp.Or(c.arch, "x86_64"), c.bios}] = true
+		one := tried{strings.Replace(c.system, "leap-autoyast", "opensuse", 1), c.version, cmp.Or(c.arch, "x86_64"), c.bios}
+		some[one] = true
+		if c.switched {
+			one.bios = !one.bios
+			some[one] = true
+		}
 	}
 	for _, system := range all.Systems() {
 		for _, r := range system.Releases {
@@ -517,6 +519,40 @@ func TestFirmwares(t *testing.T) {
 	}
 }
 
+// TestInstallsOnGitHub is that a workflow has all of them that take no image of somebody's own. It
+// has a runner for each system, and there the machines whose names begin like that.
+func TestInstallsOnGitHub(t *testing.T) {
+	text, err := os.ReadFile("../.github/workflows/installs.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs struct {
+			Install struct {
+				Strategy struct{ Matrix struct{ System []string } }
+			}
+		}
+	}
+	if err := yaml.Unmarshal(text, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	systems := workflow.Jobs.Install.Strategy.Matrix.System
+	for name, c := range installs {
+		if c.image != "" && published[c.image] == nil {
+			continue
+		}
+		if in := slices.DeleteFunc(slices.Clone(systems), func(system string) bool { return !strings.HasPrefix(name+"-", system+"-") }); len(in) != 1 {
+			t.Errorf("%s belongs to %q there, and has to belong to one", name, in)
+		}
+	}
+	for _, system := range systems {
+		_, asks := somethingElse[system]
+		if installs[system].system == "" && installs[system+"-bios"].system == "" && !asks {
+			t.Errorf("%s has a runner there, and nothing is called like that", system)
+		}
+	}
+}
+
 // Installs share a server, so that each system is only fetched once. A system comes either from
 // who makes it or out of an image, and one server does not have it both ways. Nor does the network
 // of one lead both somewhere and nowhere.
@@ -528,7 +564,7 @@ var (
 
 // images is the folder that images are in, as a server is told of it.
 func images() string {
-	dir, err := filepath.Abs(os.Getenv("CONFORMANCE_IMAGES"))
+	dir, err := filepath.Abs(imagesIn())
 	if err != nil {
 		panic(err) // The folder that this runs in is gone.
 	}
@@ -578,16 +614,14 @@ func forInstalls(name string, leadsOut bool, settings ...string) (*server, error
 	return s, s.bootloaders()
 }
 
-// imageOf is the image whose name begins in a way, and is for an architecture.
-func imageOf(begins, arch string) string {
-	other := map[string]string{"x86_64": "amd64", "aarch64": "arm64", "i386": "i386"}[arch]
-	files, _ := filepath.Glob(filepath.Join(os.Getenv("CONFORMANCE_IMAGES"), begins+"*.iso"))
-	for _, file := range files {
-		if name := filepath.Base(file); strings.Contains(name, arch) || strings.Contains(name, other) {
-			return name
-		}
+// sizeOfImage is an image by its name and its size, which is enough to tell it from another one.
+func sizeOfImage(t *testing.T, image string) string {
+	t.Helper()
+	file, err := os.Stat(filepath.Join(imagesIn(), image))
+	if err != nil {
+		t.Fatal(err)
 	}
-	return ""
+	return fmt.Sprintf("%s of %d bytes", image, file.Size())
 }
 
 // eitherArch is the architecture of those that can have any.
@@ -597,6 +631,9 @@ func (c install) run(t *testing.T, name string, number int) {
 	if c.arch == "" {
 		c.arch = eitherArch()
 	}
+	if c.both && pcOf(c.arch) == "x86_64" {
+		t.Skipf("%s-bios is installed with UEFI as well", name)
+	}
 	if !virtual(pcOf(c.arch)) {
 		if os.Getenv("CONFORMANCE_EMULATED") == "" {
 			t.Skip("CONFORMANCE_EMULATED=1 has it tried on this computer, which takes hours")
@@ -605,9 +642,7 @@ func (c install) run(t *testing.T, name string, number int) {
 	}
 	shared, image := withMirrors, ""
 	if c.image != "" {
-		if image = imageOf(c.image, c.arch); image == "" {
-			t.Skipf("there is no %s*.iso for %s in the folder CONFORMANCE_IMAGES", c.image, c.arch)
-		}
+		image = imageOf(t, c.image, c.arch)
 		if shared = withImages; c.online {
 			shared = withBoth
 		}
@@ -633,22 +668,24 @@ func (c install) run(t *testing.T, name string, number int) {
 		t.Fatal(err)
 	}
 	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
-	h := hardware{
-		computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, first: c.chosen, cutOff: c.image != "" && !c.online,
-		mac: fmt.Sprintf("52:54:00:4e:42:%02x", number), address: fmt.Sprintf("10.0.2.%d", number),
-	}
+	h := hardware{computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, first: c.chosen, cutOff: c.image != "" && !c.online}
 	if c.isWindows() {
 		h.card = "e1000e" // Windows PE has no driver for the one that the others have
 	}
-	if c.two {
-		h.second, h.quiet = fmt.Sprintf("52:54:00:4e:43:%02x", number), !c.fixed
-		on.lasting = []lasting{{fmt.Sprintf("10.30.0.%d", number), "/24", "10.30.0.2"}}
-		if c.fixed {
-			on.lasting = append(on.lasting, lasting{fmt.Sprintf("fd00:30::%x", number), "/64", "fd00:30::2"},
-				lasting{h.address, "/24", "10.0.2.2"}, lasting{fmt.Sprintf("fd00:20::%x", number), "/64", "fd00:20::2"})
-		}
+	proof := on.proof(t, h, entry, image)
+	proof.skipIfPassed(t)
+
+	file, err := key()
+	if err != nil {
+		t.Fatal(err)
 	}
-	on.add(t, h, entry)
+	public, err := os.ReadFile(file + ".pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h = on.at(h, number)
+	on.add(t, h, entry, strings.TrimSpace(string(public)))
 	on.make(t, h)
 	on.goes(t)
+	proof.keep(t)
 }

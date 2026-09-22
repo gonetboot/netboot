@@ -60,18 +60,61 @@ func (on *installing) make(t *testing.T, h hardware) {
 	}
 }
 
-// add puts it into the inventory, and has it install.
-func (on *installing) add(t *testing.T, h hardware, entry uint64) {
+// at gives it its addresses, by a number that no other machine has.
+func (on *installing) at(h hardware, number int) hardware {
+	h.mac, h.address = fmt.Sprintf("52:54:00:4e:42:%02x", number), fmt.Sprintf("10.0.2.%d", number)
+	if on.two {
+		h.second, h.quiet = fmt.Sprintf("52:54:00:4e:43:%02x", number), !on.install.fixed
+		on.lasting = []lasting{{fmt.Sprintf("10.30.0.%d", number), "/24", "10.30.0.2"}}
+		if on.install.fixed {
+			on.lasting = append(on.lasting, lasting{fmt.Sprintf("fd00:30::%x", number), "/64", "fd00:30::2"},
+				lasting{h.address, "/24", "10.0.2.2"}, lasting{fmt.Sprintf("fd00:20::%x", number), "/64", "fd00:20::2"})
+		}
+	}
+	return h
+}
+
+// proof is what it stands on: what it is and what is asked of it, the tests that do that, and all
+// that its machine is sent, also when that is told more or has its firmware switched halfway.
+func (on *installing) proof(t *testing.T, h hardware, entry uint64, image string) proof {
 	t.Helper()
-	file, err := key()
-	if err != nil {
-		t.Fatal(err)
+	is := on.install
+	is.within = 0
+	parts := []string{strings.ReplaceAll(fmt.Sprintf("%#v", is), ", ", ",\n"), sumsOf(t, "story_test.go", "look.sh", "look.ps1")}
+	if image != "" {
+		parts = append(parts, sizeOfImage(t, image))
 	}
-	public, err := os.ReadFile(file + ".pub")
-	if err != nil {
-		t.Fatal(err)
+	if on.always {
+		file, err := program()
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, sumsOf(t, file))
 	}
-	on.told = map[string]string{"root_authorized_keys": oddKeys + "\n" + strings.TrimSpace(string(public)), "ntp_server": timeServer}
+	sent := func(h hardware, tell map[string]string) {
+		double := *on
+		double.with = maps.Collect(maps.All(on.with))
+		maps.Copy(double.with, tell)
+		h = double.at(h, aDouble)
+		all := on.server.sentTo(t, h, func() uint64 { double.add(t, h, entry, ""); return double.id })
+		has(t, "what it is sent", all, "/autoinstall/its-token\n") // without its answers it would say nothing
+		parts = append(parts, all)
+	}
+	sent(h, nil)
+	if on.tell != nil {
+		sent(h, on.tell)
+	}
+	if on.switched {
+		h.bios = !h.bios
+		sent(h, nil)
+	}
+	return proofOf(t, on.arch, parts...)
+}
+
+// add puts it into the inventory, and has it install. Whoever has the key can sign in on it.
+func (on *installing) add(t *testing.T, h hardware, entry uint64, key string) {
+	t.Helper()
+	on.told = map[string]string{"root_authorized_keys": oddKeys + "\n" + key, "ntp_server": timeServer}
 	card := map[string]any{"name": "eth0", "mac": h.mac, "primary": true}
 	cards := []any{card}
 	if on.install.fixed {
@@ -128,8 +171,28 @@ func (on *installing) goes(t *testing.T) {
 		on.touchedNoDisk(t)
 		return
 	}
+	before := on.arrives(t)
+	if !on.again && !on.switched {
+		return
+	}
+	on.goAhead(t)
+	if on.switched {
+		on.vm.off()
+		on.made.bios, on.made.was = !on.made.bios, on.vm.dir
+		on.make(t, on.made)
+		on.vm.on(t)
+	} else {
+		_, _ = on.vm.tell("reboot", "")
+	}
+	if after := on.arrives(t); slices.Equal(before["id"], after["id"]) {
+		t.Error("it was installed again, and is still the system that was there before")
+	}
+}
+
+// arrives is its install up to where somebody signs in on it, and asks it all that there is to ask.
+func (on *installing) arrives(t *testing.T) map[string][]string {
 	on.until(t, "installed")
-	before := on.look(t)
+	says := on.look(t)
 	happened := on.server.history(t, on.id)
 	for i := len(happened) - 2; on.isWindows() && i > 0 && happened[i].Kind == "own_disk"; i-- {
 		happened = happened[:i+1] // The first time that it starts, it starts once more by itself.
@@ -149,22 +212,7 @@ func (on *installing) goes(t *testing.T) {
 	for _, q := range on.asked {
 		on.answers(t, q)
 	}
-
-	if on.again {
-		on.goAhead(t)
-		if on.other {
-			on.vm.off()
-			on.made.bios, on.made.was = !on.made.bios, on.vm.dir
-			on.make(t, on.made)
-			on.vm.on(t)
-		} else {
-			_, _ = on.vm.tell("reboot", "")
-		}
-		on.until(t, "installed")
-		if after := on.look(t); slices.Equal(before["id"], after["id"]) {
-			t.Error("it was installed again, and is still the system that was there before")
-		}
-	}
+	return says
 }
 
 // namesDisks is how the names of disks begin on its system.
@@ -241,6 +289,8 @@ func (on *installing) until(t *testing.T, state string) {
 			t.Fatalf("it went off while it was %s", now.State)
 		case on.vm.gaveUp():
 			t.Fatalf("it is at a prompt while it is %s", now.State)
+		case on.vm.idles():
+			t.Fatalf("it is %s, and has done nothing for twenty minutes", now.State)
 		case time.Since(began) > on.within:
 			t.Fatalf("it is still %s after %s", now.State, on.within)
 		}
@@ -267,7 +317,7 @@ func (on *installing) look(t *testing.T) map[string][]string {
 	// Alpine lets people in before it installs, so until it has started again, that answers. Its
 	// kernel was told where its answer file is, and that of an installed system never was.
 	for ; err != nil || strings.Contains(text, "/autoinstall/"); text, err = on.vm.tell(shell, script) {
-		if time.Since(began) > on.within/2 || on.vm.isOff() || on.vm.gaveUp() {
+		if time.Since(began) > on.within/2 || on.vm.isOff() || on.vm.gaveUp() || on.vm.idles() {
 			t.Fatalf("nobody can sign in on it: %v: %s", err, text)
 		}
 		on.watch(t)

@@ -67,6 +67,7 @@ func kernel(t testing.TB, raw []byte) map[string]string {
 			delete(files, "var/lib/")
 			return files
 		}
+		check.Equal(t, "the time of "+name+", which is no news", number(5), 946_684_800)
 		if folder := path.Dir(name) + "/"; folder != "./" {
 			_, there := files[folder]
 			check.True(t, "there is a folder for "+name, there)
