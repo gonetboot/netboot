@@ -46,6 +46,20 @@ stop() {
   exit 1
 }
 
+# Alpine fetches its drivers while it starts. At the first trouble on the way it goes on
+# without them, and then it sees no disk. So they are fetched until they are here, and loaded
+# once more, because Alpine only tries again when it has done that. A disk needs a moment to
+# show up.
+TRIES=0
+until rc-service -q modloop start; do
+  TRIES=$((TRIES + 1))
+  [ "$TRIES" -lt 5 ] || stop "Alpine could not fetch its drivers, and the console says why."
+  rm -f /lib/modloop-*
+  sleep 10
+done
+rc-service -q hwdrivers restart
+sleep 3
+
 {% include "find-disk" %}
 
 # What an interface is called here, by its MAC. It is to keep that name on the installed
