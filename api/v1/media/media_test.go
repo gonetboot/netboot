@@ -219,7 +219,7 @@ func TestTheBootloadersAreGot(t *testing.T) {
 		return files
 	}
 	none := apptest.Read[body](operator.Survive("GET", at+"/bootloaders", nil).Is(200))
-	check.Equal(t, "what is here at first", []any{len(none["files"].(list)), len(here(none)), none["last"]}, []any{7, 0, nil})
+	check.Equal(t, "what is here at first", []any{len(none["files"].(list)), len(here(none)), none["last"]}, []any{9, 0, nil})
 	check.Equal(t, "who publishes them", none["hosts"], any(list{"127.0.0.1"}))
 	check.Equal(t, "the first of them", none["files"].(list)[0], any(body{"file": "ipxe/undionly.kpxe", "for": "BIOS", "windows": false, "here": false}))
 	begun := apptest.Read[body](operator.Survive("POST", at+"/bootloaders", nil).Is(202))

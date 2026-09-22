@@ -124,5 +124,5 @@ func TestAPortIsLetGoOfWhileSomethingIsUnderWay(t *testing.T) {
 
 	r.Close()
 	next := start(t, nil, func(o *dhcp.Options) { o.Addr = r.Addrs()[0].String() })
-	check.Equal(t, "what the next one says", next.ask(message{kind: discover, options: map[byte]string{60: pxe}}).file, "ipxe/snponly.efi")
+	check.Equal(t, "what the next one says", next.ask(message{kind: discover, options: map[byte]string{60: pxe}}).file, "ipxe/snponly-shim.efi")
 }

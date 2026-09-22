@@ -410,7 +410,7 @@ func (s *seen) loaded(t *testing.T) {
 	case "uefi32":
 		s.said(t, "what its firmware was told to load", "NBP filename is ipxe/snponly-i386.efi")
 	default:
-		s.said(t, "what its firmware was told to load", "NBP filename is ipxe/snponly.efi")
+		s.said(t, "what its firmware was told to load", "NBP filename is ipxe/snponly-shim.efi")
 	}
 	server := s.net + ".2"
 	if s.router {

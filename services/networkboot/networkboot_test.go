@@ -232,7 +232,7 @@ func TestMachinesAreAnsweredTheWayTheSettingsSay(t *testing.T) {
 	check.Contains(t, h.ask(state.TFTP, []byte("\x00\x01snponly.efi\x00octet\x00")), "a program")
 
 	first := h.ask(state.DHCP, looksForABoot(web01, false))
-	check.Contains(t, first, "ipxe/snponly.efi")
+	check.Contains(t, first, "ipxe/snponly-shim.efi")
 	check.Contains(t, first, "10.20.0.5")
 	check.Contains(t, h.ask(state.DHCP, looksForABoot(web01, true)), "http://10.20.0.5:8080/boot.ipxe?mac=${netX/mac}")
 	h.save(texts{"dhcp_mode": "off", "tftp_enabled": "false"})
@@ -380,7 +380,7 @@ func TestItGivesOutAddresses(t *testing.T) {
 	check.True(t, "a network gives some out", h.state().GivesOut)
 	answer := h.ask(h.state().DHCP, looksForABoot(stranger, false))
 	check.Equal(t, "the address that a machine is offered", netip.AddrFrom4([4]byte([]byte(answer[16:20]))).String(), "127.0.0.77")
-	check.Contains(t, answer, "ipxe/snponly.efi")
+	check.Contains(t, answer, "ipxe/snponly-shim.efi")
 }
 
 func TestItIsWrittenDownWhoAskedToBoot(t *testing.T) {
@@ -404,7 +404,7 @@ func TestItIsWrittenDownWhoAskedToBoot(t *testing.T) {
 	pool := check.Must[interface{ Close() error }](t)(h.db.DB())
 	state := h.state()
 	check.OK(t, pool.Close())
-	check.Contains(t, h.ask(state.DHCP, looksForABoot(web01, false)), "ipxe/snponly.efi")
+	check.Contains(t, h.ask(state.DHCP, looksForABoot(web01, false)), "ipxe/snponly-shim.efi")
 	h.waitFor("the log says so", func() bool { return h.logged("could not write down that a machine asked to boot") == 1 })
 }
 

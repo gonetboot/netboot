@@ -48,16 +48,22 @@ families:
       - version: current
         label: Current build
         arches: [x86_64, aarch64, i386, arm]
-        megabytes: {x86_64: 4, aarch64: 4, i386: 4, arm: 4}
+        megabytes: {x86_64: 17, aarch64: 17, i386: 17, arm: 17}
         mirror_url: https://boot.ipxe.org
         # The names the DHCP proxy sends a client, each from where iPXE publishes
         # it. ipxe.efi carries its own network drivers, for firmware with no usable
         # SNP driver, which includes QEMU's aarch64 firmware.
+        #
+        # What starts with Secure Boot on is the shim, which Microsoft has signed. It
+        # loads what is called like it without -shim, if iPXE has signed that: the
+        # builds in the archive of its releases, and not those on boot.ipxe.org.
         sync_files:
           undionly.kpxe: undionly.kpxe
-          snponly.efi: x86_64-efi/snponly.efi
+          snponly-shim.efi: https://github.com/ipxe/shim/releases/latest/download/ipxe-shimx64.efi
+          snponly.efi: https://github.com/ipxe/ipxe/releases/latest/download/ipxeboot.tar.gz#ipxeboot/x86_64-sb/snponly.efi
           ipxe.efi: x86_64-efi/ipxe.efi
-          snponly-arm64.efi: arm64-efi/snponly.efi
+          snponly-arm64-shim.efi: https://github.com/ipxe/shim/releases/latest/download/ipxe-shimaa64.efi
+          snponly-arm64.efi: https://github.com/ipxe/ipxe/releases/latest/download/ipxeboot.tar.gz#ipxeboot/arm64-sb/snponly.efi
           ipxe-arm64.efi: arm64-efi/ipxe.efi
           snponly-i386.efi: i386-efi/snponly.efi
           snponly-arm32.efi: arm32-efi/snponly.efi

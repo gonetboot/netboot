@@ -14,12 +14,14 @@ for_bios() {
   printf '\x55\xaa' >> "$1"
 }
 
-# for_uefi <file> <text>: a disk with a program that UEFI starts. That is iPXE, out of the folder
-# of the server, and does what the script beside it says.
+# for_uefi <file> <text>: a disk with a program that UEFI starts, whether Secure Boot is on or not.
+# That is what a machine loads from the network too, out of the folder of the server, and does what
+# the script beside it says. By this name, the shim goes on to an ipxe.efi.
 for_uefi() {
   printf '#!ipxe\necho %s\nsleep 600\n' "$2" > /tmp/autoexec.ipxe
   mformat -C -T 8192 -i "$1" ::
   mmd -i "$1" ::/EFI ::/EFI/BOOT
-  mcopy -i "$1" /given/data/media/ipxe/ipxe.efi ::/EFI/BOOT/BOOTX64.EFI
+  mcopy -i "$1" /given/data/media/ipxe/snponly-shim.efi ::/EFI/BOOT/BOOTX64.EFI
+  mcopy -i "$1" /given/data/media/ipxe/snponly.efi ::/EFI/BOOT/ipxe.efi
   mcopy -i "$1" /tmp/autoexec.ipxe ::/EFI/BOOT/autoexec.ipxe
 }

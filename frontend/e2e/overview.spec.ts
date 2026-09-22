@@ -43,7 +43,7 @@ test.describe("a server of one's own", () => {
 
     await step("Get the bootloaders").getByRole("button", { name: "Get them" }).click();
     await expect(step("Get the bootloaders (done)")).toContainText("They are here.");
-    await expect(tileOf(page, "This server")).toContainText("All 5 here");
+    await expect(tileOf(page, "This server")).toContainText("All 7 here");
 
     await step("Get a system").getByRole("link", { name: "Get one" }).click();
     await page.getByRole("button", { name: "Get Alpine Linux" }).click();

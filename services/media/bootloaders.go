@@ -36,6 +36,9 @@ func (s *Store) Bootloaders() []Bootloader {
 	var all []Bootloader
 	for _, b := range dhcp.Bootloaders() {
 		all = append(all, Bootloader{File: b.File, For: b.Firmware})
+		if b.Next != "" {
+			all = append(all, Bootloader{File: b.Next, For: b.Firmware})
+		}
 	}
 	all = append(all,
 		Bootloader{File: "ipxe/wimboot", For: "Windows on x86_64", Windows: true},

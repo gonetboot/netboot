@@ -173,9 +173,13 @@ each kind of firmware, and for iPXE, which is what those files are:
 |---|---|---|
 | iPXE, by its user class | | `http://10.20.0.5:8080/boot.ipxe?mac=${netX/mac}` |
 | BIOS | 0 | `ipxe/undionly.kpxe` |
-| UEFI, x86_64 | 7 and 9 | `ipxe/snponly.efi` |
-| UEFI, arm64 | 11 | `ipxe/snponly-arm64.efi` |
+| UEFI, x86_64 | 7 and 9 | `ipxe/snponly-shim.efi` |
+| UEFI, arm64 | 11 | `ipxe/snponly-arm64-shim.efi` |
 | UEFI, i386 | 6 | `ipxe/snponly-i386.efi` |
+
+A shim then loads the file that is called like it without `-shim`. It looks for that where the
+header of the DHCP answer has the server and the file, which is what `next-server` and `filename`
+fill in, and not where options 66 and 67 do.
 
 For ISC's `dhcpd`, that is this, with the address of your Netboot:
 
@@ -186,9 +190,9 @@ next-server 10.20.0.5;
 if exists user-class and option user-class = "iPXE" {
   filename "http://10.20.0.5:8080/boot.ipxe?mac=${netX/mac}";
 } elsif option arch = 00:0b {
-  filename "ipxe/snponly-arm64.efi";
+  filename "ipxe/snponly-arm64-shim.efi";
 } elsif option arch = 00:07 or option arch = 00:09 {
-  filename "ipxe/snponly.efi";
+  filename "ipxe/snponly-shim.efi";
 } elsif option arch = 00:06 {
   filename "ipxe/snponly-i386.efi";
 } else {

@@ -25,7 +25,7 @@ import (
 func TestARelayGetsBackWhatItNeeds(t *testing.T) {
 	t.Parallel()
 	p := check.Must[*packet](t)(readPacket(sent("\x35\x01\x01\x52\x06\x01\x04port\xff")))
-	r := reply{to: p, kind: offer, server: netip.MustParseAddr("10.20.0.5"), file: "ipxe/snponly.efi"}
+	r := reply{to: p, kind: offer, server: netip.MustParseAddr("10.20.0.5"), file: "ipxe/snponly-shim.efi"}
 	b := r.bytes()
 	check.Equal(t, "the relay, and the machine", string(b[24:34]), "\x0a\x1e\x00\x01\x52\x54\x00\x4a\x10\x0b")
 	check.True(t, "what the relay added is last", bytes.HasSuffix(bytes.TrimRight(b, "\x00"), []byte("\x52\x06\x01\x04port\xff")))

@@ -171,12 +171,12 @@ func TestWhichBootloadersAreMissing(t *testing.T) {
 		return first, windows
 	}
 	first, windows := missing()
-	check.Equal(t, "of a new server", []int{len(first), len(windows)}, []int{5, 2})
+	check.Equal(t, "of a new server", []int{len(first), len(windows)}, []int{7, 2})
 	put(t, filepath.Join(data, "media", "ipxe"), map[string]string{
-		"undionly.kpxe": "x", "snponly.efi": "x", "snponly-arm64.efi": "x", "snponly-i386.efi": "", "wimboot": "x",
+		"undionly.kpxe": "x", "snponly-shim.efi": "x", "snponly.efi": "x", "snponly-arm64.efi": "x", "snponly-i386.efi": "", "wimboot": "x",
 	})
 	first, windows = missing()
-	check.Equal(t, "an empty file is none", first, []string{"ipxe/snponly-i386.efi", "ipxe/snponly-arm32.efi"})
+	check.Equal(t, "an empty file is none", first, []string{"ipxe/snponly-arm64-shim.efi", "ipxe/snponly-i386.efi", "ipxe/snponly-arm32.efi"})
 	check.Equal(t, "for Windows", windows, []string{"ipxe/wimboot.arm64"})
 }
 
