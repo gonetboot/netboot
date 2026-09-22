@@ -10,8 +10,10 @@
 #   hidden: true takes one off the list
 #
 # mirror_url is where the boot files are published, and sync_files has the name that each gets
-# here and its name there. mirror_urls is for a system that publishes its architectures in
-# different places. megabytes is roughly how much is fetched, so that a page can say so first.
+# here and its name there. A mirror can be a .tar.gz or an .iso with all of them inside. A file
+# can have an address of its own instead, and one that is inside of something else has the address
+# of that, a # and its name in there. mirror_urls is for a system that publishes its architectures
+# in different places. megabytes is roughly how much is fetched, so that a page can say so first.
 # memory is how many gigabytes of it a machine needs to install a release, where that is more
 # than most have.
 #

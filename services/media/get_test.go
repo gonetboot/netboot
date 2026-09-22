@@ -368,6 +368,7 @@ func TestTheBootloadersComeByThemselves(t *testing.T) {
 	h.is(got, models.MediaReady, "")
 	want := texts{"ipxe/undionly.kpxe": "for a BIOS", "ipxe/snponly.efi": "for UEFI", "ipxe/wimboot": "for Windows", "ipxe/embedded.ipxe": "somebody’s own"}
 	check.Equal(t, "what machines can fetch", h.files(), want)
+	check.Equal(t, "how much that is without what is somebody’s own", []any{got.Files, got.Bytes}, []any{3, int64(29)})
 	check.Equal(t, "nothing boots into them", h.entries(), []string{})
 	check.Equal(t, "they are no system", len(check.Must[[]media.System](t)(h.List(t.Context()))), 0)
 	for _, err := range []error{h.Delete(t.Context(), got.ID), h.Cancel(t.Context(), got.ID)} {

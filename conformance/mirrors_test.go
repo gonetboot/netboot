@@ -47,13 +47,13 @@ func TestMirrors(t *testing.T) {
 				}
 				t.Run(catalogue.Slug(system.Name, release.Version, arch), func(t *testing.T) {
 					t.Parallel()
-					files := slices.Collect(maps.Values(from.Files))
-					if from.Inside != "" {
-						files = []string{from.URL}
+					fetched := map[string]bool{} // each once, whatever is inside of it
+					for _, file := range from.Files {
+						fetched[file.URL] = true
 					}
 					var bytes int64
-					for _, file := range files {
-						bytes += sizeOf(t, file)
+					for address := range fetched {
+						bytes += sizeOf(t, address)
 					}
 					// What the page says that it takes is only roughly right, but it has to be that.
 					if says := from.Bytes; says < bytes*3/4 || says > bytes*5/4 {

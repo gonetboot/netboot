@@ -59,7 +59,10 @@ families:
         label: Current build
         arches: [x86_64]
         mirror_url: MIRROR/ipxe
-        sync_files: {undionly.kpxe: undionly.kpxe, snponly.efi: x86_64-efi/snponly.efi, wimboot: MIRROR/elsewhere/wimboot}
+        sync_files:
+          undionly.kpxe: undionly.kpxe
+          snponly.efi: MIRROR/elsewhere/ipxeboot.tar.gz#ipxeboot/x86_64-sb/snponly.efi
+          wimboot: MIRROR/elsewhere/wimboot
   - id: debian
     releases:
       - version: "13"
@@ -109,8 +112,9 @@ type mirror struct {
 func newMirror(t *testing.T) *mirror {
 	t.Helper()
 	m := &mirror{files: map[string]string{
-		"/ipxe/undionly.kpxe": "for a BIOS", "/ipxe/x86_64-efi/snponly.efi": "for UEFI", "/elsewhere/wimboot": "for Windows",
-		"/debian/amd64/linux": kernel, "/debian/amd64/initrd.gz": initrd,
+		"/ipxe/undionly.kpxe": "for a BIOS", "/elsewhere/wimboot": "for Windows",
+		"/elsewhere/ipxeboot.tar.gz": archive(t, map[string]string{"ipxeboot/x86_64-sb/snponly.efi": "for UEFI", "ipxeboot/x86_64/snponly.efi": "another one"}),
+		"/debian/amd64/linux":        kernel, "/debian/amd64/initrd.gz": initrd,
 		"/debian/arm64/linux": "a kernel for Arm", "/debian/arm64/initrd.gz": "an initrd for Arm",
 		"/ubuntu.tar.gz": archive(t, map[string]string{"./amd64/linux": "the kernel of Ubuntu", "./amd64/initrd": "the initrd of Ubuntu", "../../outside": "no"}),
 		"/leap.iso": string(disc.Linux.Image(map[string]string{

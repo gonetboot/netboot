@@ -35,8 +35,7 @@ import (
 )
 
 const (
-	// theImage is what an image is called while it comes, and the one file that all the others
-	// are inside of.
+	// theImage is what an image is called while it comes.
 	theImage = "image"
 	// wholeImage is what machines fetch one as that is kept as it is. The catalogue knows it by
 	// this name too.
@@ -95,8 +94,8 @@ func unknown(m models.Media) error {
 	return apierr.Conflict("%s is no longer among the systems that this server knows.", m.Name)
 }
 
-// fromMirror gets the few files that a system starts from. Each is published by itself, or all
-// are inside of one.
+// fromMirror gets the few files that a system starts from. Some are published by themselves, and
+// others inside of an archive or an image.
 func (s *Service) fromMirror(j *job, release catalogue.Release) (*result, error) {
 	d, published := release.Download(j.media.Arch)
 	if !published {
@@ -109,46 +108,95 @@ func (s *Service) fromMirror(j *job, release catalogue.Release) (*result, error)
 	r.boots.Variables = &boot.Variables
 
 	from, to := s.Store.onItsWay(j.media.ID, came), s.Store.onItsWay(j.media.ID, made)
-	var err error
-	if d.Inside == "" {
-		if r.bytes, err = s.fetch(j, d.Files, false); err != nil {
-			return nil, err
-		}
-		return r, place(r.names, from, to, lend)
+	files, packs := apart(d.Files)
+	alone := slices.Sorted(maps.Keys(files))
+	for _, one := range packs {
+		files[one.name] = one.url
 	}
-	if _, err = s.fetch(j, map[string]string{theImage: d.URL}, true); err != nil {
+	if err := s.fetch(j, files, len(packs) > 0); err != nil {
 		return nil, err
 	}
-	r.bytes, err = takeOut(j.ctx, d, filepath.Join(from, theImage), to)
-	return r, s.useless(j, err)
+	if err := place(alone, from, to, lend); err != nil {
+		return nil, err
+	}
+	for _, one := range packs {
+		if err := one.takeOut(j.ctx, filepath.Join(from, one.name), to); err != nil {
+			return nil, s.useless(j, one.name, err)
+		}
+	}
+	var err error
+	r.bytes, err = sizeOf(r.names, to)
+	return r, err
 }
 
-// takeOut takes the files of a system out of the one that they are published in.
-func takeOut(ctx context.Context, d catalogue.Download, from, to string) (int64, error) {
-	if d.Inside == catalogue.AnArchive {
+// pack is an archive or an image that files are inside of.
+type pack struct {
+	name  string // that it has while it comes
+	url   string
+	image bool
+	files map[string]string // what each is to be called, and its name in there
+}
+
+// apart tells the files that can be fetched by themselves from those that are inside of others, of
+// which each is only fetched once.
+func apart(files map[string]catalogue.File) (alone map[string]string, packs []pack) {
+	alone = map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		file := files[name]
+		if file.Inside == "" {
+			alone[name] = file.URL
+			continue
+		}
+		at := slices.IndexFunc(packs, func(p pack) bool { return p.url == file.URL })
+		if at < 0 {
+			at = len(packs)
+			packs = append(packs, pack{name: fmt.Sprintf("pack-%d", at+1), url: file.URL, image: file.InImage(), files: map[string]string{}})
+		}
+		packs[at].files[name] = file.Inside
+	}
+	return alone, packs
+}
+
+// takeOut takes the files out of it, once it is here.
+func (p pack) takeOut(ctx context.Context, from, to string) error {
+	if !p.image {
 		archive, err := os.Open(from) //nolint:gosec // it was fetched to there
 		if err != nil {
-			return 0, err
+			return err
 		}
 		defer func() { _ = archive.Close() }()
-		return images.TakeFromArchive(ctx, archive, d.Files, to)
+		_, err = images.TakeFromArchive(ctx, archive, p.files, to)
+		return err
 	}
 	tree, err := images.Open(from)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer func() { _ = tree.Close() }()
-	return images.Take(ctx, tree, d.Files, to)
+	_, err = images.Take(ctx, tree, p.files, to)
+	return err
 }
 
-// fetch gets files, each to the name that it has here, and says how many bytes they are.
-func (s *Service) fetch(j *job, files map[string]string, unpacked bool) (int64, error) {
+// sizeOf is how many bytes files are together.
+func sizeOf(names []string, folder string) (sum int64, err error) {
+	for _, name := range names {
+		info, err := os.Stat(filepath.Join(folder, name))
+		if err != nil {
+			return 0, err
+		}
+		sum += info.Size()
+	}
+	return sum, nil
+}
+
+// fetch gets files, each to the name that it has here.
+func (s *Service) fetch(j *job, files map[string]string, unpacked bool) error {
 	names := slices.Sorted(maps.Keys(files))
 	all, known := int64(0), true
 	for _, name := range names {
 		size, err := s.Fetch.Size(j.ctx, files[name])
 		if err != nil {
-			return 0, err // One that is missing is better found out before the others are here.
+			return err // One that is missing is better found out before the others are here.
 		}
 		all += size
 		known = known && size > 0
@@ -159,7 +207,7 @@ func (s *Service) fetch(j *job, files map[string]string, unpacked bool) (int64, 
 	for _, name := range names {
 		to := filepath.Join(s.Store.onItsWay(j.media.ID, came), name)
 		if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
-			return 0, err
+			return err
 		}
 		before := sum
 		err := s.Fetch.Save(ctx, files[name], to, func(here, whole int64) {
@@ -171,10 +219,10 @@ func (s *Service) fetch(j *job, files map[string]string, unpacked bool) (int64, 
 			tell(sum, whole)
 		})
 		if err != nil {
-			return 0, err
+			return err
 		}
 	}
-	return sum, nil
+	return nil
 }
 
 // watch passes on how far something is, and ends ctx when the disk has no room for the rest.
@@ -209,10 +257,10 @@ func because(ctx context.Context, err error) error {
 
 // useless deletes what was fetched when something is wrong with that itself. Whoever tries
 // again would otherwise have the same once more.
-func (s *Service) useless(j *job, err error) error {
+func (s *Service) useless(j *job, what string, err error) error {
 	if apierr.CodeOf(err) == apierr.CodeInvalid && !errors.Is(err, errNoRoom) && keeps(j.from()) {
 		j.tell(0, 0)
-		return errors.Join(err, fetch.Forget(filepath.Join(s.Store.onItsWay(j.media.ID, came), theImage)))
+		return errors.Join(err, fetch.Forget(filepath.Join(s.Store.onItsWay(j.media.ID, came), what)))
 	}
 	return err
 }
@@ -231,7 +279,7 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 		err = suits(j.media, system, release, found)
 	}
 	if err != nil {
-		return nil, s.useless(j, err)
+		return nil, s.useless(j, theImage, err)
 	}
 
 	r := &result{notes: notesOn(j.media, found)}
@@ -251,15 +299,15 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 			rest = s.packDisc
 		}
 		if err := s.takeStart(j, image, found, r); err != nil {
-			return nil, s.useless(j, err)
+			return nil, s.useless(j, theImage, err)
 		}
 		err := rest(j, image, r)
 		r.needs(inMemory(r.bytes))
-		return r, s.useless(j, err)
+		return r, s.useless(j, theImage, err)
 	default:
 		all, err := s.unpack(j, image)
 		r.files, r.bytes = all.Files, all.Bytes
-		return r, s.useless(j, err)
+		return r, s.useless(j, theImage, err)
 	}
 }
 
@@ -355,8 +403,7 @@ func (s *Service) image(j *job) (string, error) {
 		if fetch.Whole(from.From, image) {
 			return image, nil // It came before, and only what is made of it did not.
 		}
-		_, err := s.fetch(j, map[string]string{theImage: from.From}, j.unpacks())
-		return image, err
+		return image, s.fetch(j, map[string]string{theImage: from.From}, j.unpacks())
 	}
 }
 

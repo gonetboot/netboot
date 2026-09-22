@@ -99,8 +99,8 @@ func (s *Service) LoaderHosts() []string {
 	var hosts []string
 	for _, r := range s.loaders.Releases {
 		from, _ := r.Download(r.Arches[0])
-		for _, address := range from.Files {
-			hosts = append(hosts, catalogue.Download{URL: address}.Host())
+		for _, file := range from.Files {
+			hosts = append(hosts, file.Host())
 		}
 	}
 	slices.Sort(hosts)

@@ -33,6 +33,8 @@ func shipped(t testing.TB) *catalogue.Catalogue {
 	return check.Must[*catalogue.Catalogue](t)(catalogue.Load(""))
 }
 
+type files = map[string]catalogue.File
+
 func find(t testing.TB, c *catalogue.Catalogue, system, version string) catalogue.Release {
 	t.Helper()
 	for _, s := range c.Systems() {
@@ -91,8 +93,8 @@ func TestEveryReleaseCanBeFetchedAndStarted(t *testing.T) {
 				check.True(t, what+" starts with a kernel and an initrd", (d.Kernel != "" && d.Initrd != "") == (published && !s.Bootloader))
 				check.True(t, "somebody has measured "+what, (d.Bytes > 1e6 && d.Bytes < 1e9) == published)
 				for name, from := range d.Files {
-					check.Lacks(t, name+from, "{")
-					check.True(t, what+" is fetched in a way that nobody can change", strings.HasPrefix(from, "https://") || d.Inside != "" && strings.HasPrefix(d.URL, "https://"))
+					check.Lacks(t, name+from.URL+from.Inside, "{")
+					check.True(t, what+" is fetched in a way that nobody can change", strings.HasPrefix(from.URL, "https://"))
 				}
 				ways := []catalogue.Boot{r.FromImage(arch, "")}
 				if published {
@@ -114,30 +116,31 @@ func TestWhatIsFetchedForARelease(t *testing.T) {
 	c := shipped(t)
 	const debian = "https://deb.debian.org/debian/dists/trixie/main/installer-arm64/current/images/netboot/debian-installer/arm64"
 	check.Equal(t, "Debian, which has a name of its own for Arm", fetched(t, find(t, c, "debian", "13"), arm64), catalogue.Download{
-		URL: debian, Files: map[string]string{"boot/vmlinuz": debian + "/linux", "boot/initrd.gz": debian + "/initrd.gz"},
+		URL: debian, Files: files{"boot/vmlinuz": {URL: debian + "/linux"}, "boot/initrd.gz": {URL: debian + "/initrd.gz"}},
 		Kernel: "boot/vmlinuz", Initrd: "boot/initrd.gz", Bytes: 80_000_000,
 	})
 	const rocky = "https://download.rockylinux.org/pub/rocky/9/BaseOS/aarch64/os"
 	check.Equal(t, "Rocky, which has the usual one", fetched(t, find(t, c, "rocky", "9"), arm64), catalogue.Download{
-		URL: rocky, Files: map[string]string{"boot/vmlinuz": rocky + "/images/pxeboot/vmlinuz", "boot/initrd.img": rocky + "/images/pxeboot/initrd.img"},
+		URL: rocky, Files: files{"boot/vmlinuz": {URL: rocky + "/images/pxeboot/vmlinuz"}, "boot/initrd.img": {URL: rocky + "/images/pxeboot/initrd.img"}},
 		Kernel: "boot/vmlinuz", Initrd: "boot/initrd.img", Bytes: 222_000_000,
 	})
+	const leap = "https://download.opensuse.org/distribution/leap/16.1/installer/iso/agama-installer.aarch64-Leap_16.1.iso"
 	check.Equal(t, "openSUSE, out of an image", fetched(t, find(t, c, "opensuse", "16.1"), arm64), catalogue.Download{
-		URL:    "https://download.opensuse.org/distribution/leap/16.1/installer/iso/agama-installer.aarch64-Leap_16.1.iso",
-		Inside: catalogue.AnImage,
-		Files: map[string]string{
-			"boot/linux": "boot/aarch64/loader/linux", "boot/initrd": "boot/aarch64/loader/initrd", "LiveOS/squashfs.img": "LiveOS/squashfs.img",
+		URL: leap,
+		Files: files{
+			"boot/linux": {leap, "boot/aarch64/loader/linux"}, "boot/initrd": {leap, "boot/aarch64/loader/initrd"},
+			"LiveOS/squashfs.img": {leap, "LiveOS/squashfs.img"},
 		},
 		Kernel: "boot/linux", Initrd: "boot/initrd", Bytes: 776_000_000,
 	})
-	ubuntu := fetched(t, find(t, c, "ubuntu", "24.04"), arm64)
-	check.Equal(t, "Ubuntu for Arm, out of an archive", ubuntu.Inside, catalogue.AnArchive)
-	check.Equal(t, "what is in that", ubuntu.Files, map[string]string{"boot/vmlinuz": "arm64/linux", "boot/initrd": "arm64/initrd"})
+	const ubuntu = "https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-netboot-arm64.tar.gz"
+	check.Equal(t, "Ubuntu for Arm, out of an archive", fetched(t, find(t, c, "ubuntu", "24.04"), arm64).Files,
+		files{"boot/vmlinuz": {ubuntu, "arm64/linux"}, "boot/initrd": {ubuntu, "arm64/initrd"}})
 
 	loaders := fetched(t, find(t, c, "ipxe", "current"), x64)
-	check.Equal(t, "a file with an address of its own", loaders.Files["wimboot"], "https://github.com/ipxe/wimboot/releases/latest/download/wimboot")
-	check.Equal(t, "one that is below the mirror", loaders.Files["snponly.efi"], "https://boot.ipxe.org/x86_64-efi/snponly.efi")
-	check.Equal(t, "who publishes them", loaders.Host(), "boot.ipxe.org")
+	check.Equal(t, "a file with an address of its own", loaders.Files["wimboot"], catalogue.File{URL: "https://github.com/ipxe/wimboot/releases/latest/download/wimboot"})
+	check.Equal(t, "one that is below the mirror", loaders.Files["ipxe.efi"], catalogue.File{URL: "https://boot.ipxe.org/x86_64-efi/ipxe.efi"})
+	check.Equal(t, "who publishes them", []string{loaders.Host(), loaders.Files["wimboot"].Host()}, []string{"boot.ipxe.org", "github.com"})
 }
 
 func TestSomeReleasesNeedAnImage(t *testing.T) {
@@ -261,7 +264,7 @@ func TestUbuntusKernelAndImageAreOfTheSameBuild(t *testing.T) {
 				check.Equal(t, "whom the image is for", found[2], map[models.Arch]string{x64: "amd64", arm64: "arm64"}[arch])
 				check.Lacks(t, d.URL+image, "largemem") // it needs a processor with pages of 64 KB
 				// The folder that Ubuntu has for Arm is that build too, whatever it is called.
-				check.Equal(t, "whether the kernel is in an archive", d.Inside == catalogue.AnArchive, arch == arm64)
+				check.Equal(t, "whether the kernel is in an archive", d.Files[d.Kernel].InArchive(), arch == arm64)
 			}
 		}
 	}

@@ -243,6 +243,11 @@ func (f fileRelease) release(s System) (Release, error) {
 		case d.Kernel == "" && !s.Bootloader:
 			return r, errors.New("none of its files is called vmlinuz, linux or kernel, so nothing would start")
 		}
+		for name, file := range d.Files {
+			if file.Inside != "" && !file.InArchive() && !file.InImage() {
+				return r, fmt.Errorf("%s is to be inside of %s, which is no .tar.gz and no .iso", name, file.URL)
+			}
+		}
 	}
 	if !published && len(f.SyncFiles) > 0 {
 		return r, errors.New("it has files, and does not say from which mirror")

@@ -40,12 +40,10 @@ type Release struct {
 // Download is where the files of a release are, for one architecture.
 type Download struct {
 	// URL is the folder that they are in, or the one file that has all of them inside.
-	URL    string
-	Inside Inside // empty where each can be fetched by itself
+	URL string
 
-	// Files is what to fetch. Each has the name that it gets here, and either an address of
-	// its own or, for those inside of one file, its name in that.
-	Files map[string]string
+	// Files is what to fetch, each by the name that it gets here.
+	Files map[string]File
 
 	// Kernel and Initrd are two of these names, for a boot entry. Bootloaders have neither.
 	Kernel string
@@ -55,22 +53,33 @@ type Download struct {
 	Bytes int64
 }
 
-// Inside is the kind of file that the others are inside of.
-type Inside string
-
-// The kinds.
-const (
-	AnArchive Inside = "archive" // a .tar.gz, which can be read while it arrives
-	AnImage   Inside = "image"   // an ISO, which has to be here before it can be read
-)
-
 // Host is who publishes it, such as deb.debian.org.
-func (d Download) Host() string {
-	address, err := url.Parse(d.URL)
+func (d Download) Host() string { return host(d.URL) }
+
+// File is where to fetch one.
+type File struct {
+	URL string
+
+	// Inside is its name in what is there, when that is an archive or an image that has others
+	// in it too.
+	Inside string
+}
+
+// Host is who publishes it.
+func (f File) Host() string { return host(f.URL) }
+
+// InArchive reports whether it is inside of a .tar.gz, and InImage of an ISO.
+func (f File) InArchive() bool { return f.Inside != "" && strings.HasSuffix(f.URL, ".tar.gz") }
+
+// InImage is the same for an ISO.
+func (f File) InImage() bool { return f.Inside != "" && strings.HasSuffix(f.URL, ".iso") }
+
+func host(address string) string {
+	u, err := url.Parse(address)
 	if err != nil {
 		return ""
 	}
-	return address.Hostname()
+	return u.Hostname()
 }
 
 // Download says where a release is fetched from. Some have no place that anybody may fetch
@@ -80,19 +89,9 @@ func (r Release) Download(arch models.Arch) (d Download, published bool) {
 	if mirror == "" || !slices.Contains(r.Arches, arch) {
 		return Download{}, false
 	}
-	d = Download{URL: mirror, Files: map[string]string{}, Bytes: r.says.Megabytes[arch] * 1_000_000}
-	switch {
-	case strings.HasSuffix(mirror, ".tar.gz"):
-		d.Inside = AnArchive
-	case strings.HasSuffix(mirror, ".iso"):
-		d.Inside = AnImage
-	}
+	d = Download{URL: mirror, Files: map[string]File{}, Bytes: r.says.Megabytes[arch] * 1_000_000}
 	for _, name := range slices.Sorted(maps.Keys(r.says.SyncFiles)) {
-		from := r.fill(r.says.SyncFiles[name], arch)
-		if d.Inside == "" && !isAddress(from) {
-			from = strings.TrimSuffix(mirror, "/") + "/" + from
-		}
-		d.Files[name] = from
+		d.Files[name] = at(mirror, r.fill(r.says.SyncFiles[name], arch))
 		switch path.Base(name) {
 		case "vmlinuz", "linux", "kernel":
 			d.Kernel = name
@@ -101,6 +100,20 @@ func (r Release) Download(arch models.Arch) (d Download, published bool) {
 		}
 	}
 	return d, true
+}
+
+// at is where a file is that the catalogue has the address of, or its name at the mirror. That is
+// inside of it when the mirror is no folder. Of any other file that has some inside, the name of
+// one is behind its address, after a #.
+func at(mirror, said string) File {
+	if whole := (File{URL: mirror, Inside: said}); !isAddress(said) && (whole.InArchive() || whole.InImage()) {
+		return whole
+	}
+	if !isAddress(said) {
+		said = strings.TrimSuffix(mirror, "/") + "/" + said
+	}
+	address, inside, _ := strings.Cut(said, "#")
+	return File{URL: address, Inside: inside}
 }
 
 // Boot is what the boot entry of a release begins with.
