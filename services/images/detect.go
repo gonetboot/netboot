@@ -52,6 +52,10 @@ type System struct {
 	Initrd string
 	Files  map[string]string // where the files are that wimboot has names for
 
+	// Shim vouches for the kernel where Secure Boot is on, if Microsoft has signed one for
+	// whoever made the system.
+	Shim string
+
 	// Cmdline is how the kernel finds the rest of the system, without which nothing comes of it.
 	// {here} in it is the address of the folder that the files of the image are in, or of the one
 	// that has the whole of it as image.iso.
@@ -221,6 +225,7 @@ func (l layout) detect(tree Tree) System {
 			"so the image is started whole.", l.called)
 		return s
 	}
+	s.Shim = shimIn(tree, s.Arch)
 	if s.NoPackages {
 		s.Note = "There are no packages in this image, so its installer has to get them from somewhere else."
 	}

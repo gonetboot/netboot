@@ -42,7 +42,7 @@ import (
 var (
 	debianDVD = texts{
 		".disk/info": `Debian GNU/Linux 13.1.0 "Trixie" - Official amd64 DVD`, "install.amd/vmlinuz": "a kernel", "install.amd/initrd.gz": "an initrd",
-		"pool/main/a.deb": "a package",
+		"pool/main/a.deb": "a package", "EFI/boot/bootx64.efi": disc.Shim,
 	}
 	ubuntuServer = texts{
 		".disk/info": `Ubuntu-Server 24.04.3 LTS "Noble Numbat" - Release amd64`, "casper/vmlinuz": "a kernel", "casper/initrd": "an initrd", "casper/a.squashfs": "the rest",
@@ -120,11 +120,13 @@ func TestDebianHasItsDiscComeAlong(t *testing.T) {
 	check.Contains(t, packed, "cdrom/pool/main/a.deb\x00a package")
 	check.Equal(t, "what machines can fetch", files, texts{
 		"debian-13-x86_64/install.amd/vmlinuz": "a kernel", "debian-13-x86_64/install.amd/initrd.gz": "an initrd", "debian-13-x86_64/disc.cpio": packed,
+		"debian-13-x86_64/EFI/BOOT/BOOTX64.EFI": disc.Shim,
 	})
-	check.Equal(t, "how much that is", []int64{int64(got.Files), got.Bytes}, []int64{3, int64(len(packed)) + 17})
+	check.Equal(t, "how much that is", []int64{int64(got.Files), got.Bytes}, []int64{4, int64(len(packed)+len(disc.Shim)) + 17})
 	check.Equal(t, "nothing is odd about it", got.Note, "")
 	entry := h.entry(got.EntryID)
 	check.Equal(t, "what machines load", entry.Initrds, []string{"/media/debian-13-x86_64/install.amd/initrd.gz", "/media/debian-13-x86_64/disc.cpio"})
+	check.Equal(t, "what vouches for its kernel", entry.Shim, "/media/debian-13-x86_64/EFI/BOOT/BOOTX64.EFI")
 	check.Equal(t, "what the kernel is told", entry.Cmdline, "auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }} rootfstype=ramfs")
 	check.Equal(t, "its answer file", entry.Template.Name, "debian-preseed")
 	check.Equal(t, "its variables", entry.Variables, texts{"mirror_host": "none", "suite": "trixie"})

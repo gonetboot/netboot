@@ -107,11 +107,14 @@ families:
           linux: linux
           initrd: https://n.example.net/{arch}.tar.gz#boot/initrd-{arch}
           rest: more.iso#all/of it
+        shim: {x86_64: "{arch}.efi"}
 `)
 	check.Equal(t, "where each is", fetched(t, find(t, c, "talos", "1"), x64).Files, files{
 		"linux":  {URL: "https://m.example.net/x86_64/linux"},
 		"initrd": {"https://n.example.net/x86_64.tar.gz", "boot/initrd-x86_64"},
 		"rest":   {"https://m.example.net/x86_64/more.iso", "all/of it"},
+
+		"boot/shim.efi": {URL: "https://m.example.net/x86_64/x86_64.efi"},
 	})
 }
 
@@ -270,6 +273,8 @@ func TestASecondFileThatMakesNoSenseIsAnError(t *testing.T) {
 		release("version: 1, arches: [sparc]"):                            `x 1: there is no architecture "sparc"`,
 		release("version: 1, arches: [arm], arch_variables: {pdp: {}}"):   `there is no architecture "pdp"`,
 		release("version: 1, arches: [arm], megabytes: {pdp: 1}"):         `there is no architecture "pdp"`,
+		release("version: 1, arches: [arm], shim: {pdp: s.efi}"):          `there is no architecture "pdp"`,
+		release("version: 1, arches: [arm], shim: {arm: s.efi}"):          "does not say from which mirror",
 		release("version: 1, arches: [arm]}, {version: 1, arches: [arm]"): "x has two releases 1",
 
 		mirror("mirror_url: https://m"):                                     "does not say which files",

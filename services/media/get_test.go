@@ -76,14 +76,16 @@ func TestTheFilesOfASystemCanBeInsideOfOne(t *testing.T) {
 	check.Equal(t, "what machines can fetch", h.files(), texts{
 		"ubuntu-24.04-x86_64/boot/vmlinuz": "the kernel of Ubuntu", "ubuntu-24.04-x86_64/boot/initrd": "the initrd of Ubuntu",
 		"opensuse-16.1-x86_64/boot/linux": "the kernel of Leap", "opensuse-16.1-x86_64/boot/initrd": "the initrd of Leap",
-		"opensuse-16.1-x86_64/LiveOS/squashfs.img": "all of it",
+		"opensuse-16.1-x86_64/LiveOS/squashfs.img": "all of it", "opensuse-16.1-x86_64/boot/shim.efi": "the shim of Leap",
 	})
 	check.Equal(t, "what they are called", []string{ubuntu.Name, leap.Name}, []string{"Ubuntu Server 24.04", "openSUSE Leap 16.1"})
-	check.Equal(t, "how much each is", []int64{ubuntu.Bytes, leap.Bytes}, []int64{40, 45})
+	check.Equal(t, "how much each is", []int64{ubuntu.Bytes, leap.Bytes}, []int64{40, 61})
 	check.Equal(t, "what there is to know of them", []string{ubuntu.Note, leap.Note}, []string{"A machine needs about 10 GB of memory to install it.", ""})
 	check.Equal(t, "what is left beside them", h.onItsWay(), texts{})
 	check.Contains(t, h.entry(leap.EntryID).Cmdline, "root=live:{{ base_url }}/media/opensuse-16.1-x86_64/LiveOS/squashfs.img ")
 	check.True(t, "there is no answer file for it here", h.entry(leap.EntryID).TemplateID == nil)
+	check.Equal(t, "what vouches for the kernel of each", []string{h.entry(ubuntu.EntryID).Shim, h.entry(leap.EntryID).Shim},
+		[]string{"", "/media/opensuse-16.1-x86_64/boot/shim.efi"})
 }
 
 func TestWhatIsWrongInsideOfOneIsFetchedAnewTheNextTime(t *testing.T) {

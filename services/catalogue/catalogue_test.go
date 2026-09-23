@@ -116,31 +116,63 @@ func TestWhatIsFetchedForARelease(t *testing.T) {
 	c := shipped(t)
 	const debian = "https://deb.debian.org/debian/dists/trixie/main/installer-arm64/current/images/netboot/debian-installer/arm64"
 	check.Equal(t, "Debian, which has a name of its own for Arm", fetched(t, find(t, c, "debian", "13"), arm64), catalogue.Download{
-		URL: debian, Files: files{"boot/vmlinuz": {URL: debian + "/linux"}, "boot/initrd.gz": {URL: debian + "/initrd.gz"}},
-		Kernel: "boot/vmlinuz", Initrd: "boot/initrd.gz", Bytes: 80_000_000,
+		URL: debian,
+		Files: files{
+			"boot/vmlinuz": {URL: debian + "/linux"}, "boot/initrd.gz": {URL: debian + "/initrd.gz"}, "boot/shim.efi": {URL: debian + "/bootnetaa64.efi"},
+		},
+		Kernel: "boot/vmlinuz", Initrd: "boot/initrd.gz", Shim: "boot/shim.efi", Bytes: 81_000_000,
 	})
 	const rocky = "https://download.rockylinux.org/pub/rocky/9/BaseOS/aarch64/os"
 	check.Equal(t, "Rocky, which has the usual one", fetched(t, find(t, c, "rocky", "9"), arm64), catalogue.Download{
-		URL: rocky, Files: files{"boot/vmlinuz": {URL: rocky + "/images/pxeboot/vmlinuz"}, "boot/initrd.img": {URL: rocky + "/images/pxeboot/initrd.img"}},
-		Kernel: "boot/vmlinuz", Initrd: "boot/initrd.img", Bytes: 222_000_000,
+		URL: rocky,
+		Files: files{
+			"boot/vmlinuz": {URL: rocky + "/images/pxeboot/vmlinuz"}, "boot/initrd.img": {URL: rocky + "/images/pxeboot/initrd.img"},
+			"boot/shim.efi": {URL: rocky + "/EFI/BOOT/BOOTAA64.EFI"},
+		},
+		Kernel: "boot/vmlinuz", Initrd: "boot/initrd.img", Shim: "boot/shim.efi", Bytes: 223_000_000,
 	})
 	const leap = "https://download.opensuse.org/distribution/leap/16.1/installer/iso/agama-installer.aarch64-Leap_16.1.iso"
 	check.Equal(t, "openSUSE, out of an image", fetched(t, find(t, c, "opensuse", "16.1"), arm64), catalogue.Download{
 		URL: leap,
 		Files: files{
 			"boot/linux": {leap, "boot/aarch64/loader/linux"}, "boot/initrd": {leap, "boot/aarch64/loader/initrd"},
-			"LiveOS/squashfs.img": {leap, "LiveOS/squashfs.img"},
+			"LiveOS/squashfs.img": {leap, "LiveOS/squashfs.img"}, "boot/shim.efi": {leap, "EFI/BOOT/bootaa64.efi"},
 		},
-		Kernel: "boot/linux", Initrd: "boot/initrd", Bytes: 776_000_000,
+		Kernel: "boot/linux", Initrd: "boot/initrd", Shim: "boot/shim.efi", Bytes: 776_000_000,
 	})
 	const ubuntu = "https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-netboot-arm64.tar.gz"
 	check.Equal(t, "Ubuntu for Arm, out of an archive", fetched(t, find(t, c, "ubuntu", "24.04"), arm64).Files,
-		files{"boot/vmlinuz": {ubuntu, "arm64/linux"}, "boot/initrd": {ubuntu, "arm64/initrd"}})
+		files{"boot/vmlinuz": {ubuntu, "arm64/linux"}, "boot/initrd": {ubuntu, "arm64/initrd"}, "boot/shim.efi": {ubuntu, "arm64/bootaa64.efi"}})
 
 	loaders := fetched(t, find(t, c, "ipxe", "current"), x64)
 	check.Equal(t, "a file with an address of its own", loaders.Files["wimboot"], catalogue.File{URL: "https://github.com/ipxe/wimboot/releases/latest/download/wimboot"})
 	check.Equal(t, "one that is below the mirror", loaders.Files["ipxe.efi"], catalogue.File{URL: "https://boot.ipxe.org/x86_64-efi/ipxe.efi"})
 	check.Equal(t, "who publishes them", []string{loaders.Host(), loaders.Files["wimboot"].Host()}, []string{"boot.ipxe.org", "github.com"})
+}
+
+func TestMostSystemsBringAShimForSecureBoot(t *testing.T) {
+	t.Parallel()
+	var without []string
+	for _, s := range shipped(t).Systems() {
+		var these []string
+		has := false
+		for _, r := range s.Releases {
+			for _, arch := range r.Arches {
+				d, published := r.Download(arch)
+				if has = has || d.Shim != ""; published && !s.Bootloader && d.Shim == "" {
+					these = append(these, s.ID+" "+r.Version+" "+string(arch))
+				}
+			}
+		}
+		if !has && these != nil {
+			these = []string{s.ID} // whichever release it is
+		}
+		without = append(without, these...)
+	}
+	check.Equal(t, "those whose makers have none that Microsoft has signed", without, []string{
+		"debian 12 i386", "debian 11 aarch64", "debian 11 i386", "almalinux 8 aarch64", "centos-stream 10 aarch64", "centos-stream 9 aarch64",
+		"alpine", "arch",
+	})
 }
 
 func TestSomeReleasesNeedAnImage(t *testing.T) {

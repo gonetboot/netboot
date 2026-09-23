@@ -104,7 +104,7 @@ func (s *Service) fromMirror(j *job, release catalogue.Release) (*result, error)
 	boot := release.Boot(j.media.Arch)
 	r := &result{names: slices.Sorted(maps.Keys(d.Files)), files: len(d.Files), answers: boot.Template}
 	r.needs(release.Memory)
-	r.boots = linux(j.media.Slug, d.Kernel, d.Initrd, boot.Cmdline)
+	r.boots = linux(j.media.Slug, d.Kernel, d.Initrd, d.Shim, boot.Cmdline)
 	r.boots.Variables = &boot.Variables
 
 	from, to := s.Store.onItsWay(j.media.ID, came), s.Store.onItsWay(j.media.ID, made)
@@ -325,7 +325,7 @@ func entryFor(slug string, boot catalogue.Boot, found images.System) (entry entr
 		}
 		entry = entries.Change{Method: &found.Method, Files: &files}
 	default:
-		entry = linux(slug, found.Kernel, found.Initrd, boot.Cmdline)
+		entry = linux(slug, found.Kernel, found.Initrd, found.Shim, boot.Cmdline)
 		if found.WantsDisc {
 			*entry.Initrds = append(*entry.Initrds, folder+discInMemory)
 			*entry.Cmdline = strings.TrimSpace(*entry.Cmdline + " " + roomForDisc(found.Arch))
@@ -350,16 +350,18 @@ func roomForDisc(arch models.Arch) string {
 	return "rootfstype=ramfs"
 }
 
-// takeStart takes only the kernel and the initrd out of an image.
+// takeStart takes only what a machine starts from out of an image.
 func (s *Service) takeStart(j *job, image string, found images.System, r *result) error {
 	tree, err := images.Open(image)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tree.Close() }()
-	files := map[string]string{found.Kernel: found.Kernel}
-	if found.Initrd != "" {
-		files[found.Initrd] = found.Initrd
+	files := map[string]string{}
+	for _, name := range []string{found.Kernel, found.Initrd, found.Shim} {
+		if name != "" {
+			files[name] = name
+		}
 	}
 	r.files = len(files)
 	r.bytes, err = images.Take(j.ctx, tree, files, s.Store.onItsWay(j.media.ID, made))
@@ -452,10 +454,13 @@ func (s *Service) keepWhole(j *job, image string, r *result) error {
 }
 
 // linux is what a machine loads of a system that is here.
-func linux(slug, kernel, initrd, cmdline string) entries.Change {
+func linux(slug, kernel, initrd, shim, cmdline string) entries.Change {
 	change := entries.Change{Method: new(models.MethodLinux), Kernel: new(at + slug + "/" + kernel), Cmdline: &cmdline}
 	if initrd != "" {
 		change.Initrds = &[]string{at + slug + "/" + initrd}
+	}
+	if shim != "" {
+		change.Shim = new(at + slug + "/" + shim)
 	}
 	return change
 }

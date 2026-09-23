@@ -45,9 +45,11 @@ type Download struct {
 	// Files is what to fetch, each by the name that it gets here.
 	Files map[string]File
 
-	// Kernel and Initrd are two of these names, for a boot entry. Bootloaders have neither.
+	// Kernel and Initrd are two of these names, for a boot entry. Bootloaders have neither. Shim
+	// is one more, for a system that starts with Secure Boot on.
 	Kernel string
 	Initrd string
+	Shim   string
 
 	// Bytes is roughly how much is fetched, and 0 when nobody has measured it.
 	Bytes int64
@@ -98,6 +100,10 @@ func (r Release) Download(arch models.Arch) (d Download, published bool) {
 		case "initrd", "initrd.gz", "initrd.img", "initramfs":
 			d.Initrd = name
 		}
+	}
+	if shim := r.says.Shim[arch]; shim != "" {
+		d.Shim = "boot/shim.efi"
+		d.Files[d.Shim] = at(mirror, r.fill(shim, arch))
 	}
 	return d, true
 }

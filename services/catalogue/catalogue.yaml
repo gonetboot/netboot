@@ -17,6 +17,10 @@
 # memory is how many gigabytes of it a machine needs to install a release, where that is more
 # than most have.
 #
+# shim is a file too, for each architecture that has one: the program that vouches for the kernel
+# where Secure Boot is on, and that Microsoft has signed for whoever makes the system. One that
+# only its maker has signed is not here, because firmware does not start it.
+#
 # boot is how a release is installed once it is here, so that getting it is all there is to do:
 # the command line of its kernel, the starter file that answers its installer, and variables for
 # both. A system without a template starts its own installer, which asks its own questions.
@@ -88,23 +92,25 @@ families:
       - version: "13"
         label: 13 (Trixie)
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 53, aarch64: 80}
+        megabytes: {x86_64: 54, aarch64: 81}
         mirror_url: https://deb.debian.org/debian/dists/trixie/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
         sync_files:
           boot/vmlinuz: linux
           boot/initrd.gz: initrd.gz
+        shim: &bootnet {x86_64: bootnetx64.efi, aarch64: bootnetaa64.efi}
       - version: "12"
         label: 12 (Bookworm)
         arches: [x86_64, aarch64, i386]
-        megabytes: {x86_64: 49, aarch64: 73, i386: 36}
+        megabytes: {x86_64: 50, aarch64: 74, i386: 36}
         mirror_url: https://deb.debian.org/debian/dists/bookworm/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
         sync_files:
           boot/vmlinuz: linux
           boot/initrd.gz: initrd.gz
+        shim: *bootnet
       - version: "11"
         label: 11 (Bullseye)
         arches: [x86_64, aarch64, i386]
-        megabytes: {x86_64: 38, aarch64: 57, i386: 31}
+        megabytes: {x86_64: 39, aarch64: 57, i386: 31}
         eol: true
         # Its last updates are gone from the mirrors, which go on listing them, so an install from
         # there stops. The archive has all there ever was.
@@ -118,6 +124,7 @@ families:
         sync_files:
           boot/vmlinuz: linux
           boot/initrd.gz: initrd.gz
+        shim: {x86_64: bootnetx64.efi}
 
   - id: ubuntu
     name: Ubuntu
@@ -141,7 +148,7 @@ families:
       - version: "26.04"
         label: 26.04 LTS (Resolute Raccoon)
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 117, aarch64: 171}
+        megabytes: {x86_64: 118, aarch64: 171}
         memory: 8
         mirror_url: https://releases.ubuntu.com/26.04.1/netboot
         mirror_urls:
@@ -149,6 +156,7 @@ families:
         sync_files:
           boot/vmlinuz: "{arch}/linux"
           boot/initrd: "{arch}/initrd"
+        shim: &canonical {x86_64: amd64/bootx64.efi, aarch64: arm64/bootaa64.efi}
         variables:
           iso_url: https://releases.ubuntu.com/26.04.1/ubuntu-26.04.1-live-server-amd64.iso
         arch_variables:
@@ -157,7 +165,7 @@ families:
       - version: "24.04"
         label: 24.04 LTS (Noble Numbat)
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 102, aarch64: 100}
+        megabytes: {x86_64: 103, aarch64: 100}
         memory: 10
         mirror_url: https://releases.ubuntu.com/24.04.5/netboot
         mirror_urls:
@@ -165,6 +173,7 @@ families:
         sync_files:
           boot/vmlinuz: "{arch}/linux"
           boot/initrd: "{arch}/initrd"
+        shim: *canonical
         variables:
           iso_url: https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-live-server-amd64.iso
         arch_variables:
@@ -186,23 +195,26 @@ families:
       - version: "10"
         label: "10"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 96, aarch64: 81}
+        megabytes: {x86_64: 97, aarch64: 82}
         mirror_url: https://download.rockylinux.org/pub/rocky/10/BaseOS/{arch}/os
         sync_files: &pxeboot
           boot/vmlinuz: images/pxeboot/vmlinuz
           boot/initrd.img: images/pxeboot/initrd.img
+        shim: &bootEFI {x86_64: EFI/BOOT/BOOTX64.EFI, aarch64: EFI/BOOT/BOOTAA64.EFI}
       - version: "9"
         label: "9"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 244, aarch64: 222}
+        megabytes: {x86_64: 245, aarch64: 223}
         mirror_url: https://download.rockylinux.org/pub/rocky/9/BaseOS/{arch}/os
         sync_files: *pxeboot
+        shim: *bootEFI
       - version: "8"
         label: "8"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 102, aarch64: 93}
+        megabytes: {x86_64: 103, aarch64: 94}
         mirror_url: https://download.rockylinux.org/pub/rocky/8/BaseOS/{arch}/os
         sync_files: *pxeboot
+        shim: *bootEFI
 
   - id: almalinux
     name: AlmaLinux
@@ -213,21 +225,24 @@ families:
       - version: "10"
         label: "10"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 98, aarch64: 84}
+        megabytes: {x86_64: 99, aarch64: 85}
         mirror_url: https://repo.almalinux.org/almalinux/10/BaseOS/{arch}/os
         sync_files: *pxeboot
+        shim: *bootEFI
       - version: "9"
         label: "9"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 244, aarch64: 222}
+        megabytes: {x86_64: 245, aarch64: 223}
         mirror_url: https://repo.almalinux.org/almalinux/9/BaseOS/{arch}/os
         sync_files: *pxeboot
+        shim: *bootEFI
       - version: "8"
         label: "8"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 102, aarch64: 93}
+        megabytes: {x86_64: 103, aarch64: 93}
         mirror_url: https://repo.almalinux.org/almalinux/8/BaseOS/{arch}/os
         sync_files: *pxeboot
+        shim: &onlyX64 {x86_64: EFI/BOOT/BOOTX64.EFI}
 
   - id: centos-stream
     name: CentOS-Stream
@@ -238,15 +253,17 @@ families:
       - version: "10"
         label: "10"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 98, aarch64: 83}
+        megabytes: {x86_64: 99, aarch64: 83}
         mirror_url: https://mirror.stream.centos.org/10-stream/BaseOS/{arch}/os
         sync_files: *pxeboot
+        shim: *onlyX64
       - version: "9"
         label: "9"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 247, aarch64: 224}
+        megabytes: {x86_64: 248, aarch64: 224}
         mirror_url: https://mirror.stream.centos.org/9-stream/BaseOS/{arch}/os
         sync_files: *pxeboot
+        shim: *onlyX64
 
   - id: fedora
     name: Fedora
@@ -257,15 +274,17 @@ families:
       - version: "45"
         label: "45"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 297, aarch64: 325}
+        megabytes: {x86_64: 298, aarch64: 326}
         mirror_url: https://download.fedoraproject.org/pub/fedora/linux/releases/45/Server/{arch}/os
         sync_files: *pxeboot
+        shim: *bootEFI
       - version: "44"
         label: "44"
         arches: [x86_64, aarch64]
-        megabytes: {x86_64: 282, aarch64: 251}
+        megabytes: {x86_64: 283, aarch64: 252}
         mirror_url: https://download.fedoraproject.org/pub/fedora/linux/releases/44/Server/{arch}/os
         sync_files: *pxeboot
+        shim: *bootEFI
 
   - id: opensuse
     name: openSUSE
@@ -288,21 +307,24 @@ families:
           boot/linux: boot/{arch}/loader/linux
           boot/initrd: boot/{arch}/loader/initrd
           LiveOS/squashfs.img: LiveOS/squashfs.img
+        shim: &bootefi {x86_64: EFI/BOOT/bootx64.efi, aarch64: EFI/BOOT/bootaa64.efi}
       - version: "16.0"
         label: Leap 16.0
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 756, aarch64: 758}
         mirror_url: https://download.opensuse.org/distribution/leap/16.0/installer/iso/agama-installer.{arch}-Leap_16.0.iso
         sync_files: *leap
+        shim: *bootefi
       - version: "15.6"
         label: Leap 15.6
         arches: [x86_64]
-        megabytes: {x86_64: 252}
+        megabytes: {x86_64: 253}
         eol: true
         mirror_url: https://download.opensuse.org/distribution/leap/15.6/repo/oss
         sync_files:
           boot/linux: boot/{arch}/loader/linux
           boot/initrd: boot/{arch}/loader/initrd
+        shim: *bootefi
         # The installer before Agama, which asks its own questions: there is no starter
         # file for it, since this release is no longer supported.
         boot:

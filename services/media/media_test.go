@@ -87,6 +87,7 @@ families:
         arches: [x86_64]
         mirror_url: MIRROR/leap.iso
         sync_files: {boot/linux: "boot/{arch}/loader/linux", boot/initrd: "boot/{arch}/loader/initrd", LiveOS/squashfs.img: LiveOS/squashfs.img}
+        shim: {x86_64: EFI/BOOT/bootx64.efi}
 `
 
 // What the mirror has of Debian. One is so large that what it is is known before all of it is
@@ -119,7 +120,7 @@ func newMirror(t *testing.T) *mirror {
 		"/ubuntu.tar.gz": archive(t, map[string]string{"./amd64/linux": "the kernel of Ubuntu", "./amd64/initrd": "the initrd of Ubuntu", "../../outside": "no"}),
 		"/leap.iso": string(disc.Linux.Image(map[string]string{
 			"boot/x86_64/loader/linux": "the kernel of Leap", "boot/x86_64/loader/initrd": "the initrd of Leap",
-			"LiveOS/squashfs.img": "all of it", "README": "nobody needs this",
+			"LiveOS/squashfs.img": "all of it", "EFI/BOOT/bootx64.efi": "the shim of Leap", "README": "nobody needs this",
 		})),
 	}}
 	m.Server = httptest.NewServer(m)

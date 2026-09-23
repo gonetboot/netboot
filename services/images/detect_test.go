@@ -56,6 +56,8 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 	)
 	redHat := images.System{Family: "rhel", Method: "linux", Kernel: "images/pxeboot/vmlinuz", Initrd: "images/pxeboot/initrd.img", Cmdline: "inst.repo={here}"}
 	debian := images.System{Family: "debian", Method: "linux", Kernel: "install.amd/vmlinuz", Initrd: "install.amd/initrd.gz", WantsDisc: true}
+	signed := debian
+	signed.Shim = "EFI/BOOT/BOOTX64.EFI"
 	ubuntu := images.System{Family: "ubuntu", Method: "linux", Kernel: "casper/vmlinuz", Initrd: "casper/initrd", Cmdline: "ip=dhcp url={here}/image.iso"}
 	suse := images.System{Family: "suse", Method: "linux", Kernel: "boot/x86_64/loader/linux", Initrd: "boot/x86_64/loader/initrd", Cmdline: "install={here}"}
 	agama := suse
@@ -73,8 +75,8 @@ func TestWhatAnImageOfLinuxIs(t *testing.T) {
 	}{
 		// What these say of themselves is copied from the images.
 		"Debian": {
-			with(install, infoFile, `Debian GNU/Linux 13.8.0 "Trixie" - Official amd64 NETINST with firmware 20001121-09:46`, x64, "e"),
-			debian, "13.8.0", amd64,
+			with(install, infoFile, `Debian GNU/Linux 13.8.0 "Trixie" - Official amd64 NETINST with firmware 20001121-09:46`, x64, disc.Shim),
+			signed, "13.8.0", amd64,
 		},
 		"Debian of a time when it had no point releases": {
 			with(install, infoFile, `Debian GNU/Linux 13 "Trixie" - Official amd64 NETINST 20000809-10:20`), debian, "13", amd64,
@@ -190,6 +192,38 @@ func TestAFolderOfAKernelIsSurerThanALineForPeople(t *testing.T) {
 
 // none is what is said of an image that has only an installer.
 const none = "There are no packages in this image, so its installer has to get them from somewhere else."
+
+func TestTheShimOfAnImageIsWhatMicrosoftHasSigned(t *testing.T) {
+	t.Parallel()
+	const x64, aa64 = "EFI/BOOT/BOOTX64.EFI", "efi/boot/bootaa64.efi"
+	replaced := func(at int, with string) string { return disc.Shim[:at] + with + disc.Shim[at+len(with):] }
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"for Arm, in letters of another case": {with(pxeboot, aa64, disc.Shim), "EFI/BOOT/BOOTAA64.EFI"},
+		"by its newer certificate": {
+			with(pxeboot, x64, disc.Program("SUSE Linux Enterprise Secure Boot CA", "Microsoft UEFI CA 2023")), x64,
+		},
+
+		"there is none":                            {pxeboot, ""},
+		"nobody has signed it":                     {with(pxeboot, x64, disc.Program()), ""},
+		"only whoever made the system":             {with(pxeboot, x64, disc.Program("CentOS Secure Boot CA 8")), ""},
+		"for another architecture than the kernel": {with(install, aa64, disc.Shim), ""},
+		"for one of 32 bits, where nothing of ours starts": {
+			map[string]string{"install.386/vmlinuz": "k", "install.386/initrd.gz": "i", x64: disc.Shim, "EFI/BOOT/BOOTIA32.EFI": disc.Shim}, "",
+		},
+		"it is empty":                         {with(pxeboot, x64, ""), ""},
+		"it is no program":                    {with(pxeboot, x64, replaced(0, "ZM")), ""},
+		"it is one for DOS":                   {with(pxeboot, x64, replaced(64, "NE")), ""},
+		"it is one of 32 bits":                {with(pxeboot, x64, replaced(88, "\x0B\x01")), ""},
+		"its second header is somewhere else": {with(pxeboot, x64, replaced(60, "\xFF\xFF\xFF\xFF")), ""},
+		"its signatures are somewhere else":   {with(pxeboot, x64, replaced(88+112+4*8, "\xFF\xFF\xFF\xFF")), ""},
+		"it ends in its header":               {with(pxeboot, x64, disc.Shim[:100]), ""},
+	} {
+		check.Equal(t, name, images.Detect(openPath(t, unpacked(t, c.files))).Shim, c.want)
+	}
+}
 
 func TestAnImageCanHaveAnInstallerAndNothingToInstall(t *testing.T) {
 	t.Parallel()

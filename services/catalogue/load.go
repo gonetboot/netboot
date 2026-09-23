@@ -61,6 +61,7 @@ type (
 		MirrorURL     string                            `yaml:"mirror_url"`
 		MirrorURLs    map[models.Arch]string            `yaml:"mirror_urls"`
 		SyncFiles     map[string]string                 `yaml:"sync_files"`
+		Shim          map[models.Arch]string            `yaml:"shim"`
 		Boot          *fileBoot                         `yaml:"boot"`
 		Image         *fileBoot                         `yaml:"image"`
 		Variables     map[string]string                 `yaml:"variables"`
@@ -217,6 +218,7 @@ func (f fileRelease) release(s System) (Release, error) {
 	}
 	arches := slices.AppendSeq(slices.Clone(f.Arches), maps.Keys(f.MirrorURLs))
 	arches = slices.AppendSeq(arches, maps.Keys(f.ArchVariables))
+	arches = slices.AppendSeq(arches, maps.Keys(f.Shim))
 	for _, arch := range slices.AppendSeq(arches, maps.Keys(f.Megabytes)) {
 		if !slices.Contains(models.Arches, arch) {
 			return r, fmt.Errorf("there is no architecture %q", arch)
@@ -249,7 +251,7 @@ func (f fileRelease) release(s System) (Release, error) {
 			}
 		}
 	}
-	if !published && len(f.SyncFiles) > 0 {
+	if !published && len(f.SyncFiles)+len(f.Shim) > 0 {
 		return r, errors.New("it has files, and does not say from which mirror")
 	}
 	return r, nil
