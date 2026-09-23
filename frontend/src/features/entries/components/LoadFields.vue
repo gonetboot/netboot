@@ -43,6 +43,15 @@ const WHERE = "A path on this server, or a whole address.";
       help="More than one is fine, with a space between them. They load in that order."
       :wrong="wrong.initrds"
     />
+    <BaseField
+      v-if="all"
+      v-model="draft.shim"
+      label="Shim"
+      mono
+      placeholder="/media/rescue/shim.efi"
+      help="It vouches for the kernel where Secure Boot is on. Without one, a machine needs Secure Boot off."
+      :wrong="wrong.shim"
+    />
     <AreaField
       v-if="all"
       v-model="draft.cmdline"

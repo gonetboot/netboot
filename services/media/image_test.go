@@ -49,7 +49,7 @@ var (
 	}
 	rockyDVD = texts{
 		".treeinfo": "[general]\nfamily = Rocky Linux\nversion = 9.6\narch = x86_64\n", "images/pxeboot/vmlinuz": "a kernel", "images/pxeboot/initrd.img": "an initrd",
-		"BaseOS/repodata/repomd.xml": "the packages",
+		"BaseOS/repodata/repomd.xml": "the packages", "EFI/BOOT/BOOTX64.EFI": disc.Shim,
 	}
 	windowsServer = texts{
 		"bootmgr": "a", "boot/BCD": "b", "boot/boot.sdi": "c", "sources/boot.wim": "d", "efi/boot/bootx64.efi": "e", "sources/install.wim": disc.WIM(disc.WindowsServer),
@@ -89,6 +89,7 @@ func TestAnImageIsUnpackedAndBootsWhatIsInIt(t *testing.T) {
 	check.Equal(t, "nothing is odd about it", got.Note, "")
 	entry := h.entry(got.EntryID)
 	check.Equal(t, "what machines load", []any{entry.Kernel, entry.Initrds}, []any{"/media/rocky-9-x86_64/images/pxeboot/vmlinuz", []string{"/media/rocky-9-x86_64/images/pxeboot/initrd.img"}})
+	check.Equal(t, "what vouches for its kernel", entry.Shim, "/media/rocky-9-x86_64/EFI/BOOT/BOOTX64.EFI")
 	check.Equal(t, "what the kernel is told", entry.Cmdline, "inst.repo={{ base_url }}/media/rocky-9-x86_64 inst.ks={{ autoinstall_url }} inst.text")
 	check.Equal(t, "its answer file", entry.Template.Name, "rhel-kickstart")
 	check.Equal(t, "its variables", entry.Variables, texts{})
@@ -315,7 +316,7 @@ func TestAnImageThatIsNotWhatWasChosenIsRefused(t *testing.T) {
 	// Whoever says that it is something else knows what to do with it.
 	relative := h.got(other("A relative", "10", h.byHand("boot.iso", bootOnly)))
 	h.is(relative, models.MediaReady, "")
-	check.Equal(t, "what there is to know of it", relative.Note, "There are no packages in this image, so its installer has to get them from somewhere else.")
+	check.Equal(t, "what there is to know of it", relative.Note, "There are no packages in this image, so its installer has to get them from somewhere else. A machine needs Secure Boot off to start it.")
 }
 
 func TestAnImageSaysWhichMachinesItIsFor(t *testing.T) {
@@ -326,7 +327,7 @@ func TestAnImageSaysWhichMachinesItIsFor(t *testing.T) {
 	got := h.got(want)
 	h.is(got, models.MediaReady, "")
 	check.Equal(t, "it is called what it is", []string{got.Name, got.Slug, string(got.Arch)}, []string{"Debian 13 (aarch64)", "debian-13-aarch64", "aarch64"})
-	check.Equal(t, "and says so", got.Note, "Its image is for aarch64, and not for x86_64, which was chosen. Its image says that it is version 12.9.0.")
+	check.Equal(t, "and says so", got.Note, "Its image is for aarch64, and not for x86_64, which was chosen. Its image says that it is version 12.9.0. A machine needs Secure Boot off to start it.")
 	entry := h.entry(got.EntryID)
 	check.Equal(t, "so does its boot entry", []string{entry.Name, string(entry.Arch), entry.Kernel}, []string{"Debian 13 (aarch64)", "aarch64", "/media/debian-13-aarch64/install.a64/vmlinuz"})
 

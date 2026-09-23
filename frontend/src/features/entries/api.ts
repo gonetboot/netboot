@@ -12,6 +12,7 @@ import type { Values } from "@/utils/values";
 interface Loads {
   kernel: string;
   initrds: string[];
+  shim: string; // vouches for the kernel where Secure Boot is on
   cmdline: string;
   files: Values; // by the names that Windows looks for
   wimboot_args: string;

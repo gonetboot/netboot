@@ -55,6 +55,13 @@ type result struct {
 	answers string // what its answer file is called
 }
 
+// unsigned says that firmware with Secure Boot on does not start it, unless it has a shim.
+func (r *result) unsigned(shim string) {
+	if shim == "" {
+		r.notes = append(r.notes, "A machine needs Secure Boot off to start it.")
+	}
+}
+
 // needs says how much memory it takes to install, in GB, where most machines may have less.
 func (r *result) needs(gigabytes int) {
 	const usual = 4
@@ -104,6 +111,9 @@ func (s *Service) fromMirror(j *job, release catalogue.Release) (*result, error)
 	boot := release.Boot(j.media.Arch)
 	r := &result{names: slices.Sorted(maps.Keys(d.Files)), files: len(d.Files), answers: boot.Template}
 	r.needs(release.Memory)
+	if d.Kernel != "" { // which the bootloaders have none of
+		r.unsigned(d.Shim)
+	}
 	r.boots = linux(j.media.Slug, d.Kernel, d.Initrd, d.Shim, boot.Cmdline)
 	r.boots.Variables = &boot.Variables
 
@@ -283,6 +293,9 @@ func (s *Service) fromImage(j *job, system catalogue.System, release catalogue.R
 	}
 
 	r := &result{notes: notesOn(j.media, found)}
+	if found.Method == models.MethodLinux {
+		r.unsigned(found.Shim)
+	}
 	if found.Arch != "" && found.Arch != j.media.Arch {
 		if err := s.isFor(j, found.Arch); err != nil {
 			return nil, err

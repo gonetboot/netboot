@@ -114,7 +114,7 @@ func TestAnOperatorGetsASystemAndRemovesIt(t *testing.T) {
 	check.Contains(t, got["from"].(string), "/debian")
 	check.Equal(t, "what it says in the end", without(got, "id", "from", "started_at", "ended_at", "boot_entry_id"), body{
 		"name": "Debian 13", "slug": "debian-13-x86_64", "system": "debian", "version": "13", "arch": "x86_64", "icon": "debian",
-		"source": "mirror", "by": "alice", "files": 2.0, "bytes": 1400.0, "note": "",
+		"source": "mirror", "by": "alice", "files": 2.0, "bytes": 1400.0, "note": "A machine needs Secure Boot off to start it.",
 		"state": "ready", "reason": "", "again": nil, "came": 1400.0, "all": 1400.0, "unpacking": false, "seconds_left": nil, "waiting_for": list{},
 		"machine_count": 0.0, "machines": list{}, "groups": list{}, "boot_entries": list{body{"id": entry, "name": "Debian 13"}},
 	})

@@ -48,7 +48,7 @@ func TestASystemComesFromItsMirrorReadyToBoot(t *testing.T) {
 	h.is(got, models.MediaReady, "")
 	check.True(t, "it is no longer on its way", got.Progress == nil && got.EndedAt != nil)
 	check.Equal(t, "where it is from", got.Origin, models.Origin{Source: models.MediaMirror, From: h.mirror.URL + "/debian/amd64", By: "alice"})
-	check.Equal(t, "how much it is", []any{got.Files, got.Bytes, got.Note}, []any{2, int64(2020), ""})
+	check.Equal(t, "how much it is", []any{got.Files, got.Bytes, got.Note}, []any{2, int64(2020), "A machine needs Secure Boot off to start it."})
 	check.Equal(t, "what machines can fetch", h.files(), texts{
 		"debian-13-x86_64/boot/vmlinuz": kernel, "debian-13-x86_64/boot/initrd.gz": initrd,
 	})
@@ -80,7 +80,8 @@ func TestTheFilesOfASystemCanBeInsideOfOne(t *testing.T) {
 	})
 	check.Equal(t, "what they are called", []string{ubuntu.Name, leap.Name}, []string{"Ubuntu Server 24.04", "openSUSE Leap 16.1"})
 	check.Equal(t, "how much each is", []int64{ubuntu.Bytes, leap.Bytes}, []int64{40, 61})
-	check.Equal(t, "what there is to know of them", []string{ubuntu.Note, leap.Note}, []string{"A machine needs about 10 GB of memory to install it.", ""})
+	check.Equal(t, "what there is to know of them", []string{ubuntu.Note, leap.Note},
+		[]string{"A machine needs about 10 GB of memory to install it. A machine needs Secure Boot off to start it.", ""})
 	check.Equal(t, "what is left beside them", h.onItsWay(), texts{})
 	check.Contains(t, h.entry(leap.EntryID).Cmdline, "root=live:{{ base_url }}/media/opensuse-16.1-x86_64/LiveOS/squashfs.img ")
 	check.True(t, "there is no answer file for it here", h.entry(leap.EntryID).TemplateID == nil)
