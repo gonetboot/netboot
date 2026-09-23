@@ -29,6 +29,8 @@ import (
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/boot"
+	"github.com/gonetboot/netboot/services/installs"
+	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/seed"
 )
@@ -146,6 +148,38 @@ func TestAnInstallThatFails(t *testing.T) {
 	check.Equal(t, "why", last.Detail, "This machine has 2 disks.")
 	l.Client().Post("/install/somebody/failed", nil).Is(http.StatusNotFound)
 	l.Client().Post("/install/somebody/done", nil).Is(http.StatusNotFound)
+}
+
+func TestAMachineSaysWhatItsFirmwareRefuses(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	at := "/install/" + l.token() + "/refused"
+	check.True(t, "its script says where to", strings.HasSuffix(l.boots(ask), "\nboot || chain http://example.com"+at+"?secure=${efi/SecureBoot}&error=${errno}\n"))
+	at += "?secure=01&error=0x7f04819a"
+	l.ipxe().Do(http.MethodHead, at, nil).Is(http.StatusOK)
+	for line := range strings.Lines(string(l.Client().Get(at).Is(http.StatusOK).Body)) {
+		check.True(t, "whoever looks is sent a comment: "+line, strings.HasPrefix(line, "#"))
+	}
+	check.Equal(t, "what is written down", l.happened(), []models.EventKind{models.EventBooted})
+
+	const why = "It has Secure Boot on, and refused to start Debian 13."
+	check.Equal(t, "what its console says", l.ownDisk(at), "web01 boots from its own disk. "+why+
+		" Nobody that it trusts has signed that. Turn Secure Boot off in its firmware, or have it boot something else.")
+	check.Contains(t, l.boots(at), "\nprompt --timeout 10000 ||\n")
+	var last models.Event
+	check.OK(t, l.DB.Order("id DESC").Take(&last).Error)
+	check.Equal(t, "what is written down", []string{string(last.Kind), last.Detail}, []string{"stopped", why})
+
+	rescue := l.machine("rescue01", "52:54:00:4a:10:0c", seed.Entry(t, l.DB, "Rescue"))
+	l.boots("/boot.ipxe?mac=52:54:00:4a:10:0c")
+	for said, want := range map[string]string{
+		"secure=&error=0x2e008081": "It could not start Rescue (https://ipxe.org/2e008081).",
+		"secure=01&error=":         "It could not start Rescue.",
+		"error=ever+so+much":       "It could not start Rescue.",
+	} {
+		check.Equal(t, said, l.ownDisk("/install/"+rescue.Token+"/refused?"+said), "rescue01 boots from its own disk. "+want)
+	}
+	check.Equal(t, "a machine that is not here", l.ownDisk("/install/somebody/refused"), "No machine has this address, or not any more.")
 }
 
 func TestAnInstallThatNothingWasHeardOfAgain(t *testing.T) {
@@ -418,6 +452,15 @@ func TestWhatGoesWrongInsideIsNotDescribed(t *testing.T) {
 	})
 
 	token := l.token()
+	l.Faults.Each(t, func() error {
+		if !strings.Contains(l.boots("/install/"+token+"/refused"), said) {
+			return nil
+		}
+		return errors.New(said)
+	})
+	_, _, err := installs.New(l.DB, testsupport.Logger()).Install(t.Context(), l.web01.ID)
+	check.OK(t, err)
+	token = l.token()
 	for _, path := range []string{"/autoinstall/" + token + "/netboot-fetch.exe", "/autoinstall/" + token, "/install/" + token + "/failed", "/install/" + token + "/done"} {
 		l.Faults.Each(t, func() error {
 			answer := l.Client().Get(path)

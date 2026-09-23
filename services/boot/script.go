@@ -45,7 +45,7 @@ func (s *Sent) Script(ctx context.Context) (string, error) {
 	case models.MethodWindows:
 		lines = append(lines, s.windowsPE()...)
 	case models.MethodImage:
-		lines = append(lines, "sanboot "+s.at(s.Entry.Image))
+		lines = append(lines, "sanboot "+s.at(s.Entry.Image)+s.orSays())
 	default:
 		// This is for what the others cannot say, so nothing is put in it or after it.
 		text, err := s.fill(ctx, "The script of "+s.Entry.Name, s.Entry.Script)
@@ -98,7 +98,14 @@ func (s *Sent) linux(cmdline string) []string {
 	if s.Entry.Shim != "" {
 		lines = append(lines, "shim "+s.at(s.Entry.Shim)+" ||")
 	}
-	return append(lines, "boot")
+	return append(lines, "boot"+s.orSays())
+}
+
+// orSays has iPXE tell this server that nothing started, and why, once a command has come back.
+// It is told in turn what to do then. That is mostly for firmware with Secure Boot on: it refuses
+// what nobody has signed that it trusts, and nobody else would ever know.
+func (s *Sent) orSays() string {
+	return " || chain " + s.base + "/install/" + s.Machine.Token + "/refused?secure=${efi/SecureBoot}&error=${errno}"
 }
 
 // cmdline is what a kernel is told, by all who have a say in it. Each part is filled in by

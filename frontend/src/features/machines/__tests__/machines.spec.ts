@@ -371,7 +371,7 @@ describe("a machine that is pressed", () => {
     [
       CEPH02,
       { install: { ...INSTALL, answered_at: null, ended_at: INSTALL.started_at } },
-      [`Done: Got its bootloader${second(14, 3, 2)}`, `Failed: Stopped installing${second(14, 3, 15)}`],
+      [`Done: Got its bootloader${second(14, 3, 2)}`, `Failed: Did not start Rocky Linux 9${second(14, 3, 15)}`],
       "Its own disk",
     ],
     [CEPH02, { install: null }, [], "Its own disk"],

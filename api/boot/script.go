@@ -15,6 +15,7 @@ package boot
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -30,8 +31,14 @@ import (
 //
 // The answer is always a script, and its status always that all is well: of any other, iPXE
 // shows no more than the number of an error. What a script says can be read on the console.
-func (h *Handler) BootScript(c *gin.Context) {
-	script, err := h.script(c)
+func (h *Handler) BootScript(c *gin.Context) { answer(c, h.script) }
+
+// Refused is iPXE that comes back to say that it could not start what it was told to. It is sent on
+// to the disk of the machine by another script, that says why on the console too.
+func (h *Handler) Refused(c *gin.Context) { answer(c, h.refused) }
+
+func answer(c *gin.Context, with func(*gin.Context) (string, error)) {
+	script, err := with(c)
 	if err != nil {
 		script = boot.Trouble(response.Reason(c, err).Message)
 	}
@@ -39,6 +46,29 @@ func (h *Handler) BootScript(c *gin.Context) {
 		script = commented(script)
 	}
 	say(c, http.StatusOK, script)
+}
+
+func (h *Handler) refused(c *gin.Context) (string, error) {
+	ctx := c.Request.Context()
+	machine, err := h.installs.ByToken(ctx, c.Param("token"))
+	if err != nil {
+		return "", err
+	}
+	response.Note(c, "machine", machine.Name)
+	said := machine.Name + " boots from its own disk."
+	if looks(c) {
+		return boot.OwnDisk(said), nil
+	}
+	number, _ := strconv.ParseUint(c.Query("error"), 0, 32) // What cannot be read is none.
+	is := installs.Refusal{SecureBoot: c.Query("secure") == "01", Error: uint32(number)}
+	why, err := h.installs.Refused(ctx, installs.Request{Machine: machine.ID, Token: machine.Token, From: address(c)}, is)
+	if err != nil {
+		return "", err
+	}
+	if is.Unsigned() {
+		why += " Nobody that it trusts has signed that. Turn Secure Boot off in its firmware, or have it boot something else."
+	}
+	return boot.Trouble(said + " " + why), nil
 }
 
 func (h *Handler) script(c *gin.Context) (string, error) {
@@ -52,10 +82,10 @@ func (h *Handler) script(c *gin.Context) (string, error) {
 	if err != nil {
 		return "", apierr.BadRequest("The address of this script ends in ?mac=${netX/mac}, where iPXE fills in a MAC. It came without one.")
 	}
-	ctx, looks := c.Request.Context(), c.Request.Method == http.MethodHead || !isIPXE(c)
+	ctx := c.Request.Context()
 	machine, err := h.installs.ByMAC(ctx, mac)
 	switch {
-	case apierr.CodeOf(err) == apierr.CodeNotFound && looks:
+	case apierr.CodeOf(err) == apierr.CodeNotFound && looks(c):
 		return stranger(mac), nil
 	case apierr.CodeOf(err) == apierr.CodeNotFound:
 		return stranger(mac), h.strangers.Note(ctx, mac, address(c))
@@ -64,7 +94,7 @@ func (h *Handler) script(c *gin.Context) (string, error) {
 	}
 
 	response.Note(c, "machine", machine.Name)
-	who := installs.Request{Machine: machine.ID, From: address(c), Look: looks}
+	who := installs.Request{Machine: machine.ID, From: address(c), Look: looks(c)}
 	told, err := h.installs.Boot(ctx, who, func() (string, error) {
 		sent, err := h.sent(c, machine, nil)
 		if err != nil {
@@ -94,6 +124,9 @@ func stranger(mac models.MAC) string {
 func isIPXE(c *gin.Context) bool {
 	return strings.Contains(c.GetHeader("User-Agent"), "iPXE")
 }
+
+// looks reports whether somebody only wants to know what a machine would be told.
+func looks(c *gin.Context) bool { return c.Request.Method == http.MethodHead || !isIPXE(c) }
 
 // commented is a script for whoever is not iPXE, to read. The installer of Debian must not
 // make anything of it: it has the address from DHCP, takes what is there for its answers, and

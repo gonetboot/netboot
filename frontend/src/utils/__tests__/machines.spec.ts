@@ -72,6 +72,11 @@ describe("how a machine is doing", () => {
       trouble: { what: "found no disk to install on", more: "" },
       deed: AGAIN,
     });
+    const refused = "It has Secure Boot on, and refused to start Memtest86+ 7.1.";
+    expect(story("stopped", { ...MEMTEST, ...began(at(14, 6)), reason: refused })).toMatchObject({
+      said: `${refused} Until it is started again it boots from its own disk.`,
+      trouble: { what: "has Secure Boot on, and refused to start Memtest86+ 7.1", more: "" },
+    });
     const others = {
       "No usable disks were found": "The installer said: No usable disks were found.",
       "It has 3 disks. Say which on its page.": "The installer said: It has 3 disks. Say which on its page.",

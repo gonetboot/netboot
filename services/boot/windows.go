@@ -61,7 +61,7 @@ func (s *Sent) windowsPE() []string {
 	for _, name := range append(order, models.WindowsFiles...) {
 		lines = append(lines, "initrd --name "+name+" "+s.at(given[name])+" "+name)
 	}
-	return append(lines, "boot")
+	return append(lines, "boot"+s.orSays())
 }
 
 // Fetcher is the program that Windows PE fetches the image of Windows with, by its name among

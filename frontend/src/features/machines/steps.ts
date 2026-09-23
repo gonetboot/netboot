@@ -40,7 +40,10 @@ export function stepsOf({ install, state, minutes_left }: MachineInFull, now: Da
     case "silent":
       return [...steps, { words: "Nothing since", state: "unknown", when: lasting(new Date(started_at), now) }];
     case "stopped":
-      return [...steps, { ...done("Stopped installing", ended_at), state: "bad" }];
+      return [
+        ...steps,
+        { ...done(answered_at ? "Stopped installing" : `Did not start ${system}`, ended_at), state: "bad" },
+      ];
     default:
       return [
         ...steps,

@@ -72,12 +72,17 @@ export function howLong(machine: Machine, now: Date): { minutes: string; word: s
 export const usualOf = ({ last_install, system, usual_minutes }: Machine): string =>
   usual_minutes && last_install === system ? count(usual_minutes, "minute") : "";
 
-// adviceOn is what to do about an install that stopped, and whether it is about the disk, which can be named.
-export function adviceOn(reason: string): { says: string; disk: boolean } {
+// adviceOn is what to do about a machine that stopped, and what its settings are good for then, if anything.
+export function adviceOn(reason: string): { says: string; settings: string } {
+  if (/\bSecure Boot\b/.test(reason))
+    return {
+      says: "Nobody that it trusts has signed that. Turn Secure Boot off in its firmware, or choose something else.",
+      settings: "Choose something else",
+    };
   const none = /\bno\b[^.]*\bdisk\b/i.test(reason);
   return {
     says: none ? "Look at its disk controller, or name the disk to use in its settings, and install again." : "",
-    disk: /\bdisks?\b/i.test(reason),
+    settings: /\bdisks?\b/i.test(reason) ? "Name a disk" : "",
   };
 }
 

@@ -425,6 +425,20 @@ describe("a machine that stopped", () => {
     expect(acts(page, NEED)).toEqual(does);
   });
 
+  it("says so when its firmware refused to start what nobody has signed", async () => {
+    const reason = "It has Secure Boot on, and refused to start Alpine Linux 3.24.";
+    const refused = install({ system: "Alpine Linux 3.24", outcome: "stopped", answered_at: null });
+    const page = await open(stopped(reason, { install: refused }));
+    expect(hero(page)[1]).toBe("It stopped 26 minutes ago, and boots from its own disk.");
+    expect(trouble(page)).toEqual([
+      "It has Secure Boot on, and refused to start Alpine Linux 3.24",
+      "Nobody that it trusts has signed that. Turn Secure Boot off in its firmware, or choose something else. " +
+        "Until then it boots from its own disk.",
+    ]);
+    expect(acts(page, NEED)).toEqual(["Install again…", "Choose something else"]);
+    expect(steps(page, "What it did").at(-1)).toMatch(/^Failed: Did not start Alpine Linux 3\.24/);
+  });
+
   it("says how the others in its group are doing where nothing went wrong with them", async () => {
     const others = async (others: number, installed = others): Promise<string> => {
       const page = await open(stopped("", { group: group({ others, others_installed: installed }) }));

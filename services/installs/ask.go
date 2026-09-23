@@ -246,7 +246,7 @@ func idsOf(all []models.Machine) []uint64 {
 // which said that it had stopped. When that was, nobody knows.
 func (s *Service) DidFinish(ctx context.Context, id uint64) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
-		one, err := hold(tx, id, "last_boot_at", gorm.Expr("last_boot_at"))
+		one, err := hold(tx, id, asBefore)
 		if err != nil {
 			return err
 		}

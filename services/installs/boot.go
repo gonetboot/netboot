@@ -14,7 +14,10 @@
 package installs
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -105,7 +108,7 @@ func (s *Service) boot(ctx context.Context, r Request, script func() (string, er
 
 	err = db.InTx(ctx, s.db, func(tx *gorm.DB) error {
 		now := db.Now()
-		one, err := hold(tx, r.Machine, "last_boot_at", now)
+		one, err := hold(tx, r.Machine, now)
 		if err != nil {
 			return err
 		}
@@ -171,10 +174,18 @@ func (one *subject) justBooted(tx *gorm.DB) (bool, error) {
 	if one.entry == nil || one.entry.Installs() || one.entry.Lacks() != nil {
 		return false, nil
 	}
+	last, err := one.lastEvent(tx)
+	return last.Kind == models.EventBooted && last.System == one.entry.Name && db.Now().Sub(last.At) < history.Again, err
+}
+
+// lastEvent is what happened to a machine last, and empty if nothing has.
+func (one *subject) lastEvent(tx *gorm.DB) (models.Event, error) {
 	var last []models.Event
 	err := tx.Where("machine_id = ?", one.ID).Order("id DESC").Limit(1).Find(&last).Error
-	return len(last) > 0 && last[0].Kind == models.EventBooted && last[0].System == one.entry.Name &&
-		db.Now().Sub(last[0].At) < history.Again, err
+	if err != nil || len(last) == 0 {
+		return models.Event{}, err
+	}
+	return last[0], nil
 }
 
 // begin writes down that a machine has its boot script. What installs is on its way then, and
@@ -185,6 +196,11 @@ func (one *subject) begin(tx *gorm.DB, r Request, now time.Time) error {
 	if !one.entry.Installs() {
 		if err := one.toOwnDisk(tx, map[string]any{}); err != nil {
 			return err
+		}
+		// Something that did not even start before this has been seen to by whoever asked for this.
+		if last := one.last; last != nil && last.Outcome == models.OutcomeStopped && last.AnsweredAt == nil {
+			last.Outcome = models.OutcomeReplaced
+			return one.write(tx, last, event)
 		}
 		return one.write(tx, nil, event)
 	}
@@ -225,6 +241,62 @@ func (one *subject) stop(tx *gorm.DB, r Request, now time.Time, why string) erro
 		return err
 	}
 	return one.write(tx, install, models.Event{Kind: models.EventStopped, Address: r.From, System: install.System, Detail: why})
+}
+
+// Refusal is what iPXE knows of why nothing started.
+type Refusal struct {
+	SecureBoot bool   // the firmware starts only what somebody has signed that it trusts
+	Error      uint32 // the number that iPXE has for what went wrong, or 0
+}
+
+// Unsigned reports whether it was Secure Boot. What the firmware answered is in the last eight bits
+// of the number, where the first eight say that it is the firmware's.
+func (r Refusal) Unsigned() bool {
+	const firmwares, accessDenied, securityViolation = 0x7F, 0x8F, 0x9A
+	said := r.Error & 0xFF
+	return r.SecureBoot && r.Error>>24 == firmwares && (said == accessDenied || said == securityViolation)
+}
+
+// why is that in a sentence.
+func (r Refusal) why(system string) string {
+	switch {
+	case r.Unsigned():
+		return "It has Secure Boot on, and refused to start " + system + "."
+	case r.Error != 0:
+		return fmt.Sprintf("It could not start %s (https://ipxe.org/%08x).", system, r.Error)
+	}
+	return "It could not start " + system + "."
+}
+
+// Refused is iPXE that could not start what it was just told to, which is written down once. The
+// machine goes to its own disk from now on, as it would come to the same end each time. It says why.
+func (s *Service) Refused(ctx context.Context, r Request, is Refusal) (why string, err error) {
+	err = db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+		one, err := hold(tx, r.Machine, asBefore)
+		if err != nil {
+			return err
+		}
+		if one.Token != r.Token {
+			return apierr.NotFound(notByThis)
+		}
+		last, err := one.lastEvent(tx)
+		if err != nil {
+			return err
+		}
+		// Where it has booted twice in a moment, the last that is written down is that somebody has
+		// asked for it in between.
+		just := []models.EventKind{models.EventBooted, models.EventToInstall, models.EventToStart}
+		if why = is.why(cmp.Or(last.System, "what it was sent")); !slices.Contains(just, last.Kind) {
+			return nil
+		}
+		s.log.WarnContext(ctx, "a machine could not start what it was told to", "machine", one.Name, "reason", why)
+		install := one.running()
+		if install == nil {
+			install = one.install(last.At)
+		}
+		return one.stopped(tx, r, install, why)
+	})
+	return why, err
 }
 
 // start writes down that a machine goes on to its own disk, which is the last step of an

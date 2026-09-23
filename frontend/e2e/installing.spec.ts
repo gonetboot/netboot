@@ -82,6 +82,36 @@ test("a machine installs, and its page says how far it is until it needs somebod
   await expect(main.getByRole("region", { name: "depot01" })).toContainText("There is no disk.");
 });
 
+test("a machine with Secure Boot on says what it refused to start", async ({ page, people }) => {
+  const main = page.getByRole("main");
+  const mac = "52:54:00:73:00:02";
+  const entry = await page.request.post("/api/v1/boot-entries", {
+    data: { name: "Rescue 3.24", arch: "x86_64", method: "linux", kernel: "/media/rescue/vmlinuz" },
+  });
+  expect(entry.status(), await entry.text()).toBe(201);
+  const { id: boot_entry_id } = (await entry.json()) as { id: number };
+  const made = await page.request.post("/api/v1/machines", {
+    data: { name: "depot03", boot_entry_id, interfaces: [{ mac }] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const { id } = (await made.json()) as { id: number };
+  await page.goto(`/machines/${id}`);
+  await expect(main).toContainText("Restart it from the network, and it starts Rescue 3.24.");
+
+  const machine = await people.elsewhere(MACHINE);
+  const script = await (await machine.get(`/boot.ipxe?mac=${mac}`)).text();
+  const back = /boot \|\| chain (\S+)/.exec(script)![1]!;
+  const answer = await machine.get(back.replace("${efi/SecureBoot}", "01").replace("${errno}", "0x7f04819a"));
+  expect(await answer.text()).toContain("Turn Secure Boot off in its firmware");
+
+  await page.reload();
+  await expect(
+    main.getByRole("heading", { name: /^It has Secure Boot on, and refused to start Rescue 3\.24$/ }),
+  ).toBeVisible();
+  await main.getByRole("link", { name: "Choose something else" }).click();
+  await expect(page).toHaveURL(`/machines/${id}/edit`);
+});
+
 test("machines that asked to boot are added from the list, or forgotten", async ({ page, people }) => {
   const window = page.getByRole("dialog");
   const [known, dropped] = ["52:54:00:74:00:01", "52:54:00:74:00:02"];
