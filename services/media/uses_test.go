@@ -37,6 +37,7 @@ func TestWhatBootEntriesLoadAndIsNotHereIsKnown(t *testing.T) {
 	seed.Entry(t, gdb, "On its way", boots("/media/coming/linux"))
 	seed.Entry(t, gdb, "web10", boots("/media/debian-13-x86_64/linux"))
 	seed.Entry(t, gdb, "web2", func(e *models.BootEntry) { e.Kernel, e.Initrds = "", []string{"/media/debian-13-x86_64/initrd.gz"} })
+	seed.Entry(t, gdb, "Only its shim", func(e *models.BootEntry) { e.Kernel, e.Shim = "http://10.20.0.9/linux", "/media/ours/shim.efi" })
 	seed.Entry(t, gdb, "Of another server", boots("http://10.20.0.9/media/another/linux"))
 	seed.Entry(t, gdb, "A menu", func(e *models.BootEntry) {
 		e.Method, e.Kernel, e.Script = models.MethodScript, "", "#!ipxe\nkernel /media/rescue/linux\n"
@@ -48,5 +49,6 @@ func TestWhatBootEntriesLoadAndIsNotHereIsKnown(t *testing.T) {
 	check.Equal(t, "what is missing", check.Must[[]media.Missing](t)(missing()), []media.Missing{
 		{Slug: "coming", Entries: []string{"On its way"}},
 		{Slug: "debian-13-x86_64", Entries: []string{"web2", "web10"}, Label: "Debian 13 (Trixie) for x86_64"},
+		{Slug: "ours", Entries: []string{"Only its shim"}},
 	})
 }

@@ -120,6 +120,16 @@ boot
 `)
 }
 
+func TestAShimVouchesForAKernel(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	web01 := b.web01(seed.Entry(t, b.db, "Debian 13", func(e *models.BootEntry) {
+		e.Kernel, e.Initrds, e.Shim = "/media/debian/vmlinuz", []string{"/media/debian/initrd.gz"}, "/media/debian/shim.efi"
+	}))
+	check.Contains(t, b.script(web01),
+		"\ninitrd http://10.20.0.5:8080/media/debian/initrd.gz\nshim http://10.20.0.5:8080/media/debian/shim.efi ||\nboot\n")
+}
+
 func TestAKernelThatNeedsNoInitrdIsToldOfNone(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)

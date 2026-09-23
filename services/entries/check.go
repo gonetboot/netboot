@@ -80,13 +80,14 @@ func check(tx *gorm.DB, e *models.BootEntry) error {
 // Otherwise whoever looks at one has to know which half of it counts.
 func checkLoads(wrong apierr.Fields, e *models.BootEntry) {
 	given := *e
-	e.Kernel, e.Initrds, e.Cmdline = "", []string{}, ""
+	e.Kernel, e.Initrds, e.Shim, e.Cmdline = "", []string{}, "", ""
 	e.Files, e.WimbootArgs = map[string]string{}, ""
 	e.Image, e.Script = "", ""
 	switch e.Method {
 	case models.MethodLinux:
 		e.Kernel = location(wrong, "kernel", given.Kernel)
 		e.Initrds = locations(wrong, "initrds", given.Initrds)
+		e.Shim = location(wrong, "shim", given.Shim)
 		e.Cmdline = variables.Cmdline(wrong, "cmdline", given.Cmdline)
 	case models.MethodWindows:
 		e.Files = files(wrong, "files", given.Files)

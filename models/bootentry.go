@@ -69,8 +69,11 @@ type BootEntry struct {
 
 	// What it loads. Each is a path on this server or a whole address, and which of them
 	// count is up to the method.
-	Kernel  string            `gorm:"column:kernel;type:text;not null"`
-	Initrds []string          `gorm:"column:initrds;type:text;serializer:json;not null"`
+	Kernel  string   `gorm:"column:kernel;type:text;not null"`
+	Initrds []string `gorm:"column:initrds;type:text;serializer:json;not null"`
+	// Shim is a program that vouches for the kernel. Firmware with Secure Boot on starts only what
+	// Microsoft has signed, and that is no kernel, but the shim that its makers have.
+	Shim    string            `gorm:"column:shim;type:text;not null"`
 	Cmdline string            `gorm:"column:cmdline;type:text;not null"`
 	Files   map[string]string `gorm:"column:files;type:text;serializer:json;not null"`
 	// WimbootArgs is what wimboot is told besides, such as to stop and say what it does.

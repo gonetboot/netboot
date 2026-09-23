@@ -50,13 +50,14 @@ func TestAnOperatorSaysWhatMachinesCanBoot(t *testing.T) {
 
 	made := apptest.Read[body](operator.Survive("POST", "/api/v1/boot-entries", body{
 		"name": "Debian 13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux", "initrds": list{"/media/initrd.gz"},
-		"cmdline": "auto=true", "template_id": preseed.ID, "variables": body{"filesystem": "ext4"},
+		"shim": "/media/shim.efi", "cmdline": "auto=true", "template_id": preseed.ID, "variables": body{"filesystem": "ext4"},
 	}).Is(201))
 	at := fmt.Sprint("/api/v1/boot-entries/", made["id"])
 	want := body{
 		"name": "Debian 13", "slug": "debian-13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux",
 		"lacks": list{"kernel"}, "installs": true, "template": body{"id": float64(preseed.ID), "name": "debian-preseed"}, "usual_minutes": nil,
-		"kernel": "", "initrds": list{"/media/initrd.gz"}, "cmdline": "auto=true", "files": body{}, "wimboot_args": "", "image": "", "script": "",
+		"kernel": "", "initrds": list{"/media/initrd.gz"}, "shim": "/media/shim.efi", "cmdline": "auto=true",
+		"files": body{}, "wimboot_args": "", "image": "", "script": "",
 		"variables": body{"filesystem": "ext4"}, "hidden_variables": list{}, "groups": list{}, "machines": list{},
 	}
 	check.Equal(t, "what it says of a new one", without(made, "id", "created_at", "updated_at"), want)

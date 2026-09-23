@@ -55,7 +55,7 @@ func (s *Service) uses(ctx context.Context) (map[string]usedBy, error) {
 
 func uses(tx *gorm.DB) (map[string]usedBy, error) {
 	var all []models.BootEntry
-	err := tx.Select("id", "name", "kernel", "initrds", "cmdline", "files", "image", "script").Order("id").Find(&all).Error
+	err := tx.Select("id", "name", "kernel", "initrds", "shim", "cmdline", "files", "image", "script").Order("id").Find(&all).Error
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func uses(tx *gorm.DB) (map[string]usedBy, error) {
 				one.mentions = append(one.mentions, within(match[2]))
 			}
 		}
-		for _, file := range slices.Concat([]string{e.Kernel, e.Image}, e.Initrds, slices.Sorted(maps.Values(e.Files))) {
+		for _, file := range slices.Concat([]string{e.Kernel, e.Shim, e.Image}, e.Initrds, slices.Sorted(maps.Values(e.Files))) {
 			if name, here := strings.CutPrefix(file, at); here {
 				slug, name, _ := strings.Cut(name, "/")
 				one := of(slug)

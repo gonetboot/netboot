@@ -77,6 +77,9 @@ func (s *Sent) installs(ctx context.Context) error {
 //
 // BOOTIF is which network card the machine has booted over, as PXELINUX has always said it. An
 // installer that is not told takes the first card it finds, which may well lead nowhere.
+//
+// The shim is only fetched where Secure Boot is on. An iPXE that is older than the command for it
+// goes on without.
 func (s *Sent) linux(cmdline string) []string {
 	kernel := "kernel " + s.at(s.Entry.Kernel)
 	if len(s.Entry.Initrds) > 0 && !strings.Contains(" "+cmdline, " initrd=") {
@@ -91,6 +94,9 @@ func (s *Sent) linux(cmdline string) []string {
 	lines := []string{kernel}
 	for _, initrd := range s.Entry.Initrds {
 		lines = append(lines, "initrd "+s.at(initrd))
+	}
+	if s.Entry.Shim != "" {
+		lines = append(lines, "shim "+s.at(s.Entry.Shim)+" ||")
 	}
 	return append(lines, "boot")
 }

@@ -103,7 +103,7 @@ func (a *applying) entry(file []BootEntry, on *entries.Service) *lot[BootEntry] 
 	change := func(e BootEntry) entries.Change {
 		return entries.Change{
 			Name: &e.Name, Slug: &e.Slug, Description: &e.Description, Icon: &e.Icon, Arch: &e.Arch, Method: &e.Method,
-			Kernel: &e.Kernel, Initrds: &e.Initrds, Cmdline: &e.Cmdline, Files: &e.Files, WimbootArgs: &e.WimbootArgs,
+			Kernel: &e.Kernel, Initrds: &e.Initrds, Shim: &e.Shim, Cmdline: &e.Cmdline, Files: &e.Files, WimbootArgs: &e.WimbootArgs,
 			Image: &e.Image, Script: &e.Script, Variables: &e.Variables,
 			TemplateID: new(a.templates.refer(the("boot entry", e.called()), "template", e.Template)),
 		}
