@@ -329,6 +329,25 @@ func TestDebianInstallsWhatIsOnItsDisc(t *testing.T) {
 	}
 }
 
+// Firmware with Secure Boot on starts no other GRUB from its disk, and the installer only knows it
+// as something that is recommended. With a BIOS it wants to take it away, which it may not.
+func TestDebianHasTheGRUBThatIsSignedForItsProcessor(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	early := func(arch models.Arch) string {
+		check.OK(t, l.db.Model(&models.BootEntry{}).Where("1 = 1").UpdateColumn("arch", arch).Error)
+		return lineWith(l.starter("debian-preseed", nil), "d-i partman/early_command string")
+	}
+	for arch, signed := range map[models.Arch]string{models.ArchX8664: "amd64", models.ArchAArch64: "arm64"} {
+		l.has("the one for "+string(arch), early(arch),
+			` ; if [ -d /sys/firmware/efi ] && grep -q "Debian GNU/Linux" /etc/lsb-release; then `+
+				`debconf-set pkgsel/include "$(debconf-get pkgsel/include) grub-efi-`+signed+`-signed" ; fi ; `)
+	}
+	for _, arch := range []models.Arch{models.ArchI386, models.ArchARM} {
+		l.hasNot("Secure Boot is off with a UEFI of 32 bits", early(arch), "grub-efi")
+	}
+}
+
 func TestNoTimeServerIsWrittenWhereNoneIsSet(t *testing.T) {
 	t.Parallel()
 	for line := range strings.SplitSeq(open(t).filled(`{% include "time-server" %}`, nil), "\n") {

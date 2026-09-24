@@ -296,13 +296,19 @@ directives:
       Finds the machine's disk on any bus, tells partman and GRUB which it is, and
       clears it, so the same file installs onto /dev/sda on one machine and
       /dev/nvme0n1 on another. With more than one disk it could mean it stops and
-      says which it found. The disk and disk_type variables narrow it down.
+      says which it found. The disk and disk_type variables narrow it down. With UEFI
+      Debian is also told to install the signed part of GRUB, which Secure Boot needs.
     match: '^d-i\s+partman/early_command\s|^d-i\s+partman-auto/disk\s'
     insert: |
       d-i partman/early_command string {% filter oneline %}
       {% include "find-disk" %}
       debconf-set partman-auto/disk "$DISK"
       debconf-set grub-installer/bootdev "$DISK"
+      {% if arch in ["x86_64", "aarch64"] %}
+      if [ -d /sys/firmware/efi ] && grep -q "Debian GNU/Linux" /etc/lsb-release; then
+        debconf-set pkgsel/include "$(debconf-get pkgsel/include) grub-efi-{{ "arm64" if arch == "aarch64" else "amd64" }}-signed"
+      fi
+      {% endif %}
       {% include "wipe-disk" %}
       {% endfilter %}
 
