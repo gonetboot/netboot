@@ -79,7 +79,8 @@ theirs. The others come from their own mirrors, or out of an image too.
 
 All of them install on machines with a BIOS and on those with UEFI, which is what Microsoft
 [asks for](https://learn.microsoft.com/en-us/windows/whats-new/windows-11-requirements) with
-Windows 11. [Tests](CONTRIBUTING.md#real-machines) do both on virtual machines, with the ones that
+Windows 11, and most of them [with Secure Boot on](#secure-boot).
+[Tests](CONTRIBUTING.md#real-machines) do all of that on virtual machines, with the ones that
 come from a mirror and with Windows Server. They sign in on each, and see whether it is what its
 answer file says. Red Hat Enterprise Linux and Windows 10 and 11 have not been through that yet.
 
@@ -156,12 +157,32 @@ onto another disk, put that one first there. With UEFI most systems put themselv
 they are installed. Such a machine has to be started from the network once, out of the boot menu
 of its firmware, before it installs again.
 
-Secure Boot has to be off on machines with UEFI. It only starts programs that are signed, and
-the iPXE that they are sent from here is not.
-
 What a machine asks everybody ends at the next router, unless that passes it on, as a
 DHCP relay or to a helper address. Give it the address of Netboot, beside that of your
 DHCP server if you have one.
+
+### Secure Boot
+
+It can stay on, with nothing to set for it. Machines with UEFI are sent an iPXE that is signed,
+Windows is signed as well, and most of Linux comes with a small program, its shim, that vouches
+for the kernel. When firmware refuses to start something, the machine says so on its screen and
+on its page, and goes on to its own disk.
+
+It has to be off where there is no shim that Microsoft has signed:
+
+* for Alpine and Arch
+* on arm64, for Debian 11, AlmaLinux 8 and CentOS Stream
+* on machines with a UEFI of 32 bits, whatever they boot
+
+Debian 12 for arm64 is signed, and its GRUB [crashes on newer firmware](https://bugs.debian.org/1103906)
+with Secure Boot on. Debian 13's does not.
+
+The firmware has to trust the certificate that Microsoft has for everything but Windows, or a
+machine never gets further than its bootloader. On some that is a switch, such as “Allow Microsoft
+3rd Party UEFI CA”, and off when they are new. Microsoft has
+[two such certificates](https://support.microsoft.com/en-us/topic/7ff40d33-95dc-4c3c-8725-a9b95457578e),
+from 2011 and from 2023, and not everything is signed with both. AlmaLinux 9 and 10 and Fedora for
+arm64 need the newer one, which older firmware only has after an update.
 
 ### With your own DHCP server
 
