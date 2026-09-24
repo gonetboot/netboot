@@ -16,6 +16,8 @@
 package conformance
 
 import (
+	"bytes"
+	"io"
 	"maps"
 	"net/http"
 	"regexp"
@@ -25,14 +27,15 @@ import (
 	"time"
 
 	"github.com/gonetboot/netboot/services/catalogue"
+	"github.com/gonetboot/netboot/services/images"
 )
 
 // addresses are those in what a machine is told, but for the ones of the server itself.
 var addresses = regexp.MustCompile(`https?://[^\s;"']+`)
 
-// TestMirrors asks for everything that the catalogue names, and fetches none of it. Whoever makes
-// a system moves its files when the next release is out, or takes them away when nobody is to use
-// them any more, and nothing here would tell before a machine does.
+// TestMirrors asks for everything that the catalogue names, and fetches none of it but the shims.
+// Whoever makes a system moves its files when the next release is out, or takes them away when
+// nobody is to use them any more, and nothing here would tell before a machine does.
 func TestMirrors(t *testing.T) {
 	all, err := catalogue.Load("")
 	if err != nil {
@@ -51,13 +54,17 @@ func TestMirrors(t *testing.T) {
 					for _, file := range from.Files {
 						fetched[file.URL] = true
 					}
-					var bytes int64
+					var all int64
 					for address := range fetched {
-						bytes += sizeOf(t, address)
+						all += sizeOf(t, address)
+					}
+					// Those inside of something else are as large as that, and an install has to tell.
+					if shim := from.Files[from.Shim]; from.Shim != "" && shim.Inside == "" && !images.SignedByMicrosoft(bytes.NewReader(fetch(t, shim.URL))) {
+						t.Errorf("Microsoft has not signed %s, and no firmware with Secure Boot on starts that", shim.URL)
 					}
 					// What the page says that it takes is only roughly right, but it has to be that.
-					if says := from.Bytes; says < bytes*3/4 || says > bytes*5/4 {
-						t.Errorf("the catalogue says that it is %d MB, and it is %d", says/1e6, bytes/1e6)
+					if says := from.Bytes; says < all*3/4 || says > all*5/4 {
+						t.Errorf("the catalogue says that it is %d MB, and it is %d", says/1e6, all/1e6)
 					}
 
 					told := release.Boot(arch)
@@ -90,11 +97,28 @@ func TestImages(t *testing.T) {
 	}
 }
 
+// patient is who asks for them.
+var patient = http.Client{Timeout: time.Minute}
+
+func fetch(t *testing.T, address string) []byte {
+	t.Helper()
+	res, err := patient.Get(address)
+	if err != nil {
+		t.Error(err)
+		return nil
+	}
+	defer func() { _ = res.Body.Close() }()
+	all, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Error(err)
+	}
+	return all
+}
+
 // sizeOf fails the test unless something is at an address, and says how large it is.
 func sizeOf(t *testing.T, address string) int64 {
 	t.Helper()
-	client := http.Client{Timeout: time.Minute}
-	res, err := client.Head(address)
+	res, err := patient.Head(address)
 	if err != nil {
 		t.Error(err)
 		return 0

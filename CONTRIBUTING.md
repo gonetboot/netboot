@@ -63,7 +63,7 @@ identity provider, and says what to fill in for them under Settings, Sign-in.
 from their real mirrors, and signs in on each of them afterwards. Nothing else can say
 that an answer file works, because an installer reads it when it is halfway through. Every
 release is installed on a PC with a BIOS, and on the same one again once that is switched to
-UEFI. `TestFirmwares` fails until a new one is.
+UEFI, with Secure Boot on if the system can have that. `TestFirmwares` fails until a new one is.
 
 An install takes minutes, so one that has passed is not done again until something of it is
 new: what its machine would be sent, the image that it is installed from, or what the test

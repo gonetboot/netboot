@@ -43,7 +43,7 @@ func shimIn(tree Tree, arch models.Arch) string {
 		return ""
 	}
 	defer func() { _ = program.Close() }()
-	if !signedByMicrosoft(program) {
+	if !SignedByMicrosoft(program) {
 		return ""
 	}
 	return name
@@ -52,9 +52,9 @@ func shimIn(tree Tree, arch models.Arch) string {
 // signers is the two certificates that Microsoft signs with whatever is not Windows.
 var signers = [][]byte{[]byte("Microsoft Corporation UEFI CA 2011"), []byte("Microsoft UEFI CA 2023")}
 
-// signedByMicrosoft reports whether a program says so. Whether that is true is for the firmware to
+// SignedByMicrosoft reports whether a program says so. Whether that is true is for the firmware to
 // find out, which also knows what Microsoft has taken back.
-func signedByMicrosoft(program io.ReaderAt) bool {
+func SignedByMicrosoft(program io.ReaderAt) bool {
 	var dos [64]byte
 	if _, err := program.ReadAt(dos[:], 0); err != nil || !bytes.HasPrefix(dos[:], []byte("MZ")) {
 		return false

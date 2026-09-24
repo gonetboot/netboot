@@ -10,6 +10,7 @@ say name $env:COMPUTERNAME.ToLower()
 say system (Get-CimInstance Win32_OperatingSystem).Caption
 say edition "$($windows.EditionID) $($windows.InstallationType)"
 say firmware $(if ("$(bcdedit /enum '{current}')" -match 'winload\.efi') { 'UEFI' } else { 'BIOS' })
+say 'secure boot' $(if ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' -ErrorAction SilentlyContinue).UEFISecureBootEnabled) { 'on' } else { 'off' })
 say root "disk $((Get-Partition -DriveLetter C).DiskNumber)"
 say zone (Get-TimeZone).Id
 

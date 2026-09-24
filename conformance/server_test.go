@@ -301,6 +301,15 @@ func (s *server) fetched(name, version, arch, image string) (uint64, error) {
 	return once.(func() (uint64, error))()
 }
 
+// isSigned says whether firmware with Secure Boot on starts what a boot entry has. Windows is signed
+// by Microsoft itself.
+func (s *server) isSigned(t *testing.T, entry uint64) bool {
+	t.Helper()
+	var has struct{ Method, Shim string }
+	s.ask(t, "GET", fmt.Sprintf("/boot-entries/%d", entry), nil, &has)
+	return has.Shim != "" || has.Method == "wimboot"
+}
+
 // gets has it get a system, and waits until that is here with its boot entry.
 func (s *server) gets(want map[string]any) (*system, error) {
 	one := &system{}

@@ -17,8 +17,9 @@
 #
 #   NET       the first three numbers of the network that the machine is on
 #   MAC       the address of its card
-#   FIRMWARE  uefi, uefi32 or bios, which know nothing and load a bootloader over TFTP, or ipxe,
-#             which is a BIOS too, but the network card has iPXE on it
+#   FIRMWARE  uefi, open, uefi32 or bios, which know nothing and load a bootloader over TFTP, or
+#             ipxe, which is a BIOS too, but the network card has iPXE on it. Of these it is uefi
+#             that has Secure Boot on.
 #   MODE      what Netboot does about DHCP: proxy or server
 #   OTHER     yes when there is the other DHCP server
 #   ROUTER    yes when the machine is behind one
@@ -92,15 +93,16 @@ NETBOOT=$(pidof netboot)
 ACCELERATED=tcg
 [ -e /dev/kvm ] && [ "$(uname -m)" = x86_64 ] && ACCELERATED=kvm
 case "$FIRMWARE" in
-  uefi*)
-    CODE=OVMF_CODE_4M.fd
-    MACHINE=(-machine q35)
-    if [ "$FIRMWARE" = uefi32 ]; then
-      # There is only one that could do Secure Boot, which has to be able to lock its flash.
-      CODE=OVMF32_CODE_4M.secboot.fd
-      MACHINE=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on)
-    fi
-    cp "/usr/share/OVMF/OVMF${FIRMWARE#uefi}_VARS_4M.fd" /tmp/store
+  uefi* | open)
+    # What does Secure Boot has to be able to lock its flash, and cannot sleep. Of 32 bits there is
+    # only one that could, and it is off there.
+    MACHINE=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -global ICH9-LPC.disable_s3=1)
+    case "$FIRMWARE" in
+      uefi) CODE=OVMF_CODE_4M.secboot.fd STORE=OVMF_VARS_4M.ms.fd ;;
+      uefi32) CODE=OVMF32_CODE_4M.secboot.fd STORE=OVMF32_VARS_4M.fd ;;
+      open) CODE=OVMF_CODE_4M.fd STORE=OVMF_VARS_4M.fd MACHINE=(-machine q35) ;;
+    esac
+    cp "/usr/share/OVMF/$STORE" /tmp/store
     for_uefi /tmp/disk "This is its own disk."
     # Without the iPXE that QEMU puts on the card, it is the firmware that asks the network.
     MACHINE+=(-device "virtio-net-pci,netdev=net0,mac=$MAC,bootindex=1,romfile="

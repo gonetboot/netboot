@@ -30,6 +30,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
 )
 
@@ -84,6 +85,9 @@ type install struct {
 	arch string // of the system, where only that will do
 	bios bool
 	both bool // there is another like it for PCs, called the same with "-bios" behind it: see withBIOS
+	// secure has Secure Boot on in its UEFI, if somebody has signed the system. One is there for
+	// each release, and the others show that it can just as well be off.
+	secure bool
 	// always has it installed again whenever the server is another one, and not only when that sends
 	// something else. There is one like this for each installer.
 	always bool
@@ -107,7 +111,7 @@ type install struct {
 	fixed bool // it has its address for good, and not from DHCP
 	two   bool // it has a second card, with addresses for good on a network that leads out as well
 	again bool // it is installed once more, over what is there
-	// switched is the same for one with a BIOS, which is switched to UEFI for that.
+	// switched is the same for one with a BIOS, which is switched to UEFI for that, and to Secure Boot.
 	switched bool
 
 	// Its answer file is the one that its system comes with, unless a new one is begun on the page
@@ -132,9 +136,12 @@ type question struct{ about, command, want string }
 // TestFirmwares sees to. A system is on every bus, with and without a fixed address, but not in
 // every combination of them.
 var installs = withBIOS(map[string]install{
-	"debian-11":        {release: debian11, both: true},
-	"debian-11-image":  {release: debian11, image: "debian-11"},
-	"debian-12":        {release: debian12, both: true},
+	"debian-11":       {release: debian11, both: true},
+	"debian-11-image": {release: debian11, image: "debian-11"},
+	// Its GRUB for Arm crashes with Secure Boot on if the firmware runs nothing that is data, as
+	// newer firmware does: https://bugs.debian.org/1103906. Older firmware starts it, and PCs do.
+	"debian-12":        {release: debian12, arch: "aarch64"},
+	"debian-12-bios":   {release: debian12, arch: "x86_64", bios: true, switched: true},
 	"debian-12-image":  {release: debian12, image: "debian-12"},
 	"debian-11-i386":   {release: debian11, arch: "i386", asked: for32Bits, both: true},
 	"debian-12-i386":   {release: debian12, arch: "i386", asked: for32Bits, both: true},
@@ -185,7 +192,7 @@ var installs = withBIOS(map[string]install{
 		}, accountOf("ops", "sudo")...),
 	},
 
-	"ubuntu-24.04":                 {release: ubuntu24, always: true},
+	"ubuntu-24.04":                 {release: ubuntu24, secure: true, always: true},
 	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
 	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
 	"ubuntu-24.04-bios":            {release: ubuntu24, arch: "x86_64", bios: true, switched: true, disks: large, onto: "/dev/sda", asked: usesAllOfIt},
@@ -239,7 +246,7 @@ var installs = withBIOS(map[string]install{
 
 	// Its kernel for Arm has pages of 64 KB, and Apple's processors have none of those.
 	"rocky-8":       {release: rocky8, arch: "x86_64", both: true},
-	"rocky-9":       {release: rocky9, always: true},
+	"rocky-9":       {release: rocky9, secure: true, always: true},
 	"rocky-9-fixed": {release: rocky9, fixed: true},
 	"rocky-9-nvme":  {release: rocky9, disks: []disk{{"nvme", 16}}, onto: "/dev/nvme0n1p", again: true},
 	"rocky-9-named-disk": {
@@ -317,7 +324,7 @@ var installs = withBIOS(map[string]install{
 
 	"opensuse-16.0":                 {release: leap160, both: true},
 	"opensuse-16.0-fixed":           {release: leap160, fixed: true},
-	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p", always: true},
+	"opensuse-16.1":                 {release: leap161, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p", secure: true, always: true},
 	"opensuse-16.1-two-cards":       {release: leap161, two: true},
 	"opensuse-16.0-two-cards-fixed": {release: leap160, two: true, fixed: true},
 	"opensuse-16.1-image":           {release: leap161, image: "agama-installer", online: true},
@@ -325,7 +332,7 @@ var installs = withBIOS(map[string]install{
 	// Its installer is AutoYaST, which SUSE's enterprise system has as well. It comes with no
 	// answer file, and gets one that is made on the page.
 	"opensuse-15.6-new-file": {
-		release: leap156, begun: map[string]string{}, format: "autoyast", disks: []disk{{"nvme", 24}, {"scsi", 16}}, onto: "/dev/nvme0n1p", always: true,
+		release: leap156, begun: map[string]string{}, format: "autoyast", disks: []disk{{"nvme", 24}, {"scsi", 16}}, onto: "/dev/nvme0n1p", secure: true, always: true,
 		with: map[string]string{"packages": "tmux", "locale": "en_GB.UTF-8", "keymap": "gb", "disk_type": "nvme", "timezone": "Europe/London"}, zone: "Europe/London",
 		placed: []placed{{"user", nil}, {"post-script", map[string]string{"command": "touch /root/netboot-post"}}},
 		asked: []question{
@@ -369,10 +376,10 @@ var installs = withBIOS(map[string]install{
 
 	// These two have no SSH in them, and get it from Microsoft.
 	"windows-server-2019": {
-		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true,
+		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true, secure: true,
 	},
 	"windows-server-2022": {
-		release: server2022, arch: "x86_64", image: "Windows-Server-2022", online: true, disks: []disk{{"usb", 16}, {"nvme", 64}}, chosen: 1, fixed: true,
+		release: server2022, arch: "x86_64", image: "Windows-Server-2022", online: true, disks: []disk{{"usb", 16}, {"nvme", 64}}, chosen: 1, fixed: true, secure: true,
 	},
 	// The disks of VMware, one on each of its controllers. The BIOS of QEMU knows both, and its UEFI
 	// neither. Of the paravirtual one the Windows PE of 2019 knows nothing.
@@ -395,7 +402,7 @@ var installs = withBIOS(map[string]install{
 		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
 	},
 	"windows-server-2025": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true, always: true,
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true, secure: true, always: true,
 		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
 	},
 	// No Windows starts by a BIOS from the kind of partition table that goes beyond 2 TB.
@@ -424,6 +431,8 @@ var installs = withBIOS(map[string]install{
 // So it is one machine for both, and shows that what was there before is in nobody's way.
 func withBIOS(all map[string]install) map[string]install {
 	for name, c := range maps.Clone(all) {
+		c.secure = c.secure || c.both || c.switched
+		all[name] = c
 		if c.both {
 			c.arch, c.both, c.bios, c.switched = cmp.Or(c.arch, "x86_64"), false, true, true
 			all[name+"-bios"] = c
@@ -482,36 +491,46 @@ func TestInstall(t *testing.T) {
 }
 
 // TestFirmwares is that every release of the catalogue is installed on a PC with a BIOS and on one
-// with UEFI. That one of them works says nothing of the other: each starts a system in its own way,
-// from a place that only its own layout of the disk has.
+// with UEFI, and with Secure Boot on wherever it has a shim for that. That one of them works says
+// nothing of the others: each starts a system in its own way, from a place that only its own layout
+// of the disk has, and Secure Boot wants all of that signed.
 func TestFirmwares(t *testing.T) {
 	all, err := catalogue.Load("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	type tried struct {
-		system, version, arch string
-		bios                  bool
-	}
+	type tried struct{ system, version, arch, firmware string }
 	some := map[tried]bool{}
+	const bios, uefi, secure = "a BIOS", "UEFI", "Secure Boot"
 	for _, c := range installs {
 		// The catalogue has no answer file for the openSUSE before Agama, so that is one of their own.
-		one := tried{strings.Replace(c.system, "leap-autoyast", "opensuse", 1), c.version, cmp.Or(c.arch, "x86_64"), c.bios}
-		some[one] = true
-		if c.switched {
-			one.bios = !one.bios
-			some[one] = true
+		system, hasUEFI := strings.Replace(c.system, "leap-autoyast", "opensuse", 1), !c.bios || c.switched
+		for firmware, is := range map[string]bool{bios: c.bios, uefi: hasUEFI, secure: hasUEFI && c.secure} {
+			for _, arch := range []string{"x86_64", "aarch64"} { // An install that names none can be on either.
+				if is {
+					some[tried{system, c.version, cmp.Or(c.arch, arch), firmware}] = true
+				}
+			}
 		}
 	}
 	for _, system := range all.Systems() {
 		for _, r := range system.Releases {
 			for _, arch := range r.Arches {
-				if system.Bootloader || !strings.HasSuffix(string(arch), "86_64") && arch != "i386" {
-					continue // The others have no BIOS.
+				from, _ := r.Download(arch)
+				var wants []string
+				switch {
+				case system.Bootloader:
+				case arch != models.ArchAArch64:
+					wants = []string{bios, uefi}
+					if from.Shim != "" || strings.HasPrefix(system.ID, "windows") {
+						wants = append(wants, secure)
+					}
+				case from.Shim != "" && !slices.Contains([]string{"8", "12"}, r.Version):
+					wants = []string{secure} // There is no BIOS on Arm, and see rocky-8 and debian-12.
 				}
-				for _, bios := range []bool{true, false} {
-					if !some[tried{system.ID, r.Version, string(arch), bios}] {
-						t.Errorf("%s is not installed anywhere with a BIOS: %t", catalogue.Slug(system.Name, r.Version, arch), bios)
+				for _, firmware := range wants {
+					if !some[tried{system.ID, r.Version, string(arch), firmware}] {
+						t.Errorf("%s is not installed anywhere with %s", catalogue.Slug(system.Name, r.Version, arch), firmware)
 					}
 				}
 			}
@@ -558,12 +577,12 @@ func TestInstallsOnGitHub(t *testing.T) {
 // of one lead both somewhere and nowhere.
 var (
 	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors", true) })
-	withImages  = sync.OnceValues(func() (*server, error) { return forInstalls("images", false, images()) })
-	withBoth    = sync.OnceValues(func() (*server, error) { return forInstalls("both", true, images()) })
+	withImages  = sync.OnceValues(func() (*server, error) { return forInstalls("images", false, givenImages()) })
+	withBoth    = sync.OnceValues(func() (*server, error) { return forInstalls("both", true, givenImages()) })
 )
 
-// images is the folder that images are in, as a server is told of it.
-func images() string {
+// givenImages is the folder that images are in, as a server is told of it.
+func givenImages() string {
 	dir, err := filepath.Abs(imagesIn())
 	if err != nil {
 		panic(err) // The folder that this runs in is gone.
@@ -585,6 +604,7 @@ const ofTheirOwn = `families:
         sync_files:
           boot/linux: boot/{arch}/%[2]slinux
           boot/initrd: boot/{arch}/%[2]sinitrd
+        shim: {x86_64: EFI/BOOT/bootx64.efi, aarch64: EFI/BOOT/bootaa64.efi}
         variables:
           repo_url: "{mirror}"
 `
@@ -663,7 +683,7 @@ func (c install) run(t *testing.T, name string, number int) {
 	if c.disks == nil {
 		c.disks = []disk{{"scsi", 16}}
 	}
-	kind, err := computerOf(c.arch)
+	kind, err := computerOf(c.arch, c.secure && s.isSigned(t, entry))
 	if err != nil {
 		t.Fatal(err)
 	}
