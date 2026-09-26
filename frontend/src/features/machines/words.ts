@@ -21,9 +21,21 @@ export function storyIn(machine: Machine, group: ItsGroup, now: Date): Story {
   return { ...story, said: `${story.said} ${off}`, deed: undefined };
 }
 
+// neverAsked is said of a machine that waits to boot, was sent its bootloader and never asked for more, which any other
+// does within seconds. Its firmware may have refused to start that, and nothing else would tell.
+export function neverAsked({ state, bootloader_at, last_boot_at }: MachineInFull, now: Date): string {
+  if (state !== "ready" || !bootloader_at) return "";
+  const sent = new Date(bootloader_at);
+  if (now.getTime() - sent.getTime() < 60_000 || (last_boot_at && new Date(last_boot_at) > sent)) return "";
+  const why = "with Secure Boot on, its firmware has to allow what Microsoft signs for third parties.";
+  return `It was sent its bootloader ${ago(sent, now, true)}, and never asked what to boot. Its screen may say why: ${why}`;
+}
+
 // inShort is how it is doing in one sentence, for a page that says beneath what went wrong.
-export function inShort(machine: Machine, group: ItsGroup, now: Date): string {
+export function inShort(machine: MachineInFull, group: ItsGroup, now: Date): string {
   const at = machine.at ? new Date(machine.at) : now;
+  const never = !group?.paused && neverAsked(machine, now);
+  if (never) return never;
   if (machine.state === "stopped") return `It stopped ${ago(at, now, true)}, and boots from its own disk.`;
   if (machine.state === "silent") return `It began installing ${began(at, now)}, and has not reported back.`;
   return storyIn(machine, group, now).said;

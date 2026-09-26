@@ -10,7 +10,7 @@ import type { State } from "@/content/states";
 import { getMachine, type GroupOfThem, type Listed } from "@/features/machines/api";
 import DeedButton from "@/features/machines/components/DeedButton.vue";
 import { stepsOf } from "@/features/machines/steps";
-import { nextOf, storyIn } from "@/features/machines/words";
+import { neverAsked, nextOf, storyIn } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
 import { ago } from "@/utils/time";
 
@@ -33,11 +33,10 @@ const did = computed(() => {
   if (!machine) return null;
   if (INSTALLS.includes(props.machine.state)) return { steps: stepsOf(machine, now.value) };
   const last = machine.last_boot_at;
-  return {
-    says: last
-      ? `It last booted from here ${ago(new Date(last), now.value, true)}.`
-      : "It has not booted from here yet.",
-  };
+  const booted = last
+    ? `It last booted from here ${ago(new Date(last), now.value, true)}.`
+    : "It has not booted from here yet.";
+  return { says: neverAsked(machine, now.value) || booted };
 });
 
 const NEXT: Partial<Record<State, string>> = {
