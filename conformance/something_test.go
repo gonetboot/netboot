@@ -80,7 +80,7 @@ func (a asking) run(t *testing.T, name string, number int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kind, err := computerOf(a.arch)
+	kind, err := computerOf(a.arch, false)
 	if err != nil {
 		t.Fatal(err)
 	}

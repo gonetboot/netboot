@@ -73,13 +73,16 @@ func find(tx *gorm.DB, id uint64) (*subject, error) {
 }
 
 // hold reads a machine to change what is written down about it. Its row is written to first,
-// so that whatever else is said by it or about it at the same moment has to wait.
-func hold(tx *gorm.DB, id uint64, column string, value any) (*subject, error) {
-	if err := tx.Model(&models.Machine{}).Where("id = ?", id).UpdateColumn(column, value).Error; err != nil {
+// so that whatever else is said by it or about it at the same moment has to wait. That is when it
+// has booted last, or asBefore for whatever is no boot.
+func hold(tx *gorm.DB, id uint64, lastBoot any) (*subject, error) {
+	if err := tx.Model(&models.Machine{}).Where("id = ?", id).UpdateColumn("last_boot_at", lastBoot).Error; err != nil {
 		return nil, err
 	}
 	return find(tx, id)
 }
+
+var asBefore = gorm.Expr("last_boot_at")
 
 // running is its install that goes on, if one does.
 func (one *subject) running() *models.Install {

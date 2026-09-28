@@ -82,6 +82,7 @@ func (h *here) changed(id uint64, to change) *entries.Entry {
 type loads struct {
 	Kernel      string
 	Initrds     []string
+	Shim        string
 	Cmdline     string
 	Files       texts
 	WimbootArgs string
@@ -90,20 +91,22 @@ type loads struct {
 }
 
 func loadsOf(e *entries.Entry) loads {
-	return loads{e.Kernel, e.Initrds, e.Cmdline, e.Files, e.WimbootArgs, e.Image, e.Script}
+	return loads{e.Kernel, e.Initrds, e.Shim, e.Cmdline, e.Files, e.WimbootArgs, e.Image, e.Script}
 }
 
 func TestAnEntryHasOnlyWhatItsMethodUses(t *testing.T) {
 	h := start(t)
 	windows := texts{"bootmgr": "/w/bootmgr", "bcd": "/w/bcd", "boot.sdi": "/w/boot.sdi", "boot.wim": "/w/boot.wim", "winpeshl.ini": "/w/winpeshl.ini"}
 	all := change{
-		Kernel: new("/media/vmlinuz"), Initrds: &[]string{"/media/amd-ucode.img", "https://example.net/initrd.gz"}, Cmdline: new("auto=true"),
+		Kernel: new("/media/vmlinuz"), Initrds: &[]string{"/media/amd-ucode.img", "https://example.net/initrd.gz"},
+		Shim: new(" /media/shim.efi "), Cmdline: new("auto=true"),
 		Files: &windows, WimbootArgs: new("pause gui"),
 		Image: new("tftp://10.20.0.5/memtest.iso"), Script: new("#!ipxe\nshell"),
 	}
 	want := map[models.Method]loads{
 		models.MethodLinux: {
-			Kernel: "/media/vmlinuz", Initrds: []string{"/media/amd-ucode.img", "https://example.net/initrd.gz"}, Cmdline: "auto=true", Files: texts{},
+			Kernel: "/media/vmlinuz", Initrds: []string{"/media/amd-ucode.img", "https://example.net/initrd.gz"},
+			Shim: "/media/shim.efi", Cmdline: "auto=true", Files: texts{},
 		},
 		models.MethodWindows: {Initrds: []string{}, Files: windows, WimbootArgs: "pause gui"},
 		models.MethodImage:   {Initrds: []string{}, Files: texts{}, Image: "tftp://10.20.0.5/memtest.iso"},
@@ -205,6 +208,7 @@ func TestWhatIsThereHasToBeRight(t *testing.T) {
 		{linux, change{Kernel: new("/" + strings.Repeat("a", 2000))}, "kernel", "2000 characters at most"},
 		{linux, change{Initrds: &[]string{"/a.img", "b.img"}}, "initrds", "“b.img” is neither a path on this server"},
 		{linux, change{Initrds: &many}, "initrds", "There is room for 64 KB."},
+		{linux, change{Shim: new("shim.efi")}, "shim", "This is neither a path on this server"},
 		{linux, change{Cmdline: new("a\x00b")}, "cmdline", "cannot be seen"},
 
 		{windows, change{Files: &texts{"bcd": "BCD"}}, "files", "“BCD” is neither a path on this server"},

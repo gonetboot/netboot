@@ -20,20 +20,26 @@ import "slices"
 type Bootloader struct {
 	// Firmware is what machines it is for.
 	Firmware string
-	// File is where it is in the directory that TFTP sends.
-	File string
+	// File is where it is in the directory that TFTP sends, and Next another one in there that it
+	// loads by itself, if it does.
+	File, Next string
 
 	architectures []uint16 // As RFC 4578 numbers them.
 }
 
 // bootloaders are all there are, with the names that iPXE's own build gives them. These are
 // the ones that use the network driver in the firmware, which works where iPXE has none.
+//
+// Firmware with Secure Boot on starts nothing but what Microsoft has signed. That is a small
+// program, the shim, and it goes on to an iPXE that its makers have signed. A machine does not say
+// over DHCP whether Secure Boot is on, and the shim does the same when it is not, so all of those
+// get it that there is one for.
 var bootloaders = []Bootloader{
-	{"BIOS", "ipxe/undionly.kpxe", []uint16{0}},
-	{"UEFI x86_64", "ipxe/snponly.efi", []uint16{7, 9}},
-	{"UEFI arm64", "ipxe/snponly-arm64.efi", []uint16{11}},
-	{"UEFI x86 32-bit", "ipxe/snponly-i386.efi", []uint16{6}},
-	{"UEFI arm 32-bit", "ipxe/snponly-arm32.efi", []uint16{10, 8}},
+	{"BIOS", "ipxe/undionly.kpxe", "", []uint16{0}},
+	{"UEFI x86_64", "ipxe/snponly-shim.efi", "ipxe/snponly.efi", []uint16{7, 9}},
+	{"UEFI arm64", "ipxe/snponly-arm64-shim.efi", "ipxe/snponly-arm64.efi", []uint16{11}},
+	{"UEFI x86 32-bit", "ipxe/snponly-i386.efi", "", []uint16{6}},
+	{"UEFI arm 32-bit", "ipxe/snponly-arm32.efi", "", []uint16{10, 8}},
 }
 
 // Bootloaders is every one that a machine can be sent, the most common first. A machine whose

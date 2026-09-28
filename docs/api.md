@@ -261,6 +261,7 @@ POST /api/v1/boot-entries
   "method": "linux",
   "kernel": "/media/our-debian/linux",
   "initrds": ["/media/our-debian/initrd.gz"],
+  "shim": "/media/our-debian/shim.efi",
   "cmdline": "auto=true priority=critical url={{ autoinstall_url }}",
   "template_id": 1,
   "variables": {}
@@ -269,7 +270,7 @@ POST /api/v1/boot-entries
 
 | `method` | What it boots | |
 |---|---|---|
-| `linux` | A kernel | `kernel`, `initrds` and `cmdline` |
+| `linux` | A kernel | `kernel`, `initrds`, `cmdline`, and `shim`, which vouches for the kernel to machines that have Secure Boot on |
 | `wimboot` | Windows PE | `files`, a path or an address by the name that Windows knows each file by, and `wimboot_args` |
 | `iso` | An image, read over the network like a disc | `image` |
 | `ipxe` | A script for iPXE | `script` |

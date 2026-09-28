@@ -17,7 +17,6 @@ package conformance
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -41,16 +40,28 @@ type computer struct {
 	// code is the program of its UEFI, and store what that remembers, as a new one has it. One
 	// with a BIOS has neither.
 	code, store string
-	loader      string // the iPXE that it is started with
-	fetches     bool   // that, from the network, as real firmware does
-	console     string // its serial port, as Linux calls it
+	secure      bool     // it has Secure Boot on
+	loaders     []string // the iPXE that it is started with, and before that whatever has to load it
+	fetches     bool     // them, from the network, as real firmware does
+	diskFirst   bool     // its firmware tries its disks before the network, whatever QEMU wants
+	console     string   // its serial port, as Linux calls it
 }
 
 // computerOf is one of an architecture. Its processor is the one of this computer, when it is
-// the same, and otherwise software, which takes ten times as long.
-func computerOf(arch string) (computer, error) {
+// the same, and otherwise software, which takes ten times as long. With Secure Boot on it starts
+// nothing but what Microsoft has signed, or whoever a program of theirs vouches for.
+func computerOf(arch string, secure bool) (computer, error) {
 	if arch == "aarch64" {
-		c := computer{arch: arch, program: "qemu-system-aarch64", args: []string{"-M", "virt"}, loader: "ipxe-arm64.efi", console: "ttyAMA0"}
+		c := computer{arch: arch, program: "qemu-system-aarch64", args: []string{"-M", "virt"}, loaders: []string{"ipxe-arm64.efi"}, console: "ttyAMA0"}
+		if secure {
+			// The network of this firmware needs a source of chance, which only a newer processor has.
+			// When QEMU says what to start from, it never connects the card at all.
+			c.args = append(c.args, "-device", "virtio-rng-pci")
+			c.secure, c.loaders, c.fetches, c.diskFirst = true, []string{"snponly-arm64-shim.efi", "snponly-arm64.efi"}, true, true
+			dir, err := outOfRig()
+			c.code, c.store = filepath.Join(dir, "AAVMF_CODE.secboot.fd"), filepath.Join(dir, "AAVMF_VARS.secure.fd")
+			return c, err
+		}
 		c.code, c.store = "/usr/share/AAVMF/AAVMF_CODE.fd", "/usr/share/AAVMF/AAVMF_VARS.fd"
 		if file, err := exec.LookPath(c.program); err == nil && runtime.GOOS == "darwin" {
 			beside := filepath.Join(filepath.Dir(file), "../share/qemu")
@@ -62,17 +73,26 @@ func computerOf(arch string) (computer, error) {
 		return c, nil
 	}
 
-	c := computer{arch: pcOf(arch), program: "qemu-system-" + pcOf(arch), args: []string{"-M", "q35"}, loader: "ipxe.efi", console: "ttyS0"}
+	c := computer{arch: pcOf(arch), program: "qemu-system-" + pcOf(arch), args: []string{"-M", "q35"}, loaders: []string{"ipxe.efi"}, console: "ttyS0"}
 	code, store := "OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd"
-	if arch == "i386" {
-		// The only UEFI of 32 bits is one that could do Secure Boot, which has to be able to lock its
-		// flash. The iPXE for it works with the firmware's driver, and only for who fetched it that way.
+	switch {
+	case arch == "i386":
+		// The only UEFI of 32 bits is one that could do Secure Boot, and nobody has signed an iPXE for it.
 		code, store = "OVMF32_CODE_4M.secboot.fd", "OVMF32_VARS_4M.fd"
-		c.args = []string{"-M", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on"}
-		c.loader, c.fetches = "snponly-i386.efi", true
+		c.loaders, c.fetches = []string{"snponly-i386.efi"}, true
+	case secure:
+		code, store = "OVMF_CODE_4M.secboot.fd", "OVMF_VARS_4M.ms.fd"
+		c.secure, c.loaders, c.fetches = true, []string{"snponly-shim.efi", "snponly.efi"}, true
 	}
+	if c.fetches {
+		// These iPXEs work with the firmware's driver, and only for who fetched them that way. And
+		// firmware that does Secure Boot has to be able to lock its flash, and cannot sleep.
+		c.args = []string{"-M", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on", "-global", "ICH9-LPC.disable_s3=1"}
+	}
+	// Newer firmware needs a source of chance for its network on a PC too. So what starts from there
+	// has the same everywhere, and not what this computer has.
 	dir := "/usr/share/OVMF"
-	if !there(filepath.Join(dir, code)) {
+	if c.fetches || !there(filepath.Join(dir, code)) {
 		var err error
 		if dir, err = outOfRig(); err != nil {
 			return c, err
@@ -82,18 +102,18 @@ func computerOf(arch string) (computer, error) {
 	return c, nil
 }
 
-// outOfRig is the firmware of a PC for a computer that has none, such as a Mac: that of the
-// other tests.
+// outOfRig is the firmware of the other tests, for where it matters which it is, and for a
+// computer that has none, such as a Mac. What an Arm machine needs for Secure Boot is only there.
 var outOfRig = sync.OnceValues(func() (string, error) {
 	image, err := rig()
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(scratch, "OVMF")
+	dir := filepath.Join(scratch, "firmware")
 	if err := os.Mkdir(dir, 0o750); err != nil {
 		return "", err
 	}
-	return dir, inProject(nil, "docker", "run", "--rm", "--network", "none", "-v", dir+":/out", image, "cp", "-rL", "/usr/share/OVMF/.", "/out")
+	return dir, inProject(nil, "docker", "run", "--rm", "--network", "none", "-v", dir+":/out", image, "cp", "-rL", "/usr/share/OVMF/.", "/usr/share/AAVMF/.", "/out")
 })
 
 // pcOf is what has the processor for an architecture. One of 64 bits runs what is for 32 as well.
@@ -178,6 +198,9 @@ type vm struct {
 	monitor io.WriteCloser
 }
 
+// virtio is the card that machines have when nothing is said of it.
+const virtio = "virtio-net-pci"
+
 // hardware is what a virtual machine is made from.
 type hardware struct {
 	computer
@@ -224,13 +247,13 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 		t.Fatal(err)
 	}
 	if h.card == "" {
-		h.card = "virtio-net-pci"
+		h.card = virtio
 	}
 
-	network := "user,id=net0,dhcpstart=" + h.address + ",hostfwd=tcp:127.0.0.1:" + m.port + "-" + h.address + ":22"
+	network := "dhcpstart=" + h.address
 	script, fetches := "http://"+h.here()+":"+s.port+"/boot.ipxe", h.fetches && !h.bios
 	if fetches {
-		network += ",tftp=" + m.dir + ",bootfile=" + h.loader
+		network += ",tftp=" + m.dir + ",bootfile=" + h.loaders[0]
 	} else {
 		network += ",bootfile=" + script
 	}
@@ -247,25 +270,41 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 	if h.cutOff {
 		network += ",restrict=on,guestfwd=tcp:" + h.here() + ":" + s.port + "-cmd:nc 127.0.0.1 " + s.port
 	}
-	m.args = append(append(append(h.args, h.processor()...), m.args...),
-		"-m", strconv.Itoa(h.memory), "-display", "none", "-monitor", "stdio", "-serial", "file:"+m.file("console.txt"), "-netdev", network)
+	m.args = append(append(append(slices.Clone(h.args), h.processor()...), m.args...),
+		"-m", strconv.Itoa(h.memory), "-display", "none", "-monitor", "stdio", "-serial", "file:"+m.file("console.txt"),
+		"-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:"+m.port+"-"+h.address+":22,"+network)
 	if h.bios {
 		// The iPXE that QEMU has on its network cards is the bootloader.
 		m.args = append(m.args, "-device", h.card+",netdev=net0,mac="+h.mac+",bootindex=1")
 	} else {
-		if err := errors.Join(s.file("/media/ipxe/"+h.loader, m.file(h.loader)), copyOf(h.store, m.file("firmware"))); err != nil {
+		for _, loader := range h.loaders {
+			if err := s.file("/media/ipxe/"+loader, m.file(loader)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := copyOf(h.store, m.file("firmware")); err != nil {
 			t.Fatal(err)
 		}
 		m.args = append(m.args,
 			"-drive", "if=pflash,format=raw,readonly=on,file="+h.code, "-drive", "if=pflash,format=raw,file="+m.file("firmware"))
+		card := []string{"-device", h.card + ",netdev=net0,mac=" + h.mac + ",romfile="}
 		if fetches {
 			// QEMU's own network would send iPXE to itself, so this is beside it, where it looks first.
 			if err := os.WriteFile(m.file("autoexec.ipxe"), []byte("#!ipxe\ndhcp\nchain "+script+"?mac=${netX/mac}\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			m.args = append(m.args, "-device", h.card+",netdev=net0,mac="+h.mac+",romfile=,bootindex=1")
+			if h.card != virtio {
+				// The firmware only has a driver for this one, and Windows for any but this. So there is one
+				// for each of them, with the same address on a network like the other.
+				m.args = append(m.args, "-netdev", "user,id=first,"+network)
+				card = append(card, "-device", virtio+",netdev=first,mac="+h.mac+",romfile=")
+			}
+			if !h.diskFirst {
+				card[len(card)-1] += ",bootindex=1"
+			}
+			m.args = append(m.args, card...)
 		} else {
-			m.args = append(m.args, "-device", h.card+",netdev=net0,mac="+h.mac+",romfile=", "-kernel", m.file(h.loader))
+			m.args = append(append(m.args, card...), "-kernel", m.file(h.loaders[0]))
 		}
 	}
 	m.args = append([]string{h.program}, m.args...)
@@ -278,7 +317,7 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 		}
 		m.disks = append(m.disks, file)
 		place := 0
-		if h.bios || fetches { // which try the network, then the first disk, and then the others
+		if h.bios || fetches && !h.diskFirst { // which try the network, then the first disk, and then the others
 			if place = i + 3; i == h.first {
 				place = 2
 			}
@@ -373,7 +412,8 @@ func (m *vm) console() string {
 // or of a Linux that cannot go on.
 func (m *vm) gaveUp() bool {
 	said := m.console()
-	return strings.Contains(said, "Shell> ") || strings.Contains(said, "(initramfs) ") || strings.Contains(said, "[rootfs ~]# ")
+	return slices.ContainsFunc([]string{"Shell> ", "Press any key to enter the Boot Manager Menu", "(initramfs) ", "[rootfs ~]# "},
+		func(prompt string) bool { return strings.Contains(said, prompt) })
 }
 
 // idles says whether it has done next to nothing for twenty minutes, like one whose download has

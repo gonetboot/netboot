@@ -80,6 +80,7 @@ boot_entries:
     initrds:
       - /media/debian-13-x86_64/initrd.gz
       - http://198.51.100.5/firmware.cpio.gz
+    shim: /media/debian-13-x86_64/shim.efi
     cmdline: auto=true priority=critical url={{ autoinstall_url }} ---
     template: Ours
     variables:

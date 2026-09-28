@@ -150,13 +150,13 @@ func TestAMachineThatBootsIsToldWhatWithItsAddress(t *testing.T) {
 	} {
 		got := r.ask(m)
 		check.Equal(t, what+": its address", got.given, "127.0.0.21")
-		check.Equal(t, what+": its bootloader", []string{got.file, got.options[67]}, []string{"ipxe/snponly.efi", "ipxe/snponly.efi"})
+		check.Equal(t, what+": its bootloader", []string{got.file, got.options[67]}, []string{"ipxe/snponly-shim.efi", "ipxe/snponly-shim.efi"})
 		// This server is on the same network here, with an address that machines there can reach.
 		check.Equal(t, what+": where from", []string{got.tftp, got.options[66], got.options[54]}, []string{"127.0.0.1", "127.0.0.1", ip("127.0.0.1")})
 		_, marked := got.options[60]
 		check.True(t, what+": it is an ordinary answer, or the firmware asks again elsewhere", !marked)
 	}
-	check.Equal(t, "who began to boot", <-r.asked, web01+" ipxe/snponly.efi")
+	check.Equal(t, "who began to boot", <-r.asked, web01+" ipxe/snponly-shim.efi")
 
 	got := r.ask(message{kind: discover, options: map[byte]string{60: pxe, 175: "\x01"}})
 	check.Equal(t, "what iPXE is sent", got.options[67], script)

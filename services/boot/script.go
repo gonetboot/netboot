@@ -45,7 +45,7 @@ func (s *Sent) Script(ctx context.Context) (string, error) {
 	case models.MethodWindows:
 		lines = append(lines, s.windowsPE()...)
 	case models.MethodImage:
-		lines = append(lines, "sanboot "+s.at(s.Entry.Image))
+		lines = append(lines, "sanboot "+s.at(s.Entry.Image)+s.orSays())
 	default:
 		// This is for what the others cannot say, so nothing is put in it or after it.
 		text, err := s.fill(ctx, "The script of "+s.Entry.Name, s.Entry.Script)
@@ -77,6 +77,9 @@ func (s *Sent) installs(ctx context.Context) error {
 //
 // BOOTIF is which network card the machine has booted over, as PXELINUX has always said it. An
 // installer that is not told takes the first card it finds, which may well lead nowhere.
+//
+// The shim is only fetched where Secure Boot is on. An iPXE that is older than the command for it
+// goes on without.
 func (s *Sent) linux(cmdline string) []string {
 	kernel := "kernel " + s.at(s.Entry.Kernel)
 	if len(s.Entry.Initrds) > 0 && !strings.Contains(" "+cmdline, " initrd=") {
@@ -92,7 +95,17 @@ func (s *Sent) linux(cmdline string) []string {
 	for _, initrd := range s.Entry.Initrds {
 		lines = append(lines, "initrd "+s.at(initrd))
 	}
-	return append(lines, "boot")
+	if s.Entry.Shim != "" {
+		lines = append(lines, "shim "+s.at(s.Entry.Shim)+" ||")
+	}
+	return append(lines, "boot"+s.orSays())
+}
+
+// orSays has iPXE tell this server that nothing started, and why, once a command has come back.
+// It is told in turn what to do then. That is mostly for firmware with Secure Boot on: it refuses
+// what nobody has signed that it trusts, and nobody else would ever know.
+func (s *Sent) orSays() string {
+	return " || chain " + s.base + "/install/" + s.Machine.Token + "/refused?secure=${efi/SecureBoot}&error=${errno}"
 }
 
 // cmdline is what a kernel is told, by all who have a say in it. Each part is filled in by

@@ -64,6 +64,7 @@ boot_entries:
     kernel: /media/debian-13-aarch64/linux
     initrds:
       - /media/debian-13-aarch64/initrd.gz
+    shim: /media/debian-13-aarch64/shim.efi
     cmdline: inst.ks={{ autoinstall_url }}
     template: OURS
     variables:

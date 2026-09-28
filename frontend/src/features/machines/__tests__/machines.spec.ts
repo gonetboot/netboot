@@ -371,11 +371,17 @@ describe("a machine that is pressed", () => {
     [
       CEPH02,
       { install: { ...INSTALL, answered_at: null, ended_at: INSTALL.started_at } },
-      [`Done: Got its bootloader${second(14, 3, 2)}`, `Failed: Stopped installing${second(14, 3, 15)}`],
+      [`Done: Got its bootloader${second(14, 3, 2)}`, `Failed: Did not start Rocky Linux 9${second(14, 3, 15)}`],
       "Its own disk",
     ],
     [CEPH02, { install: null }, [], "Its own disk"],
     [WEB02, {}, ["It has not booted from here yet."], "Installs"],
+    [
+      WEB02,
+      { bootloader_at: at(14, 2), last_boot_at: "2000-12-08T17:30:00Z" },
+      [expect.stringMatching(/^It was sent its bootloader 30 minutes ago, and never asked what to boot\. /)],
+      "Installs",
+    ],
     [{ ...WEB05, state: "ready" }, {}, ["It has not booted from here yet."], "Starts it once"],
     [BENCH01, { last_boot_at: at(14, 2) }, ["It last booted from here 30 minutes ago."], "Its own disk"],
     [

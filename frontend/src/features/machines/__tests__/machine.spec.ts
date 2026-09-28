@@ -218,6 +218,26 @@ describe("the page of a machine", () => {
     expect(titles(page).slice(0, 2)).toEqual(["Its last install", "Next time it boots"]);
   });
 
+  it("says so when it was sent its bootloader and got no further", async () => {
+    const restart = "Restart it from the network, and it installs Debian 13. Nothing happens until then.";
+    const web02 = inFull(WEB02, { bootloader_at: at(14, 31, 30), last_boot_at: at(14, 1) });
+    const page = await open(web02);
+    expect(hero(page)[1], "it may still ask").toBe(restart);
+    vi.setSystemTime(at(14, 37));
+    await pass(20_000);
+    expect(hero(page)[1]).toBe(
+      "It was sent its bootloader 5 minutes ago, and never asked what to boot. Its screen may say why: with Secure Boot " +
+        "on, its firmware has to allow what Microsoft signs for third parties.",
+    );
+
+    become(page, { ...web02, group: { ...web02.group!, paused: true } });
+    await pass(5_000);
+    expect(hero(page)[1], "there is something else to do first").toContain("Network boot is off for ");
+    become(page, { ...web02, last_boot_at: at(14, 31, 40) });
+    await pass(5_000);
+    expect(hero(page)[1], "it did ask").toBe(restart);
+  });
+
   it("says when nobody can know how long an install takes", async () => {
     const first: Listed = { ...WEB03, usual_minutes: null, minutes_left: null, at: at(14, 31, 50) };
     const page = await open(inFull(first));
@@ -423,6 +443,20 @@ describe("a machine that stopped", () => {
     const page = await open(stopped(reason));
     expect(trouble(page)).toEqual(["It stopped installing", more]);
     expect(acts(page, NEED)).toEqual(does);
+  });
+
+  it("says so when its firmware refused to start what nobody has signed", async () => {
+    const reason = "It has Secure Boot on, and refused to start Alpine Linux 3.24.";
+    const refused = install({ system: "Alpine Linux 3.24", outcome: "stopped", answered_at: null });
+    const page = await open(stopped(reason, { install: refused }));
+    expect(hero(page)[1]).toBe("It stopped 26 minutes ago, and boots from its own disk.");
+    expect(trouble(page)).toEqual([
+      "It has Secure Boot on, and refused to start Alpine Linux 3.24",
+      "Nobody that it trusts has signed that. Turn Secure Boot off in its firmware, or choose something else. " +
+        "Until then it boots from its own disk.",
+    ]);
+    expect(acts(page, NEED)).toEqual(["Install again…", "Choose something else"]);
+    expect(steps(page, "What it did").at(-1)).toMatch(/^Failed: Did not start Alpine Linux 3\.24/);
   });
 
   it("says how the others in its group are doing where nothing went wrong with them", async () => {

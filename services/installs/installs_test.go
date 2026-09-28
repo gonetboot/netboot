@@ -85,6 +85,24 @@ func (l *lab) answers(m *models.Machine) {
 	check.Equal(l.t, "its answer file", text, "answers")
 }
 
+// unsigned is what iPXE says when the firmware goes by Secure Boot, and nobody it knows has signed
+// what it was to start.
+var unsigned = installs.Refusal{SecureBoot: true, Error: 0x7F04819A}
+
+// starts has somebody ask for what a machine is set to boot.
+func (l *lab) starts(m *models.Machine) {
+	l.t.Helper()
+	_, not, err := l.Start(actor.With(l.t.Context(), actor.Actor{User: "alice"}), m.ID)
+	check.OK(l.t, err)
+	check.Equal(l.t, "who is not asked", len(not), 0)
+}
+
+// refuses has a machine say that it could not start what it was sent, and is what that comes to.
+func (l *lab) refuses(m *models.Machine, is installs.Refusal) string {
+	l.t.Helper()
+	return check.Must[string](l.t)(l.Refused(l.t.Context(), l.by(m), is))
+}
+
 // state is how a machine is doing, as every page shows it.
 func (l *lab) state(m *models.Machine) states.Machine {
 	l.t.Helper()
@@ -290,6 +308,83 @@ func TestWhatDoesNotInstallIsStartedOnce(t *testing.T) {
 	check.Equal(t, "what happened", l.history(l.bench01), []string{"booted Memtest86+ 7", "own_disk"})
 	_, err := l.Answer(t.Context(), l.by(l.bench01), func(*models.BootEntry) (string, error) { return "", nil })
 	check.Code(t, err, apierr.CodeNotFound)
+}
+
+func TestWhatTheFirmwareRefusesIsWrittenDown(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	const why = "It has Secure Boot on, and refused to start Debian 13."
+	l.boots(l.web01)
+	for range 2 { // of which only one counts
+		check.Equal(t, "what it says", l.refuses(l.web01, unsigned), why)
+	}
+	l.is(l.web01, states.Stopped)
+	check.Equal(t, "why", l.state(l.web01).Reason, why)
+	check.Equal(t, "how many installs", len(l.installs(l.web01)), 1)
+	check.Equal(t, "what it is told the next time", l.boots(l.web01), installs.Told{})
+	check.Equal(t, "what happened", l.history(l.web01), []string{"booted Debian 13", "stopped Debian 13 " + why, "own_disk"})
+
+	// Somebody switches it off, and asks for the install again.
+	old := l.by(l.web01)
+	_, _, err := l.Install(t.Context(), l.web01.ID)
+	check.OK(t, err)
+	_, err = l.Refused(t.Context(), old, unsigned)
+	check.Code(t, err, apierr.CodeNotFound)
+	l.is(l.web01, states.Ready)
+	l.boots(l.web01)
+	l.answers(l.web01)
+	l.refuses(l.web01, unsigned) // which cannot be, now that its installer runs
+	l.is(l.web01, states.Installing)
+}
+
+func TestWhatDoesNotInstallCanBeRefusedToo(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	l.boots(l.bench01)
+	l.later(time.Minute)
+	l.refuses(l.bench01, unsigned)
+	l.is(l.bench01, states.Stopped)
+	one := l.installs(l.bench01)[0]
+	check.True(t, "it was given its script a minute before", one.EndedAt.Sub(one.StartedAt) >= time.Minute)
+
+	// That is over once it does start. When all of it is within a moment, it still counts.
+	for range 2 {
+		l.starts(l.bench01)
+		l.is(l.bench01, states.Ready)
+		l.boots(l.bench01)
+		l.is(l.bench01, states.OwnDisk)
+		l.refuses(l.bench01, unsigned)
+		l.is(l.bench01, states.Stopped)
+	}
+
+	// What stopped after it had begun to write to the disk is something else, and stays.
+	l.boots(l.web01)
+	l.answers(l.web01)
+	check.OK(t, l.Stopped(t.Context(), l.by(l.web01), "It found no disk to install on."))
+	check.OK(t, l.db.Model(l.group).UpdateColumn("boot_entry_id", l.memtest.ID).Error)
+	l.starts(l.web01)
+	check.Equal(t, "what it is told", l.boots(l.web01).Script, script)
+	l.is(l.web01, states.Stopped)
+}
+
+func TestWhyNothingStartedIsSaidInASentence(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	for is, want := range map[installs.Refusal]string{
+		unsigned:                              "It has Secure Boot on, and refused to start Memtest86+ 7.",
+		{SecureBoot: true, Error: 0x7F04818F}: "It has Secure Boot on, and refused to start Memtest86+ 7.",
+		{Error: 0x7F04819A}:                   "It could not start Memtest86+ 7 (https://ipxe.org/7f04819a).",
+		{SecureBoot: true, Error: 0x0204819A}: "It could not start Memtest86+ 7 (https://ipxe.org/0204819a).",
+		{SecureBoot: true, Error: 0x7F048181}: "It could not start Memtest86+ 7 (https://ipxe.org/7f048181).",
+		{SecureBoot: true}:                    "It could not start Memtest86+ 7.",
+	} {
+		l.starts(l.bench01)
+		l.boots(l.bench01)
+		check.Equal(t, "why", l.refuses(l.bench01, is), want)
+		check.Equal(t, "why, on its page", l.state(l.bench01).Reason, want)
+	}
+	check.OK(t, l.db.Where("1 = 1").Delete(&models.Event{}).Error)
+	check.Equal(t, "of one that nothing is known of any more", l.refuses(l.bench01, unsigned), "It has Secure Boot on, and refused to start what it was sent.")
 }
 
 func TestAMachineIsSentToItsOwnDiskWhenThereIsNothingToBoot(t *testing.T) {
@@ -781,6 +876,8 @@ func TestAMachineThatIsNotHere(t *testing.T) {
 	check.Code(t, err, apierr.CodeNotFound)
 	_, err = l.Answer(t.Context(), gone, nil)
 	check.Code(t, err, apierr.CodeNotFound)
+	_, err = l.Refused(t.Context(), gone, unsigned)
+	check.Code(t, err, apierr.CodeNotFound)
 	check.Code(t, l.Finished(t.Context(), gone, ""), apierr.CodeNotFound)
 	check.Code(t, l.DidFinish(t.Context(), gone.Machine), apierr.CodeNotFound)
 }
@@ -801,11 +898,13 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 		_, err := l.Answer(t.Context(), who, func(*models.BootEntry) (string, error) { return written() })
 		return err
 	}
+	refused := func(who installs.Request) error { _, err := l.Refused(t.Context(), who, unsigned); return err }
 	ask := func(_ int, _ []installs.NotAsked, err error) error { return err }
 
 	faults.Each(t, func() error { return l.Bootloader(t.Context(), l.web01.ID) })
 	each(l.bench01, boot)
 	each(l.bench01, boot) // once more at once
+	each(l.bench01, refused)
 	each(l.web01, boot)
 	each(l.web01, answer)
 	each(l.web01, boot) // came back
@@ -817,6 +916,7 @@ func TestAFaultOfTheDatabaseIsSaid(t *testing.T) {
 	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID)) })
 	faults.Each(t, func() error { return l.OwnDisk(t.Context(), l.web01.ID) })
 	faults.Each(t, func() error { return ask(l.Start(t.Context(), l.bench01.ID)) })
+	each(l.bench01, boot) // after it was refused
 	faults.Each(t, func() error { return ask(l.Install(t.Context(), l.web01.ID)) })
 	each(l.web01, func(who installs.Request) error {
 		_, err := l.Answer(t.Context(), who, func(*models.BootEntry) (string, error) { return "", apierr.Invalid("No.") })

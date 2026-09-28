@@ -114,7 +114,7 @@ func TestAnOperatorGetsASystemAndRemovesIt(t *testing.T) {
 	check.Contains(t, got["from"].(string), "/debian")
 	check.Equal(t, "what it says in the end", without(got, "id", "from", "started_at", "ended_at", "boot_entry_id"), body{
 		"name": "Debian 13", "slug": "debian-13-x86_64", "system": "debian", "version": "13", "arch": "x86_64", "icon": "debian",
-		"source": "mirror", "by": "alice", "files": 2.0, "bytes": 1400.0, "note": "",
+		"source": "mirror", "by": "alice", "files": 2.0, "bytes": 1400.0, "note": "A machine needs Secure Boot off to start it.",
 		"state": "ready", "reason": "", "again": nil, "came": 1400.0, "all": 1400.0, "unpacking": false, "seconds_left": nil, "waiting_for": list{},
 		"machine_count": 0.0, "machines": list{}, "groups": list{}, "boot_entries": list{body{"id": entry, "name": "Debian 13"}},
 	})
@@ -219,7 +219,7 @@ func TestTheBootloadersAreGot(t *testing.T) {
 		return files
 	}
 	none := apptest.Read[body](operator.Survive("GET", at+"/bootloaders", nil).Is(200))
-	check.Equal(t, "what is here at first", []any{len(none["files"].(list)), len(here(none)), none["last"]}, []any{7, 0, nil})
+	check.Equal(t, "what is here at first", []any{len(none["files"].(list)), len(here(none)), none["last"]}, []any{9, 0, nil})
 	check.Equal(t, "who publishes them", none["hosts"], any(list{"127.0.0.1"}))
 	check.Equal(t, "the first of them", none["files"].(list)[0], any(body{"file": "ipxe/undionly.kpxe", "for": "BIOS", "windows": false, "here": false}))
 	begun := apptest.Read[body](operator.Survive("POST", at+"/bootloaders", nil).Is(202))

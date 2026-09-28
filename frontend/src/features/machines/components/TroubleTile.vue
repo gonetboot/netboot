@@ -7,7 +7,7 @@ import DeedButton from "@/features/machines/components/DeedButton.vue";
 import DidFinish from "@/features/machines/components/DidFinish.vue";
 import { adviceOn, othersOf } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
-import { lacking, type Story } from "@/utils/machines";
+import { lacking, untilAgain, type Story } from "@/utils/machines";
 
 // What went wrong with a machine that stopped, or that has nothing it could start, and what can be done about that.
 const props = defineProps<{ machine: MachineInFull; story: Story }>();
@@ -28,7 +28,7 @@ const trouble = computed(() => {
     };
 
   const { what, more } = props.story.trouble!;
-  const { says, disk } = adviceOn(reason);
+  const { says, settings } = adviceOn(reason);
   // It may have been done all the same, and restarted before it had said so.
   const back = !!install?.restarted_at && may.value;
   return {
@@ -37,13 +37,13 @@ const trouble = computed(() => {
       more,
       says,
       back && "If it did finish, say so.",
-      says ? "Until then it boots from its own disk." : "Until it is installed again it boots from its own disk.",
+      says ? "Until then it boots from its own disk." : untilAgain(props.machine),
       group?.paused && `Network boot is off for ${group.name}.`,
       othersOf(group),
     ]
       .filter(Boolean)
       .join(" "),
-    other: disk && "Name a disk",
+    other: settings,
     back,
   };
 });

@@ -88,6 +88,7 @@ type BootEntry struct {
 	Method      models.Method     `yaml:"method"`
 	Kernel      string            `yaml:"kernel"`
 	Initrds     []string          `yaml:"initrds"`
+	Shim        string            `yaml:"shim"`
 	Cmdline     string            `yaml:"cmdline"`
 	Files       map[string]string `yaml:"files"`
 	WimbootArgs string            `yaml:"wimboot_args"`

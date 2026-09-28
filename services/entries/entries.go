@@ -136,6 +136,7 @@ type Change struct {
 
 	Kernel      *string
 	Initrds     *[]string
+	Shim        *string
 	Cmdline     *string
 	Files       *map[string]string
 	WimbootArgs *string
@@ -155,6 +156,7 @@ func (c Change) put(e *models.BootEntry) {
 	put(&e.Method, c.Method)
 	put(&e.Kernel, c.Kernel)
 	put(&e.Initrds, c.Initrds)
+	put(&e.Shim, c.Shim)
 	put(&e.Cmdline, c.Cmdline)
 	put(&e.Files, c.Files)
 	put(&e.WimbootArgs, c.WimbootArgs)

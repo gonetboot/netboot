@@ -197,6 +197,9 @@ func (on *installing) arrives(t *testing.T) map[string][]string {
 	for i := len(happened) - 2; on.isWindows() && i > 0 && happened[i].Kind == "own_disk"; i-- {
 		happened = happened[:i+1] // The first time that it starts, it starts once more by itself.
 	}
+	if on.made.diskFirst {
+		happened = append(happened, event{Kind: "own_disk"}) // It finds that by itself, and never asks again.
+	}
 	if got := kinds(happened); !strings.HasSuffix(got, "booted started finished own_disk") {
 		t.Fatalf("what happened to it is %q", got)
 	}
@@ -331,15 +334,17 @@ func (on *installing) look(t *testing.T) map[string][]string {
 			says[about] = append(says[about], what)
 		}
 	}
-	name, firmware := on.name, "UEFI"
+	name, firmware, secure := on.name, "UEFI", "off"
 	if on.bios {
 		firmware = "BIOS"
+	} else if on.made.secure {
+		secure = "on"
 	}
 	if on.isWindows() {
 		name = name[:15] // which is all that Windows takes
 	}
 	wants := []struct{ about, want string }{
-		{"name", name}, {"system", on.release.name}, {"firmware", firmware}, {"root", on.namesDisks()}, {"root", on.onto},
+		{"name", name}, {"system", on.release.name}, {"firmware", firmware}, {"secure boot", secure}, {"root", on.namesDisks()}, {"root", on.onto},
 		{"zone", cmp.Or(on.zone, "UTC")}, {"time server", timeServer},
 		{"keeps the time", ""}, // by whichever service, as long as there is one
 	}
@@ -365,8 +370,14 @@ func (on *installing) look(t *testing.T) map[string][]string {
 	if on.lasting != nil {
 		on.hasBothCards(t, says)
 	}
-	if says["did not start"] != nil {
-		t.Errorf("not all of it starts: %q", says["did not start"])
+	fails := says["did not start"]
+	if on.made.secure && on.arch == "aarch64" && slices.Equal(fails, []string{"kdump.service"}) {
+		// It has another kernel wait for a crash. The Red Hat family packs its kernel for Arm, and has
+		// signed the package and not what is in it, which Secure Boot refuses there.
+		fails = nil
+	}
+	if fails != nil {
+		t.Errorf("not all of it starts: %q", fails)
 	}
 	if leads := on.image == "" || on.online; (says["way out"] != nil) != leads || (says["name server"] != nil) != leads {
 		t.Errorf("its way out is %q and its name servers are %q, and that its network leads out is %t", says["way out"], says["name server"], leads)
@@ -489,7 +500,7 @@ func (s *server) withFile(t *testing.T, from uint64, name string, c install) uin
 	var made struct{ ID uint64 }
 	s.ask(t, "POST", "/templates", map[string]any{"name": name, "format": file.Format, "body": file.Body}, &made)
 	copied := map[string]any{"name": name, "template_id": made.ID}
-	for _, field := range []string{"icon", "arch", "method", "kernel", "initrds", "cmdline", "files", "wimboot_args", "image", "variables"} {
+	for _, field := range []string{"icon", "arch", "method", "kernel", "initrds", "shim", "cmdline", "files", "wimboot_args", "image", "variables"} {
 		copied[field] = entry[field]
 	}
 	s.ask(t, "POST", "/boot-entries", copied, &made)

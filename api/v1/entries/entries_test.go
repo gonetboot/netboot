@@ -50,13 +50,14 @@ func TestAnOperatorSaysWhatMachinesCanBoot(t *testing.T) {
 
 	made := apptest.Read[body](operator.Survive("POST", "/api/v1/boot-entries", body{
 		"name": "Debian 13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux", "initrds": list{"/media/initrd.gz"},
-		"cmdline": "auto=true", "template_id": preseed.ID, "variables": body{"filesystem": "ext4"},
+		"shim": "/media/shim.efi", "cmdline": "auto=true", "template_id": preseed.ID, "variables": body{"filesystem": "ext4"},
 	}).Is(201))
 	at := fmt.Sprint("/api/v1/boot-entries/", made["id"])
 	want := body{
 		"name": "Debian 13", "slug": "debian-13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux",
 		"lacks": list{"kernel"}, "installs": true, "template": body{"id": float64(preseed.ID), "name": "debian-preseed"}, "usual_minutes": nil,
-		"kernel": "", "initrds": list{"/media/initrd.gz"}, "cmdline": "auto=true", "files": body{}, "wimboot_args": "", "image": "", "script": "",
+		"kernel": "", "initrds": list{"/media/initrd.gz"}, "shim": "/media/shim.efi", "cmdline": "auto=true",
+		"files": body{}, "wimboot_args": "", "image": "", "script": "",
 		"variables": body{"filesystem": "ext4"}, "hidden_variables": list{}, "groups": list{}, "machines": list{},
 	}
 	check.Equal(t, "what it says of a new one", without(made, "id", "created_at", "updated_at"), want)
@@ -195,14 +196,15 @@ func TestAnEntryIsReadAsAMachineWouldBeSentIt(t *testing.T) {
 	web01 := seed.Machine(t, server.DB, "web01", func(m *models.Machine) { m.Cmdline = "console=ttyS0" })
 	at := fmt.Sprintf("/api/v1/boot-entries/%d/preview", entry.ID)
 
-	const of = "#!ipxe\n# %s via %s\nkernel http://example.com/media/debian-13/vmlinuz BOOTIF=01-${netX/mac:hexhyp} %s\nboot\n"
+	const of = "#!ipxe\n# %s via %s\nkernel http://example.com/media/debian-13/vmlinuz BOOTIF=01-${netX/mac:hexhyp} %s\n" +
+		"boot || chain http://example.com/install/%s/refused?secure=${efi/SecureBoot}&error=${errno}\n"
 	check.Equal(t, "for one that is made up", apptest.Read[body](operator.Survive("POST", at, body{}).Is(200)), body{
-		"script":  body{"text": fmt.Sprintf(of, "example", "Debian 13", "auto=true"), "error": ""},
+		"script":  body{"text": fmt.Sprintf(of, "example", "Debian 13", "auto=true", "example"), "error": ""},
 		"answers": body{"text": "d-i netcfg/get_hostname string example\n", "error": ""},
 	})
 	check.Equal(t, "for one that is here, before it is saved", apptest.Read[body](operator.Survive("POST", at, body{
 		"machine_id": web01.ID, "changes": body{"name": "Trixie", "cmdline": "quiet", "template_id": nil},
-	}).Is(200)), body{"script": body{"text": fmt.Sprintf(of, "web01", "Trixie", "quiet console=ttyS0"), "error": ""}, "answers": nil})
+	}).Is(200)), body{"script": body{"text": fmt.Sprintf(of, "web01", "Trixie", "quiet console=ttyS0", web01.Token), "error": ""}, "answers": nil})
 	check.Equal(t, "what is saved", apptest.Read[body](operator.Get(fmt.Sprint("/api/v1/boot-entries/", entry.ID)).Is(200))["name"], any("Debian 13"))
 
 	wrong := apptest.Read[response.ErrorBody](operator.Post(at, body{"changes": body{"kernel": "vmlinuz"}}).Is(422))

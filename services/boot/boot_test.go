@@ -35,7 +35,11 @@ import (
 	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
-const base = "http://10.20.0.5:8080"
+const (
+	base = "http://10.20.0.5:8080"
+	// orSays is what a script ends with: iPXE says so when nothing has started.
+	orSays = " || chain " + base + "/install/T0KEN/refused?secure=${efi/SecureBoot}&error=${errno}\n"
+)
 
 // bench is a writer, and the database that it reads.
 type bench struct {
@@ -116,8 +120,17 @@ func TestAKernelIsStartedWithItsInitrdsInOrder(t *testing.T) {
 kernel http://10.20.0.5:8080/media/debian-13-x86_64/boot/vmlinuz initrd=initrd.magic BOOTIF=01-${netX/mac:hexhyp} auto=true priority=critical
 initrd http://10.20.0.5:8080/media/debian-13-x86_64/boot/microcode.img
 initrd https://mirror.example.com/initrd.gz
-boot
-`)
+boot`+orSays)
+}
+
+func TestAShimVouchesForAKernel(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	web01 := b.web01(seed.Entry(t, b.db, "Debian 13", func(e *models.BootEntry) {
+		e.Kernel, e.Initrds, e.Shim = "/media/debian/vmlinuz", []string{"/media/debian/initrd.gz"}, "/media/debian/shim.efi"
+	}))
+	check.Contains(t, b.script(web01),
+		"\ninitrd http://10.20.0.5:8080/media/debian/initrd.gz\nshim http://10.20.0.5:8080/media/debian/shim.efi ||\nboot"+orSays)
 }
 
 func TestAKernelThatNeedsNoInitrdIsToldOfNone(t *testing.T) {
@@ -125,7 +138,7 @@ func TestAKernelThatNeedsNoInitrdIsToldOfNone(t *testing.T) {
 	b := newBench(t)
 	memory := seed.Entry(t, b.db, "Memory test", func(e *models.BootEntry) { e.Kernel = "/media/memtest/memtest.bin" })
 	check.Equal(t, "the script", b.script(b.web01(memory)),
-		"#!ipxe\n# web01 via Memory test\nkernel http://10.20.0.5:8080/media/memtest/memtest.bin BOOTIF=01-${netX/mac:hexhyp}\nboot\n")
+		"#!ipxe\n# web01 via Memory test\nkernel http://10.20.0.5:8080/media/memtest/memtest.bin BOOTIF=01-${netX/mac:hexhyp}\nboot"+orSays)
 }
 
 func TestACommandLineThatNamesAnInitrdIsLeftAlone(t *testing.T) {
@@ -161,7 +174,7 @@ func TestAllWhoHaveASayInTheCommandLineAreHeard(t *testing.T) {
 	})
 	// A line of its own would be the next command. The machine comes last, because that is what
 	// a kernel goes by.
-	check.Contains(t, b.script(web01), "vmlinuz BOOTIF=01-${netX/mac:hexhyp} auto=true url=http://10.20.0.5:8080/autoinstall/T0KEN console=ttyS0,115200 reboot hostname=web01\nboot\n")
+	check.Contains(t, b.script(web01), "vmlinuz BOOTIF=01-${netX/mac:hexhyp} auto=true url=http://10.20.0.5:8080/autoinstall/T0KEN console=ttyS0,115200 reboot hostname=web01\nboot ||")
 }
 
 func TestNoInstallerIsSentToAnAnswerFileThatIsNotThere(t *testing.T) {
@@ -171,7 +184,7 @@ func TestNoInstallerIsSentToAnAnswerFileThatIsNotThere(t *testing.T) {
 		e.Cmdline = "ip=dhcp autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"
 	})
 	web01 := b.web01(ubuntu, func(m *models.Machine) { m.Cmdline = "answers={{ autoinstall_url }} quiet" })
-	check.Contains(t, b.script(web01), "vmlinuz BOOTIF=01-${netX/mac:hexhyp} ip=dhcp autoinstall cloud-config-url=/dev/null quiet\nboot\n")
+	check.Contains(t, b.script(web01), "vmlinuz BOOTIF=01-${netX/mac:hexhyp} ip=dhcp autoinstall cloud-config-url=/dev/null quiet\nboot ||")
 
 	installs(t, b.db, "ubuntu-autoinstall", "#cloud-config\n")(ubuntu)
 	check.OK(t, b.db.Model(ubuntu).UpdateColumn("template_id", ubuntu.TemplateID).Error)
@@ -209,7 +222,7 @@ func TestAnImageIsBootedAsADiscInADrive(t *testing.T) {
 		e.Method, e.Image = models.MethodImage, "/media/rescue/rescue.iso"
 	})
 	check.Equal(t, "the script", b.script(b.web01(rescue)),
-		"#!ipxe\n# web01 via Rescue shell\nsanboot http://10.20.0.5:8080/media/rescue/rescue.iso\n")
+		"#!ipxe\n# web01 via Rescue shell\nsanboot http://10.20.0.5:8080/media/rescue/rescue.iso"+orSays)
 }
 
 func TestAScriptOfOnesOwnIsFilledInAndNothingElse(t *testing.T) {

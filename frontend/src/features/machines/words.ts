@@ -21,9 +21,21 @@ export function storyIn(machine: Machine, group: ItsGroup, now: Date): Story {
   return { ...story, said: `${story.said} ${off}`, deed: undefined };
 }
 
+// neverAsked is said of a machine that waits to boot, was sent its bootloader and never asked for more, which any other
+// does within seconds. Its firmware may have refused to start that, and nothing else would tell.
+export function neverAsked({ state, bootloader_at, last_boot_at }: MachineInFull, now: Date): string {
+  if (state !== "ready" || !bootloader_at) return "";
+  const sent = new Date(bootloader_at);
+  if (now.getTime() - sent.getTime() < 60_000 || (last_boot_at && new Date(last_boot_at) > sent)) return "";
+  const why = "with Secure Boot on, its firmware has to allow what Microsoft signs for third parties.";
+  return `It was sent its bootloader ${ago(sent, now, true)}, and never asked what to boot. Its screen may say why: ${why}`;
+}
+
 // inShort is how it is doing in one sentence, for a page that says beneath what went wrong.
-export function inShort(machine: Machine, group: ItsGroup, now: Date): string {
+export function inShort(machine: MachineInFull, group: ItsGroup, now: Date): string {
   const at = machine.at ? new Date(machine.at) : now;
+  const never = !group?.paused && neverAsked(machine, now);
+  if (never) return never;
   if (machine.state === "stopped") return `It stopped ${ago(at, now, true)}, and boots from its own disk.`;
   if (machine.state === "silent") return `It began installing ${began(at, now)}, and has not reported back.`;
   return storyIn(machine, group, now).said;
@@ -72,12 +84,17 @@ export function howLong(machine: Machine, now: Date): { minutes: string; word: s
 export const usualOf = ({ last_install, system, usual_minutes }: Machine): string =>
   usual_minutes && last_install === system ? count(usual_minutes, "minute") : "";
 
-// adviceOn is what to do about an install that stopped, and whether it is about the disk, which can be named.
-export function adviceOn(reason: string): { says: string; disk: boolean } {
+// adviceOn is what to do about a machine that stopped, and what its settings are good for then, if anything.
+export function adviceOn(reason: string): { says: string; settings: string } {
+  if (/\bSecure Boot\b/.test(reason))
+    return {
+      says: "Nobody that it trusts has signed that. Turn Secure Boot off in its firmware, or choose something else.",
+      settings: "Choose something else",
+    };
   const none = /\bno\b[^.]*\bdisk\b/i.test(reason);
   return {
     says: none ? "Look at its disk controller, or name the disk to use in its settings, and install again." : "",
-    disk: /\bdisks?\b/i.test(reason),
+    settings: /\bdisks?\b/i.test(reason) ? "Name a disk" : "",
   };
 }
 

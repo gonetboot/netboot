@@ -13,10 +13,11 @@ import { toRead } from "@/utils/values";
 const props = defineProps<{ entry: EntryInFull }>();
 
 const loads = computed(() => {
-  const { kernel, initrds, cmdline, files, wimboot_args, image } = props.entry;
+  const { kernel, initrds, shim, cmdline, files, wimboot_args, image } = props.entry;
   const all: [string, string][] = [
     ["Kernel", kernel],
     ["Initrd", initrds.join(" ")],
+    ["Shim", shim],
     ["Command line", cmdline],
     ...Object.entries(files),
     ["For wimboot", wimboot_args],

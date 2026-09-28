@@ -81,7 +81,7 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> =
     const trouble = whyStopped(machine.reason);
     return {
       line: `Stopped ${ago(at, now, true)}`,
-      said: `${trouble.more || `It ${trouble.what}.`} Until it is installed again it boots from its own disk.`,
+      said: `${trouble.more || `It ${trouble.what}.`} ${untilAgain(machine)}`,
       trouble,
       deed: again(machine),
     };
@@ -98,11 +98,16 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> =
   }),
 };
 
+// untilAgain is what a machine does that stopped, for as long as nobody has it try once more.
+export const untilAgain = ({ installs }: Pick<Machine, "installs">): string =>
+  `Until it is ${installs ? "installed" : "started"} again it boots from its own disk.`;
+
 const SILENT = "It may have lost its power, or be waiting at a question on its screen.";
 
-// An installer can say anything. What it says of the machine, in one sentence, goes on after its name.
+// An installer can say anything. What it says of the machine, in one sentence, goes on after its name. A version has a
+// full stop in it too.
 function whyStopped(reason: string): Trouble {
-  const what = /^It ([^.]+)\.?$/.exec(reason)?.[1];
+  const what = /^It ((?:[^.]|\.(?=\S))+)\.?$/.exec(reason)?.[1];
   if (what) return { what, more: "" };
   const more = reason
     ? `The installer said: ${sentence(reason)}`

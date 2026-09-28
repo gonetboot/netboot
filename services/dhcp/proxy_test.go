@@ -28,8 +28,8 @@ func TestAProxyTellsFirmwareWhatToBoot(t *testing.T) {
 	asks := message{kind: discover, secs: 4, flags: 0x8000, options: map[byte]string{60: pxe, 93: "\x00\x07", 97: guid}}
 	want := answer{
 		xid: 1, flags: 0x8000, has: "0.0.0.0", given: "0.0.0.0", tftp: serverIP, relay: "0.0.0.0",
-		mac: web01, file: "ipxe/snponly.efi",
-		options: map[byte]string{53: "\x02", 54: ip(serverIP), 97: guid, 60: "PXEClient", 66: serverIP, 67: "ipxe/snponly.efi"},
+		mac: web01, file: "ipxe/snponly-shim.efi",
+		options: map[byte]string{53: "\x02", 54: ip(serverIP), 97: guid, 60: "PXEClient", 66: serverIP, 67: "ipxe/snponly-shim.efi"},
 		order:   []byte{53, 54, 97, 60, 66, 67},
 	}
 	check.Equal(t, "what it is offered", r.ask(asks), want)
@@ -75,7 +75,7 @@ func TestAProxyLeavesEverythingElseAlone(t *testing.T) {
 		"no kind at all":           {options: boots},
 		"what another server gave": {kind: request, options: map[byte]string{60: pxe, 54: ip("10.20.0.1")}},
 	})
-	check.Equal(t, "who was told of", <-r.asked, last+" ipxe/snponly.efi")
+	check.Equal(t, "who was told of", <-r.asked, last+" ipxe/snponly-shim.efi")
 	check.Equal(t, "how many more were", len(r.asked), 0)
 }
 
@@ -83,7 +83,7 @@ func TestAMachineIsToldOfWhenItBeginsToBoot(t *testing.T) {
 	t.Parallel()
 	r := start(t, nil)
 	r.ask(message{kind: discover, options: map[byte]string{60: pxe}})
-	check.Equal(t, "who began, and what it was sent", <-r.asked, web01+" ipxe/snponly.efi")
+	check.Equal(t, "who began, and what it was sent", <-r.asked, web01+" ipxe/snponly-shim.efi")
 	r.ask(message{kind: request, options: map[byte]string{60: pxe}})
 	r.ask(message{kind: discover, options: map[byte]string{60: pxe, 77: "iPXE"}})
 	r.Wait(t.Context())

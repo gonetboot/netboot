@@ -78,7 +78,7 @@ families:
 
 	forky := find(t, c, "debian", "14")
 	d := fetched(t, forky, arm64)
-	check.Equal(t, "where a new one is", d.Files["boot/vmlinuz"], "https://deb.debian.org/debian/dists/forky/arm64/linux")
+	check.Equal(t, "where a new one is", d.Files["boot/vmlinuz"].URL, "https://deb.debian.org/debian/dists/forky/arm64/linux")
 	check.Equal(t, "nobody has measured it", d.Bytes, int64(0))
 	check.Equal(t, "it is installed as the others are", forky.Boot(x64), find(t, c, "debian", "12").Boot(x64))
 	nearer := find(t, c, "debian", "13")
@@ -91,6 +91,31 @@ families:
 	check.Equal(t, "a new system is after the others", systems[len(systems)-2].Label, "Talos")
 	check.Equal(t, "its version is what is written there", systems[len(systems)-2].Releases[0].Label, "1.10")
 	check.Equal(t, "what is compiled in is as it was", versions(shipped(t))["debian"], "13 12 11")
+}
+
+func TestSomeFilesOfAReleaseCanBeInsideOfOthers(t *testing.T) {
+	t.Parallel()
+	c := with(t, `
+families:
+  - id: talos
+    name: Talos
+    releases:
+      - version: "1"
+        arches: [x86_64]
+        mirror_url: https://m.example.net/{arch}
+        sync_files:
+          linux: linux
+          initrd: https://n.example.net/{arch}.tar.gz#boot/initrd-{arch}
+          rest: more.iso#all/of it
+        shim: {x86_64: "{arch}.efi"}
+`)
+	check.Equal(t, "where each is", fetched(t, find(t, c, "talos", "1"), x64).Files, files{
+		"linux":  {URL: "https://m.example.net/x86_64/linux"},
+		"initrd": {"https://n.example.net/x86_64.tar.gz", "boot/initrd-x86_64"},
+		"rest":   {"https://m.example.net/x86_64/more.iso", "all/of it"},
+
+		"boot/shim.efi": {URL: "https://m.example.net/x86_64/x86_64.efi"},
+	})
 }
 
 func TestASecondFileChangesASystem(t *testing.T) {
@@ -248,6 +273,8 @@ func TestASecondFileThatMakesNoSenseIsAnError(t *testing.T) {
 		release("version: 1, arches: [sparc]"):                            `x 1: there is no architecture "sparc"`,
 		release("version: 1, arches: [arm], arch_variables: {pdp: {}}"):   `there is no architecture "pdp"`,
 		release("version: 1, arches: [arm], megabytes: {pdp: 1}"):         `there is no architecture "pdp"`,
+		release("version: 1, arches: [arm], shim: {pdp: s.efi}"):          `there is no architecture "pdp"`,
+		release("version: 1, arches: [arm], shim: {arm: s.efi}"):          "does not say from which mirror",
 		release("version: 1, arches: [arm]}, {version: 1, arches: [arm]"): "x has two releases 1",
 
 		mirror("mirror_url: https://m"):                                     "does not say which files",
@@ -259,6 +286,7 @@ func TestASecondFileThatMakesNoSenseIsAnError(t *testing.T) {
 		mirror(`sync_files: {linux: l}, mirror_url: "https://m/%zz"`):       `the mirror "https://m/%zz" is no address`,
 		mirror("sync_files: {../linux: l}, mirror_url: https://m"):          `a file cannot be called "../linux"`,
 		mirror("sync_files: {boot/bzImage: b}, mirror_url: https://m"):      "x 1: none of its files",
+		mirror("sync_files: {linux: a.zip#l}, mirror_url: https://m"):       "linux is to be inside of https://m/a.zip, which is no .tar.gz and no .iso",
 	} {
 		path := file(t, text)
 		_, err := catalogue.Load(path)

@@ -76,7 +76,7 @@ func ofEverything(t *testing.T, gdb *gorm.DB) *fleet {
 	f.Entry = models.BootEntry{
 		Name: "Debian 13", Slug: "debian-13-x86_64", Description: "The stable one", Icon: "debian", Arch: models.ArchX8664,
 		Method: models.MethodLinux, Kernel: "/media/debian/vmlinuz", Initrds: []string{"/media/debian/initrd.gz", "/media/firmware.gz"},
-		Cmdline: "auto=true", Files: map[string]string{"bcd": "/media/windows/bcd"}, WimbootArgs: "pause",
+		Shim: "/media/debian/shim.efi", Cmdline: "auto=true", Files: map[string]string{"bcd": "/media/windows/bcd"}, WimbootArgs: "pause",
 		Image: "/media/memtest.iso", Script: long, TemplateID: &f.Template.ID, Variables: told,
 	}
 	save(&f.Entry)

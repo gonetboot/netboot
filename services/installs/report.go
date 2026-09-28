@@ -157,7 +157,7 @@ func (one *subject) stopped(tx *gorm.DB, r Request, install *models.Install, rea
 func (s *Service) report(ctx context.Context, r Request, write func(*gorm.DB, *subject, *models.Install) error) error {
 	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
 		now := db.Now()
-		one, err := hold(tx, r.Machine, "last_boot_at", gorm.Expr("last_boot_at"))
+		one, err := hold(tx, r.Machine, asBefore)
 		if err != nil {
 			return err
 		}

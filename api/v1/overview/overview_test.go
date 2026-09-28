@@ -123,7 +123,7 @@ func TestHowManyThereAreAndWhatRuns(t *testing.T) {
 		"counts": body{"machines": 1.0, "groups": 0.0, "networks": 1.0, "boot_entries": 0.0, "media": 1.0, "templates": 0.0},
 		"http":   body{"status": "listening", "ports": list{8080.0}, "why": ""}, "tftp": off,
 		"dhcp":        body{"status": "off", "ports": list{}, "why": "", "mode": "off", "addresses": 0.0, "in_use": 0.0},
-		"bootloaders": body{"all": 5.0, "missing": 4.0},
+		"bootloaders": body{"all": 7.0, "missing": 6.0},
 	})
 }
 

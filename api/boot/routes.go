@@ -48,4 +48,5 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 	reports, tells := r.Group("/install/:token"), []string{http.MethodGet, http.MethodPost}
 	reports.Match(tells, "/done", h.Done)
 	reports.Match(tells, "/failed", h.Failed)
+	reports.Match(reads, "/refused", h.Refused)
 }

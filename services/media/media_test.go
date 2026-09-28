@@ -59,7 +59,10 @@ families:
         label: Current build
         arches: [x86_64]
         mirror_url: MIRROR/ipxe
-        sync_files: {undionly.kpxe: undionly.kpxe, snponly.efi: x86_64-efi/snponly.efi, wimboot: MIRROR/elsewhere/wimboot}
+        sync_files:
+          undionly.kpxe: undionly.kpxe
+          snponly.efi: MIRROR/elsewhere/ipxeboot.tar.gz#ipxeboot/x86_64-sb/snponly.efi
+          wimboot: MIRROR/elsewhere/wimboot
   - id: debian
     releases:
       - version: "13"
@@ -84,6 +87,7 @@ families:
         arches: [x86_64]
         mirror_url: MIRROR/leap.iso
         sync_files: {boot/linux: "boot/{arch}/loader/linux", boot/initrd: "boot/{arch}/loader/initrd", LiveOS/squashfs.img: LiveOS/squashfs.img}
+        shim: {x86_64: EFI/BOOT/bootx64.efi}
 `
 
 // What the mirror has of Debian. One is so large that what it is is known before all of it is
@@ -109,13 +113,14 @@ type mirror struct {
 func newMirror(t *testing.T) *mirror {
 	t.Helper()
 	m := &mirror{files: map[string]string{
-		"/ipxe/undionly.kpxe": "for a BIOS", "/ipxe/x86_64-efi/snponly.efi": "for UEFI", "/elsewhere/wimboot": "for Windows",
-		"/debian/amd64/linux": kernel, "/debian/amd64/initrd.gz": initrd,
+		"/ipxe/undionly.kpxe": "for a BIOS", "/elsewhere/wimboot": "for Windows",
+		"/elsewhere/ipxeboot.tar.gz": archive(t, map[string]string{"ipxeboot/x86_64-sb/snponly.efi": "for UEFI", "ipxeboot/x86_64/snponly.efi": "another one"}),
+		"/debian/amd64/linux":        kernel, "/debian/amd64/initrd.gz": initrd,
 		"/debian/arm64/linux": "a kernel for Arm", "/debian/arm64/initrd.gz": "an initrd for Arm",
 		"/ubuntu.tar.gz": archive(t, map[string]string{"./amd64/linux": "the kernel of Ubuntu", "./amd64/initrd": "the initrd of Ubuntu", "../../outside": "no"}),
 		"/leap.iso": string(disc.Linux.Image(map[string]string{
 			"boot/x86_64/loader/linux": "the kernel of Leap", "boot/x86_64/loader/initrd": "the initrd of Leap",
-			"LiveOS/squashfs.img": "all of it", "README": "nobody needs this",
+			"LiveOS/squashfs.img": "all of it", "EFI/BOOT/bootx64.efi": "the shim of Leap", "README": "nobody needs this",
 		})),
 	}}
 	m.Server = httptest.NewServer(m)

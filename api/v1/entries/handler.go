@@ -85,6 +85,7 @@ type entry struct {
 
 	Kernel      string            `json:"kernel"`
 	Initrds     []string          `json:"initrds"`
+	Shim        string            `json:"shim"`
 	Cmdline     string            `json:"cmdline"`
 	Files       map[string]string `json:"files"`
 	WimbootArgs string            `json:"wimboot_args"`
@@ -110,7 +111,7 @@ func toEntry(e *entries.Entry, secrets bool) entry {
 	}
 	return entry{
 		listed: toListed(e),
-		Kernel: e.Kernel, Initrds: e.Initrds, Cmdline: e.Cmdline, Files: e.Files, WimbootArgs: e.WimbootArgs,
+		Kernel: e.Kernel, Initrds: e.Initrds, Shim: e.Shim, Cmdline: e.Cmdline, Files: e.Files, WimbootArgs: e.WimbootArgs,
 		Image: e.Image, Script: e.Script, Variables: shown, HiddenVariables: hidden,
 		Groups: groups, CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	}
@@ -128,6 +129,7 @@ type entryRequest struct {
 
 	Kernel      *string            `json:"kernel"`
 	Initrds     *[]string          `json:"initrds"`
+	Shim        *string            `json:"shim"`
 	Cmdline     *string            `json:"cmdline"`
 	Files       *map[string]string `json:"files"`
 	WimbootArgs *string            `json:"wimboot_args"`
@@ -141,7 +143,7 @@ type entryRequest struct {
 func (r *entryRequest) change() entries.Change {
 	return entries.Change{
 		Name: r.Name, Slug: r.Slug, Description: r.Description, Icon: r.Icon, Arch: r.Arch, Method: r.Method,
-		Kernel: r.Kernel, Initrds: r.Initrds, Cmdline: r.Cmdline, Files: r.Files, WimbootArgs: r.WimbootArgs,
+		Kernel: r.Kernel, Initrds: r.Initrds, Shim: r.Shim, Cmdline: r.Cmdline, Files: r.Files, WimbootArgs: r.WimbootArgs,
 		Image: r.Image, Script: r.Script, TemplateID: r.TemplateID.To, Variables: r.Variables,
 	}
 }

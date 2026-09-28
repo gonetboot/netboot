@@ -185,8 +185,8 @@ func templateOf(row *models.Template) Template {
 func entryOf(row *models.BootEntry) BootEntry {
 	entry := BootEntry{
 		Name: row.Name, Slug: row.Slug, Description: row.Description, Icon: row.Icon, Arch: row.Arch, Method: row.Method,
-		Kernel: row.Kernel, Initrds: orNil(row.Initrds), Cmdline: row.Cmdline, Files: orNil(row.Files), WimbootArgs: row.WimbootArgs,
-		Image: row.Image, Script: row.Script, Variables: orNil(row.Variables),
+		Kernel: row.Kernel, Initrds: orNil(row.Initrds), Shim: row.Shim, Cmdline: row.Cmdline, Files: orNil(row.Files),
+		WimbootArgs: row.WimbootArgs, Image: row.Image, Script: row.Script, Variables: orNil(row.Variables),
 	}
 	if row.Template != nil {
 		entry.Template = row.Template.Name

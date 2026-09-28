@@ -70,16 +70,16 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
 test("one that is on its way goes on without the page, until somebody stops it", async ({ page, people }) => {
   const window = page.getByRole("dialog");
   const tile = tileOf(page, "Debian 13");
-  const quarter = tile.locator("[role=progressbar][aria-valuenow='25']");
+  const halfOfOne = tile.locator("[role=progressbar][aria-valuenow='17']"); // which there are three of
   const machine = await people.elsewhere();
 
   await page.goto("/media");
   await page.getByRole("button", { name: "Get Debian" }).click();
   await window.getByRole("button", { name: "Get it" }).click();
-  await expect(quarter).toBeVisible();
+  await expect(halfOfOne).toBeVisible();
   await page.reload();
-  await expect(quarter).toBeVisible();
-  await expect(tile).toContainText("50 of 200 KB");
+  await expect(halfOfOne).toBeVisible();
+  await expect(tile).toContainText("50 of 300 KB");
   const there = await machine.get("/media/debian-13-x86_64/boot/vmlinuz");
   expect(there.status(), "machines get nothing before all of it is there").toBe(404);
 

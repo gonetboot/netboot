@@ -7,6 +7,8 @@ say id "$(cat /etc/machine-id 2>/dev/null || cat /etc/ssh/ssh_host_ed25519_key.p
 say name "$(cat /proc/sys/kernel/hostname)"
 say system "$(. /etc/os-release && echo "$PRETTY_NAME")"
 say firmware "$([ -d /sys/firmware/efi ] && echo UEFI || echo BIOS)"
+# There are four bytes of something else before the one that says so.
+say "secure boot" "$([ "$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | tr -d ' ')" = 1 ] && echo on || echo off)"
 say root "$(df -P / | tail -n 1 | cut -d' ' -f1)"
 say kernel "$(cat /proc/cmdline)"
 say zone "$(readlink /etc/localtime || date +%Z)"

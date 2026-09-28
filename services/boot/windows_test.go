@@ -72,8 +72,7 @@ initrd --name bootmgr http://10.20.0.5:8080/media/windows/bootmgr bootmgr
 initrd --name bcd http://10.20.0.5:8080/media/windows/boot/bcd bcd
 initrd --name boot.sdi http://10.20.0.5:8080/media/windows/boot/boot.sdi boot.sdi
 initrd --name boot.wim http://10.20.0.5:8080/media/windows/sources/boot.wim boot.wim
-boot
-`)
+boot`+orSays)
 }
 
 func TestWindowsForArmStartsWithALoaderOfItsOwn(t *testing.T) {
