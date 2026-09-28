@@ -225,7 +225,7 @@ func (l layout) detect(tree Tree) System {
 			"so the image is started whole.", l.called)
 		return s
 	}
-	s.Shim = shimIn(tree, s.Arch)
+	s.Shim = shimIn(tree, s.Arch, s.Kernel)
 	if s.NoPackages {
 		s.Note = "There are no packages in this image, so its installer has to get them from somewhere else."
 	}

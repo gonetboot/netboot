@@ -16,7 +16,7 @@
 package conformance
 
 import (
-	"bytes"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -33,9 +33,9 @@ import (
 // addresses are those in what a machine is told, but for the ones of the server itself.
 var addresses = regexp.MustCompile(`https?://[^\s;"']+`)
 
-// TestMirrors asks for everything that the catalogue names, and fetches none of it but the shims.
-// Whoever makes a system moves its files when the next release is out, or takes them away when
-// nobody is to use them any more, and nothing here would tell before a machine does.
+// TestMirrors asks for everything that the catalogue names, and fetches none of it but what Secure
+// Boot goes by. Whoever makes a system moves its files when the next release is out, or takes them
+// away when nobody is to use them any more, and nothing here would tell before a machine does.
 func TestMirrors(t *testing.T) {
 	all, err := catalogue.Load("")
 	if err != nil {
@@ -59,8 +59,13 @@ func TestMirrors(t *testing.T) {
 						all += sizeOf(t, address)
 					}
 					// Those inside of something else are as large as that, and an install has to tell.
-					if shim := from.Files[from.Shim]; from.Shim != "" && shim.Inside == "" && !images.SignedByMicrosoft(bytes.NewReader(fetch(t, shim.URL))) {
-						t.Errorf("Microsoft has not signed %s, and no firmware with Secure Boot on starts that", shim.URL)
+					if shim, kernel := from.Files[from.Shim], from.Files[from.Kernel]; from.Shim != "" && shim.Inside == "" {
+						if !images.SignedByMicrosoft(remote{t, shim.URL}) {
+							t.Errorf("Microsoft has not signed %s, and no firmware with Secure Boot on starts that", shim.URL)
+						}
+						if images.Unsigned(remote{t, kernel.URL}) {
+							t.Errorf("nobody has signed %s, and its shim does not start that", kernel.URL)
+						}
 					}
 					// What the page says that it takes is only roughly right, but it has to be that.
 					if says := from.Bytes; says < all*3/4 || says > all*5/4 {
@@ -100,19 +105,35 @@ func TestImages(t *testing.T) {
 // patient is who asks for them.
 var patient = http.Client{Timeout: time.Minute}
 
-func fetch(t *testing.T, address string) []byte {
-	t.Helper()
-	res, err := patient.Get(address)
+// remote is a file at an address, of which nothing is fetched but what is read.
+type remote struct {
+	t       *testing.T
+	address string
+}
+
+func (r remote) ReadAt(p []byte, from int64) (n int, err error) {
+	if len(p) == 0 {
+		return 0, nil // Nothing of it is no part that could be asked for.
+	}
+	defer func() {
+		if err != nil {
+			r.t.Errorf("%s: %v", r.address, err)
+		}
+	}()
+	req, err := http.NewRequest(http.MethodGet, r.address, nil)
 	if err != nil {
-		t.Error(err)
-		return nil
+		return 0, err
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, from+int64(len(p))-1))
+	res, err := patient.Do(req)
+	if err != nil {
+		return 0, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	all, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Error(err)
+	if res.StatusCode != http.StatusPartialContent {
+		return 0, fmt.Errorf("a part of it was asked for: %s", res.Status)
 	}
-	return all
+	return io.ReadFull(res.Body, p)
 }
 
 // sizeOf fails the test unless something is at an address, and says how large it is.

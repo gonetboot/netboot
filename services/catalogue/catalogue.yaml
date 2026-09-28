@@ -19,7 +19,8 @@
 #
 # shim is a file too, for each architecture that has one: the program that vouches for the kernel
 # where Secure Boot is on, and that Microsoft has signed for whoever makes the system. One that
-# only its maker has signed is not here, because firmware does not start it.
+# only its maker has signed is not here, because firmware does not start it. Nor is one for a
+# kernel that its maker has not signed: it stops at a message until somebody presses a key.
 #
 # boot is how a release is installed once it is here, so that getting it is all there is to do:
 # the command line of its kernel, the starter file that answers its installer, and variables for
@@ -284,7 +285,7 @@ families:
         megabytes: {x86_64: 283, aarch64: 252}
         mirror_url: https://download.fedoraproject.org/pub/fedora/linux/releases/44/Server/{arch}/os
         sync_files: *pxeboot
-        shim: *bootEFI
+        shim: *onlyX64
 
   - id: opensuse
     name: openSUSE

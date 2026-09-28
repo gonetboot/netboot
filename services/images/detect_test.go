@@ -205,6 +205,10 @@ func TestTheShimOfAnImageIsWhatMicrosoftHasSigned(t *testing.T) {
 		"by its newer certificate": {
 			with(pxeboot, x64, disc.Program("SUSE Linux Enterprise Secure Boot CA", "Microsoft UEFI CA 2023")), x64,
 		},
+		"for a kernel that they have signed": {
+			with(pxeboot, x64, disc.Shim, "images/pxeboot/vmlinuz", disc.Program("Fedora Secure Boot CA 20200709")), x64,
+		},
+		"for one that they have not signed": {with(pxeboot, x64, disc.Shim, "images/pxeboot/vmlinuz", disc.Program()), ""},
 
 		"there is none":                            {pxeboot, ""},
 		"nobody has signed it":                     {with(pxeboot, x64, disc.Program()), ""},
