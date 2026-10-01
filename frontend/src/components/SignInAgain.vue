@@ -29,7 +29,7 @@ useKeepUp(session.lookElsewhere, 3);
           <p>You were signed out. What you have not saved is still here.</p>
         </div>
       </header>
-      <SigningIn ref="signing" :as="as" apart />
+      <div class="nb-window-body"><SigningIn ref="signing" :as="as" apart /></div>
     </div>
   </BaseDialog>
 </template>
