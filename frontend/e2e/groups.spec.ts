@@ -84,6 +84,18 @@ test("a group is added, told what its machines boot, switched off and deleted", 
   await expect(page.getByRole("link", { name: "Front ends" })).toHaveCount(0);
 });
 
+test("a new group is drawn as a folder with its machines in it", async ({ page }) => {
+  await page.goto("/groups");
+  await page.getByRole("button", { name: "Add group" }).first().click();
+  const folder = page.getByRole("dialog").locator(".nb-folder");
+  const beyond = await folder.evaluate((it) => {
+    const { left, right, bottom } = it.getBoundingClientRect();
+    const machines = [...it.children].map((one) => one.getBoundingClientRect());
+    return machines.filter((one) => one.left < left || one.right > right || one.bottom > bottom).length;
+  });
+  expect(beyond, "machines that are larger than their folder").toBe(0);
+});
+
 test("what two people save of a group at the same time is all there", async ({ page }) => {
   const made = await page.request.post("/api/v1/groups", {
     data: { name: "Load balancers", variables: { disk: "/dev/sda", packages: "htop" } },
