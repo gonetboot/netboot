@@ -23,7 +23,7 @@
 }
 .nb-look > .nb-addresses {
   width: 100%;
-  @include media-breakpoint-down(sm) {
+  @include media-breakpoint-down(lg) {
     width: px(96);
   }
 }

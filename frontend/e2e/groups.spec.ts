@@ -84,6 +84,48 @@ test("a group is added, told what its machines boot, switched off and deleted", 
   await expect(page.getByRole("link", { name: "Front ends" })).toHaveCount(0);
 });
 
+test("a new group is drawn as a folder with its machines in it", async ({ page }) => {
+  await page.goto("/groups");
+  await page.getByRole("button", { name: "Add group" }).first().click();
+  const folder = page.getByRole("dialog").locator(".nb-folder");
+  const beyond = await folder.evaluate((it) => {
+    const { left, right, bottom } = it.getBoundingClientRect();
+    const machines = [...it.children].map((one) => one.getBoundingClientRect());
+    return machines.filter((one) => one.left < left || one.right > right || one.bottom > bottom).length;
+  });
+  expect(beyond, "machines that are larger than their folder").toBe(0);
+});
+
+test("adding a group stays in sight as a whole, whatever there is to choose from", async ({ page }) => {
+  const window = page.getByRole("dialog");
+  const systems = Array.from({ length: 40 }, (_, i) => ({
+    id: i + 1,
+    name: `System ${i + 1}`,
+    icon: "debian",
+    lacks: [],
+  }));
+  await page.route("**/api/v1/boot-entries", (route) => route.fulfill({ json: { items: systems } })); // for this page alone
+
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 800, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/groups");
+    await page.getByRole("button", { name: "Add group" }).first().click();
+    await window.getByRole("radio", { name: "System 40" }).check();
+    for (const seen of [
+      window.getByText("System 40", { exact: true }),
+      window.getByText("Its machines start System 40."),
+      window.getByRole("heading", { name: "Add a group" }),
+      window.getByRole("button", { name: "Cancel" }),
+      window.getByRole("button", { name: "Add group" }),
+    ])
+      await expect(seen).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("what two people save of a group at the same time is all there", async ({ page }) => {
   const made = await page.request.post("/api/v1/groups", {
     data: { name: "Load balancers", variables: { disk: "/dev/sda", packages: "htop" } },

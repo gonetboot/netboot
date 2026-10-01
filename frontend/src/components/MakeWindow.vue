@@ -42,7 +42,7 @@ watch(
     </div>
     <form ref="form" class="nb-window-in" novalidate @submit.prevent="emit('act')">
       <WindowHead :id="titleId" :title="title" @close="emit('close')" />
-      <div class="nb-form">
+      <div class="nb-window-body nb-form">
         <BaseNote v-if="error" tone="danger" role="alert" tabindex="-1">{{ error }}</BaseNote>
         <slot />
       </div>

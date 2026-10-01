@@ -17,7 +17,7 @@ const titleId = useId();
   <BaseDialog :labelledby="titleId" :stay="stay" @close="emit('close')">
     <div class="nb-window-in">
       <WindowHead :id="titleId" :title="title" :lead="lead" @close="emit('close')" />
-      <slot />
+      <div class="nb-window-body"><slot /></div>
       <footer v-if="$slots.foot"><slot name="foot" /></footer>
     </div>
   </BaseDialog>

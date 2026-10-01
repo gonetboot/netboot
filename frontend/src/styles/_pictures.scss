@@ -161,7 +161,8 @@
   --s: #{px(148)};
   flex: none;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  // Without the 0, Firefox makes a column as wide as an icon would be that is measured by the page instead of the picture.
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-content: start;
   gap: calc(var(--s) * 0.055);
   width: var(--s);

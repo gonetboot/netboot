@@ -8,6 +8,7 @@
 }
 .nb-window {
   --wide: #{px(560)};
+  --in: #{px(28)};
   width: min(var(--wide), 100% - #{px(48)});
   max-width: none;
   max-height: calc(100dvh - #{px(80)});
@@ -26,6 +27,7 @@
     animation: nb-rise 0.18s ease-out;
   }
   @include media-breakpoint-down(sm) {
+    --in: #{px(18)};
     width: 100%;
     max-height: calc(100dvh - #{px(24)});
     margin: auto 0 0;
@@ -77,13 +79,15 @@
     transform: translateY(#{px(10)});
   }
 }
+// A title, what the window is about, and buttons at its foot.
 .nb-window-in {
-  padding: px(26) px(28) px(24);
+  --under: #{px(24)};
+  container-type: inline-size;
   > header {
     display: flex;
     align-items: flex-start;
     gap: px(14);
-    margin-bottom: px(18);
+    padding: px(26) var(--in) px(6);
     > div {
       flex: 1;
       min-width: 0;
@@ -105,7 +109,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: px(8);
-    margin-top: px(24);
+    padding: px(10) var(--in) var(--under);
     > p {
       flex: 1;
       color: var(--nb-mut);
@@ -113,10 +117,59 @@
     }
   }
   @include media-breakpoint-down(sm) {
-    padding: px(22) px(18) calc(#{px(24)} + env(safe-area-inset-bottom));
+    --under: calc(#{px(24)} + env(safe-area-inset-bottom));
+    > header {
+      padding-top: px(22);
+    }
     > footer > .btn {
       flex: 1;
     }
+  }
+}
+.nb-window-body {
+  padding: px(12) var(--in) px(14);
+  &:last-child {
+    padding-bottom: var(--under);
+  }
+  // It ends where the title and the buttons do, also where there is a bar to scroll it with.
+  > * {
+    max-width: calc(100cqi - 2 * var(--in));
+  }
+}
+// The title and the buttons stay where they are, and what is between them scrolls, fading out towards both. Where there is
+// little height all of it scrolls, or nothing would be left to see.
+$height: 560px;
+@media (min-height: $height) {
+  .nb-window:where(:has(> .nb-window-in))[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .nb-window-in {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    > :is(header, footer) {
+      position: relative;
+      z-index: 1;
+      &::after {
+        content: "";
+        position: absolute;
+        height: px(12);
+        pointer-events: none;
+      }
+    }
+    > header::after {
+      inset: 100% 0 auto;
+      background: linear-gradient(var(--nb-tile), transparent);
+    }
+    > footer::after {
+      inset: auto 0 100%;
+      background: linear-gradient(transparent, var(--nb-tile));
+    }
+  }
+  .nb-window-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 // A window that asks: why at the left, and everything that will change at the right. On a phone the one is over the other.
@@ -209,14 +262,16 @@
   }
 }
 
-// A window that makes something shows at its left what will be there.
+// A window that makes something shows at its left what will be there, or over it where there is no room beside it.
 .nb-make[open] {
   --wide: #{px(820)};
   display: grid;
   grid-template-columns: px(250) minmax(0, 1fr);
-  @include media-breakpoint-down(sm) {
+  @include media-breakpoint-down(lg) {
     grid-template-columns: minmax(0, 1fr);
-    width: 100%;
+    @media (min-height: $height) {
+      grid-template-rows: auto minmax(0, 1fr);
+    }
   }
 }
 // With fields beside each other that have a line to say beneath.
@@ -251,14 +306,30 @@
   .nb-apps {
     grid-template-columns: repeat(2, px(84));
   }
-  @include media-breakpoint-down(sm) {
+  @include media-breakpoint-down(lg) {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     justify-items: start;
-    padding: px(18) px(20);
+    padding: px(18) var(--in);
     text-align: left;
     .nb-ico-xl {
       --s: #{px(60)};
+    }
+    .nb-folder {
+      --s: #{px(84)};
+    }
+    // One row, without the names: whoever is writing those has them right beneath.
+    .nb-apps {
+      grid: auto / auto-flow px(42);
+      gap: px(8);
+    }
+    .nb-app {
+      .nb-ico {
+        --s: #{px(42)};
+      }
+      > span:last-child {
+        display: none;
+      }
     }
     p {
       max-width: none;
@@ -282,7 +353,7 @@
     margin-top: px(8);
   }
 }
-.nb-window-in > .nb-apps + .nb-soft {
+.nb-window-body > .nb-apps + .nb-soft {
   margin-top: px(22);
 }
 
