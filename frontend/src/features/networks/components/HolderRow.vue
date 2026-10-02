@@ -13,6 +13,8 @@ const props = defineProps<{ holder: Holder; now: Date; may: boolean }>();
 defineEmits<{ free: [] }>();
 
 const LOOKS = {
+  network: { icon: "diagram-3", words: "Network address" },
+  broadcast: { icon: "broadcast", words: "Broadcast address" },
   gateway: { icon: "router", words: "Gateway" },
   server: { icon: "hdd-network", words: "This server" },
   machine: { icon: "hdd-stack", words: "A machine" },

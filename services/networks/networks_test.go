@@ -124,7 +124,7 @@ func TestANetworkNeedsOnlyANameAndItsAddresses(t *testing.T) {
 	h := start(t)
 	row := h.add(networks.NewNetwork{Name: "Lab", Subnet: "10.40.0.0/24"})
 	check.True(t, "it has none of the rest", !row.Gateway.IsValid() && !row.GivesOut() && row.MTU == 0 && row.Domain == "")
-	check.Equal(t, "nobody is on it", h.inUse(row.ID), []string{})
+	check.Equal(t, "nobody is on it", h.inUse(row.ID), []string{"10.40.0.0 network", "10.40.0.255 broadcast"})
 }
 
 func TestANetworkThatCouldNotWorkIsRefused(t *testing.T) {
@@ -236,6 +236,48 @@ func TestADraftIsCheckedAndNotSaved(t *testing.T) {
 	check.Code(t, err, apierr.CodeNotFound)
 }
 
+// A machine can have any address that is on no network here. Once there is one around it, two of
+// them are nobody's.
+func TestTheFirstAndTheLastAddressAreReserved(t *testing.T) {
+	h := start(t)
+	seed.Machine(t, h.db, "old01", seed.On("eno1", "02:00:00:00:00:01", "10.50.1.0"), seed.On("eno2", "02:00:00:00:00:02", ""))
+	seed.Machine(t, h.db, "old02", seed.On("eno1", "02:00:00:00:00:03", "10.50.3.255"))
+	wrong := func(subnet string) string {
+		t.Helper()
+		_, err := h.Add(t.Context(), networks.NewNetwork{Name: "Old", Subnet: subnet})
+		return apierr.FieldsOf(err)["subnet"]
+	}
+	check.Equal(t, "with the first", wrong("10.50.1.0/24"),
+		"old01 has 10.50.1.0, which would be the network address. Give it another one first, or write a larger network.")
+	check.Equal(t, "with the last", wrong("10.50.3.0/24"),
+		"old02 has 10.50.3.255, which would be the broadcast address. Give it another one first, or write a larger network.")
+
+	row := h.add(networks.NewNetwork{Name: "Old", Subnet: "10.50.0.0/16"})
+	check.Equal(t, "in the midst of a larger one", h.inUse(row.ID),
+		[]string{"10.50.0.0 network", "10.50.1.0 machine old01", "10.50.3.255 machine old02", "10.50.255.255 broadcast"})
+	_, err := h.Change(t.Context(), row.ID, networks.Change{Subnet: new("10.50.0.0/22")})
+	check.Field(t, err, "subnet", "old02 has 10.50.3.255, which would be the broadcast address.")
+	_, err = h.Change(t.Context(), row.ID, networks.Change{Subnet: new("10.50.1.0/24")})
+	check.Field(t, err, "subnet", "This would leave old02 off the network.")
+
+	// What was given out is forgotten.
+	seed.Lease(t, h.db, row, "10.50.3.255", "9c:6b:00:1e:42:a7")
+	kept := seed.Lease(t, h.db, row, "10.50.3.254", "9c:6b:00:1e:42:b1")
+	check.OK(t, h.db.Where("name = ?", "old02").Delete(&models.Machine{}).Error)
+	check.Must[*models.Network](t)(h.Change(t.Context(), row.ID, networks.Change{Subnet: new("10.50.0.0/22")}))
+	check.Equal(t, "what was given out", h.leases(), []string{kept.Address.String()})
+}
+
+func TestANetworkIsAddedAsAWholeOrNotAtAll(t *testing.T) {
+	h := start(t)
+	seed.Machine(t, h.db, "web01", seed.On("eno1", "02:00:00:00:00:01", "10.20.0.21"))
+	testsupport.FaultsIn(t, h.db).Each(t, func() error {
+		_, err := h.Add(t.Context(), servers())
+		return err
+	})
+	check.Equal(t, "how many there are", len(check.Must[[]networks.Network](t)(h.All(t.Context()))), 1)
+}
+
 func TestANetworkIsNotMovedFromUnderItsMachines(t *testing.T) {
 	h := start(t)
 	row := h.add(servers())
@@ -264,19 +306,6 @@ func TestANetworkIsNotMovedFromUnderItsMachines(t *testing.T) {
 	larger := check.Must[*models.Network](t)(h.Change(t.Context(), row.ID, networks.Change{Subnet: new("10.20.0.0/16")}))
 	check.Equal(t, "its addresses", larger.Subnet.String(), "10.20.0.0/16")
 	check.Equal(t, "what was given out", len(h.leases()), 2)
-}
-
-func TestTheFirstAndTheLastAddressAreNoPlaceForAnybody(t *testing.T) {
-	h := start(t)
-	row := h.add(networks.NewNetwork{Name: "Lab", Subnet: "10.40.0.0/24"})
-	web := seed.Machine(t, h.db, "web01", seed.On("eno1", "02:00:00:00:00:01", "10.40.0.127"))
-	seed.Lease(t, h.db, row, "10.40.0.191", "9c:6b:00:1e:42:a7")
-
-	_, err := h.Change(t.Context(), row.ID, networks.Change{Subnet: new("10.40.0.0/25")})
-	check.Field(t, err, "subnet", "leave web01 off")
-	check.OK(t, h.db.Delete(web).Error)
-	check.Must[*models.Network](t)(h.Change(t.Context(), row.ID, networks.Change{Subnet: new("10.40.0.128/26")}))
-	check.Equal(t, "what was given out", h.leases(), []string{})
 }
 
 func TestManyLeasesAreForgottenAtOnce(t *testing.T) {
@@ -326,17 +355,17 @@ func TestWhoHasWhichAddress(t *testing.T) {
 	seed.Lease(t, h.db, row, "10.20.0.160", "9c:6b:00:1e:42:b1", func(l *models.Lease) { l.ExpiresAt = db.Now().Add(-time.Minute) })
 
 	check.Equal(t, "on one", h.inUse(row.ID), []string{
-		"10.20.0.1 gateway", "10.20.0.5 server", "10.20.0.21 machine web01",
-		"10.20.0.150 lease asks", "10.20.0.151 lease", "10.20.0.158 aside",
+		"10.20.0.0 network", "10.20.0.1 gateway", "10.20.0.5 server", "10.20.0.21 machine web01",
+		"10.20.0.150 lease asks", "10.20.0.151 lease", "10.20.0.158 aside", "10.20.0.255 broadcast",
 	})
-	check.Equal(t, "on the other, where the gateway is a machine", h.inUse(lab.ID), []string{"10.4.0.1 machine router"})
+	check.Equal(t, "on the other, where the gateway is a machine", h.inUse(lab.ID), []string{"10.4.0.0 network", "10.4.0.1 machine router", "10.4.0.255 broadcast"})
 
 	one := check.Must[*networks.Network](t)(h.One(t.Context(), row.ID)).Addresses
-	check.Equal(t, "the MAC of a machine", one[2].MAC, models.MAC("02:00:00:00:00:01"))
-	given := one[4]
+	check.Equal(t, "the MAC of a machine", one[3].MAC, models.MAC("02:00:00:00:00:01"))
+	given := one[5]
 	check.Equal(t, "what is known of a stranger",
 		[]any{given.LeaseID, given.MAC, given.Hostname, given.Until.Equal(stranger.ExpiresAt)}, []any{stranger.ID, stranger.MAC, "printer", true})
-	check.Equal(t, "and of what is set aside", []any{one[5].LeaseID, one[5].MAC, one[5].Until.Equal(aside.ExpiresAt)}, []any{aside.ID, models.MAC(""), true})
+	check.Equal(t, "and of what is set aside", []any{one[6].LeaseID, one[6].MAC, one[6].Until.Equal(aside.ExpiresAt)}, []any{aside.ID, models.MAC(""), true})
 
 	all := check.Must[[]networks.Network](t)(h.All(t.Context()))
 	check.Equal(t, "all of them, by their addresses", []string{all[0].Name, all[1].Name}, []string{"Lab", "Servers"})
@@ -470,12 +499,13 @@ func TestWhoeverGivesOutAddressesSeesWhatIsInUse(t *testing.T) {
 	check.Equal(t, "and where it would", networks.Misplaced(row.Subnet, netip.MustParseAddr("10.20.0.254")), "")
 
 	kinds := map[string]networks.Kind{}
-	for _, address := range []string{"10.20.0.1", "10.20.0.2", "10.20.0.3", "10.20.0.5", "10.30.0.2"} {
+	for _, address := range []string{"10.20.0.0", "10.20.0.1", "10.20.0.2", "10.20.0.3", "10.20.0.5", "10.20.0.255", "10.30.0.2"} {
 		at, _ := book.At(netip.MustParseAddr(address))
 		kinds[address] = at.Kind
 	}
 	check.Equal(t, "what each is in use for, on no network as well", kinds, map[string]networks.Kind{
-		"10.20.0.1": networks.Gateway, "10.20.0.2": networks.Machine, "10.20.0.3": "", "10.20.0.5": networks.Server, "10.30.0.2": networks.Machine,
+		"10.20.0.0": networks.Itself, "10.20.0.1": networks.Gateway, "10.20.0.2": networks.Machine, "10.20.0.3": "", "10.20.0.5": networks.Server,
+		"10.20.0.255": networks.Broadcast, "10.30.0.2": networks.Machine,
 	})
 	at, _ := book.At(netip.MustParseAddr("10.20.0.2"))
 	check.Equal(t, "whose it is", at.MachineID, web01.ID)

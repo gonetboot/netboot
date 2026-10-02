@@ -17,6 +17,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"gorm.io/gorm"
@@ -61,7 +62,7 @@ func check(tx *gorm.DB, was *models.Network, want NewNetwork) (*models.Network, 
 
 	if was != nil && row.Subnet.IsValid() && row.Subnet != was.Subnet {
 		left, err := machinesOf(tx, func(addr netip.Addr) bool {
-			return was.Subnet.Contains(addr) && !hasPlace(row.Subnet, addr)
+			return was.Subnet.Contains(addr) && !row.Subnet.Contains(addr)
 		})
 		if err != nil {
 			return nil, err
@@ -70,7 +71,33 @@ func check(tx *gorm.DB, was *models.Network, want NewNetwork) (*models.Network, 
 			wrong.Add("subnet", "This would leave %s off the network. The addresses of its machines have to stay on it.", names.Some(left))
 		}
 	}
+	if row.Subnet.IsValid() && (was == nil || row.Subnet != was.Subnet) {
+		if err := checkEnds(tx, wrong, row.Subnet); err != nil {
+			return nil, err
+		}
+	}
 	return row, wrong.Err()
+}
+
+// checkEnds refuses a network around a machine that has one of the two addresses of it that nobody
+// can have. As long as no network here holds an address, a machine can have any.
+func checkEnds(tx *gorm.DB, wrong apierr.Fields, subnet models.Subnet) error {
+	all, err := cards(tx)
+	if err != nil {
+		return err
+	}
+	first, last := ends(subnet)
+	for _, end := range []struct {
+		addr netip.Addr
+		is   string
+	}{{first, "network"}, {last, "broadcast"}} {
+		at := slices.IndexFunc(all, func(card Card) bool { return card.Address.Addr == end.addr })
+		if at >= 0 {
+			wrong.Add("subnet", "%s has %s, which would be the %s address. Give it another one first, or write a larger network.",
+				all[at].Machine, end.addr, end.is)
+		}
+	}
+	return nil
 }
 
 // read makes a network of what somebody wrote, and says what is wrong with each part of it.
@@ -150,13 +177,19 @@ func Misplaced(subnet models.Subnet, addr netip.Addr) string {
 	return fmt.Sprintf("On %s this can be an address from %s to %s.", subnet, first, last)
 }
 
-// hosts is the first and the last address of a network that can be somebody’s. The one before
-// them and the one after are those of the network itself.
-func hosts(subnet models.Subnet) (first, last netip.Addr) {
+// ends is the first and the last address of a network, which are nobody’s. The first stands for
+// the network itself, and what is sent to the last one goes to everybody on it.
+func ends(subnet models.Subnet) (first, last netip.Addr) {
 	whole := subnet.Addr().As4()
 	size := uint32(1) << (32 - subnet.Bits())
-	binary.BigEndian.PutUint32(whole[:], binary.BigEndian.Uint32(whole[:])+size-2)
-	return subnet.Addr().Next(), netip.AddrFrom4(whole)
+	binary.BigEndian.PutUint32(whole[:], binary.BigEndian.Uint32(whole[:])+size-1)
+	return subnet.Addr(), netip.AddrFrom4(whole)
+}
+
+// hosts is the first and the last address between them, which can be somebody’s.
+func hosts(subnet models.Subnet) (first, last netip.Addr) {
+	first, last = ends(subnet)
+	return first.Next(), last.Prev()
 }
 
 // hasPlace reports whether an address can be somebody’s on a network.

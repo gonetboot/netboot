@@ -29,6 +29,26 @@ describe("an address", () => {
     expect(addressTaken(WEB01.address, undefined, MACHINES)).toBe("");
   });
 
+  it("is nobody’s where the network needs it itself", () => {
+    const reserved = [
+      ["10.20.0.0", "network"],
+      ["10.20.0.1", "gateway"],
+      ["10.20.0.5", "server"],
+      ["10.20.0.255", "broadcast"],
+    ] as const;
+    const on = { ...SERVERS, addresses: reserved.map(([address, kind]) => ({ address, kind, machine_id: null })) };
+    expect([
+      ...reserved.map(([address]) => addressTaken(address, on, MACHINES)),
+      addressTaken("10.20.0.2", on, []),
+    ]).toEqual([
+      "This is the network address of Servers.",
+      "This is the gateway of Servers.",
+      "Netboot itself has this one.",
+      "This is the broadcast address of Servers.",
+      "",
+    ]);
+  });
+
   it("is most likely wanted where the others of its group have theirs", () => {
     const more = ["192.0.2.2", "192.0.2.3", "172.16.0.9"].map((address, i) =>
       machine(`ceph1${i}`, STORAGE, ROCKY, "installed", { address }),

@@ -190,14 +190,14 @@ func (o *others) readAddress(card *models.Interface, want Card, wrong apierr.Fie
 		}
 		return nil
 	}
-	if why := networks.Misplaced(on.Subnet, card.Address.Addr); why != "" {
-		wrong.Add("address", "%s", why)
-	}
 	if whose := o.whose(card.Address.Addr); whose != "" {
 		if next := o.book.Free(on, networks.Near{After: card.Address.Addr}, 1); len(next) > 0 {
 			whose += fmt.Sprintf(" The next free one is %s.", next[0])
 		}
 		wrong.Add("address", "%s", whose)
+	}
+	if why := networks.Misplaced(on.Subnet, card.Address.Addr); why != "" {
+		wrong.Add("address", "%s", why)
 	}
 	return on
 }
@@ -209,6 +209,10 @@ func (o *others) whose(addr netip.Addr) string {
 		return name + " has this one."
 	}
 	switch at, _ := o.book.At(addr); at.Kind {
+	case networks.Itself:
+		return "This is the network address of " + o.book.Holding(addr).Name + "."
+	case networks.Broadcast:
+		return "This is the broadcast address of " + o.book.Holding(addr).Name + "."
 	case networks.Gateway:
 		return "This is the gateway of " + o.book.Holding(addr).Name + "."
 	case networks.Server:

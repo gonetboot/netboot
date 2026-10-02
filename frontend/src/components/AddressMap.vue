@@ -8,6 +8,8 @@ export interface Mapped extends Pick<NetworkSettings, "name" | "subnet" | "range
 }
 
 const LOOKS: Record<AddressKind, { look: string; words: string }> = {
+  network: { look: "own", words: "Network address" },
+  broadcast: { look: "own", words: "Broadcast address" },
   gateway: { look: "own", words: "Gateway" },
   server: { look: "own", words: "This server" },
   machine: { look: "machine", words: "A machine" },
@@ -21,7 +23,18 @@ const IN_A_ROW = 32;
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
-import { addressOf, between, blockOf, fromTo, holds, lastOf, numberOf, split, type Block } from "@/utils/addresses";
+import {
+  addressOf,
+  between,
+  blockOf,
+  fromTo,
+  holds,
+  isReserved,
+  lastOf,
+  numberOf,
+  split,
+  type Block,
+} from "@/utils/addresses";
 
 // The addresses of a network, a square each, so that what is taken and what is free is seen at once, and a key to it. More
 // than 256 are drawn in blocks, bluer the more of one is in use, and one that is pressed is drawn in place of them all.
@@ -83,10 +96,9 @@ function lookOf({ first, size, held }: Square): string {
 // Few of many have to be seen too, so a block is never quite as pale as one with none.
 const shade = ({ size, held }: Square): number => Math.round(25 + 75 * Math.sqrt(held.length / size));
 
-function tell({ first, size, held }: Square): string {
+function tell({ size, held }: Square): string {
   if (size > 1) return `${held.length || "None"} of ${size.toLocaleString("en-US")} in use`;
-  if (held[0]) return held[0].machine?.name ?? LOOKS[held[0].kind].words;
-  return first === network.value.first || first === lastOf(network.value) ? "Nobody can have it" : "Free";
+  return held[0] ? (held[0].machine?.name ?? LOOKS[held[0].kind].words) : "Free";
 }
 
 const opens = (square: Square): boolean => !props.still && (square.size > 1 || !!square.held[0]?.machine_id);
@@ -128,10 +140,10 @@ const counts = computed(() => {
     const free = range.size - others.filter((one) => holds(range, one.n)).length;
     all.push({ look: "free", n: free, words: "free to give out" });
   }
-  const [aside, gateway, server] = [having("aside").length, having("gateway").length, having("server").length];
+  const aside = having("aside").length;
   if (aside) all.push({ look: "aside", n: aside, words: "set aside" });
-  const own = [gateway && "gateway", server && "this server"].filter(Boolean).join(" and ");
-  if (own) all.push({ look: "own", n: gateway + server, words: own });
+  const reserved = others.filter(isReserved).length;
+  if (reserved) all.push({ look: "own", n: reserved, words: "reserved" });
   return all;
 });
 const label = computed(() => {

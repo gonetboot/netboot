@@ -87,6 +87,8 @@ export interface MachineEvent extends Happened {
 
 // What an address is in use for.
 export type AddressKind =
+  | "network" // the first of a network, which stands for the whole of it
+  | "broadcast" // the last, which is everybody on it
   | "gateway"
   | "server" // this one
   | "machine" // it is set to have it

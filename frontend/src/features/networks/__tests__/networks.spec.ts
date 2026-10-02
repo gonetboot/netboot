@@ -55,6 +55,7 @@ const SERVERS = inFull(
     range_from: "10.20.0.150",
     range_to: "10.20.0.199",
   }),
+  holder("10.20.0.0", "network"),
   holder("10.20.0.1", "gateway"),
   holder("10.20.0.5", "server"),
   ...[1, 2, 3, 4, 5, 6].map((id) => machineAt(`10.20.0.2${id}`, id, `web0${id}`)),
@@ -66,12 +67,21 @@ const SERVERS = inFull(
   holder("10.20.0.151", "lease", { mac: "9c:6b:00:1e:42:a7", until: at(23, 15, 30) }),
   holder("10.20.0.152", "lease", { mac: "9c:6b:00:1e:42:b1", hostname: "laptop", until: at(24, 9, 0) }),
   holder("10.20.0.158", "aside", { lease_id: 12, until: at(24, 11, 58) }),
+  holder("10.20.0.255", "broadcast"),
 );
+const FREED = { ...SERVERS, addresses: SERVERS.addresses.filter(({ kind }) => kind !== "aside") };
 const STORAGE = inFull(
   settings(2, "Storage", "10.20.8.0/24", { mtu: 9000, gateway: "" }),
+  holder("10.20.8.0", "network"),
   machineAt("10.20.8.11", 11, "ceph01"),
+  holder("10.20.8.255", "broadcast"),
 );
-const LAB = inFull(settings(3, "Lab", "10.40.0.0/24", { comment: "Not used yet" }), holder("10.40.0.1", "gateway"));
+const LAB = inFull(
+  settings(3, "Lab", "10.40.0.0/24", { comment: "Not used yet" }),
+  holder("10.40.0.0", "network"),
+  holder("10.40.0.1", "gateway"),
+  holder("10.40.0.255", "broadcast"),
+);
 
 const list = (...networks: NetworkInFull[]): object => ({ items: networks.map(inShort) });
 
@@ -108,8 +118,8 @@ describe("the networks", () => {
       "Addresses10.40.0.0/24Gateway10.40.0.1Gives outNone from here",
     ]);
     expect(texts(page, "main .nb-map-key")).toEqual([
-      "6 machines3 given out by DHCP46 free to give out1 set aside2 gateway and this server",
-      "1 machine",
+      "6 machines3 given out by DHCP46 free to give out1 set aside4 reserved",
+      "1 machine2 reserved",
       "Nobody is on it yet.",
     ]);
     await page.app.get("main .card a").trigger("click");
@@ -161,17 +171,23 @@ describe("another network", () => {
     expect(looks(page)).toEqual(["A new network", "Its addresses are drawn here as you write them."]);
     await page.fill("Name", "Office ");
     await page.fill("Addresses", "10.30.0.0/24");
-    expect(looks(page)).toEqual(["Office", "254 addresses."]);
+    expect(looks(page)).toEqual(["Office", "254 addresses for machines. 10.30.0.0 and 10.30.0.255 are reserved."]);
     await page.fill("Gateway", "10.30.0.1");
+    const said253 = "10.30.0.0, 10.30.0.1 and 10.30.0.255 are reserved.";
+    expect(looks(page)).toEqual(["Office", `253 addresses for machines. ${said253}`]);
     await page.fill("Name servers", "10.20.0.53,10.20.0.54, ");
     const spots = (): string[] => page.app.findAll(".nb-look .nb-spot").map((spot) => spot.classes().at(-1)!);
-    expect(spots().flatMap((look, i) => (look === "nb-spot" ? [] : [[i, look]]))).toEqual([[1, "nb-spot-own"]]);
+    expect(spots().flatMap((look, i) => (look === "nb-spot" ? [] : [[i, look]]))).toEqual([
+      [0, "nb-spot-own"],
+      [1, "nb-spot-own"],
+      [255, "nb-spot-own"],
+    ]);
     await giveOut(page);
     expect([page.field("From").value, page.field("To").value]).toEqual(["10.30.0.100", "10.30.0.199"]);
-    expect(looks(page)).toEqual(["Office", "254 addresses, 100 of them to give out."]);
+    expect(looks(page)).toEqual(["Office", `253 addresses for machines, 100 of them to give out. ${said253}`]);
     expect(spots().filter((look) => look === "nb-spot-free")).toHaveLength(100);
     await page.fill("To", "10.30.0.109");
-    expect(looks(page)).toEqual(["Office", "254 addresses, 10 of them to give out."]);
+    expect(looks(page)).toEqual(["Office", `253 addresses for machines, 10 of them to give out. ${said253}`]);
 
     page.server.answers["GET /networks"] = list(SERVERS, STORAGE, LAB, inFull(settings(4, "Office", "10.30.0.0/24")));
     await page.app.get("dialog form").trigger("submit");
@@ -204,7 +220,10 @@ describe("another network", () => {
     await page.fill("To", "10.30.3.40");
     await page.fill("Addresses", "10.30.0.0/23");
     expect(range()).toEqual(["10.30.1.144", "10.30.3.40"]);
-    expect(looks(page), "it reaches out of the network").toEqual(["A new network", "510 addresses."]);
+    expect(looks(page), "it reaches out of the network").toEqual([
+      "A new network",
+      "510 addresses for machines. 10.30.0.0 and 10.30.1.255 are reserved.",
+    ]);
     await giveOut(page);
     expect(page.app.text()).not.toContain("From");
     await giveOut(page);
@@ -249,12 +268,13 @@ describe("one network", () => {
     );
     expect(texts(page, ".nb-tile-head")).toEqual([
       "Its addresses10.20.0.0 to 10.20.0.255",
-      "Who has which12 in use",
+      "Who has which14 in use",
       "About it",
       "What machines are told",
       "Giving out addresses",
     ]);
     const first = [
+      "10.20.0.0 Network address",
       "10.20.0.1 Gateway",
       "10.20.0.5 This server",
       "10.20.0.21 web01, 52:54:00:4a:10:01",
@@ -271,23 +291,24 @@ describe("one network", () => {
       expect.stringMatching(
         /^10\.20\.0\.158 Set aside: something else answered to it Until tomorrow, 11:58( AM)? Free it: 10\.20\.0\.158$/,
       ),
+      "10.20.0.255 Broadcast address",
     ];
     expect(rows(page)).toEqual([...first, ...last]);
     expect(texts(page, ".nb-row-under"), "on a phone only what is said there has a line of its own").toHaveLength(3);
-    await page.press("Show all 12");
-    expect(rows(page)).toHaveLength(12);
-    expect(rows(page)[8], "it took one that is given out").toMatch(/^10\.20\.0\.150 web07, .* Lease ends tomorrow/);
+    await page.press("Show all 14");
+    expect(rows(page)).toHaveLength(14);
+    expect(rows(page)[9], "it took one that is given out").toMatch(/^10\.20\.0\.150 web07, .* Lease ends tomorrow/);
     await page.press("Show fewer");
-    expect(rows(page)).toHaveLength(8);
-    await page.app.findAll("main .nb-row")[2]!.trigger("click");
+    expect(rows(page)).toHaveLength(10);
+    await page.app.findAll("main .nb-row")[3]!.trigger("click");
     await settled();
     expect(page.at()).toBe("/machines/1");
   });
 
   it("says it of all of them where they are few", async () => {
-    const eight = { ...SERVERS, addresses: SERVERS.addresses.slice(0, 8) };
-    const page = await open("/networks/1", { "GET /networks/1": eight });
-    expect(rows(page)).toHaveLength(8);
+    const ten = { ...SERVERS, addresses: SERVERS.addresses.slice(0, 10) };
+    const page = await open("/networks/1", { "GET /networks/1": ten });
+    expect(rows(page)).toHaveLength(10);
     expect(page.app.text()).not.toContain("Show all");
   });
 
@@ -309,16 +330,15 @@ describe("one network", () => {
 
   it("says how somebody gets an address on it while nobody has one", async () => {
     const page = await open("/networks/3");
-    const words = (): string => plain(page.app.findAll("main .grid .card")[0]!.text());
-    expect(words()).toBe(
-      "Who has which Nobody has an address here. Give one to a machine on its own page, or switch on giving them out.",
-    );
+    expect(rows(page)).toEqual(["10.40.0.0 Network address", "10.40.0.1 Gateway", "10.40.0.255 Broadcast address"]);
+    const words = (): string => plain(page.app.get("main .grid .card .form-text").text());
+    expect(words()).toBe("The rest is free. Give one to a machine on its own page, or switch on giving them out.");
     expect(page.app.get<HTMLInputElement>("[role=switch]").element.checked).toBe(false);
     page.server.answers["GET /networks/3"] = { ...LAB, range_from: "10.40.0.100", range_to: "10.40.0.199" };
     await page.router.push("/networks");
     await page.router.push("/networks/3");
     await settled();
-    expect(words()).toBe("Who has which Nobody has an address here. Give one to a machine on its own page.");
+    expect(words()).toBe("The rest is free. Give one to a machine on its own page.");
   });
 
   it("is only looked at by whoever may not change it", async () => {
@@ -327,10 +347,10 @@ describe("one network", () => {
     expect(texts(page, ".nb-facts")).toEqual([
       "Addresses10.20.0.0/24Gateway10.20.0.1Name servers10.20.0.53, 10.20.0.54Domainexample.netGives out10.20.0.150 to .199",
     ]);
-    expect(texts(page, "main button").filter(Boolean)).toEqual(["Next free address", "Show all 12"]);
+    expect(texts(page, "main button").filter(Boolean)).toEqual(["Next free address", "Show all 14"]);
     await page.router.push("/networks/3");
     await settled();
-    expect(plain(page.app.findAll("main .grid .card")[0]!.text())).toBe("Who has which Nobody has an address here.");
+    expect(plain(page.app.get("main .grid .card .form-text").text())).toBe("The rest is free.");
   });
 
   it("is not there, or not any more", async () => {
@@ -464,7 +484,7 @@ describe("the next free address", () => {
 describe("an address that was set aside", () => {
   it("is freed", async () => {
     const page = await open("/networks/1", { "DELETE /networks/1/leases/12": undefined });
-    page.server.answers["GET /networks/1"] = { ...SERVERS, addresses: SERVERS.addresses.slice(0, -1) };
+    page.server.answers["GET /networks/1"] = FREED;
     await page.press("Free it: 10.20.0.158");
     expect(page.server.asked).toHaveBeenCalledWith("DELETE /networks/1/leases/12");
     expect(said()).toEqual([["10.20.0.158 can be given out again.", ""]]);
@@ -476,7 +496,7 @@ describe("an address that was set aside", () => {
     const page = await open("/networks/1", {
       "DELETE /networks/1/leases/12": refuse(404, "This address is not set aside any more."),
     });
-    page.server.answers["GET /networks/1"] = { ...SERVERS, addresses: SERVERS.addresses.slice(0, -1) };
+    page.server.answers["GET /networks/1"] = FREED;
     await page.press("Free it: 10.20.0.158");
     expect(said()).toEqual([["It is not freed.", "This address is not set aside any more."]]);
     expect(texts(page, "main .nb-row .btn")).toEqual([]);

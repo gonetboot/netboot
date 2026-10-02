@@ -78,6 +78,11 @@ func (b *Book) write(leases []models.Lease, own []netip.Addr) {
 	for _, card := range b.Cards {
 		whose[card.MAC] = card.MachineID
 	}
+	for _, network := range b.networks {
+		first, last := ends(network.Subnet)
+		b.used[first] = Address{Address: first, Kind: Itself}
+		b.used[last] = Address{Address: last, Kind: Broadcast}
+	}
 	for _, lease := range leases {
 		address := Address{Address: lease.Address.Addr, Kind: Aside, LeaseID: lease.ID, Until: &lease.ExpiresAt}
 		if lease.State != models.LeaseAside {
