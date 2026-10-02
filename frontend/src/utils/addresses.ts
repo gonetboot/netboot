@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Addresses. Those of IPv4 as numbers, so that a network can be counted through.
+import type { Address, AddressKind } from "@/api/types";
 
 // Block is addresses that follow on one another: a network, or a part of one.
 export interface Block {
@@ -53,6 +54,10 @@ export function listensAt(place: string): { port: string; only: string } {
 
 const MOST_SQUARES = 256;
 const SMALLEST_BLOCK = 16;
+
+// isReserved reports whether an address of a network is one that no machine can have.
+export const isReserved = ({ kind }: Pick<Address, "kind">): boolean => RESERVED.includes(kind);
+const RESERVED: AddressKind[] = ["network", "broadcast", "gateway", "server"];
 
 // split is a block as the squares of a map, never more than 256. Each is an address, or a block of them where there are more.
 export function split(block: Block): Block[] {

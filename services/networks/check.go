@@ -150,13 +150,19 @@ func Misplaced(subnet models.Subnet, addr netip.Addr) string {
 	return fmt.Sprintf("On %s this can be an address from %s to %s.", subnet, first, last)
 }
 
-// hosts is the first and the last address of a network that can be somebody’s. The one before
-// them and the one after are those of the network itself.
-func hosts(subnet models.Subnet) (first, last netip.Addr) {
+// ends is the first and the last address of a network, which are nobody’s. The first stands for
+// the network itself, and what is sent to the last one goes to everybody on it.
+func ends(subnet models.Subnet) (first, last netip.Addr) {
 	whole := subnet.Addr().As4()
 	size := uint32(1) << (32 - subnet.Bits())
-	binary.BigEndian.PutUint32(whole[:], binary.BigEndian.Uint32(whole[:])+size-2)
-	return subnet.Addr().Next(), netip.AddrFrom4(whole)
+	binary.BigEndian.PutUint32(whole[:], binary.BigEndian.Uint32(whole[:])+size-1)
+	return subnet.Addr(), netip.AddrFrom4(whole)
+}
+
+// hosts is the first and the last address between them, which can be somebody’s.
+func hosts(subnet models.Subnet) (first, last netip.Addr) {
+	first, last = ends(subnet)
+	return first.Next(), last.Prev()
 }
 
 // hasPlace reports whether an address can be somebody’s on a network.

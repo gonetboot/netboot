@@ -236,6 +236,12 @@ POST /api/v1/networks
 
 The range is what is given out by DHCP, where Netboot does that.
 
+The first and the last address of a network and its gateway are reserved. No machine can have one of
+them, and they are neither free nor given out. Among the `addresses` of a network they are of the
+`kind` `network`, `broadcast` and `gateway`. The other kinds are `server`, which is Netboot itself,
+`machine`, `lease`, and `aside` for what is given to nobody for a while because something else
+answered to it.
+
 ## Boot entries
 
 | | At least | |

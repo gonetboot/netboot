@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+import type { Address, AddressKind } from "@/api/types";
 import AddressMap, { type Mapped } from "@/components/AddressMap.vue";
 import BaseField from "@/components/BaseField.vue";
 import MakeWindow from "@/components/MakeWindow.vue";
@@ -10,8 +11,8 @@ import { addNetwork } from "@/features/networks/api";
 import RangeFields from "@/features/networks/components/RangeFields.vue";
 import { requestOf, type NetworkDraft } from "@/features/networks/draft";
 import { useToastsStore } from "@/stores/toasts";
-import { between, blockOf, holds, lastOf } from "@/utils/addresses";
-import { count } from "@/utils/words";
+import { addressOf, between, blockOf, holds, lastOf, numberOf } from "@/utils/addresses";
+import { count, listed } from "@/utils/words";
 
 const emit = defineEmits<{ close: []; added: [] }>();
 
@@ -29,23 +30,26 @@ const { run, busy, error, fields } = useAction(async () => {
 
 // ---- what it will be, as far as it is written
 
+const network = computed(() => blockOf(draft.value.subnet));
+const reserved = computed((): Address[] => {
+  if (!network.value) return [];
+  const [first, last, gateway] = [network.value.first, lastOf(network.value), numberOf(draft.value.gateway)];
+  const all: [number, AddressKind][] = [[first, "network"]];
+  if (gateway > first && gateway < last) all.push([gateway, "gateway"]);
+  all.push([last, "broadcast"]);
+  return all.map(([n, kind]) => ({ address: addressOf(n), kind, machine_id: null }));
+});
 const mapped = computed((): Mapped => {
-  const { name, subnet, gateway, range } = draft.value;
-  return {
-    name,
-    subnet,
-    range_from: range?.from ?? "",
-    range_to: range?.to ?? "",
-    addresses: [{ address: gateway, kind: "gateway", machine_id: null }],
-  };
+  const { name, subnet, range } = draft.value;
+  return { name, subnet, range_from: range?.from ?? "", range_to: range?.to ?? "", addresses: reserved.value };
 });
 const says = computed(() => {
-  const network = blockOf(draft.value.subnet);
-  if (!network) return "Its addresses are drawn here as you write them.";
+  if (!network.value) return "Its addresses are drawn here as you write them.";
   const range = between(mapped.value.range_from, mapped.value.range_to);
-  const inIt = range && holds(network, range.first) && holds(network, lastOf(range));
-  const all = count(network.size - 2, "address", "addresses"); // the first and the last are nobody's
-  return inIt ? `${all}, ${range.size.toLocaleString("en-US")} of them to give out.` : `${all}.`;
+  const inIt = range && holds(network.value, range.first) && holds(network.value, lastOf(range));
+  const given = inIt ? `, ${range.size.toLocaleString("en-US")} of them to give out` : "";
+  const left = count(network.value.size - reserved.value.length, "address", "addresses");
+  return `${left} for machines${given}. ${listed(reserved.value.map(({ address }) => address))} are reserved.`;
 });
 </script>
 

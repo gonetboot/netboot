@@ -19,6 +19,7 @@ const SERVERS: Mapped = {
   range_from: "10.20.0.150",
   range_to: "10.20.0.199",
   addresses: [
+    has("10.20.0.0", "network"),
     has("10.20.0.1", "gateway"),
     has("10.20.0.5", "server"),
     has("10.20.0.21", "machine", 1, "web01"),
@@ -27,6 +28,7 @@ const SERVERS: Mapped = {
     has("10.20.0.151", "lease"),
     has("10.20.0.152", "lease", 3, "web03"),
     has("10.20.0.158", "aside"),
+    has("10.20.0.255", "broadcast"),
   ],
 };
 const CAMPUS: Mapped = {
@@ -35,9 +37,11 @@ const CAMPUS: Mapped = {
   range_from: "10.60.128.0",
   range_to: "10.60.129.255",
   addresses: [
+    has("10.60.0.0", "network"),
     has("10.60.0.1", "gateway"),
     ...Array.from({ length: 64 }, (_, i) => has(`10.60.1.${i}`, "machine", i, `desk${i}`)),
     has("10.60.128.7", "lease"),
+    has("10.60.255.255", "broadcast"),
   ],
 };
 
@@ -70,6 +74,7 @@ describe("the map of a network", () => {
     const map = draw(SERVERS);
     expect(spots(map)).toHaveLength(256);
     const {
+      0: network,
       1: gateway,
       5: server,
       21: one,
@@ -78,11 +83,11 @@ describe("the map of a network", () => {
       151: lease,
       152: ours,
       158: aside,
+      255: broadcast,
       ...rest
     } = looks(map);
-    expect([gateway, server, one, two, again, lease, ours, aside]).toEqual(
-      ["own", "own", "machine", "machine", "machine", "lease", "lease", "aside"], // prettier-ignore
-    );
+    expect([network, gateway, server, broadcast]).toEqual(["own", "own", "own", "own"]);
+    expect([one, two, again, lease, ours, aside]).toEqual(["machine", "machine", "machine", "lease", "lease", "aside"]);
     expect(Object.keys(rest).map(Number)).toEqual(
       Array.from({ length: 50 }, (_, i) => 150 + i).filter((n) => ![151, 152, 158].includes(n)),
     );
@@ -92,7 +97,7 @@ describe("the map of a network", () => {
       "2 given out by DHCP",
       "47 free to give out",
       "1 set aside",
-      "2 gateway and this server",
+      "4 reserved",
     ]);
     expect(label(map)).toBe("The addresses of Servers: 2 machines, 2 given out by DHCP");
     expect(map.findAll("button, a, [tabindex='0']"), "nothing of it is in the way of the keyboard").toHaveLength(0);
@@ -106,7 +111,7 @@ describe("the map of a network", () => {
     expect(key(draw({ ...SERVERS, ...none, addresses: few }))).toEqual([
       "1 machine",
       "1 given out by DHCP", // from before that was switched off
-      "1 this server",
+      "1 reserved",
     ]);
   });
 
@@ -118,8 +123,8 @@ describe("the map of a network", () => {
     expect(await pointAt(map, 151)).toBe("|Given out by DHCP|10.20.0.151|");
     expect(await pointAt(map, 158)).toBe("|Set aside|10.20.0.158|");
     expect(await pointAt(map, 100)).toBe("|Free|10.20.0.100|");
-    expect(await pointAt(map, 0)).toBe("|Nobody can have it|10.20.0.0|");
-    expect(await pointAt(map, 255)).toBe("|Nobody can have it|10.20.0.255|");
+    expect(await pointAt(map, 0)).toBe("|Network address|10.20.0.0|");
+    expect(await pointAt(map, 255)).toBe("|Broadcast address|10.20.0.255|");
     await map.get(".nb-map").trigger("mouseleave");
     expect(map.find(".nb-tell").exists()).toBe(false);
     const listed = draw({ ...SERVERS, addresses: [{ address: "10.20.0.21", kind: "machine", machine_id: 1 }] });
@@ -142,7 +147,7 @@ describe("the map of a network", () => {
 
   it("leads to a machine by its square, and to nothing by another", async () => {
     const map = draw(SERVERS);
-    for (const i of [0, 1, 5, 21, 100, 151, 152, 158]) await spots(map)[i]!.trigger("click");
+    for (const i of [0, 1, 5, 21, 100, 151, 152, 158, 255]) await spots(map)[i]!.trigger("click");
     expect(map.emitted("machine")).toEqual([[1], [3]]);
   });
 
@@ -185,8 +190,8 @@ describe("the map of a large network", () => {
   it("has a square for so many addresses, bluer the more of them are in use", async () => {
     const map = draw(CAMPUS, { size: "lg" });
     expect(spots(map)).toHaveLength(256);
-    expect(looks(map)).toEqual({ 0: "some", 1: "some", 128: "some", 129: "free" });
-    expect([0, 1].map((i) => spots(map)[i]!.element.style.getPropertyValue("--nb-part"))).toEqual(["30", "63"]);
+    expect(looks(map)).toEqual({ 0: "some", 1: "some", 128: "some", 129: "free", 255: "some" });
+    expect([0, 1].map((i) => spots(map)[i]!.element.style.getPropertyValue("--nb-part"))).toEqual(["32", "63"]);
     expect(await pointAt(map, 1)).toBe("|64 of 256 in use|10.60.1.0 to 10.60.1.255|");
     expect(await pointAt(map, 2)).toBe("|None of 256 in use|10.60.2.0 to 10.60.2.255|");
     expect(key(map)).toEqual([
@@ -194,7 +199,7 @@ describe("the map of a large network", () => {
       "64 machines",
       "1 given out by DHCP",
       "511 free to give out",
-      "1 gateway",
+      "3 reserved",
     ]);
   });
 
@@ -203,20 +208,20 @@ describe("the map of a large network", () => {
     await spots(map)[1]!.trigger("click");
     expect(opened(map)).toBe("Back 10.60.1.0 to 10.60.1.255");
     expect(Object.keys(looks(map))).toHaveLength(64);
-    expect(await pointAt(map, 0), "only the first of all of them is nobody’s").toBe("|desk0|10.60.1.0|");
+    expect(await pointAt(map, 0), "only the first of all of them is reserved").toBe("|desk0|10.60.1.0|");
     expect(await pointAt(map, 255)).toBe("|Free|10.60.1.255|");
     await spots(map)[3]!.trigger("click");
     expect(map.emitted("machine")).toEqual([[3]]);
     map.get("button").element.focus();
     await map.get("button").trigger("click");
-    expect([map.find(".nb-map-open").exists(), Object.keys(looks(map)).length]).toEqual([false, 4]);
+    expect([map.find(".nb-map-open").exists(), Object.keys(looks(map)).length]).toEqual([false, 5]);
     expect(document.activeElement, "the button is gone that had the keyboard").toBe(map.get("[role=img]").element);
   });
 
   it("goes down square by square, and closes them when it is another network", async () => {
     const map = draw({ ...CAMPUS, subnet: "10.0.0.0/8" });
     await spots(map)[60]!.trigger("click");
-    expect(looks(map)).toEqual({ 0: "some", 1: "some", 128: "some", 129: "free" });
+    expect(looks(map)).toEqual({ 0: "some", 1: "some", 128: "some", 129: "free", 255: "some" });
     await spots(map)[1]!.trigger("click");
     expect(opened(map)).toBe("Back 10.60.1.0 to 10.60.1.255");
     await map.get("button").trigger("click");
@@ -245,7 +250,7 @@ describe("the map of the network that a machine is on", () => {
 
   it("has it at the square that the machine is in where there are many", () => {
     const map = draw(CAMPUS, { me: { id: 5, name: "desk5" } });
-    expect(looks(map)).toEqual({ 0: "some", 1: "some me", 128: "some", 129: "free" });
+    expect(looks(map)).toEqual({ 0: "some", 1: "some me", 128: "some", 129: "free", 255: "some" });
     expect(ring(map)).toContain("nb-spot-machine");
     expect(key(map)).toEqual([
       "256 addresses a square, bluer the more of them are in use",
@@ -256,7 +261,7 @@ describe("the map of the network that a machine is on", () => {
   });
 
   it("only names it where it has no address there yet", () => {
-    const map = draw({ ...SERVERS, addresses: SERVERS.addresses.slice(0, 5) }, { me: { id: 9, name: "web09" } });
+    const map = draw({ ...SERVERS, addresses: SERVERS.addresses.slice(0, 6) }, { me: { id: 9, name: "web09" } });
     expect(map.find(".nb-spot-me").exists()).toBe(false);
     expect(key(map), "who else is there matters more than what could be given out").toEqual([
       "web09",

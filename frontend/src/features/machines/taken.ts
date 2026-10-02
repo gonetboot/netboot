@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Network } from "@/api/types";
+import type { AddressKind, Network } from "@/api/types";
 import type { Fleet, Listed } from "@/features/machines/api";
 import { macOf } from "@/features/machines/macs";
 import { blockOf, holds, numberOf } from "@/utils/addresses";
@@ -23,10 +23,17 @@ export function macTaken(written: string, machines: Listed[], me?: number): stri
   return whose ? `${whose.name} has this one.` : "";
 }
 
+const RESERVED: Partial<Record<AddressKind, string>> = {
+  network: "network address",
+  broadcast: "broadcast address",
+  gateway: "gateway",
+};
+
 export function addressTaken(written: string, on: Network | undefined, machines: Listed[], me?: number): string {
   const address = written.trim();
   const is = on?.addresses.find((one) => one.address === address);
-  if (is?.kind === "gateway") return `This is the gateway of ${on!.name}.`;
+  const reserved = is && RESERVED[is.kind];
+  if (reserved) return `This is the ${reserved} of ${on!.name}.`;
   if (is?.kind === "server") return "Netboot itself has this one.";
   // One that was only given out for a while is nobody's to keep.
   if (is?.kind !== "machine" || is.machine_id === me) return "";

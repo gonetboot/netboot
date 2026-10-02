@@ -267,7 +267,7 @@ func TestWhatIsWrongWithAMachineIsSaidAllAtOnce(t *testing.T) {
 
 		"interfaces.3.address": "has to be said", "interfaces.3.ipv6_address": "2001:db8::21",
 		"interfaces.4.address": "Add the network first.",
-		"interfaces.5.address": "from 10.20.0.1 to 10.20.0.254", "interfaces.5.gateway": "from 10.20.0.1 to 10.20.0.254",
+		"interfaces.5.address": "This is the broadcast address of Servers.", "interfaces.5.gateway": "from 10.20.0.1 to 10.20.0.254",
 	} {
 		if !strings.Contains(wrong[field], why) {
 			t.Errorf("%s should say %q, and says %q", field, why, wrong[field])
@@ -323,6 +323,7 @@ func TestNoTwoMachinesHaveTheSame(t *testing.T) {
 		{strings.Repeat("a.", 127) + "b", change{}, texts{"name": "No hostname can be made of this. It takes letters from a to z or digits, or a hostname of its own."}},
 		{"web03", change{Cards: one(card{MAC: "5254.004A.100B"})}, texts{"interfaces.0.mac": "Web Server 01 has this one."}},
 		{"web03", change{Cards: one(card{Address: "10.20.0.21"})}, texts{"interfaces.0.address": "Web Server 01 has this one. The next free one is 10.20.0.23."}},
+		{"web03", change{Cards: one(card{Address: "10.20.0.0"})}, texts{"interfaces.0.address": "This is the network address of Servers. The next free one is 10.20.0.2."}},
 		{"web03", change{Cards: one(card{Address: "10.20.0.1"})}, texts{"interfaces.0.address": "This is the gateway of Servers. The next free one is 10.20.0.2."}},
 		{"web03", change{Cards: one(card{Address: "10.20.0.5"})}, texts{"interfaces.0.address": "Netboot itself has this one. The next free one is 10.20.0.6."}},
 		{"web03", change{Cards: one(card{Address: "10.30.0.2"})}, texts{"interfaces.0.address": "router has this one."}},

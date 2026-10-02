@@ -32,11 +32,13 @@ type Kind string
 
 // The kinds.
 const (
-	Gateway Kind = "gateway"
-	Server  Kind = "server" // this one
-	Machine Kind = "machine"
-	Lease   Kind = "lease" // given out, to whoever asked for one
-	Aside   Kind = "aside" // given to nobody for a while, because something else answered to it
+	Itself    Kind = "network"   // the first of a network, which stands for the whole of it
+	Broadcast Kind = "broadcast" // the last, which is everybody on it
+	Gateway   Kind = "gateway"
+	Server    Kind = "server" // this one
+	Machine   Kind = "machine"
+	Lease     Kind = "lease" // given out, to whoever asked for one
+	Aside     Kind = "aside" // given to nobody for a while, because something else answered to it
 )
 
 // Address is one that is in use.

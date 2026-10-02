@@ -19,12 +19,13 @@ test("a network is added, looked at, changed and deleted", async ({ page }) => {
   await window.getByLabel("Gateway").fill("10.31.0.1");
   await window.getByLabel("Name servers").fill("10.20.0.53, 10.20.0.54");
   await window.getByRole("switch").check();
-  await expect(window.getByText("254 addresses, 100 of them to give out.")).toBeVisible();
+  await expect(window.getByText("254 addresses for machines, 100 of them to give out.")).toBeVisible();
   await window.getByLabel("Gateway").press("Enter");
   await expect(window.getByLabel("Gateway")).toHaveAccessibleDescription(
     "On 10.30.0.0/24 this can be an address from 10.30.0.1 to 10.30.0.254.",
   );
   await window.getByLabel("Gateway").fill("10.30.0.1");
+  await expect(window.getByText("10.30.0.0, 10.30.0.1 and 10.30.0.255 are reserved.")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Office is added.")).toBeVisible();
   await expect(window).toBeHidden();
@@ -36,8 +37,15 @@ test("a network is added, looked at, changed and deleted", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Office");
   await expect(page).toHaveURL(/\/networks\/\d+$/);
   await expect(key).toContainText("100 free to give out");
-  await page.locator(".nb-map .nb-spot").nth(1).hover();
-  await expect(page.getByText("Gateway10.30.0.1")).toBeVisible();
+  await expect(key).toContainText("3 reserved");
+  for (const [i, words] of [
+    [0, "Network address10.30.0.0"],
+    [1, "Gateway10.30.0.1"],
+    [255, "Broadcast address10.30.0.255"],
+  ] as const) {
+    await page.locator(".nb-map .nb-spot").nth(i).hover();
+    await expect(page.getByText(words)).toBeVisible();
+  }
 
   await page.getByLabel("To", { exact: true }).fill("10.30.0.219");
   await page.getByLabel("MTU").fill("nine thousand");
