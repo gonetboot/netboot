@@ -14,6 +14,13 @@ export { expect };
 // For the tests that begin before anybody is signed in.
 export const NOBODY = { cookies: [], origins: [] };
 
+// make adds what a test needs to begin with, and gives its number.
+export async function make(request: APIRequestContext, what: string, data: object): Promise<number> {
+  const made = await request.post(`/api/v1/${what}`, { data });
+  expect(made.status(), await made.text()).toBe(201);
+  return ((await made.json()) as { id: number }).id;
+}
+
 type Place = Parameters<PlaywrightWorkerArgs["playwright"]["request"]["newContext"]>[0];
 
 interface People {

@@ -158,6 +158,11 @@ dialog:focus-visible {
     font-size: px(16); // a phone zooms in on a field with smaller letters, and does not zoom out again
   }
 }
+// What is longer than its field ends in dots, until somebody writes in it.
+input.form-control,
+.form-select {
+  text-overflow: ellipsis;
+}
 // Lines beneath each other are read as a text is.
 textarea.form-control:not([rows="1"]) {
   line-height: 1.6;

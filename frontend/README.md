@@ -93,10 +93,13 @@ for in one place.
 | `_workbench.scss` | Where answer files are written: the editor, and what helps beside it |
 | `_overview.scss` | The board of the overview, and its bars. How wide each tile is there comes from `features/overview/layout.ts` |
 
-What a phone has otherwise stands beside what it changes. A window is the browser's
-own `<dialog>`: it keeps the keyboard in it, closes with Escape, and gives the focus
-back. Where what had the focus is gone, the page has it (`useLostFocus`). A menu that
-opens is Bootstrap's dropdown.
+What a phone has otherwise stands beside what it changes. What is in a tile goes by the
+room of that tile (`@container`) and not by the width of the page: beside the menu, two
+columns of tiles can have less of it than a phone.
+
+A window is the browser's own `<dialog>`: it keeps the keyboard in it, closes with
+Escape, and gives the focus back. Where what had the focus is gone, the page has it
+(`useLostFocus`). A menu that opens is Bootstrap's dropdown.
 
 Answer files are written in CodeMirror, which only their pages load. It makes a
 `<style>` for itself. The policy of the page allows that to nobody but who has the pass

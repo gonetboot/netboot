@@ -14,12 +14,37 @@
     }
   }
 }
-// Fields of several widths beside each other, in the twelve columns of the grid.
+// Fields of several widths beside each other, in the twelve columns of the grid. How many go into a row is up to the room that
+// the form has, and not the page: with two columns of tiles, one of them can have less of it than a phone.
 .nb-form.grid {
+  container-type: inline-size;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: px(16) px(14);
   + .form-text {
     margin-top: px(12);
+  }
+  // Three, two or one, so that each can hold a MAC, or say where a machine gets its address. There is less in what is seldom
+  // needed, a shade apart.
+  @container (width < #{px(590)}) {
+    > .g-col-sm-4:not(:where(.g-col-sm-8 + *, .nb-soft *)) {
+      grid-column: auto / span 6;
+    }
+  }
+  @container (width < #{px(390)}) {
+    > .g-col-sm-4 {
+      grid-column: auto / span 12;
+    }
+  }
+  // Two or one, for a network with its size, and for an address.
+  @container (width < #{px(340)}) {
+    > .g-col-12 {
+      grid-column: auto / span 12;
+    }
+  }
+  @container (width < #{px(326)}) {
+    > .g-col-6 {
+      grid-column: auto / span 12;
+    }
   }
 }
 // One that begins with a line grows with what is written in it, where the browser can do that.
