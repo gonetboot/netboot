@@ -168,10 +168,10 @@ Windows is signed as well, and most of Linux comes with a small program, its shi
 for the kernel. When firmware refuses to start something, the machine says so on its screen and
 on its page, and goes on to its own disk.
 
-It has to be off for what is not signed:
+It has to be off for what is not signed, or has a kernel that no shim starts:
 
-* Alpine and Arch
-* on arm64, also Debian 11, AlmaLinux 8, CentOS Stream and Fedora 44
+* Alpine and Arch, Debian 11, and openSUSE Leap 15.6
+* on arm64, also AlmaLinux 8, CentOS Stream and Fedora 44
 * on machines with a UEFI of 32 bits, everything
 
 Debian 12 for arm64 is signed, and its GRUB [crashes on newer firmware](https://bugs.debian.org/1103906)

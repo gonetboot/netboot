@@ -63,8 +63,8 @@ func TestMirrors(t *testing.T) {
 						if !images.SignedByMicrosoft(remote{t, shim.URL}) {
 							t.Errorf("Microsoft has not signed %s, and no firmware with Secure Boot on starts that", shim.URL)
 						}
-						if images.Unsigned(remote{t, kernel.URL}) {
-							t.Errorf("nobody has signed %s, and its shim does not start that", kernel.URL)
+						if images.Refused(remote{t, kernel.URL}) {
+							t.Errorf("no shim starts %s: nobody has signed it, or its header does not know of its relocations", kernel.URL)
 						}
 					}
 					// What the page says that it takes is only roughly right, but it has to be that.

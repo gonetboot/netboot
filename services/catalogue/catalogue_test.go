@@ -169,9 +169,9 @@ func TestMostSystemsBringAShimForSecureBoot(t *testing.T) {
 		}
 		without = append(without, these...)
 	}
-	check.Equal(t, "those of which Microsoft has signed no shim, or nobody the kernel", without, []string{
-		"debian 12 i386", "debian 11 aarch64", "debian 11 i386", "almalinux 8 aarch64", "centos-stream 10 aarch64", "centos-stream 9 aarch64",
-		"fedora 44 aarch64", "alpine", "arch",
+	check.Equal(t, "those of which Microsoft has signed no shim, or whose kernel that does not start", without, []string{
+		"debian 12 i386", "debian 11 x86_64", "debian 11 aarch64", "debian 11 i386", "almalinux 8 aarch64", "centos-stream 10 aarch64",
+		"centos-stream 9 aarch64", "fedora 44 aarch64", "opensuse 15.6 x86_64", "alpine", "arch",
 	})
 }
 

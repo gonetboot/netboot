@@ -21,22 +21,42 @@ import (
 // Shim is what the makers of most systems have Microsoft sign, so that firmware starts it.
 var Shim = Program("Microsoft Windows UEFI Driver Publisher", "Microsoft Corporation UEFI CA 2011")
 
+// OldKernel is a kernel for PCs that has been signed, but that no shim starts, because its header
+// does not know of the section that it has for relocations.
+var OldKernel = program(section{".reloc", 0x3DC0, 0x20}, "Debian Secure Boot CA")
+
 // Program is as much of a program for UEFI as says who has signed it: its headers, and after them
 // the names that a real one has in its signatures.
 func Program(signers ...string) string {
+	return program(section{".text", 0x5000, 0x7D1000}, signers...)
+}
+
+// section is one of what a program has in memory.
+type section struct {
+	name     string
+	at, size uint32
+}
+
+func program(has section, signers ...string) string {
 	const (
 		first  = 64
 		second = first + 24
-		table  = second + 112 + 4*8 // the fifth
+		tables = second + 112
+		after  = tables + 6*8
 	)
-	program := make([]byte, table+8)
-	copy(program, "MZ")
-	binary.LittleEndian.PutUint32(program[60:], first)
-	copy(program[first:], "PE\x00\x00")
-	binary.LittleEndian.PutUint16(program[second:], 0x20B) // of 64 bits
+	b := make([]byte, after+40)
+	copy(b, "MZ")
+	binary.LittleEndian.PutUint32(b[60:], first)
+	copy(b[first:], "PE\x00\x00")
+	binary.LittleEndian.PutUint16(b[first+6:], 1) // section
+	binary.LittleEndian.PutUint16(b[first+20:], after-second)
+	binary.LittleEndian.PutUint16(b[second:], 0x20B) // of 64 bits
+	copy(b[after:], has.name)
+	binary.LittleEndian.PutUint32(b[after+8:], has.size)
+	binary.LittleEndian.PutUint32(b[after+12:], has.at)
 
 	signatures := strings.Join(signers, "\x00")
-	binary.LittleEndian.PutUint32(program[table:], uint32(len(program)))      //nolint:gosec // it is short
-	binary.LittleEndian.PutUint32(program[table+4:], uint32(len(signatures))) //nolint:gosec // it is short
-	return string(program) + signatures
+	binary.LittleEndian.PutUint32(b[tables+4*8:], uint32(len(b)))            //nolint:gosec // it is short
+	binary.LittleEndian.PutUint32(b[tables+4*8+4:], uint32(len(signatures))) //nolint:gosec // it is short
+	return string(b) + signatures
 }
