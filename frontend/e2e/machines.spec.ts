@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { APIRequestContext } from "@playwright/test";
-
 import { signedInWith } from "./alice";
-import { expect, test } from "./test";
-
-// make adds what a test needs to begin with, and gives its number.
-async function make(request: APIRequestContext, what: string, data: object): Promise<number> {
-  const made = await request.post(`/api/v1/${what}`, { data });
-  expect(made.status(), await made.text()).toBe(201);
-  return ((await made.json()) as { id: number }).id;
-}
+import { expect, make, test } from "./test";
 
 test("a machine is added, opened, changed, copied and deleted", async ({ page }) => {
   const window = page.getByRole("dialog");
@@ -132,6 +123,15 @@ test("a list of machines is added, and they are picked to be moved into a new gr
   await icon("lab-a5").click({ modifiers: ["Shift"] });
   await icon("lab-a5").press("Enter");
   await expect(bar.getByRole("status")).toHaveText("4 picked");
+  for (const width of [360, 600, 700, 768, 1000, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    const beyond = await bar.evaluate((it) => {
+      const end = it.getBoundingClientRect().right;
+      return [...it.children].filter((one) => one.getBoundingClientRect().right > end).length;
+    });
+    expect(beyond, `buttons that are not in the bar at ${width}`).toBe(0);
+  }
   await bar.getByRole("button", { name: "Move…" }).click();
   await window.getByRole("radio", { name: "A new one" }).check();
   await window.getByLabel("Name of the new group").fill("Lab benches");
@@ -148,6 +148,56 @@ test("a list of machines is added, and they are picked to be moved into a new gr
   await expect(main.getByRole("button", { name: "Select" })).toBeFocused();
   await expect(tile).toHaveCount(0);
   await expect(icon("lab-a5")).toBeVisible();
+});
+
+test("addresses and MACs are never cut off, however wide the page is", async ({ page }) => {
+  const network = await make(page.request, "networks", {
+    name: "Warehouse",
+    subnet: "192.168.100.0/24",
+    gateway: "192.168.100.254",
+    range_from: "192.168.100.200",
+    range_to: "192.168.100.249",
+  });
+  const machine = await make(page.request, "machines", {
+    name: "forklift",
+    interfaces: [
+      {
+        name: "enp0s31f6",
+        mac: "dc:a6:32:bd:e8:dd",
+        address: "192.168.100.188",
+        ipv6_address: "2001:db8:100::188",
+        ipv6_gateway: "2001:db8:100::1",
+      },
+    ],
+  });
+  const cutOff = () =>
+    page.getByRole("main").evaluate(async (main) => {
+      await document.fonts.ready;
+      const pen = document.createElement("canvas").getContext("2d")!;
+      return [...main.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input.form-control, select")].flatMap(
+        (it) => {
+          const { font, paddingLeft, paddingRight, borderLeftWidth, borderRightWidth } = getComputedStyle(it);
+          const sides = [paddingLeft, paddingRight, borderLeftWidth, borderRightWidth].map(parseFloat);
+          const words = it instanceof HTMLSelectElement ? it.selectedOptions[0]!.text : it.value;
+          pen.font = font;
+          const cut =
+            pen.measureText(words).width > sides.reduce((room, side) => room - side, it.getBoundingClientRect().width);
+          return cut ? [`${it.labels![0]!.textContent}: ${words}`] : [];
+        },
+      );
+    });
+
+  for (const [path, last] of [
+    [`/machines/${machine}/edit`, "IPv6 gateway"],
+    [`/networks/${network}`, "To"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByLabel(last, { exact: true })).toBeVisible();
+    for (const width of [700, 1000, 1100, 1200, 1280, 1400, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await cutOff(), `${path} at ${width}`).toEqual([]);
+    }
+  }
 });
 
 test("a viewer looks at a machine on a phone, all but its secrets, and can change nothing", async ({

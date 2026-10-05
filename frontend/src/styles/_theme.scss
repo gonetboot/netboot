@@ -104,7 +104,13 @@ dialog:focus-visible {
   align-items: center;
   justify-content: center;
   gap: px(8);
+  max-width: 100%;
   min-height: px(44);
+  // Some have a name in them, which may be longer than there is room for.
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   &:focus-visible {
     outline: 3px solid var(--nb-on);
     box-shadow: none;
@@ -157,6 +163,11 @@ dialog:focus-visible {
   @include media-breakpoint-down(sm) {
     font-size: px(16); // a phone zooms in on a field with smaller letters, and does not zoom out again
   }
+}
+// What is longer than its field ends in dots, until somebody writes in it.
+input.form-control,
+.form-select {
+  text-overflow: ellipsis;
 }
 // Lines beneath each other are read as a text is.
 textarea.form-control:not([rows="1"]) {

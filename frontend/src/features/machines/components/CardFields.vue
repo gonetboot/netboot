@@ -196,14 +196,14 @@ async function more(): Promise<void> {
           />
           <BaseField
             v-model="card.ipv6_address"
-            class="g-col-12 g-col-sm-6"
+            class="g-col-12 g-col-sm-8"
             label="IPv6 address"
             placeholder="None"
             :wrong="wrong.ipv6_address"
           />
           <BaseField
             v-model="card.ipv6_prefix"
-            class="g-col-6 g-col-sm-3"
+            class="g-col-12 g-col-sm-4"
             label="IPv6 prefix"
             inputmode="numeric"
             placeholder="64"
@@ -211,7 +211,7 @@ async function more(): Promise<void> {
           />
           <BaseField
             v-model="card.ipv6_gateway"
-            class="g-col-6 g-col-sm-3"
+            class="g-col-12 g-col-sm-8"
             label="IPv6 gateway"
             placeholder="None"
             :wrong="wrong.ipv6_gateway"

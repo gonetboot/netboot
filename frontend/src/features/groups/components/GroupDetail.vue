@@ -100,7 +100,9 @@ function deleted(): void {
     </template>
     {{ about(group) }}
     <template v-if="may" #acts>
-      <button v-if="button" type="button" class="btn btn-tile" @click="ask">{{ button }}</button>
+      <button v-if="button" type="button" class="btn btn-tile" @click="ask">
+        <span>{{ button }}</span>
+      </button>
       <BaseMenu>
         <template v-if="group.machines.length">
           <MenuItem icon="hdd" @click="toOwnDisks">Send all to their own disks</MenuItem>

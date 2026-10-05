@@ -76,7 +76,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", closes));
           @changed="emit('changed')"
         />
         <RouterLink class="btn btn-tile" :to="{ name: 'machine', params: { id: machine.id } }"
-          >Open {{ machine.name }}</RouterLink
+          ><span>Open {{ machine.name }}</span></RouterLink
         >
       </div>
     </div>
