@@ -104,6 +104,28 @@ test("a new group is drawn as a folder with its machines in it", async ({ page }
   expect(beyond, "machines that are larger than their folder").toBe(0);
 });
 
+test("what is said of a group stays in its tile, however narrow that is", async ({ page }) => {
+  const boot_entry_id = await make(page.request, "boot-entries", { name: "Ubuntu for the cluster", ...SYSTEM });
+  const group_id = await make(page.request, "groups", { name: "Kubernetes", boot_entry_id });
+  await make(page.request, "machines", { name: "node-1", group_id, interfaces: [{ mac: "52:54:00:9a:00:01" }] });
+
+  await page.goto("/groups");
+  const tile = page.locator(".card", { has: page.getByRole("link", { name: "Kubernetes" }) });
+  await expect(tile).toContainText("1 at its next boot");
+  for (const width of [360, 600, 1000, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const beyond = await tile.evaluate((it) => {
+      const end = it.getBoundingClientRect().right;
+      return [...it.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > end).length;
+    });
+    expect(beyond, `what is not in the tile at ${width}`).toBe(0);
+    const name = await tile
+      .getByRole("heading")
+      .evaluate((it) => it.clientHeight / parseFloat(getComputedStyle(it).lineHeight));
+    expect(Math.round(name), `lines that its name takes at ${width}`).toBe(1);
+  }
+});
+
 test("a long name makes no page and no window wider than there is room for", async ({ page }) => {
   const name = "Windows Server 2025 Datacenter with the Desktop Experience and all of its updates";
   const boot_entry_id = await make(page.request, "boot-entries", { name, ...SYSTEM });

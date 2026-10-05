@@ -304,8 +304,8 @@ a.nb-row {
 // ---- a folder, and beside it what is in it and how that is doing
 
 .nb-group {
+  container-type: inline-size;
   display: flex;
-  gap: px(22);
   height: 100%;
   > div {
     flex: 1;
@@ -313,7 +313,7 @@ a.nb-row {
     display: flex;
     flex-direction: column;
     gap: px(3);
-    padding: px(6) 0 px(2);
+    padding: px(6) 0 px(2) px(22);
   }
   h2 {
     font-size: px(23);
@@ -333,8 +333,14 @@ a.nb-row {
     color: var(--nb-ink);
     font-weight: 650;
   }
-  @include media-breakpoint-down(sm) {
-    gap: px(16);
+  // The words come first where there is little room.
+  @container (width < #{px(400)}) {
+    > .nb-folder {
+      --s: #{px(108)};
+    }
+    > div:last-child {
+      padding-left: px(16);
+    }
   }
 }
 .nb-chips {

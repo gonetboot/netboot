@@ -17,6 +17,12 @@
   --nb-lg: 4;
   --nb-sm: 3;
 }
+// Three would run into each other on the narrowest.
+.nb-wide-6 {
+  @media (width < 670px) {
+    --nb-sm: 2;
+  }
+}
 .nb-wide-5 {
   --nb-lg: 3;
   --nb-sm: 2;
