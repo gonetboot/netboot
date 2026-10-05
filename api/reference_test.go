@@ -73,6 +73,10 @@ func TestEveryExampleInTheReferenceWorks(t *testing.T) {
 	}
 	check.True(t, "there are examples", len(said) > 5)
 	check.Equal(t, "what the one that installs answers", said["/api/v1/machines/install"], `{"asked":1,"not_asked":[]}`)
+
+	// The server waits for the image that one of them announces, and makes a folder for it. That has
+	// to be over before the folder of this test goes.
+	script.Delete("/api/v1/media/1").Is(204)
 }
 
 // What a client is told went wrong is what it goes by, so that is as it is said to be.
