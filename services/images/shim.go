@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"slices"
 
 	"github.com/gonetboot/netboot/models"
 )
@@ -32,11 +33,11 @@ var shims = map[models.Arch]string{
 //
 // Something is called so in every image that starts with UEFI, and in some that is the loader
 // itself. What Microsoft has signed for whoever makes a Linux is always their shim: they sign
-// everything after that themselves. With a kernel that they have not signed it is worse than none,
+// everything after that themselves. With a kernel that it does not start it is worse than none,
 // because it stops at a message until somebody presses a key.
 func shimIn(tree Tree, arch models.Arch, kernel string) string {
 	name, known := shims[arch]
-	if !known || !is(tree, name, SignedByMicrosoft) || is(tree, kernel, Unsigned) {
+	if !known || !is(tree, name, SignedByMicrosoft) || is(tree, kernel, Refused) {
 		return ""
 	}
 	return name
@@ -57,40 +58,87 @@ var signers = [][]byte{[]byte("Microsoft Corporation UEFI CA 2011"), []byte("Mic
 
 // SignedByMicrosoft reports whether a program says so. Whether that is true is for the firmware to
 // find out, which also knows what Microsoft has taken back.
-func SignedByMicrosoft(program io.ReaderAt) bool {
-	signatures, _ := signaturesOf(program)
-	return bytes.Contains(signatures, signers[0]) || bytes.Contains(signatures, signers[1])
+func SignedByMicrosoft(file io.ReaderAt) bool {
+	p, isProgram := programIn(file)
+	return isProgram && (bytes.Contains(p.signatures, signers[0]) || bytes.Contains(p.signatures, signers[1]))
 }
 
-// Unsigned reports whether it is a program that nobody has signed. Some kernels for Arm come
-// packed, and what is true of what is in there nobody can say from outside.
-func Unsigned(program io.ReaderAt) bool {
-	signatures, isProgram := signaturesOf(program)
-	return isProgram && len(signatures) == 0
+// Refused reports whether a kernel is one that no shim starts. Nobody has signed it, or it has a
+// section for relocations of which its header does not know. The older ones for PCs are like that,
+// signed or not. Their makers never see it, because they start them with GRUB, which does not look.
+//
+// Some kernels for Arm come packed, and what is true of what is in there nobody can say from
+// outside.
+func Refused(kernel io.ReaderAt) bool {
+	p, isProgram := programIn(kernel)
+	return isProgram && (len(p.signatures) == 0 || !p.relocates())
 }
 
-// signaturesOf is what a program for UEFI has in it from those who have signed it.
-func signaturesOf(program io.ReaderAt) (signatures []byte, isProgram bool) {
+// program is what a program for UEFI, of 64 bits, says of itself.
+type program struct {
+	signatures  []byte // from those who have signed it
+	relocations table
+	sections    []byte // the header of each, one after another
+}
+
+// table is where something begins, and how long it is.
+type table struct{ at, size uint32 }
+
+func tableIn(b []byte) table {
+	return table{binary.LittleEndian.Uint32(b), binary.LittleEndian.Uint32(b[4:])}
+}
+
+func programIn(file io.ReaderAt) (p program, isProgram bool) {
 	var dos [64]byte
-	if _, err := program.ReadAt(dos[:], 0); err != nil || !bytes.HasPrefix(dos[:], []byte("MZ")) {
-		return nil, false
+	if _, err := file.ReadAt(dos[:], 0); err != nil || !bytes.HasPrefix(dos[:], []byte("MZ")) {
+		return program{}, false
 	}
-	// Two headers follow each other there. In the second, as it is in programs of 64 bits, there
-	// is a list of tables, of which the fifth has the signatures. It says where in the file that
-	// is, and how long.
+	// Two headers follow each other there. In the second there is a list of tables, of which the
+	// fifth has the signatures, and the sixth the relocations. The sections come after that.
 	const second, tables = 24, 112
-	var header [second + tables + 5*8]byte
-	if _, err := program.ReadAt(header[:], int64(binary.LittleEndian.Uint32(dos[60:]))); err != nil || !bytes.HasPrefix(header[:], []byte("PE\x00\x00")) {
-		return nil, false
+	at := int64(binary.LittleEndian.Uint32(dos[60:]))
+	var header [second + tables + 6*8]byte
+	if _, err := file.ReadAt(header[:], at); err != nil || !bytes.HasPrefix(header[:], []byte("PE\x00\x00")) {
+		return program{}, false
 	}
 	if binary.LittleEndian.Uint16(header[second:]) != 0x20B {
-		return nil, false
+		return program{}, false
 	}
-	table := header[second+tables+4*8:]
-	from, size := binary.LittleEndian.Uint32(table), binary.LittleEndian.Uint32(table[4:])
+	signatures := tableIn(header[second+tables+4*8:])
+	sections, long := binary.LittleEndian.Uint16(header[6:]), binary.LittleEndian.Uint16(header[20:])
 
-	const most = 256 << 10 // bytes. A signature is about ten thousand of them, and there are three at most
-	signatures = make([]byte, min(size, most))
-	read, _ := program.ReadAt(signatures, int64(from))
-	return signatures[:read], true
+	const (
+		most = 256 << 10 // bytes. A signature is about ten thousand of them, and there are three at most
+		many = 96        // sections, and no program may have more
+	)
+	return program{
+		signatures:  bytesAt(file, int64(signatures.at), min(signatures.size, most)),
+		relocations: tableIn(header[second+tables+5*8:]),
+		sections:    bytesAt(file, at+second+int64(long), uint32(min(sections, many))*sectionBytes),
+	}, true
+}
+
+// sectionBytes is how long the header of a section is.
+const sectionBytes = 40
+
+// bytesAt is a part of a file, or as much of it as there is.
+func bytesAt(file io.ReaderAt, at int64, size uint32) []byte {
+	b := make([]byte, size)
+	read, _ := file.ReadAt(b, at)
+	return b[:read]
+}
+
+// relocates reports whether a section for relocations, if there is one, is what the header says of
+// them. A shim starts no program of which that is not true.
+func (p program) relocates() bool {
+	for section := range slices.Chunk(p.sections, sectionBytes) {
+		if len(section) < sectionBytes || !bytes.HasPrefix(section, []byte(".reloc\x00\x00")) {
+			continue
+		}
+		size, at := binary.LittleEndian.Uint32(section[8:]), binary.LittleEndian.Uint32(section[12:])
+		if at != p.relocations.at || size < p.relocations.size {
+			return false
+		}
+	}
+	return true
 }

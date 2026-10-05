@@ -604,7 +604,7 @@ const ofTheirOwn = `families:
         sync_files:
           boot/linux: boot/{arch}/%[2]slinux
           boot/initrd: boot/{arch}/%[2]sinitrd
-        shim: {x86_64: EFI/BOOT/bootx64.efi, aarch64: EFI/BOOT/bootaa64.efi}
+        shim: {aarch64: EFI/BOOT/bootaa64.efi}
         variables:
           repo_url: "{mirror}"
 `

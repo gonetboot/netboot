@@ -197,6 +197,8 @@ func TestTheShimOfAnImageIsWhatMicrosoftHasSigned(t *testing.T) {
 	t.Parallel()
 	const x64, aa64 = "EFI/BOOT/BOOTX64.EFI", "efi/boot/bootaa64.efi"
 	replaced := func(at int, with string) string { return disc.Shim[:at] + with + disc.Shim[at+len(with):] }
+	const tables, sections = 64 + 24 + 112, 64 + 24 + 112 + 6*8
+	broken := disc.OldKernel[:tables+4*8] + "\x00\x00\x00\x00\x40\x00\x00\x00" + disc.OldKernel[tables+5*8:sections+20]
 	for name, c := range map[string]struct {
 		files map[string]string
 		want  string
@@ -209,6 +211,8 @@ func TestTheShimOfAnImageIsWhatMicrosoftHasSigned(t *testing.T) {
 			with(pxeboot, x64, disc.Shim, "images/pxeboot/vmlinuz", disc.Program("Fedora Secure Boot CA 20200709")), x64,
 		},
 		"for one that they have not signed": {with(pxeboot, x64, disc.Shim, "images/pxeboot/vmlinuz", disc.Program()), ""},
+		"for one that it does not start":    {with(pxeboot, x64, disc.Shim, "images/pxeboot/vmlinuz", disc.OldKernel), ""},
+		"for one that ends in its sections": {with(pxeboot, x64, disc.Shim, "images/pxeboot/vmlinuz", broken), x64},
 
 		"there is none":                            {pxeboot, ""},
 		"nobody has signed it":                     {with(pxeboot, x64, disc.Program()), ""},
