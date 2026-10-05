@@ -635,8 +635,9 @@
     }
   }
 }
-// The same bar for what is picked, with what can be done to it. A phone has only room for the icons.
+// The same bar for what is picked, with what can be done to it. Where it is narrow there is only room for the icons.
 .nb-bar {
+  container-type: inline-size;
   > div {
     gap: px(2);
     width: auto;
@@ -647,11 +648,19 @@
     flex: none;
     padding-right: px(12);
   }
+  .btn {
+    flex: none;
+  }
   .btn-soft {
     padding: 0 px(14);
     font-weight: 600;
     --bs-btn-disabled-bg: transparent;
     --bs-btn-disabled-color: var(--nb-now-m);
+    // This one names a system, whose name may be long.
+    &:first-of-type {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
   }
   .btn-round {
     margin-left: px(6);
@@ -665,10 +674,15 @@
       flex: 1;
       padding-right: px(4);
     }
+  }
+  @container (width < #{px(610)}) {
     .btn-soft {
       justify-content: center;
       width: px(40);
       padding: 0;
+      &:first-of-type {
+        flex: none;
+      }
       > span {
         @include only-heard;
       }

@@ -123,6 +123,15 @@ test("a list of machines is added, and they are picked to be moved into a new gr
   await icon("lab-a5").click({ modifiers: ["Shift"] });
   await icon("lab-a5").press("Enter");
   await expect(bar.getByRole("status")).toHaveText("4 picked");
+  for (const width of [360, 600, 700, 768, 1000, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    const beyond = await bar.evaluate((it) => {
+      const end = it.getBoundingClientRect().right;
+      return [...it.children].filter((one) => one.getBoundingClientRect().right > end).length;
+    });
+    expect(beyond, `buttons that are not in the bar at ${width}`).toBe(0);
+  }
   await bar.getByRole("button", { name: "Move…" }).click();
   await window.getByRole("radio", { name: "A new one" }).check();
   await window.getByLabel("Name of the new group").fill("Lab benches");
