@@ -17,6 +17,13 @@
 .nb-doc {
   --bs-card-border-radius: #{px(26)};
   min-width: 0;
+  container-type: inline-size;
+}
+// There is only room for that beside the word on a card that is not too narrow.
+.nb-doc-when {
+  @container (max-width: #{px(221)}) {
+    display: none;
+  }
 }
 // How it begins, too small to be read, and fading out into the tile.
 .nb-doc-page {
