@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import fs from "node:fs";
+import path from "node:path";
+
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./test";
+import { expect, make, test } from "./test";
 
 // scripts watches how often the browser loads the page, and answers for the scripts that the test says are gone.
 async function scripts(page: Page, gone: (url: string) => boolean): Promise<{ loads: number }> {
@@ -52,6 +55,53 @@ test("an address with nothing at it says so, and leads back", async ({ page }) =
   await expect(page).toHaveTitle("Nothing here · Netboot");
   await page.getByRole("link", { name: "Go to the overview" }).click();
   await expect(page).toHaveURL("/");
+});
+
+// All that the router knows, so that a new page is among them by itself, with names as long as somebody might make them.
+test("no page is wider than its window, whatever it has to show", async ({ page }) => {
+  const long = "The second rack in the cellar of the old building, behind the door that is always locked";
+  const add = (what: string, data: object): Promise<number> => make(page.request, what, data);
+  const entry = await add("boot-entries", { name: long, arch: "x86_64", method: "linux", kernel: "/media/x/linux" });
+  const group = await add("groups", { name: long, description: long, boot_entry_id: entry });
+  const interfaces = [{ mac: "52:54:00:9a:00:03", address: "192.168.248.240", ipv6_address: "2001:db8:248::240" }];
+  const name = "storage01.second-rack.cellar.internal.example.com";
+  const ids: Record<string, number> = {
+    "boot-entries": entry,
+    groups: group,
+    networks: await add("networks", { name: long, subnet: "192.168.248.0/22", domain: name }),
+    machines: await add("machines", { name, comment: long, group_id: group, interfaces }),
+    templates: await add("templates", {
+      name: "answers-for-the-second-rack-in-the-cellar",
+      format: "preseed",
+      body: long,
+    }),
+    snippets: await add("snippets", { name: "disks-of-the-second-rack-in-the-cellar", format: "preseed", body: long }),
+    users: await add("users", {
+      username: "bartholomew.featherstonehaugh",
+      password: "maple-harbor-lantern",
+      role: "viewer",
+    }),
+  };
+  const router = fs.readFileSync(path.join(import.meta.dirname, "../src/router/routes.ts"), "utf8");
+  const pages = [...router.matchAll(/^ {4}path: "(.+)",$/gm)].flatMap(([, address]) => {
+    const [before, kinds] = address!.split(/:kind\((.+)\)/);
+    if (kinds) return kinds.split("|").map((kind) => before + kind);
+    return address!
+      .replace("/:pathMatch(.*)*", "/nowhere")
+      .replace(/([a-z-]+)\/:id\(.+?\)/, (_, what: string) => `${what}/${ids[what]}`);
+  });
+  expect(pages.length).toBeGreaterThan(30);
+
+  for (const address of pages) {
+    await page.goto(address);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText(/^Loading /)).toHaveCount(0);
+    for (const width of [360, 600, 768, 1000, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const takes = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect.soft(takes, address).toBeLessThanOrEqual(width);
+    }
+  }
 });
 
 test("on a phone the menu is a dock, and a window keeps the keyboard until it is closed", async ({ page, tab }) => {
