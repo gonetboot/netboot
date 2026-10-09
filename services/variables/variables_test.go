@@ -106,7 +106,7 @@ func TestVariablesAreKeptAsTheyWereMeant(t *testing.T) {
 		"ntp_server":            {"2001:db8::53", "2001:db8::53"},
 		"root_authorized_keys":  {"\n " + one + "\r\n\n" + two + " \n", one + "\n" + two},
 		"root_password_crypted": {"$6$rounds=5000$salt$ha/sh.", "$6$rounds=5000$salt$ha/sh."},
-		"timezone":              {"America/Argentina/Buenos_Aires", "America/Argentina/Buenos_Aires"},
+		"timezone":              {"America/Buenos_Aires", "America/Argentina/Buenos_Aires"},
 		"ubuntu_pro_token":      {"C123456789ABCDEFGHJKLMNP", "C123456789ABCDEFGHJKLMNP"},
 		"user_password_crypted": {"$y$j9T$salt$hash", "$y$j9T$salt$hash"},
 		"windows_disk":          {"0", "0"},

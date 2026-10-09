@@ -42,10 +42,12 @@ var known = map[string]func(value string) (kept, why string){
 	"root_authorized_keys":  publicKeys,
 	"root_password_crypted": hash,
 	"user_password_crypted": hash,
-	"timezone":              shaped(`^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$`, "is the name of a time zone, such as Europe/Berlin."),
-	"ubuntu_pro_token":      shaped(`^C[1-9A-HJ-NP-Za-km-z]{23,29}$`, "is the token of a subscription to Ubuntu Pro, which begins with a C and has 24 to 30 letters and digits."),
-	"windows_disk":          shaped(`^[0-9]{1,3}$`, "is a disk by its number, as Windows Setup counts them. The first is 0."),
-	"windows_timezone":      shaped(`^[^\n/]+$`, "is the name that Windows has for a time zone, such as W. Europe Standard Time."),
+	"timezone": func(value string) (string, string) {
+		return shaped(`^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$`, "is the name of a time zone, such as Europe/Berlin.")(Zone(value))
+	},
+	"ubuntu_pro_token": shaped(`^C[1-9A-HJ-NP-Za-km-z]{23,29}$`, "is the token of a subscription to Ubuntu Pro, which begins with a C and has 24 to 30 letters and digits."),
+	"windows_disk":     shaped(`^[0-9]{1,3}$`, "is a disk by its number, as Windows Setup counts them. The first is 0."),
+	"windows_timezone": shaped(`^[^\n/]+$`, "is the name that Windows has for a time zone, such as W. Europe Standard Time."),
 	"windows_product_key": func(value string) (string, string) {
 		return shaped(`^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$`, "is five times five letters and digits, with a hyphen between them.")(strings.ToUpper(value))
 	},
