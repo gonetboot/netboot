@@ -9,11 +9,11 @@ import { previewTemplate, type TemplateInFull } from "@/features/templates/api";
 import { useWhileWriting } from "@/features/templates/composables/useWhileWriting";
 import type { Written } from "@/features/templates/composables/useWriting";
 
-// The file as it stands in the editor, with the values of a machine filled in: one that boots it, or one that is made up.
+// The file as it stands in the editor, with the values of a machine filled in: one that gets it, or one that is made up.
 const props = defineProps<{ template: TemplateInFull; written: Written }>();
 const emit = defineEmits<{ goTo: [line: number, keyboard: boolean] }>();
 
-const machine = ref(props.template.machines[0]?.id ?? 0);
+const machine = ref(props.template.written_for[0]?.id ?? 0);
 const { answer, error, ask } = useWhileWriting(
   [() => props.written.body, () => props.written.format],
   async (signal) => {
@@ -35,7 +35,7 @@ watch(machine, () => {
   <div class="nb-sent">
     <select v-model="machine" class="form-select" aria-label="Written for">
       <option :value="0">Written for an example machine</option>
-      <option v-for="one in template.machines" :key="one.id" :value="one.id">Written for {{ one.name }}</option>
+      <option v-for="one in template.written_for" :key="one.id" :value="one.id">Written for {{ one.name }}</option>
     </select>
     <CopyButton v-if="answer?.text && !error" :value="waits ? '' : answer.text" />
   </div>

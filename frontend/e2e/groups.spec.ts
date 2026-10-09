@@ -92,6 +92,71 @@ test("a group is added, told what its machines boot, switched off and deleted", 
   await expect(page.getByRole("link", { name: "Front ends" })).toHaveCount(0);
 });
 
+test("the answer file of a group counts more than the one of its boot entry, and a machine’s own more than that", async ({
+  page,
+}) => {
+  const window = page.getByRole("dialog");
+  const main = page.getByRole("main");
+  const file = main.getByLabel("Answer file");
+  const save = page.getByRole("button", { name: "Save" });
+  const preseed = (name: string) =>
+    make(page.request, "templates", { name, format: "preseed", body: `# This is ${name}.\n` });
+  const template_id = await preseed("answers-for-all");
+  await preseed("answers-for-the-racks");
+  await preseed("answers-for-one");
+  const cmdline = "auto=true url={{ autoinstall_url }}";
+  const boot_entry_id = await make(page.request, "boot-entries", { name: "Racks", ...SYSTEM, cmdline, template_id });
+  const group_id = await make(page.request, "groups", { name: "Racked", boot_entry_id });
+  const [one, other] = await Promise.all(
+    ["racked-1", "racked-2"].map((name, i) =>
+      make(page.request, "machines", { name, group_id, interfaces: [{ mac: `52:54:00:75:00:0${i}` }] }),
+    ),
+  );
+  const isSent = async (id: number, body: string): Promise<void> => {
+    await page.goto(`/machines/${id}`);
+    await main.getByRole("button", { name: "See what it is sent" }).click();
+    await window.getByRole("button", { name: "Answer file" }).click();
+    await expect(window.getByRole("region", { name: "Answer file" })).toContainText(body);
+    await page.keyboard.press("Escape");
+    await expect(window).toBeHidden();
+  };
+
+  await isSent(one!, "This is answers-for-all.");
+  await page.goto(`/groups/${group_id}`);
+  await expect(file.locator("option:checked")).toHaveText("As the boot entry says: answers-for-all");
+  await file.selectOption("answers-for-the-racks");
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await isSent(one!, "This is answers-for-the-racks.");
+
+  await page.goto(`/machines/${one}/edit`);
+  await expect(file.locator("option:checked")).toHaveText("As its group says: answers-for-the-racks");
+  await file.selectOption("answers-for-one");
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await isSent(one!, "This is answers-for-one.");
+  await expect(main.getByRole("link", { name: /^answers-for-one/ })).toContainText("by its own choice");
+  await isSent(other!, "This is answers-for-the-racks.");
+
+  // One that its installer cannot read installs nothing, and that is said before it is saved, and where the machine is.
+  await page.goto(`/machines/${other}/edit`);
+  await file.selectOption("rhel-kickstart");
+  const why = "rhel-kickstart is a Kickstart file, and Racks reads a preseed file.";
+  await expect(file).toHaveAccessibleDescription(`${why} Nothing is installed until that is another one.`);
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.goto(`/machines/${other}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^racked-2\s*Can’t boot$/);
+  await expect(main).toContainText(why);
+
+  // Nobody deletes a file that something is to install by.
+  await main.getByRole("link", { name: /^rhel-kickstart/ }).click();
+  await main.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await window.getByRole("link", { name: /^racked-2/ }).click();
+  await expect(page).toHaveURL(`/machines/${other}`);
+});
+
 test("a new group is drawn as a folder with its machines in it", async ({ page }) => {
   await page.goto("/groups");
   await page.getByRole("button", { name: "Add group" }).first().click();

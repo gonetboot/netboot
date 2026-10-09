@@ -21,6 +21,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/states"
@@ -45,6 +46,13 @@ type named struct {
 	Name string `json:"name"`
 }
 
+// template is the answer file that an entry comes with.
+type template struct {
+	ID     uint64        `json:"id"`
+	Name   string        `json:"name"`
+	Format models.Format `json:"format"`
+}
+
 // listed is what a list says of an entry.
 type listed struct {
 	ID          uint64        `json:"id"`
@@ -57,9 +65,13 @@ type listed struct {
 
 	// Lacks is what a machine would need to boot it and is not there yet.
 	Lacks []string `json:"lacks"`
-	// Installs is whether it does so by itself, which takes an answer file. That is Template.
-	Installs bool   `json:"installs"`
-	Template *named `json:"template"`
+	// Installs is whether it does so by itself, which takes an answer file. That is Template, for
+	// each machine that has no other one by its own choice or its group's.
+	Installs bool      `json:"installs"`
+	Template *template `json:"template"`
+	// Reads is the format of the answer file that its installer reads, and empty where nobody can
+	// say. There is none for what makes nothing of an answer file.
+	Reads *models.Format `json:"reads"`
 	// UsualMinutes is about how long that takes here, and nothing before one has ended.
 	UsualMinutes *int `json:"usual_minutes"`
 
@@ -70,11 +82,14 @@ type listed struct {
 func toListed(e *entries.Entry) listed {
 	l := listed{
 		ID: e.ID, Name: e.Name, Slug: e.Slug, Description: e.Description, Icon: e.Icon, Arch: e.Arch, Method: e.Method,
-		Lacks: append([]string{}, e.Lacks()...), Installs: e.Installs(), UsualMinutes: states.Minutes(e.Usual),
+		Lacks: append([]string{}, e.Lacks()...), Installs: e.TemplateID != nil, UsualMinutes: states.Minutes(e.Usual),
 		Machines: append([]states.Machine{}, e.Machines...),
 	}
 	if e.Template != nil {
-		l.Template = &named{ID: e.Template.ID, Name: e.Template.Name}
+		l.Template = &template{ID: e.Template.ID, Name: e.Template.Name, Format: e.Template.Format}
+	}
+	if format, takes := answers.Reads(&e.BootEntry); takes {
+		l.Reads = &format
 	}
 	return l
 }

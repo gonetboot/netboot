@@ -102,7 +102,7 @@ func (p *Preview) read(c *gin.Context, what plan.For) (*sent, error) {
 		return nil, err
 	}
 	body := &sent{}
-	if body.Script, err = written(all.Script(ctx)); err != nil || all.Answers == nil {
+	if body.Script, err = written(all.Script(ctx)); err != nil || !all.Answers.Installs() {
 		return body, err
 	}
 	answers, err := written(all.AnswerFile(ctx))

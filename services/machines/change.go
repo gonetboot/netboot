@@ -38,6 +38,7 @@ type Change struct {
 	Hostname    *string
 	GroupID     **uint64 // which can be changed to none
 	BootEntryID **uint64 // and so can this
+	TemplateID  **uint64 // and this
 	Cmdline     *string
 	Variables   *map[string]string
 	// Cards takes the place of all that it has.
@@ -51,6 +52,7 @@ func (c Change) put(m *models.Machine) {
 	put(&m.Hostname, c.Hostname)
 	put(&m.GroupID, c.GroupID)
 	put(&m.BootEntryID, c.BootEntryID)
+	put(&m.TemplateID, c.TemplateID)
 	put(&m.Cmdline, c.Cmdline)
 	put(&m.Variables, c.Variables)
 }
@@ -183,7 +185,7 @@ func begin(tx *gorm.DB, ids []uint64) error {
 
 // changed is the columns that somebody can change. The others are written to while a machine
 // boots, and what is kept of that must not be lost.
-var changed = []string{"name", "comment", "stage", "hostname", "group_id", "boot_entry_id", "cmdline", "variables", "updated_at"}
+var changed = []string{"name", "comment", "stage", "hostname", "group_id", "boot_entry_id", "template_id", "cmdline", "variables", "updated_at"}
 
 // Change changes one.
 func (s *Service) Change(ctx context.Context, id uint64, change Change) (*One, error) {

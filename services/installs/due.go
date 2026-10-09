@@ -20,6 +20,7 @@ import (
 
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/states"
 )
@@ -28,8 +29,7 @@ import (
 // ask what to boot. Each comes with its interfaces, and with what it boots.
 func Due(tx *gorm.DB) ([]models.Machine, error) {
 	var asked []models.Machine
-	err := tx.Preload("Group.BootEntry").Preload("BootEntry").Preload("Interfaces").
-		Where("next_boot = ?", models.BootSystem).Order("id").Find(&asked).Error
+	err := answers.With(tx).Preload("Interfaces").Where("next_boot = ?", models.BootSystem).Order("id").Find(&asked).Error
 	if err != nil {
 		return nil, err
 	}
@@ -45,12 +45,12 @@ func Due(tx *gorm.DB) ([]models.Machine, error) {
 
 	var due []models.Machine
 	for _, machine := range asked {
-		one := &subject{Machine: machine, entry: machine.Boots(), last: last[machine.ID]}
+		one := subjectOf(machine, last[machine.ID])
 		next, err := one.next(tx)
 		if err != nil {
 			return nil, err
 		}
-		if next.order == system && one.entry.Installs() {
+		if next.order == system && one.file.Installs() {
 			due = append(due, machine)
 		}
 	}

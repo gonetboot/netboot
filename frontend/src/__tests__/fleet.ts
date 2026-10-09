@@ -12,6 +12,7 @@ export function machineOf(name: string, state: State = "installed", more: Partia
     boot_entry_id: 1,
     icon: "debian",
     system: "Debian 13",
+    template: { id: 1, name: "debian-preseed", format: "preseed", from: "boot_entry", wrong: "" },
     installs: true,
     usual_minutes: 7,
     state,

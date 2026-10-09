@@ -41,18 +41,19 @@ func TestAnOperatorSetsWhatMachinesHaveInCommon(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t)
 	operator := server.As(models.RoleOperator)
-	preseed := seed.Template(t, server.DB, "debian-preseed")
+	preseed, webs := seed.Template(t, server.DB, "debian-preseed"), seed.Template(t, server.DB, "web-preseed")
 	debian := seed.Entry(t, server.DB, "Debian 13", func(e *models.BootEntry) { e.Icon, e.TemplateID = "debian", &preseed.ID })
 
 	made := apptest.Read[body](operator.Survive("POST", "/api/v1/groups", body{
-		"name": "Web servers", "description": "The public front ends", "boot_entry_id": debian.ID, "cmdline": "console=ttyS0,115200",
-		"variables": body{"packages": "htop nginx"},
+		"name": "Web servers", "description": "The public front ends", "boot_entry_id": debian.ID, "template_id": webs.ID,
+		"cmdline": "console=ttyS0,115200", "variables": body{"packages": "htop nginx"},
 	}).Is(201))
 	id := made["id"]
 	at := fmt.Sprint("/api/v1/groups/", id)
 	want := body{
 		"name": "Web servers", "description": "The public front ends", "paused": false, "machines": list{},
 		"boot_entry": body{"id": float64(debian.ID), "name": "Debian 13", "icon": "debian"},
+		"template":   body{"id": float64(webs.ID), "name": "web-preseed", "format": "preseed"},
 		"cmdline":    "console=ttyS0,115200", "variables": body{"packages": "htop nginx"}, "hidden_variables": list{},
 	}
 	check.Equal(t, "what it says of a new one", without(made, "id", "created_at", "updated_at"), want)
@@ -80,7 +81,7 @@ func TestAnOperatorSetsWhatMachinesHaveInCommon(t *testing.T) {
 	machines := listed.Items[0]["machines"].(list)
 	check.Equal(t, "what they do next", []any{machines[0].(body)["state"], machines[1].(body)["state"]}, []any{"ready", "ready"})
 	check.Equal(t, "what a list says", without(listed.Items[0], "id", "machines"), body{
-		"name": "Front ends", "description": "The public front ends", "paused": false, "boot_entry": want["boot_entry"],
+		"name": "Front ends", "description": "The public front ends", "paused": false, "boot_entry": want["boot_entry"], "template": want["template"],
 	})
 	operator.Survive("POST", at+"/own-disk", nil).Is(204)
 	got = apptest.Read[body](operator.Get(at).Is(200))

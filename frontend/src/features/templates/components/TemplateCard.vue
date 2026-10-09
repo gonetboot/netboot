@@ -39,7 +39,7 @@ const changed = computed(() => ago(new Date(props.template.updated_at), now.valu
       <BaseChip v-if="template.as_it_came">As it came</BaseChip>
       <BaseChip v-else tone="primary">
         <span
-          >Yours<span class="d-none d-sm-inline">, changed {{ changed }}</span></span
+          >Yours<span class="nb-doc-when">, changed {{ changed }}</span></span
         >
       </BaseChip>
     </div>

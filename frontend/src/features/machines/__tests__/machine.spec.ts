@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { refuse, signedIn, type Answer } from "@/__tests__/server";
-import type { MachineEvent } from "@/api/types";
+import type { ItsFile, MachineEvent } from "@/api/types";
 import {
   answersFor,
   asShown,
@@ -25,14 +25,18 @@ import {
   MEMTEST,
   ON_SERVERS,
   RESCUE,
+  ROCKY,
   said,
   second,
   SERVERS,
   texts,
+  UNREAD,
+  WEB,
   WEB01,
   WEB02,
   WEB03,
   WEB05,
+  WEBS,
 } from "@/features/machines/__tests__/fleet";
 import type { Asked, GroupItIsIn, Listed, MachineInFull, Told } from "@/features/machines/api";
 import { clock } from "@/utils/time";
@@ -586,6 +590,48 @@ describe("a machine that can’t boot", () => {
   });
 });
 
+describe("a machine whose installer can’t read its answer file", () => {
+  const having = (from: ItsFile["from"], more: Partial<MachineInFull> = {}): MachineInFull =>
+    inFull(
+      machine("web11", WEB, ROCKY, "cannot_boot", { template: { ...WEBS, from, wrong: UNREAD }, reason: UNREAD }),
+      more,
+    );
+
+  it.each<[ItsFile["from"], string, string[]]>([
+    [
+      "group",
+      "Its group has that one for all in it. Choose another one there, or one for this machine alone.",
+      ["Open its group at /groups/3", "Choose one for it at EDIT"],
+    ],
+    [
+      "boot_entry",
+      "Its boot entry comes with it. Choose another one there, or one for this machine alone.",
+      ["Open the boot entry at /boot-entries/2", "Choose one for it at EDIT"],
+    ],
+    ["machine", "Choose another one, and it installs at its next boot.", ["Choose another answer file at EDIT"]],
+  ])("says so, and leads to where that was chosen (%s)", async (from, what, leads) => {
+    const one = having(from);
+    const page = await open(one);
+    expect(hero(page)).toEqual(["web11Can’t boot", "Until it has another answer file, it goes to its own disk."]);
+    expect(texts(page, "main .nb-need :is(h2, p)")).toEqual([
+      "Its installer can’t read its answer file",
+      `${UNREAD} ${what}`,
+    ]);
+    expect(page.app.findAll("main .nb-need a").map((link) => `${link.text()} at ${link.attributes("href")}`)).toEqual(
+      leads.map((lead) => lead.replace("EDIT", `/machines/${one.id}/edit`)),
+    );
+    expect(tile(page, "What it boots").find(".nb-sheet.nb-of-debian").exists(), "it is no file for Rocky").toBe(true);
+  });
+
+  it("only talks about it to a viewer, and says when network boot is off as well", async () => {
+    const page = await open(having("group", { group: group({ paused: true }) }), { more: VIEWER });
+    expect(hero(page)[1]).toBe(
+      "Until it has another answer file, it goes to its own disk. Network boot is off for Web servers.",
+    );
+    expect(page.app.findAll("main .nb-need :is(a, button)")).toEqual([]);
+  });
+});
+
 describe("a machine that has nothing to boot", () => {
   const PATCH = `PATCH /machines/${KIOSK.id}`;
   const given = (boots: typeof DEBIAN, more: Partial<Listed> = {}, its = group()): MachineInFull =>
@@ -797,9 +843,13 @@ describe("asking a machine to install, from elsewhere", () => {
     expect(texts(dialog(off), "p")).toEqual(["Network boot is off for Web servers."]);
   });
 
-  it("is over when it has been set to boot something else", async () => {
+  it.each<[string, Partial<Listed>]>([
+    ["to boot something else", { ...WEB05, id: WEB01.id, name: "web01" }],
+    ["to have another answer file", { template: { ...WEBS, from: "group", wrong: "" } }],
+  ])("is over when it has been set %s", async (_, by) => {
     const page = await open(inFull(WEB01), { query });
-    become(page, inFull({ ...WEB05, id: WEB01.id, name: "web01" }));
+    expect(dialog(page).exists()).toBe(true);
+    become(page, inFull({ ...WEB01, ...by }));
     await pass(5_000);
     expect([page.at(), dialog(page).exists()]).toEqual(["/machines/5", false]);
     become(page, inFull(WEB01));
@@ -879,8 +929,8 @@ describe("what a machine is sent", () => {
   it("is not offered beside something that is not finished, or that has no answer file", async () => {
     const page = await open(inFull(BENCH01));
     expect(tile(page, "What it boots").find("button").exists()).toBe(false);
-    const { boot_entry } = inFull(WEB01);
-    become(page, inFull(BENCH01, { boot_entry: { ...boot_entry!, lacks: ["kernel"] } }));
+    const { boot_entry, template } = inFull(WEB01);
+    become(page, inFull(BENCH01, { boot_entry: { ...boot_entry!, lacks: ["kernel"] }, template }));
     await pass(5_000);
     expect(rows(page, "What it boots")).toHaveLength(2);
     expect(tile(page, "What it boots").find("button").exists()).toBe(false);

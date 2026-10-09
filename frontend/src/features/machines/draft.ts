@@ -15,6 +15,7 @@ export interface MachineDraft {
   stage: Stage;
   group_id: number; // 0 for none
   boot_entry_id: number; // 0 where it boots what its group does
+  template_id: number; // 0 where that comes from its group, or from what it boots
   cmdline: string;
   variables: Values;
   interfaces: CardDraft[];
@@ -51,6 +52,7 @@ export const draftOf = (machine: MachineInFull): MachineDraft => ({
   stage: machine.stage,
   group_id: machine.group?.id ?? 0,
   boot_entry_id: (machine.own_choice && machine.boot_entry?.id) || 0,
+  template_id: machine.own_template?.id ?? 0,
   cmdline: machine.cmdline,
   variables: machine.variables,
   interfaces: machine.interfaces.map((card) => ({
@@ -72,10 +74,12 @@ export const draftOf = (machine: MachineInFull): MachineDraft => ({
 });
 
 // requestOf is what the server is told of a draft, or of what was changed in one.
-export function requestOf({ group_id, boot_entry_id, interfaces, ...same }: Partial<MachineDraft>): MachineRequest {
+export function requestOf(draft: Partial<MachineDraft>): MachineRequest {
+  const { group_id, boot_entry_id, template_id, interfaces, ...same } = draft;
   const request: MachineRequest = { ...same };
   if (group_id !== undefined) request.group_id = group_id || null;
   if (boot_entry_id !== undefined) request.boot_entry_id = boot_entry_id || null;
+  if (template_id !== undefined) request.template_id = template_id || null;
   if (interfaces) request.interfaces = interfaces.map(cardOf);
   return request;
 }

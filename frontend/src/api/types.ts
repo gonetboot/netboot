@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { EventKind, Happened } from "@/content/events";
+import type { Format } from "@/content/formats";
 import type { Arch, Method } from "@/content/methods";
 import type { State } from "@/content/states";
 
@@ -31,6 +32,17 @@ export interface SentFile {
   error: string; // why there is none
 }
 
+// An answer file, to choose it by.
+export interface AnswerFile extends Named {
+  format: Format;
+}
+
+// The answer file that a machine gets, and who has chosen that.
+export interface ItsFile extends AnswerFile {
+  from: "boot_entry" | "group" | "machine";
+  wrong: string; // why its installer cannot read it, where that is known
+}
+
 // Something that machines can be told to boot, as the list of them has it.
 export interface BootEntry {
   id: number;
@@ -42,7 +54,8 @@ export interface BootEntry {
   method: Method;
   lacks: string[]; // what is still to be said before a machine can boot it
   installs: boolean; // by itself, and does not only start
-  template: Named | null; // the answer file that has it do so
+  template: AnswerFile | null; // that has it do so, for each machine that has no other one
+  reads: Format | "" | null; // what its installer reads, where anybody can say. Null is for what takes no answer file.
   usual_minutes: number | null; // that it takes to install here, if any install of it has ended
   machines: Machine[]; // that boot it, by their own choice or their group's
 }
@@ -63,14 +76,15 @@ export interface Machine {
   boot_entry_id: number | null;
   icon: string;
   system: string;
-  installs: boolean; // that installs by itself, and does not only start
+  template: ItsFile | null; // that answers its installer
+  installs: boolean; // that installs by itself then, and does not only start
   usual_minutes: number | null; // that it takes to install here, if any install of it has ended
   state: State;
   at: string | null; // when it began to install, or when that ended
   percent: number; // how far an install has come
   minutes_left: number | null; // if anybody can say
   lacks: string[]; // what its boot entry has not, when it cannot boot
-  reason: string; // why its installer stopped
+  reason: string; // why its installer stopped, or why it cannot boot although nothing is missing
   last_install: string; // what that was of, which may be something else than what it boots now
   installed_at: string | null;
 }

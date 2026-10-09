@@ -24,6 +24,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/names"
 )
 
@@ -74,6 +75,8 @@ type Change struct {
 	// Version is of what was changed. If that is not what is here any more, somebody has saved
 	// something else since, and nothing is written over it. An empty one is not looked at.
 	Version string
+
+	settles bool // whether to see to what the machines boot next
 }
 
 func (c Change) put(row *models.Template) {
@@ -138,7 +141,11 @@ func add[T any](ctx context.Context, s *Service, k kind, want Change, tell about
 func change[T any](ctx context.Context, s *Service, k kind, id uint64, to Change, tell about[T]) (*T, error) {
 	var changed *T
 	var name string
-	err := s.alone(ctx, func(tx *gorm.DB) error {
+	alone := s.alone
+	if to.settles {
+		alone = s.settling
+	}
+	err := alone(ctx, func(tx *gorm.DB) error {
 		row, err := k.find(tx, id)
 		if err != nil {
 			return err
@@ -198,6 +205,24 @@ func (s *Service) alone(ctx context.Context, fn func(tx *gorm.DB) error) error {
 			return err
 		}
 		return fn(tx)
+	})
+}
+
+// settling is alone for what can have machines install that only started something until now.
+// Nobody has asked them to: see installs.Settle.
+func (s *Service) settling(ctx context.Context, fn func(tx *gorm.DB) error) error {
+	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+		if err := db.Alone(tx, models.Machine{}.TableName(), ofTemplates.table); err != nil {
+			return err
+		}
+		waiting, err := installs.Waiting(tx)
+		if err != nil {
+			return err
+		}
+		if err := fn(tx); err != nil {
+			return err
+		}
+		return installs.Settle(tx, waiting)
 	})
 }
 

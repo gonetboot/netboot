@@ -26,6 +26,7 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/library"
 	"github.com/gonetboot/netboot/services/names"
 )
@@ -49,10 +50,16 @@ type Template struct {
 	// AsItCame is whether it is a starter file that nobody has changed.
 	AsItCame bool
 	// System is whose installer reads it, by the name that its picture has. It is empty where
-	// neither a boot entry nor a starter file says so.
+	// neither what uses it nor a starter file says so.
 	System string
-	// Entries is the boot entries that use it.
-	Entries []models.BootEntry
+	Uses
+}
+
+// Uses is what an answer file has been chosen for, all by name.
+type Uses struct {
+	Entries  []models.BootEntry
+	Groups   []models.Group
+	Machines []models.Machine
 }
 
 // List is all of them by name, each with only its beginning.
@@ -80,51 +87,94 @@ func (s *Service) known(tx *gorm.DB, rows []models.Template) ([]Template, error)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := usedBy(tx)
+	used, err := usedBy(tx)
 	if err != nil {
 		return nil, err
 	}
 	all := make([]Template, len(rows))
 	for i, row := range rows {
-		using := entries[row.ID]
-		all[i] = Template{Template: row, AsItCame: asItCame(had.Templates, &row), System: s.system(row.Starter, using), Entries: using}
+		uses := used[row.ID]
+		all[i] = Template{Template: row, AsItCame: asItCame(had.Templates, &row), System: s.system(row.Starter, uses), Uses: uses}
 	}
 	return all, nil
 }
 
 // Systems is whose installer reads each of some templates, by its ID, as Template has it.
 func (s *Service) Systems(ctx context.Context, rows []models.Template) (map[uint64]string, error) {
-	entries, err := usedBy(s.db.WithContext(ctx))
+	used, err := usedBy(s.db.WithContext(ctx))
 	if err != nil {
 		return nil, err
 	}
 	systems := make(map[uint64]string, len(rows))
 	for _, row := range rows {
-		systems[row.ID] = s.system(row.Starter, entries[row.ID])
+		systems[row.ID] = s.system(row.Starter, used[row.ID])
 	}
 	return systems, nil
 }
 
-// usedBy is the boot entries that use each template, by its ID.
-func usedBy(tx *gorm.DB) (map[uint64][]models.BootEntry, error) {
-	var entries []models.BootEntry
-	if err := tx.Select("id", "name", "icon", "template_id").Where("template_id IS NOT NULL").Find(&entries).Error; err != nil {
+// usedBy is what each template has been chosen for, by its ID. A group and a machine come with what
+// they boot.
+func usedBy(tx *gorm.DB) (map[uint64]Uses, error) {
+	brief := func(tx *gorm.DB) *gorm.DB {
+		return tx.Select("id", "name", "icon", "method", "cmdline", answers.ScriptColumn, "template_id").Preload("Template", answers.Brief)
+	}
+	chosen := tx.Where("template_id IS NOT NULL").Preload("Template", answers.Brief).Session(&gorm.Session{})
+	var all Uses
+	if err := brief(chosen).Find(&all.Entries).Error; err != nil {
 		return nil, err
 	}
-	slices.SortFunc(entries, func(a, b models.BootEntry) int { return names.Compare(a.Name, b.Name) })
-	used := map[uint64][]models.BootEntry{}
-	for _, entry := range entries {
-		used[*entry.TemplateID] = append(used[*entry.TemplateID], entry)
+	if err := chosen.Select("id", "name", "template_id", "boot_entry_id").Preload("BootEntry", brief).Find(&all.Groups).Error; err != nil {
+		return nil, err
+	}
+	err := chosen.Select("id", "name", "template_id", "boot_entry_id", "group_id").
+		Preload("BootEntry", brief).Preload("Group.BootEntry", brief).Find(&all.Machines).Error
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(all.Entries, func(a, b models.BootEntry) int { return names.Compare(a.Name, b.Name) })
+	slices.SortFunc(all.Groups, func(a, b models.Group) int { return names.Compare(a.Name, b.Name) })
+	slices.SortFunc(all.Machines, func(a, b models.Machine) int { return names.Compare(a.Name, b.Name) })
+
+	used := map[uint64]Uses{}
+	for _, entry := range all.Entries {
+		its := used[*entry.TemplateID]
+		its.Entries = append(its.Entries, entry)
+		used[*entry.TemplateID] = its
+	}
+	for _, group := range all.Groups {
+		its := used[*group.TemplateID]
+		its.Groups = append(its.Groups, group)
+		used[*group.TemplateID] = its
+	}
+	for _, machine := range all.Machines {
+		its := used[*machine.TemplateID]
+		its.Machines = append(its.Machines, machine)
+		used[*machine.TemplateID] = its
 	}
 	return used, nil
 }
 
-// system is whose installer reads a template. What boots it knows better than the starter file
-// that it was, which somebody may have made the file of another system from.
-func (s *Service) system(starter string, entries []models.BootEntry) string {
-	for _, entry := range entries {
-		if entry.Icon != "other" {
+// system is whose installer reads a template. What boots with it knows better than the starter
+// file that it was, which somebody may have made the file of another system from. But it can also
+// be chosen for something that cannot read it.
+func (s *Service) system(starter string, uses Uses) string {
+	reads := func(m *models.Machine, boots *models.BootEntry) bool {
+		gets := answers.For(m, boots)
+		return gets.Installs() && gets.Wrong == nil && boots.Icon != "other"
+	}
+	for i := range uses.Entries {
+		if entry := &uses.Entries[i]; reads(&models.Machine{}, entry) {
 			return entry.Icon
+		}
+	}
+	for i := range uses.Groups {
+		if group := &uses.Groups[i]; reads(&models.Machine{Group: group}, group.BootEntry) {
+			return group.BootEntry.Icon
+		}
+	}
+	for i := range uses.Machines {
+		if machine := &uses.Machines[i]; reads(machine, machine.Boots()) {
+			return machine.Boots().Icon
 		}
 	}
 	for _, file := range s.files.Starters {
@@ -140,8 +190,14 @@ func (s *Service) Add(ctx context.Context, want Change) (*Template, error) {
 	return add(ctx, s, ofTemplates, want, s.known)
 }
 
-// Change changes one.
+// Change changes one. By another format it can be what an installer reads that could not until now.
 func (s *Service) Change(ctx context.Context, id uint64, to Change) (*Template, error) {
+	to.settles = to.Format != nil
+	return s.Put(ctx, id, to)
+}
+
+// Put is the same for whoever sees to what the machines boot next.
+func (s *Service) Put(ctx context.Context, id uint64, to Change) (*Template, error) {
 	return change(ctx, s, ofTemplates, id, to, s.known)
 }
 
@@ -155,22 +211,36 @@ func (s *Service) Draft(ctx context.Context, id uint64, to Change) (*Template, e
 	return template, ofTemplates.check(s.db.WithContext(ctx), &template.Template, "")
 }
 
-// Delete removes one that no boot entry uses.
+// Delete removes one that has been chosen for nothing.
 func (s *Service) Delete(ctx context.Context, id uint64) error {
 	return s.remove(ctx, ofTemplates, id, func(tx *gorm.DB) error {
 		used, err := usedBy(tx)
-		if err != nil || used[id] == nil {
+		if err != nil {
 			return err
 		}
-		var by []string
-		for _, entry := range used[id] {
-			by = append(by, entry.Name)
+		entries, groups, machines, by := []string{}, []string{}, []string{}, []string{}
+		for _, entry := range used[id].Entries {
+			entries = append(entries, entry.Name)
 		}
-		words := "%s use it. Give them another answer file first."
-		if len(by) == 1 {
-			words = "%s uses it. Give it another answer file first."
+		for _, group := range used[id].Groups {
+			groups = append(groups, group.Name)
 		}
-		return apierr.InUse(words, names.Some(by)).With("boot_entries", by)
+		for _, machine := range used[id].Machines {
+			machines = append(machines, machine.Name)
+		}
+		for _, some := range []struct {
+			what string
+			all  []string
+		}{{"boot entry", entries}, {"group", groups}, {"machine", machines}} {
+			if len(some.all) > 0 {
+				by = append(by, names.The(some.what, some.all))
+			}
+		}
+		if len(by) == 0 {
+			return nil
+		}
+		words := "It is still chosen for %s. Choose another one there first."
+		return apierr.InUse(words, names.Some(by)).With("boot_entries", entries).With("groups", groups).With("machines", machines)
 	})
 }
 

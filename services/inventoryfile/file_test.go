@@ -173,7 +173,7 @@ func TestAFileThatCannotBeReadSaysWhy(t *testing.T) {
 		"version: 1\nracks: []": `line 2: an inventory has no "racks", ` +
 			`but version, install_defaults, networks, snippets, templates, boot_entries, groups and machines`,
 		"version: 1\nmachines: [{name: a,\nmac: b}]": `line 3: a machine has no "mac", ` +
-			`but name, comment, stage, hostname, group, boot_entry, cmdline, variables and interfaces`,
+			`but name, comment, stage, hostname, group, boot_entry, template, cmdline, variables and interfaces`,
 		"version: 1\nmachines: [{interfaces: [{\nip: b}]}]": `line 3: an interface has no "ip", ` +
 			`but name, mac, address, fixed, gateway, mtu, dns_name, vlan, ipv6_address, ipv6_prefix, ipv6_gateway and primary`,
 		"version: 1\ngroups: [{name: a,\nname: b}]":                           `line 3: mapping key "name" already defined at line 2`,
@@ -196,7 +196,7 @@ func TestEveryMistakeIsSaidAtOnce(t *testing.T) {
 	t.Parallel()
 	_, err := inventoryfile.Read(strings.NewReader("version: 1\nmachines: [{mac: b}]\ngroups: [{paused: x}]\n"))
 	check.Equal(t, "two that cannot be read", err, error(inventoryfile.Problems{
-		`line 2: a machine has no "mac", but name, comment, stage, hostname, group, boot_entry, cmdline, variables and interfaces`,
+		`line 2: a machine has no "mac", but name, comment, stage, hostname, group, boot_entry, template, cmdline, variables and interfaces`,
 		"line 3: this has to be true or false, and is `x`",
 	}))
 	_, err = inventoryfile.Read(strings.NewReader("version: 1\ngroups: [{name: a}, {name: a}]\nmachines: [{name: b}, {name: b}]\n"))

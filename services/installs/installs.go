@@ -34,6 +34,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/history"
 )
 
@@ -50,26 +51,31 @@ func New(gdb *gorm.DB, log *slog.Logger) *Service { return &Service{db: gdb, log
 type subject struct {
 	models.Machine
 	entry *models.BootEntry // what it is set to boot, if anything
+	file  answers.Chosen    // what answers the installer of that
 	last  *models.Install   // its newest one, if any
 }
 
+func subjectOf(machine models.Machine, last *models.Install) *subject {
+	entry := machine.Boots()
+	return &subject{Machine: machine, entry: entry, file: answers.For(&machine, entry), last: last}
+}
+
 func find(tx *gorm.DB, id uint64) (*subject, error) {
-	one := &subject{}
-	if err := tx.Preload("Group.BootEntry").Preload("BootEntry").Take(&one.Machine, id).Error; err != nil {
+	var machine models.Machine
+	if err := answers.With(tx).Take(&machine, id).Error; err != nil {
 		if db.IsNotFound(err) {
 			return nil, apierr.NotFound("This machine is not here.")
 		}
 		return nil, err
 	}
-	one.entry = one.Boots()
 	var last []models.Install
 	if err := tx.Where("machine_id = ?", id).Order("id DESC").Limit(1).Find(&last).Error; err != nil {
 		return nil, err
 	}
 	if len(last) > 0 {
-		one.last = &last[0]
+		return subjectOf(machine, &last[0]), nil
 	}
-	return one, nil
+	return subjectOf(machine, nil), nil
 }
 
 // hold reads a machine to change what is written down about it. Its row is written to first,

@@ -51,10 +51,18 @@ type about struct {
 	Starter  string `json:"starter"`
 	AsItCame bool   `json:"as_it_came"`
 
-	// BootEntries is those that use it.
+	// BootEntries is those that come with it. Groups and Machines are those that have it in place of
+	// what they would get otherwise.
 	BootEntries []entry `json:"boot_entries"`
+	Groups      []named `json:"groups"`
+	Machines    []named `json:"machines"`
 
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type named struct {
+	ID   uint64 `json:"id"`
+	Name string `json:"name"`
 }
 
 type entry struct {
@@ -64,14 +72,21 @@ type entry struct {
 }
 
 func toAbout(t *templates.Template) about {
-	entries := make([]entry, len(t.Entries))
-	for i, e := range t.Entries {
-		entries[i] = entry{ID: e.ID, Name: e.Name, Icon: e.Icon}
-	}
-	return about{
+	a := about{
 		ID: t.ID, Name: t.Name, Comment: t.Comment, Format: t.Format, System: t.System, Starter: t.Starter, AsItCame: t.AsItCame,
-		BootEntries: entries, UpdatedAt: t.UpdatedAt,
+		BootEntries: make([]entry, len(t.Entries)), Groups: make([]named, len(t.Groups)), Machines: make([]named, len(t.Machines)),
+		UpdatedAt: t.UpdatedAt,
 	}
+	for i, e := range t.Entries {
+		a.BootEntries[i] = entry{ID: e.ID, Name: e.Name, Icon: e.Icon}
+	}
+	for i, g := range t.Groups {
+		a.Groups[i] = named{ID: g.ID, Name: g.Name}
+	}
+	for i, m := range t.Machines {
+		a.Machines[i] = named{ID: m.ID, Name: m.Name}
+	}
+	return a
 }
 
 // listed is what a list says of one.
@@ -88,25 +103,15 @@ type template struct {
 	// Version is to be sent back with a change, so that it is not written over what somebody else
 	// has saved meanwhile.
 	Version string `json:"version"`
-	// Machines is those that boot one of the entries.
-	Machines []machine `json:"machines"`
-}
-
-type machine struct {
-	ID          uint64 `json:"id"`
-	Name        string `json:"name"`
-	BootEntryID uint64 `json:"boot_entry_id"`
+	// WrittenFor is the machines that get it, whoever has chosen it for them.
+	WrittenFor []named `json:"written_for"`
 }
 
 func toTemplate(t *templates.Template, fleet *states.Fleet) template {
-	body := template{about: toAbout(t), Body: t.Body, Version: templates.Version(t.Template), Machines: []machine{}}
-	booting := map[uint64]bool{}
-	for _, e := range t.Entries {
-		booting[e.ID] = true
-	}
+	body := template{about: toAbout(t), Body: t.Body, Version: templates.Version(t.Template), WrittenFor: []named{}}
 	for _, m := range fleet.Machines {
-		if m.BootEntryID != nil && booting[*m.BootEntryID] {
-			body.Machines = append(body.Machines, machine{ID: m.ID, Name: m.Name, BootEntryID: *m.BootEntryID})
+		if m.Template != nil && m.Template.ID == t.ID {
+			body.WrittenFor = append(body.WrittenFor, named{ID: m.ID, Name: m.Name})
 		}
 	}
 	return body

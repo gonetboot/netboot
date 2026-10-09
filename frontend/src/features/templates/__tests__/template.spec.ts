@@ -402,7 +402,7 @@ describe("an answer file that is to go", () => {
   const unused = (more: Partial<TemplateInFull>): TemplateInFull => ({
     ...ROCKY,
     boot_entries: [],
-    machines: [],
+    written_for: [],
     ...more,
   });
   const ask = async (template: TemplateInFull, answers = {}): Promise<Opened> => {
@@ -416,25 +416,37 @@ describe("an answer file that is to go", () => {
     const page = await ask(ROCKY);
     expect(window_(page)).toBe("rhel-kickstart can’t be deleted yet");
     expect(plain(page.app.get("dialog").text())).toContain(
-      "A boot entry uses it. Give the entry another answer file first.Rocky Linux 9 2 machines boot it",
+      "Rocky Linux 9 uses it. Choose another answer file there first.Rocky Linux 9 A boot entry",
     );
     await page.press("Close");
     expect(page.app.find("dialog").exists()).toBe(false);
   });
 
-  it("says which of several entries somebody boots", async () => {
+  it("leads to all that it is chosen for", async () => {
     const page = await ask({
       ...ROCKY,
       boot_entries: [...ROCKY.boot_entries, { id: 4, name: "Rocky Linux 8", icon: "rocky" }],
-      machines: ROCKY.machines.slice(0, 1),
+      groups: [{ id: 1, name: "Storage" }],
+      machines: [{ id: 21, name: "ceph01" }],
     });
-    expect(plain(page.app.get("dialog").text())).toContain(
-      "2 boot entries use it. Give them another answer file first.",
+    expect(page.app.get("dialog p").text()).toBe(
+      "Rocky Linux 9, Rocky Linux 8, Storage and ceph01 use it. Choose another answer file there first.",
     );
-    expect(page.app.findAll("dialog .nb-row").map((row) => plain(row.text()))).toEqual([
-      "Rocky Linux 9 1 machine boots it",
-      "Rocky Linux 8 Nobody boots it",
+    expect(
+      page.app.findAll("dialog .nb-row").map((row) => `${plain(row.text())} at ${row.attributes("href")}`),
+    ).toEqual([
+      "Rocky Linux 9 A boot entry at /boot-entries/3",
+      "Rocky Linux 8 A boot entry at /boot-entries/4",
+      "Storage A group at /groups/1",
+      "ceph01 A machine at /machines/21",
     ]);
+  });
+
+  it.each<Partial<TemplateInFull>>([
+    { groups: [{ id: 1, name: "Storage" }] },
+    { machines: [{ id: 21, name: "ceph01" }] },
+  ])("stays also while no boot entry uses it (%j)", async (by) => {
+    expect(window_(await ask(unused(by)))).toBe("rhel-kickstart can’t be deleted yet");
   });
 
   it("goes once somebody has said so, and what was not saved with it", async () => {

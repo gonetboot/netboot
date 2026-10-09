@@ -103,6 +103,7 @@ type Group struct {
 	Name        string            `yaml:"name"`
 	Description string            `yaml:"description"`
 	BootEntry   string            `yaml:"boot_entry"`
+	Template    string            `yaml:"template"`
 	Cmdline     string            `yaml:"cmdline"`
 	Variables   map[string]string `yaml:"variables"`
 	Paused      bool              `yaml:"paused"`
@@ -117,6 +118,7 @@ type Machine struct {
 	Hostname   string            `yaml:"hostname"`
 	Group      string            `yaml:"group"`
 	BootEntry  string            `yaml:"boot_entry"`
+	Template   string            `yaml:"template"`
 	Cmdline    string            `yaml:"cmdline"`
 	Variables  map[string]string `yaml:"variables"`
 	Interfaces []Interface       `yaml:"interfaces"`

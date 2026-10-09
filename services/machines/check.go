@@ -94,9 +94,9 @@ func under(all apierr.Fields, place string, part apierr.Fields) {
 // to choose from. It is read once for as many as are added at a time, and each of these is
 // written into it. So it is said as well when two of them want the same.
 type others struct {
-	book    *networks.Book
-	groups  map[uint64]string
-	entries map[uint64]bool
+	book           *networks.Book
+	groups         map[uint64]string
+	entries, files map[uint64]bool
 
 	names     map[string]owner
 	hostnames map[string]string // whose they are, as are the rest
@@ -113,8 +113,8 @@ type owner struct {
 // others is every machine but those that are to be something else instead.
 func (s *Service) others(tx *gorm.DB, instead map[uint64]bool) (*others, error) {
 	o := &others{
-		groups: map[uint64]string{}, entries: map[uint64]bool{}, names: map[string]owner{}, hostnames: map[string]string{},
-		macs: map[models.MAC]string{}, addresses: map[netip.Addr]string{},
+		groups: map[uint64]string{}, names: map[string]owner{}, hostnames: map[string]string{}, macs: map[models.MAC]string{},
+		addresses: map[netip.Addr]string{},
 	}
 	var groups []models.Group
 	if err := tx.Select("id", "name").Find(&groups).Error; err != nil {
@@ -123,12 +123,12 @@ func (s *Service) others(tx *gorm.DB, instead map[uint64]bool) (*others, error) 
 	for _, group := range groups {
 		o.groups[group.ID] = group.Name
 	}
-	var entries []uint64
-	if err := tx.Model(&models.BootEntry{}).Pluck("id", &entries).Error; err != nil {
+	var err error
+	if o.entries, err = here(tx, &models.BootEntry{}); err != nil {
 		return nil, err
 	}
-	for _, id := range entries {
-		o.entries[id] = true
+	if o.files, err = here(tx, &models.Template{}); err != nil {
+		return nil, err
 	}
 
 	var machines []models.Machine
@@ -147,7 +147,6 @@ func (s *Service) others(tx *gorm.DB, instead map[uint64]bool) (*others, error) 
 		o.names[strings.ToLower(machine.Name)] = is
 		o.hostnames[strings.ToLower(names.Hostname(machine))] = machine.Name
 	}
-	var err error
 	if o.book, err = s.networks.Read(tx); err != nil {
 		return nil, err
 	}
@@ -157,6 +156,19 @@ func (s *Service) others(tx *gorm.DB, instead map[uint64]bool) (*others, error) 
 		}
 	}
 	return o, nil
+}
+
+// here is all that there is of a kind, by the ID.
+func here(tx *gorm.DB, of any) (map[uint64]bool, error) {
+	var ids []uint64
+	if err := tx.Model(of).Pluck("id", &ids).Error; err != nil {
+		return nil, err
+	}
+	all := make(map[uint64]bool, len(ids))
+	for _, id := range ids {
+		all[id] = true
+	}
+	return all, nil
 }
 
 // has writes down that a machine has a card with these.
@@ -195,6 +207,9 @@ func (o *others) read(d *draft) {
 	}
 	if d.BootEntryID != nil && !o.entries[*d.BootEntryID] {
 		d.wrong.Add("boot_entry_id", "This boot entry is not here.")
+	}
+	if d.TemplateID != nil && !o.files[*d.TemplateID] {
+		d.wrong.Add("template_id", "This answer file is not here.")
 	}
 	o.readNames(d)
 	if d.want != nil {

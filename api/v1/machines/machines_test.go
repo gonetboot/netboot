@@ -69,6 +69,57 @@ func start(t *testing.T) *lab {
 
 func (l *lab) at(id any) string { return fmt.Sprint(path, "/", id) }
 
+func TestAMachineCanHaveAnAnswerFileOfItsOwn(t *testing.T) {
+	l := start(t)
+	file := func(name string, format models.Format) uint64 {
+		return seed.Template(t, l.DB, name, func(f *models.Template) { f.Format, f.Body = format, "# "+name+"\n" }).ID
+	}
+	webs, own, kickstart := file("web-preseed", models.FormatPreseed), file("web01-preseed", models.FormatPreseed), file("rhel-kickstart", models.FormatKickstart)
+	l.operator.Patch(fmt.Sprint("/api/v1/groups/", l.web.ID), body{"template_id": webs}).Is(200)
+	made := apptest.Read[body](l.operator.Post(path, body{"name": "web01", "group_id": l.web.ID, "template_id": own}).Is(201))
+	at := l.at(uint64(made["id"].(float64)))
+
+	type said struct {
+		State    string
+		Reason   string
+		Template *struct{ Name, From, Wrong string }
+		Own      *struct{ Name string } `json:"own_template"`
+	}
+	type sent struct{ Answers *struct{ Text, Error string } }
+	is := func(to body) (string, string, string) {
+		t.Helper()
+		l.operator.Patch(at, to).Is(200)
+		m, preview := apptest.Read[said](l.operator.Get(at).Is(200)), apptest.Read[sent](l.operator.Get(at+"/preview").Is(200))
+		its, gets, text := "", "", ""
+		if m.Own != nil {
+			its = m.Own.Name
+		}
+		if m.Template != nil {
+			gets = m.Template.Name + " by its " + m.Template.From + ", " + m.State + m.Reason + m.Template.Wrong
+		}
+		if preview.Answers != nil {
+			text = preview.Answers.Text + preview.Answers.Error
+		}
+		return its, gets, text
+	}
+	const wrong = "rhel-kickstart is a Kickstart file, and Debian 13 reads a preseed file."
+	for _, c := range []struct {
+		what            string
+		to              body
+		its, gets, text string
+	}{
+		{"its own", body{}, "web01-preseed", "web01-preseed by its machine, ready", "# web01-preseed\n"},
+		{"one that its installer cannot read", body{"template_id": kickstart}, "rhel-kickstart", "rhel-kickstart by its machine, cannot_boot" + wrong + wrong, wrong},
+		{"none", body{"template_id": nil}, "", "web-preseed by its group, ready", "# web-preseed\n"},
+		{"something that makes nothing of it", body{"template_id": own, "boot_entry_id": seed.Entry(t, l.DB, "Memtest86+ 7").ID}, "web01-preseed", "", ""},
+	} {
+		its, gets, text := is(c.to)
+		check.Equal(t, c.what, []string{its, gets, text}, []string{c.its, c.gets, c.text})
+	}
+	check.Equal(t, "one that is not here", apptest.Read[response.ErrorBody](l.operator.Patch(at, body{"template_id": 99}).Is(422)).Fields,
+		map[string]string{"template_id": "This answer file is not here."})
+}
+
 func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 	l := start(t)
 	made := apptest.Read[body](l.operator.Survive("POST", path, body{
@@ -86,6 +137,7 @@ func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 	is := body{
 		"name": "web01", "group_id": float64(l.web.ID), "boot_entry_id": float64(l.debian.ID), "icon": "debian", "system": "Debian 13", "installs": true,
 		"usual_minutes": nil, "state": "ready", "at": nil, "percent": 0.0, "minutes_left": nil, "lacks": list{}, "reason": "",
+		"template":     body{"id": float64(*l.debian.TemplateID), "name": "debian-preseed", "format": "preseed", "from": "boot_entry", "wrong": ""},
 		"last_install": "", "installed_at": nil,
 		"mac": "52:54:00:4a:10:0b", "address": "198.51.100.2",
 	}
@@ -99,15 +151,12 @@ func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 		"ipv6_address": "", "ipv6_prefix": 0.0, "ipv6_gateway": "", "primary": false, "network": nil,
 	}
 	want := body{
-		"comment": "Rack A", "stage": "staging", "hostname": "", "fqdn": "web01.example.net", "own_choice": false, "next_boot": "system",
+		"comment": "Rack A", "stage": "staging", "hostname": "", "fqdn": "web01.example.net", "own_choice": false, "own_template": nil, "next_boot": "system",
 		"group": body{
 			"id": float64(l.web.ID), "name": "Web servers", "paused": false, "cmdline": "console=ttyS0,115200", "others": 0.0, "others_installed": 0.0,
 		},
-		"boot_entry": body{
-			"id": float64(l.debian.ID), "name": "Debian 13", "method": "linux", "lacks": list{},
-			"template": body{"id": float64(*l.debian.TemplateID), "name": "debian-preseed"},
-		},
-		"cmdline": "quiet", "variables": body{"packages": "htop"}, "hidden_variables": list{},
+		"boot_entry": body{"id": float64(l.debian.ID), "name": "Debian 13", "method": "linux", "lacks": list{}},
+		"cmdline":    "quiet", "variables": body{"packages": "htop"}, "hidden_variables": list{},
 		"told": list{
 			body{"name": "disk", "value": "/dev/sda", "hidden": false, "from": "boot_entry"},
 			body{"name": "packages", "value": "htop", "hidden": false, "from": "machine"},
@@ -123,6 +172,7 @@ func TestAnOperatorAddsAMachineAndHasItInstall(t *testing.T) {
 	check.Equal(t, "what the list says of it", without(all.Items[0], "id"), is)
 	check.Equal(t, "and of its group", all.Groups, []body{{
 		"id": float64(l.web.ID), "name": "Web servers", "paused": false, "boot_entry": body{"id": float64(l.debian.ID), "name": "Debian 13", "icon": "debian"},
+		"template": nil,
 	}})
 
 	sent := apptest.Read[struct{ Script, Answers struct{ Text, Error string } }](l.operator.Get(at + "/preview").Is(200))

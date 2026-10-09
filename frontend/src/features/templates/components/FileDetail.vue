@@ -22,7 +22,7 @@ import FilePicture from "@/features/templates/components/FilePicture.vue";
 import FileTile from "@/features/templates/components/FileTile.vue";
 import SavedMeanwhile from "@/features/templates/components/SavedMeanwhile.vue";
 import { DETAILS, type Writing } from "@/features/templates/composables/useWriting";
-import { paintedAs } from "@/features/templates/words";
+import { paintedAs, usedBy } from "@/features/templates/words";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
 import { ago } from "@/utils/time";
@@ -85,9 +85,7 @@ async function startAgain(): Promise<void> {
 // ---- windows
 
 const asked = ref<"about" | "copy" | "delete" | null>(null);
-const needed = computed(() =>
-  "included_by" in props.file ? props.file.included_by.length > 0 : props.file.boot_entries.length > 0,
-);
+const needed = computed(() => ("included_by" in props.file ? props.file.included_by : usedBy(props.file)).length > 0);
 watch(fields, (wrong) => {
   if (DETAILS.some((name) => wrong[name])) asked.value = "about";
 });

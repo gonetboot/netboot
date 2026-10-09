@@ -202,14 +202,22 @@ func random(r *rand.Rand) *file {
 		}
 		return f.BootEntries[r.IntN(len(f.BootEntries))].Name
 	}
+	answers := func() string {
+		if len(f.Templates) == 0 || chance(2) {
+			return pick("", "", "debian-preseed")
+		}
+		return f.Templates[r.IntN(len(f.Templates))].Name
+	}
 	for _, name := range called(2, "web", "db", "Spare") {
-		f.Groups = append(f.Groups, group{Name: name, BootEntry: boots(), Variables: variables(), Paused: chance(3)})
+		f.Groups = append(f.Groups, group{Name: name, BootEntry: boots(), Template: answers(), Variables: variables(), Paused: chance(3)})
 	}
 
 	macs := some(r, 9, "01", "02", "03", "04", "05", "06", "07", "08", "09")
 	hosts := some(r, 9, "10", "11", "12", "13", "14", "15", "16", "17", "18")
 	for _, name := range called(4, "web01", "web02", "db01", "db02", "spare") {
-		one := kit{Name: name, Stage: models.StageProduction, BootEntry: boots(), Variables: variables(), Comment: pick("", "here")}
+		one := kit{
+			Name: name, Stage: models.StageProduction, BootEntry: boots(), Template: answers(), Variables: variables(), Comment: pick("", "here"),
+		}
 		if len(f.Groups) > 0 && chance(2) {
 			one.Group = f.Groups[r.IntN(len(f.Groups))].Name
 		}
@@ -685,7 +693,7 @@ func TestWhatIsInUseIsNotRemoved(t *testing.T) {
 	for parts, want := range map[string]string{
 		"groups: []\n":       "group Web servers: web 01 is still in it.",
 		"boot_entries: []\n": "boot entry Debian 13: It is still set for the group Web servers and the machine web 01.",
-		"templates: []\n":    "template Ours: Debian 13 uses it.",
+		"templates: []\n":    "template Ours: It is still chosen for the boot entry Debian 13, the group Web servers and the machine web 01.",
 		"snippets: []\n":     "snippet Say hello: Ours still needs it.",
 		"networks: []\n":     "network Lab: 2nd floor: Lab: 2nd floor still has web 01 on it.",
 	} {
@@ -796,40 +804,51 @@ func TestWhoDidItIsWrittenDown(t *testing.T) {
 	check.Equal(t, "the history", history, []string{"web01 added by somebody", "web02 added by somebody", "web01 to_install by somebody"})
 }
 
+func TestAnExportSaysWhatWentWrong(t *testing.T) {
+	t.Parallel()
+	s := start(t)
+	testsupport.FaultsIn(t, s.db).Each(t, func() error { _, err := s.Export(t.Context()); return err })
+}
+
 // Whatever goes wrong half of the way leaves nothing behind.
 func TestAFileIsAppliedWholeOrNotAtAll(t *testing.T) {
 	t.Parallel()
-	s := start(t)
-	faults := testsupport.FaultsIn(t, s.db)
-	faults.Each(t, func() error { _, err := s.Export(t.Context()); return err })
-	for _, parts := range []string{
-		"networks: [{name: a, subnet: 192.0.2.0/24}, {name: b, subnet: 198.51.100.0/24}]\n" +
-			"machines: [{name: web01, interfaces: [{address: 192.0.2.7}]}, {name: web02, interfaces: [{address: 192.0.2.8}]}]",
-		"networks: [{name: a, subnet: 198.51.100.0/24}, {name: b, subnet: 192.0.2.0/24}]\n" +
-			"machines: [{name: web01, interfaces: [{address: 192.0.2.8}]}]",
-		installer,
-		// Two change places, and the third one goes.
-		"boot_entries: [{name: Debian, slug: rescue, arch: x86_64, method: iso}, {name: Rescue, slug: debian, arch: x86_64, method: iso}]",
-		"groups: [{name: web, boot_entry: Debian}]\nmachines: [{name: web03, group: web}]",
-		"snippets: [{name: a, format: any}]\ntemplates: [{name: b, format: other}, {name: OURS, format: other}]\ninstall_defaults: {a: b}",
-		"networks: []\ngroups: []\nmachines: []\ninstall_defaults: {b: a}",
-		"boot_entries: []\ntemplates: []\nsnippets: []",
-	} {
-		f, o, was := read(t, parts), options{Prune: true, Install: true}, written(t, s.exported())
-		faults.At(20)
-		_, err := s.Apply(t.Context(), f, o)
-		check.True(t, "it failed", faults.Off() && errors.Is(err, testsupport.ErrDatabase))
-		check.Equal(t, "what is here after a failure", written(t, s.exported()), was)
+	all := []struct{ what, parts string }{ // each upon what those before it have left
+		{"what is new", "networks: [{name: a, subnet: 192.0.2.0/24}, {name: b, subnet: 198.51.100.0/24}]\n" +
+			"machines: [{name: web01, interfaces: [{address: 192.0.2.7}]}, {name: web02, interfaces: [{address: 192.0.2.8}]}]"},
+		{"networks that change places", "networks: [{name: a, subnet: 198.51.100.0/24}, {name: b, subnet: 192.0.2.0/24}]\n" +
+			"machines: [{name: web01, interfaces: [{address: 192.0.2.8}]}]"},
+		{"what installs", installer},
+		{"entries that change places, while the third goes", "boot_entries: [{name: Debian, slug: rescue, arch: x86_64, method: iso}, " +
+			"{name: Rescue, slug: debian, arch: x86_64, method: iso}]"},
+		{"a machine in a group", "groups: [{name: web, boot_entry: Debian}]\nmachines: [{name: web03, group: web}]"},
+		{"files", "snippets: [{name: a, format: any}]\ntemplates: [{name: b, format: other}, {name: OURS, format: other}]\ninstall_defaults: {a: b}"},
+		{"no machines", "networks: []\ngroups: []\nmachines: []\ninstall_defaults: {b: a}"},
+		{"nothing to boot", "boot_entries: []\ntemplates: []\nsnippets: []"},
+	}
+	for i, one := range all {
+		t.Run(one.what, func(t *testing.T) {
+			t.Parallel()
+			s, o := start(t), options{Prune: true, Install: true}
+			for _, before := range all[:i] {
+				s.applied(read(t, before.parts), o)
+			}
+			f, was, faults := read(t, one.parts), written(t, s.exported()), testsupport.FaultsIn(t, s.db)
+			faults.At(20)
+			_, err := s.Apply(t.Context(), f, o)
+			check.True(t, "it failed", faults.Off() && errors.Is(err, testsupport.ErrDatabase))
+			check.Equal(t, "what is here after a failure", written(t, s.exported()), was)
 
-		// Another transaction can be in the way at any time, and then all of it is done again.
-		want := check.Must[*report](t)(s.Apply(t.Context(), f, options{DryRun: true, Prune: true, Install: true}))
-		for _, n := range []int{1, 10, 25, 40} {
-			faults.Again(n)
-			again := check.Must[*report](t)(s.Apply(t.Context(), f, options{DryRun: true, Prune: true, Install: true}))
-			faults.Off()
-			check.Equal(t, "what is said when it had to be done again", again.String(), want.String())
-		}
-		faults.Each(t, func() error { _, err := s.Apply(t.Context(), f, o); return err })
+			// Another transaction can be in the way at any time, and then all of it is done again.
+			want := check.Must[*report](t)(s.Apply(t.Context(), f, options{DryRun: true, Prune: true, Install: true}))
+			for _, n := range []int{1, 10, 25, 40} {
+				faults.Again(n)
+				again := check.Must[*report](t)(s.Apply(t.Context(), f, options{DryRun: true, Prune: true, Install: true}))
+				faults.Off()
+				check.Equal(t, "what is said when it had to be done again", again.String(), want.String())
+			}
+			faults.Each(t, func() error { _, err := s.Apply(t.Context(), f, o); return err })
+		})
 	}
 }
 

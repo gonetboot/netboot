@@ -337,8 +337,8 @@ func TestWhoBootsAnEntry(t *testing.T) {
 	check.Equal(t, "the list, by name", []string{all[0].Name, all[1].Name}, []string{"Debian 9 rescue", "Debian 13"})
 	check.Equal(t, "who boots the one", named(all[0].Machines), []string{"web11"})
 	check.Equal(t, "who boots the other", named(all[1].Machines), []string{"bench01", "web9", "web10"})
-	check.Equal(t, "which one installs", []bool{all[0].Installs(), all[1].Installs()}, []bool{false, true})
-	check.Equal(t, "by which answers", all[1].Template.Name, "debian-preseed")
+	check.True(t, "one only starts", all[0].Template == nil)
+	check.Equal(t, "by which answers the other installs", all[1].Template.Name, "debian-preseed")
 	check.Equal(t, "what it lacks", all[0].Lacks(), []string{"kernel"})
 
 	one := check.Must[*entries.Entry](t)(h.Get(t.Context(), debian.ID))
@@ -435,9 +435,8 @@ func TestAnAnswerFileIsChosenAndTakenAway(t *testing.T) {
 	entry := h.added("Debian 13", models.MethodLinux, change{TemplateID: new(&preseed.ID)})
 	check.Equal(t, "the one it was made with", entry.Template.Name, "debian-preseed")
 	check.Equal(t, "another one", h.changed(entry.ID, change{TemplateID: new(&own.ID)}).Template.Name, "my-own")
-	check.True(t, "it stays", h.changed(entry.ID, change{Name: new("Debian")}).Installs())
-	got := h.changed(entry.ID, change{TemplateID: new((*uint64)(nil))})
-	check.True(t, "none", !got.Installs() && got.Template == nil)
+	check.Equal(t, "it stays", h.changed(entry.ID, change{Name: new("Debian")}).Template.Name, "my-own")
+	check.True(t, "none", h.changed(entry.ID, change{TemplateID: new((*uint64)(nil))}).Template == nil)
 }
 
 // Whoever has a machine start something once has not said that it may lose what is on its disk.
@@ -474,9 +473,9 @@ func TestADraftIsCheckedAndNotSaved(t *testing.T) {
 	preseed := seed.Template(t, h.db, "debian-preseed")
 	id := h.added("Debian 13", models.MethodLinux, change{Kernel: new("/vmlinuz")}).ID
 	got := check.Must[*models.BootEntry](t)(h.Draft(t.Context(), id, change{Cmdline: new(" quiet "), TemplateID: new(&preseed.ID)}))
-	check.Equal(t, "what it would be", []any{got.Name, got.Kernel, got.Cmdline, got.Installs()}, []any{"Debian 13", "/vmlinuz", "quiet", true})
+	check.Equal(t, "what it would be", []any{got.Name, got.Kernel, got.Cmdline, got.Template.Name}, []any{"Debian 13", "/vmlinuz", "quiet", "debian-preseed"})
 	is := check.Must[*entries.Entry](t)(h.Get(t.Context(), id))
-	check.Equal(t, "what it is", []any{is.Cmdline, is.Installs()}, []any{"", false})
+	check.Equal(t, "what it is", []any{is.Cmdline, is.Template == nil}, []any{"", true})
 
 	_, err := h.Draft(t.Context(), id, change{Kernel: new("vmlinuz")})
 	check.Field(t, err, "kernel", "This is neither a path on this server")

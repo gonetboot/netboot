@@ -27,8 +27,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
-	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/variables"
 )
@@ -70,7 +70,8 @@ func check(tx *gorm.DB, e *models.BootEntry) error {
 	if err := checkNames(tx, wrong, e); err != nil {
 		return err
 	}
-	if err := checkTemplate(tx, wrong, e); err != nil {
+	var err error
+	if e.Template, err = answers.Check(tx, wrong, e.TemplateID); err != nil {
 		return err
 	}
 	return wrong.Err()
@@ -148,23 +149,6 @@ func freeSlug(e *models.BootEntry, stored map[string]string) string {
 		}
 		slug = fmt.Sprintf("%s-%d", stem, n)
 	}
-}
-
-func checkTemplate(tx *gorm.DB, wrong apierr.Fields, e *models.BootEntry) error {
-	e.Template = nil
-	if e.TemplateID == nil {
-		return nil
-	}
-	var file models.Template
-	if err := tx.Select("id", "name").Take(&file, *e.TemplateID).Error; err != nil {
-		if db.IsNotFound(err) {
-			wrong.Add("template_id", "This answer file is not here.")
-			return nil
-		}
-		return err
-	}
-	e.Template = &file
-	return nil
 }
 
 // location is where a file is that a machine fetches. A mistake in it would only show on the

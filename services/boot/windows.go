@@ -45,7 +45,7 @@ func (s *Sent) windowsPE() []string {
 	delete(given, "wimboot")
 
 	// What a boot entry brings itself takes the place of ours.
-	if s.Answers != nil {
+	if s.Answers.Installs() {
 		for _, name := range []string{"winpeshl.ini", "install.cmd", "netboot-fetch.exe"} {
 			given[name] = cmp.Or(given[name], s.answersAt()+"/"+name)
 		}
@@ -103,12 +103,8 @@ func (s *Sent) InstallCmd(ctx context.Context) (string, error) {
 func (s *Sent) windows(editions Editions) error {
 	wim := s.Entry.Files["boot.wim"]
 	s.values["windows_sources"], _, _ = strings.CutLast(s.at(wim), "/")
-	if s.Answers == nil {
+	if !s.Answers.Installs() {
 		return nil // Its own setup asks somebody.
-	}
-	if format := s.Answers.Format; format != models.FormatUnattend && format != models.FormatOther {
-		s.wrong = apierr.Invalid("%s is nothing that Windows reads, so %s cannot be installed with it. It takes an unattend.xml.", s.Answers.Name, s.Entry.Name)
-		return nil
 	}
 	chosen := strings.TrimSpace(s.Variables["windows_image"].Value)
 	if chosen == "" {

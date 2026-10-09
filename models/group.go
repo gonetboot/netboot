@@ -27,6 +27,10 @@ type Group struct {
 	BootEntryID *uint64    `gorm:"column:boot_entry_id;index:idx_machine_groups_boot_entry_id"`
 	BootEntry   *BootEntry `gorm:"foreignKey:BootEntryID;constraint:OnDelete:RESTRICT"`
 
+	// TemplateID is the answer file that its machines get in place of their boot entry's.
+	TemplateID *uint64   `gorm:"column:template_id;index:idx_machine_groups_template_id"`
+	Template   *Template `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
+
 	// Cmdline is added to the boot entry's, and Variables to its variables.
 	Cmdline   string            `gorm:"column:cmdline;type:text;not null"`
 	Variables map[string]string `gorm:"column:variables;type:text;serializer:json;not null"`

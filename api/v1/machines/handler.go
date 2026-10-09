@@ -48,6 +48,7 @@ type machineRequest struct {
 	Hostname    *string                   `json:"hostname"`
 	GroupID     response.Nullable[uint64] `json:"group_id"`
 	BootEntryID response.Nullable[uint64] `json:"boot_entry_id"`
+	TemplateID  response.Nullable[uint64] `json:"template_id"`
 	Cmdline     *string                   `json:"cmdline"`
 	Variables   *map[string]string        `json:"variables"`
 	// Interfaces takes the place of all that it has.
@@ -77,7 +78,7 @@ type cardRequest struct {
 func (r *machineRequest) change() machines.Change {
 	change := machines.Change{
 		Name: r.Name, Comment: r.Comment, Stage: r.Stage, Hostname: r.Hostname, GroupID: r.GroupID.To, BootEntryID: r.BootEntryID.To,
-		Cmdline: r.Cmdline, Variables: r.Variables,
+		TemplateID: r.TemplateID.To, Cmdline: r.Cmdline, Variables: r.Variables,
 	}
 	if r.Interfaces != nil {
 		cards := make([]machines.Card, len(*r.Interfaces))

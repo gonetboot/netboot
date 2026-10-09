@@ -23,6 +23,7 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/states"
@@ -50,7 +51,7 @@ type Machine struct {
 	Address models.IP
 }
 
-// All is every machine by name, and every group with what it boots.
+// All is every machine by name, and every group with what it boots and its answer file.
 func (s *Service) All(ctx context.Context) ([]Machine, []models.Group, error) {
 	fleet, err := s.states.All(ctx)
 	if err != nil {
@@ -71,7 +72,8 @@ func (s *Service) All(ctx context.Context) ([]Machine, []models.Group, error) {
 	}
 	var groups []models.Group
 	entry := func(tx *gorm.DB) *gorm.DB { return tx.Select("id", "name", "icon") }
-	return all, groups, tx.Preload("BootEntry", entry).Select("id", "name", "boot_entry_id", "paused").Find(&groups).Error
+	return all, groups, tx.Preload("BootEntry", entry).Preload("Template", answers.Brief).
+		Select("id", "name", "boot_entry_id", "template_id", "paused").Find(&groups).Error
 }
 
 // One is all there is to say of a machine.

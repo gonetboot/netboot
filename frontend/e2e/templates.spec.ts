@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, test } from "./test";
+import { expect, make, test } from "./test";
 
 // Answer files and their snippets, from nothing to deleted. How one is written is in workbench.spec.ts.
 
@@ -142,6 +142,21 @@ test("a snippet is added, included, and stays for as long as it is", async ({ pa
   await expect(page).toHaveURL("/templates?show=snippets");
   await expect(page.getByRole("link", { name: "ssh-authorized-keys" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Message of the day" })).toHaveCount(0);
+});
+
+test("what is said of an answer file stays on its card, however narrow that is", async ({ page }) => {
+  await make(page.request, "templates", { name: "debian-narrow", format: "preseed", body: "# Nothing yet\n" });
+  await page.goto("/templates");
+  const card = page.locator(".card", { has: page.getByRole("link", { name: "debian-narrow" }) });
+  await expect(card).toContainText("Yours");
+  for (const width of [360, 600, 1000, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const beyond = await card.evaluate((it) => {
+      const end = it.getBoundingClientRect().right;
+      return [...it.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > end).length;
+    });
+    expect(beyond, `what is not on the card at ${width}`).toBe(0);
+  }
 });
 
 test("a starter file comes back, whether somebody has changed it or deleted it", async ({ page }) => {

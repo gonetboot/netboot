@@ -54,13 +54,13 @@ func (s *Service) StarterFiles(ctx context.Context) (files, snippets []StarterFi
 	if files, err = s.states(tx, ofTemplates, had); err != nil {
 		return nil, nil, err
 	}
-	entries, err := usedBy(tx)
+	used, err := usedBy(tx)
 	if err != nil {
 		return nil, nil, err
 	}
 	for i, one := range files {
 		if one.State == Here || one.State == Changed {
-			files[i].System = s.system(one.Name, entries[one.ID]) // It looks as it does among the templates.
+			files[i].System = s.system(one.Name, used[one.ID]) // It looks as it does among the templates.
 		}
 	}
 	snippets, err = s.states(tx, ofSnippets, had)

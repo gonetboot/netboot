@@ -5,7 +5,9 @@ import { computed } from "vue";
 import BasePicture from "@/components/BasePicture.vue";
 import BaseRow from "@/components/BaseRow.vue";
 import BaseTile from "@/components/BaseTile.vue";
+import SheetPicture from "@/components/SheetPicture.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
+import { pictureOf } from "@/content/formats";
 import type { GroupInFull } from "@/features/groups/api";
 import { toRead } from "@/utils/values";
 
@@ -28,6 +30,14 @@ const told = computed(() => toRead(props.group.variables, props.group.hidden_var
       </BaseRow>
       <BaseRow v-else name="Each decides for itself">
         <template #picture><BasePicture icon="slash-lg" none size="sm" /></template>
+      </BaseRow>
+      <BaseRow
+        v-if="group.template"
+        :name="group.template.name"
+        :to="{ name: 'template', params: { id: group.template.id } }"
+      >
+        <template #picture><SheetPicture :system="pictureOf(group.template.format, '')" size="sm" /></template>
+        Their answer file
       </BaseRow>
     </ul>
   </BaseTile>

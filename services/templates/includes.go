@@ -96,10 +96,17 @@ var sources = []source{
 	{"boot_entry", "boot_entries", "script", "script LIKE '%include%'", []string{"icon"}},
 	{"boot_entry", "boot_entries", "cmdline", "cmdline LIKE '%include%'", []string{"icon"}},
 	// What Windows PE runs is asked for by its name, whenever a Windows is installed.
-	{"boot_entry", "boot_entries", `'{% include "` + library.WindowsInstall + `" %}'`, "method = 'wimboot' AND template_id IS NOT NULL", []string{"icon"}},
+	{"boot_entry", "boot_entries", `'{% include "` + library.WindowsInstall + `" %}'`, installsWindows, []string{"icon"}},
 	{"group", "machine_groups", "cmdline", "cmdline LIKE '%include%'", nil},
 	{"machine", "machines", "cmdline", "cmdline LIKE '%include%'", nil},
 }
+
+// installsWindows is the entries of Windows that something installs: whatever boots them, or only
+// those that have the answers for that.
+const installsWindows = `method = 'wimboot' AND (template_id IS NOT NULL
+	OR id IN (SELECT boot_entry_id FROM machine_groups WHERE template_id IS NOT NULL)
+	OR id IN (SELECT COALESCE(m.boot_entry_id, g.boot_entry_id) FROM machines m LEFT JOIN machine_groups g ON g.id = m.group_id
+		WHERE m.template_id IS NOT NULL OR g.template_id IS NOT NULL))`
 
 // includers is what includes each snippet itself, and not by way of another, by the ID of the
 // snippet.

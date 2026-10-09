@@ -59,6 +59,10 @@ type Machine struct {
 	BootEntryID *uint64    `gorm:"column:boot_entry_id;index:idx_machines_boot_entry_id"`
 	BootEntry   *BootEntry `gorm:"foreignKey:BootEntryID;constraint:OnDelete:RESTRICT"`
 
+	// TemplateID is the answer file that it gets in place of its group's and its boot entry's.
+	TemplateID *uint64   `gorm:"column:template_id;index:idx_machines_template_id"`
+	Template   *Template `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
+
 	// Cmdline is added to its boot entry's and its group's, and Variables have the last word.
 	Cmdline   string            `gorm:"column:cmdline;type:text;not null"`
 	Variables map[string]string `gorm:"column:variables;type:text;serializer:json;not null"`

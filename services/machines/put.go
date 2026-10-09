@@ -108,7 +108,7 @@ func read(tx *gorm.DB, wants []Wanted) (map[uint64]models.Machine, error) {
 	}
 	here := make(map[uint64]models.Machine, len(all))
 	for _, machine := range all {
-		machine.Group, machine.BootEntry = nil, nil // which can be others afterwards
+		machine.Group, machine.BootEntry, machine.Template = nil, nil, nil // which can be others afterwards
 		here[machine.ID] = machine
 	}
 	return here, nil

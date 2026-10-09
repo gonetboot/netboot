@@ -2,17 +2,16 @@
 <script setup lang="ts">
 import { computed, onMounted, watch, type WritableComputedRef } from "vue";
 
+import AnswerField from "@/components/AnswerField.vue";
 import BaseField from "@/components/BaseField.vue";
-import BasePicture from "@/components/BasePicture.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import DiskField from "@/components/DiskField.vue";
 import EditionField from "@/components/EditionField.vue";
 import NamesAndValues from "@/components/NamesAndValues.vue";
-import SelectField from "@/components/SelectField.vue";
-import SheetPicture from "@/components/SheetPicture.vue";
 import { useLoad } from "@/composables/useLoad";
 import { getAnswerFiles, getEditions, type EntryInFull } from "@/features/entries/api";
 import type { EntryDraft } from "@/features/entries/draft";
+import { answersOf } from "@/utils/answers";
 import { diskNames, WINDOWS_NAMES, withValue, wrongWith } from "@/utils/values";
 
 // The answer file, and what it is told. An image or a script is rarely an installer, so these are only asked for a disk once
@@ -22,11 +21,12 @@ const draft = defineModel<EntryDraft>({ required: true });
 
 const files = useLoad(getAnswerFiles);
 onMounted(files.load);
-const options = computed(() => {
-  const known = files.data.value ?? (props.entry.template ? [props.entry.template] : []);
-  return [{ value: 0, name: "None: it stops and asks" }, ...known.map(({ id, name }) => ({ value: id, name }))];
+// What its installer reads goes by what is saved, and so does whether that is wrong.
+const its = computed(() => {
+  if (props.entry.template?.id === draft.value.template_id) return answersOf(props.entry);
+  const file = files.data.value?.find(({ id }) => id === draft.value.template_id);
+  return file && { ...file, wrong: "" };
 });
-const file = computed(() => options.value.find(({ value }) => value && value === draft.value.template_id));
 
 const windows = computed(() => draft.value.method === "wimboot");
 const saved = computed(() => Object.keys(props.entry.variables)); // which are never out of sight
@@ -57,24 +57,16 @@ const elsewhere = computed(() => [...(windows.value ? WINDOWS_NAMES : []), ...di
 <template>
   <BaseTile title="Unattended install">
     <div class="nb-form">
-      <div>
-        <div class="nb-with">
-          <SheetPicture v-if="draft.template_id" :system="draft.icon" />
-          <BasePicture v-else icon="slash-lg" none size="sm" />
-          <SelectField
-            v-model="draft.template_id"
-            label="Answer file"
-            :options="options"
-            :wrong="wrong.template_id || files.error.value"
-          />
-        </div>
-        <p v-if="file" class="form-text">
-          It answers what the installer would ask.
-          <RouterLink class="nb-link" :to="{ name: 'template', params: { id: file.value } }">
-            Open {{ file.name }}
-          </RouterLink>
-        </p>
-      </div>
+      <AnswerField
+        v-model="draft.template_id"
+        :files="files"
+        :saved="entry.template"
+        none="None: it stops and asks"
+        :its="its"
+        :entry="{ name: draft.name, icon: draft.icon, reads: entry.reads ?? '' }"
+        :help="its ? 'It answers what the installer would ask.' : ''"
+        :wrong="wrong.template_id"
+      />
       <template v-if="windows">
         <EditionField v-model="edition" :of="editions" :wrong="wrongWith('windows_image', wrong.variables)" />
         <BaseField

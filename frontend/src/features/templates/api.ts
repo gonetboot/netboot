@@ -23,13 +23,15 @@ interface Whole {
 
 export interface Template extends Kept<Format> {
   system: string; // whose installer reads it, by the name of a picture, and nothing where nobody can say
-  boot_entries: (Named & { icon: string })[]; // that use it
+  boot_entries: (Named & { icon: string })[]; // that come with it
+  groups: Named[]; // that have it in place of what their machines would get otherwise
+  machines: Named[]; // that have it for themselves
 }
 export interface TemplateInList extends Template {
   beginning: string; // a few of its lines, each cut off where a card has no more room
 }
 export interface TemplateInFull extends Template, Whole {
-  machines: (Named & { boot_entry_id: number })[]; // that boot one of the entries
+  written_for: Named[]; // the machines that get it, whoever has chosen it for them
 }
 
 export interface Includer extends Named {

@@ -61,8 +61,8 @@ const (
 // decision is what a machine is told, for as long as nobody decides something else.
 type decision struct {
 	order
-	why   string
-	entry uint64 // what it is set to boot, if anything
+	why         string
+	entry, file uint64 // what it is set to boot, and what answers the installer of that, if anything
 }
 
 // Boot tells a machine what to boot. script writes the one for what it is set to, and is
@@ -139,10 +139,14 @@ const (
 // next decides what a machine is told when it asks what to boot.
 func (one *subject) next(tx *gorm.DB) (decision, error) {
 	told := func(what order, why string) (decision, error) {
-		if one.entry == nil {
-			return decision{order: what, why: why}, nil
+		d := decision{order: what, why: why}
+		if one.entry != nil {
+			d.entry = one.entry.ID
 		}
-		return decision{what, why, one.entry.ID}, nil
+		if one.file.Installs() {
+			d.file = one.file.File.ID
+		}
+		return d, nil
 	}
 	if install := one.running(); install != nil && install.AnsweredAt != nil {
 		return told(stop, cameBack)
@@ -165,13 +169,16 @@ func (one *subject) next(tx *gorm.DB) (decision, error) {
 	if one.entry.Lacks() != nil {
 		return told(ownDisk, one.entry.Name+" is not finished, and cannot be started.")
 	}
+	if one.file.Wrong != nil {
+		return told(ownDisk, apierr.Message(one.file.Wrong))
+	}
 	return told(system, "")
 }
 
 // justBooted reports whether a machine was given a script a moment ago that it is given only
 // once. One that did not arrive whole is asked for again at once.
 func (one *subject) justBooted(tx *gorm.DB) (bool, error) {
-	if one.entry == nil || one.entry.Installs() || one.entry.Lacks() != nil {
+	if one.entry == nil || one.file.Installs() || one.entry.Lacks() != nil {
 		return false, nil
 	}
 	last, err := one.lastEvent(tx)
@@ -193,7 +200,7 @@ func (one *subject) lastEvent(tx *gorm.DB) (models.Event, error) {
 // on its disk yet. What does not install is given once.
 func (one *subject) begin(tx *gorm.DB, r Request, now time.Time) error {
 	event := models.Event{Kind: models.EventBooted, Address: r.From, System: one.entry.Name}
-	if !one.entry.Installs() {
+	if !one.file.Installs() {
 		if err := one.toOwnDisk(tx, map[string]any{}); err != nil {
 			return err
 		}

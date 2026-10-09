@@ -29,7 +29,7 @@ func (s *Sent) Script(ctx context.Context) (string, error) {
 	if s.Entry.Lacks() != nil {
 		return "", apierr.Invalid("%s is not finished, and cannot be started.", s.Entry.Name)
 	}
-	if s.Answers != nil {
+	if s.Answers.Installs() {
 		if err := s.installs(ctx); err != nil {
 			return "", err
 		}
@@ -124,7 +124,7 @@ func (s *Sent) cmdline(ctx context.Context) (string, error) {
 			return "", err
 		}
 		words := strings.Fields(text)
-		if s.Answers == nil {
+		if !s.Answers.Installs() {
 			// An installer that is sent to answers that are not there stops at that. One that
 			// is told of none asks whoever is in front of it.
 			words = slices.DeleteFunc(words, func(word string) bool { return strings.Contains(word, s.answersAt()) })

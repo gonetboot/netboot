@@ -21,6 +21,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/variables"
 )
@@ -36,6 +37,10 @@ func check(tx *gorm.DB, g *models.Group) error {
 		return err
 	}
 	if err := checkEntry(tx, wrong, g); err != nil {
+		return err
+	}
+	var err error
+	if g.Template, err = answers.Check(tx, wrong, g.TemplateID); err != nil {
 		return err
 	}
 	return wrong.Err()

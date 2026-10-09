@@ -32,6 +32,7 @@ import (
 	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/states"
+	"github.com/gonetboot/netboot/services/variables"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/seed"
@@ -303,6 +304,58 @@ func TestNoMachineInstallsBecauseItsGroupWasChanged(t *testing.T) {
 		map[string]states.State{"bench01": states.OwnDisk, "rack01": states.Ready, "spare01": states.OwnDisk})
 }
 
+func TestAGroupHasAnAnswerFileForItsMachines(t *testing.T) {
+	h := start(t)
+	usual := h.debian.TemplateID
+	webs := seed.Template(t, h.db, "web-preseed")
+	web := h.added("Web servers", change{BootEntryID: new(&h.debian.ID), TemplateID: new(&webs.ID)})
+	check.Equal(t, "the one that it was made with", web.Template.Name, "web-preseed")
+	h.machine("web01", web, nil)
+	is := func() (string, states.Template) {
+		t.Helper()
+		got := check.Must[*groups.Group](t)(h.Get(t.Context(), web.ID))
+		listed := check.Must[[]groups.Group](t)(h.List(t.Context()))[0]
+		check.Equal(t, "what a list says", listed.Template, got.Template)
+		if got.Template == nil {
+			return "", *got.Machines[0].Template
+		}
+		return got.Template.Name, *got.Machines[0].Template
+	}
+	name, its := is()
+	check.Equal(t, "what its machines get", []any{name, its}, []any{"web-preseed", states.Template{ID: webs.ID, Name: "web-preseed", Format: models.FormatPreseed, From: variables.FromGroup}})
+	h.changed(web.ID, change{Description: new("The front ends")})
+	name, _ = is()
+	check.Equal(t, "it stays", name, "web-preseed")
+	h.changed(web.ID, change{TemplateID: new((*uint64)(nil))})
+	name, its = is()
+	check.Equal(t, "without one", []any{name, its}, []any{"", states.Template{ID: *usual, Name: "debian-preseed", Format: models.FormatPreseed, From: variables.FromBootEntry}})
+
+	_, err := h.Change(t.Context(), web.ID, change{TemplateID: new(new(uint64(99)))})
+	check.Field(t, err, "template_id", "This answer file is not here.")
+}
+
+// Whoever has machines start something once has not said that they may lose what is on their disks.
+func TestNoMachineInstallsBecauseItsGroupIsGivenAnAnswerFile(t *testing.T) {
+	h := start(t)
+	asks := seed.Entry(t, h.db, "Debian 12", func(e *models.BootEntry) { e.Cmdline = "url={{ autoinstall_url }}" })
+	group := h.added("Bench", change{BootEntryID: new(&asks.ID)})
+	bench, rack := h.machine("bench01", group, nil), h.machine("rack01", group, h.memtest)
+	_, _, err := h.installs.Start(t.Context(), bench.ID, rack.ID)
+	check.OK(t, err)
+	set := func(file *uint64) map[string]states.State {
+		t.Helper()
+		h.changed(group.ID, change{TemplateID: &file})
+		return h.are(group.ID)
+	}
+	check.Equal(t, "once it installs", set(h.debian.TemplateID), map[string]states.State{"bench01": states.OwnDisk, "rack01": states.Ready})
+	_, _, err = h.Install(t.Context(), group.ID)
+	check.OK(t, err)
+	other := seed.Template(t, h.db, "bench-preseed")
+	check.Equal(t, "asked to, and with another one", set(&other.ID), map[string]states.State{"bench01": states.Ready, "rack01": states.Ready})
+	check.Equal(t, "it only starts without any", set(nil), map[string]states.State{"bench01": states.Ready, "rack01": states.Ready})
+	check.Equal(t, "and some day with one again", set(&other.ID), map[string]states.State{"bench01": states.OwnDisk, "rack01": states.Ready})
+}
+
 func TestNothingIsAskedOfAGroupThatIsOff(t *testing.T) {
 	h := start(t)
 	web := h.added("Web servers", change{BootEntryID: new(&h.debian.ID), Paused: new(true)})
@@ -390,7 +443,7 @@ func TestAFaultOfTheDatabaseIsSaidAndLeavesNothingHalfDone(t *testing.T) {
 	faults := testsupport.FaultsIn(t, h.db)
 	var web *groups.Group
 	faults.Each(t, func() (err error) {
-		web, err = h.Add(t.Context(), change{Name: new("Web servers"), BootEntryID: new(&h.debian.ID)})
+		web, err = h.Add(t.Context(), change{Name: new("Web servers"), BootEntryID: new(&h.debian.ID), TemplateID: new(h.debian.TemplateID)})
 		return err
 	})
 	web01 := h.machine("web01", web, nil)

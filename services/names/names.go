@@ -73,6 +73,17 @@ func Some(all []string) string {
 	}
 }
 
+// The is things of a kind by their names, in the middle of a sentence: the groups Web servers and
+// Databases.
+func The(kind string, all []string) string {
+	if entry, isOne := strings.CutSuffix(kind, "y"); isOne && len(all) > 1 {
+		kind = entry + "ies"
+	} else if len(all) > 1 {
+		kind += "s"
+	}
+	return "the " + kind + " " + Some(all)
+}
+
 func unseen(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }
 
 // Slug is a name for where not every character will do: a path, a hostname, a file. Debian 13

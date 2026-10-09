@@ -22,6 +22,7 @@ const entry = (id: number, name: string, more: Partial<EntryInFull> = {}): Entry
   lacks: [],
   installs: false,
   template: null,
+  reads: null,
   usual_minutes: null,
   machines: [],
   kernel: "",
@@ -50,7 +51,8 @@ const DEBIAN = entry(2, "Debian 13", {
   initrds: ["/media/debian-13/initrd.gz"],
   shim: "/media/debian-13/shim.efi",
   cmdline: "auto=true url={{ autoinstall_url }}",
-  template: { id: 1, name: "debian-preseed" },
+  template: { id: 1, name: "debian-preseed", format: "preseed" },
+  reads: "preseed",
   installs: true,
   variables: { filesystem: "ext4" },
   machines: some(6, WEB.id),
@@ -66,6 +68,7 @@ const RESCUE = entry(6, "Rescue shell", { icon: "rescue", lacks: ["kernel"] });
 const WINDOWS = entry(7, "Windows Server 2025", {
   icon: "windows",
   method: "wimboot",
+  reads: "unattend",
   files: { bcd: "/media/win/bcd", bootmgr: "/media/win/bootmgr" },
   lacks: ["boot.sdi", "boot.wim"],
   variables: { windows_admin_password: "correct horse battery", timezone: "UTC" },
@@ -74,8 +77,8 @@ const FIRMWARE = entry(8, "Firmware updates", { icon: "firmware", method: "ipxe"
 
 const ALL = "GET /boot-entries";
 const TEMPLATES = [
-  { id: 1, name: "debian-preseed" },
-  { id: 2, name: "windows-unattend" },
+  { id: 1, name: "debian-preseed", format: "preseed" },
+  { id: 2, name: "windows-unattend", format: "unattend" },
 ];
 
 const open = (address: string, more: Record<string, Answer> = {}): Promise<Opened> =>
@@ -471,6 +474,18 @@ describe("one boot entry", () => {
     expect(link()).toEqual(["Open windows-unattend", "/templates/2"]);
     await choose(page, "Answer file", "None: it stops and asks");
     expect(page.app.find("main .form-text a").exists()).toBe(false);
+  });
+
+  it("says so when its installer can’t read the answer file that it has", async () => {
+    const page = await open("/boot-entries/2", { [`${ALL}/2`]: { ...DEBIAN, template: TEMPLATES[1] } });
+    expect(wrong(page)).toEqual([
+      "windows-unattend is an unattend.xml, and Debian 13 reads a preseed file. " +
+        "Nothing is installed until that is another one.",
+    ]);
+    const others = page.field("Answer file").querySelector("optgroup")!;
+    expect([others.label, others.textContent]).toEqual(["For other installers", "windows-unattend"]);
+    await choose(page, "Answer file", "debian-preseed");
+    expect(wrong(page)).toEqual([]);
   });
 
   it("keeps its answer file while the others can’t be read", async () => {

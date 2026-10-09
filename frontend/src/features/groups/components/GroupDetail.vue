@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import type { MachineEvent } from "@/api/types";
+import AnswerField from "@/components/AnswerField.vue";
 import BaseChip from "@/components/BaseChip.vue";
 import BaseField from "@/components/BaseField.vue";
 import BaseMenu from "@/components/BaseMenu.vue";
@@ -19,20 +20,21 @@ import PageHero from "@/components/PageHero.vue";
 import { useAction } from "@/composables/useAction";
 import { useDraft } from "@/composables/useDraft";
 import { useLoad, type Load } from "@/composables/useLoad";
-import { getEntries } from "@/features/entries/api";
+import { getAnswerFiles, getEntries } from "@/features/entries/api";
 import { changeGroup, getGroup, sendToOwnDisks, type GroupInFull } from "@/features/groups/api";
 import DeleteGroup from "@/features/groups/components/DeleteGroup.vue";
 import GroupFacts from "@/features/groups/components/GroupFacts.vue";
 import GroupMachines from "@/features/groups/components/GroupMachines.vue";
 import LatelyTile from "@/features/groups/components/LatelyTile.vue";
 import { draftOf, requestOf } from "@/features/groups/draft";
-import { about, EACH_DECIDES } from "@/features/groups/words";
+import { about, asTheEntry, EACH_DECIDES } from "@/features/groups/words";
 import { askingOf } from "@/features/machines/asking";
 import AskToBoot from "@/features/machines/components/AskToBoot.vue";
 import { useAskToBoot } from "@/features/machines/composables/useAskToBoot";
 import { planOf } from "@/features/machines/plan";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
+import { answersOf } from "@/utils/answers";
 import { diskNames, mergeVariables } from "@/utils/values";
 
 const props = defineProps<{ group: GroupInFull; lately: Load<MachineEvent[]> }>();
@@ -55,11 +57,23 @@ const form = useDraft(
 const { draft, fields } = form;
 
 const entries = useLoad(getEntries);
+const files = useLoad(getAnswerFiles);
 onMounted(() => {
-  if (may.value) void entries.load();
+  if (may.value) void Promise.all([entries.load(), files.load()]);
 });
 const chosen = computed(() => entries.data.value?.find(({ id }) => id === draft.value.boot_entry_id));
 const windows = computed(() => chosen.value?.method === "wimboot"); // which names its disks in another way
+
+// The answer file of those that boot what the group does. Where it boots nothing itself, it is for whoever can read it.
+const file = computed(() => {
+  const known = files.data.value ?? (props.group.template ? [props.group.template] : []);
+  return known.find(({ id }) => id === draft.value.template_id) ?? null;
+});
+const its = computed(() =>
+  chosen.value
+    ? answersOf(chosen.value, { group: { boot_entry: chosen.value, template: file.value } })
+    : file.value && { ...file.value, wrong: "" },
+);
 
 // ---- having all of them install, or start what they boot
 
@@ -117,15 +131,28 @@ function deleted(): void {
       <div class="nb-stack g-col-12 g-col-lg-7">
         <GroupMachines :group="group" />
         <BaseTile title="What they boot" note="A machine that names its own still has its own">
-          <BootChoice
-            v-model="draft.boot_entry_id"
-            label="What they boot"
-            bare
-            :none="EACH_DECIDES"
-            :entries="entries"
-            :saved="group.boot_entry"
-            :wrong="fields.boot_entry_id"
-          />
+          <div class="nb-form">
+            <BootChoice
+              v-model="draft.boot_entry_id"
+              label="What they boot"
+              bare
+              :none="EACH_DECIDES"
+              :entries="entries"
+              :saved="group.boot_entry"
+              :wrong="fields.boot_entry_id"
+            />
+            <AnswerField
+              v-if="draft.template_id || chosen?.reads !== null"
+              v-model="draft.template_id"
+              :files="files"
+              :saved="group.template"
+              :none="asTheEntry(draft.boot_entry_id > 0, chosen)"
+              :its="its"
+              :entry="chosen"
+              :help="its && !draft.boot_entry_id ? 'For each of them whose installer reads it.' : ''"
+              :wrong="fields.template_id"
+            />
+          </div>
         </BaseTile>
         <BaseTile title="What it adds" note="On top of the boot entry, and under the machine">
           <div class="nb-form grid">

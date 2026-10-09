@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { call } from "@/api/http";
-import type { BootEntry, Edition, Named, Sent } from "@/api/types";
+import type { AnswerFile, BootEntry, Edition, Named, Sent } from "@/api/types";
 import type { Arch, Method } from "@/content/methods";
 import type { Values } from "@/utils/values";
 
@@ -54,5 +54,5 @@ export const previewEntry = (id: number, changes: EntryRequest, machine?: number
   call("POST", `/boot-entries/${id}/preview`, { machine_id: machine, changes });
 export const deleteEntry = (id: number): Promise<void> => call("DELETE", `/boot-entries/${id}`);
 
-export const getAnswerFiles = (): Promise<Named[]> =>
-  call<{ items: Named[] }>("GET", "/templates").then(({ items }) => items);
+export const getAnswerFiles = (): Promise<AnswerFile[]> =>
+  call<{ items: AnswerFile[] }>("GET", "/templates").then(({ items }) => items);

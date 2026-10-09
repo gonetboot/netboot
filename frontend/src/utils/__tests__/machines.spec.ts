@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { machineOf } from "@/__tests__/fleet";
-import type { Machine } from "@/api/types";
+import type { ItsFile, Machine } from "@/api/types";
 import type { State } from "@/content/states";
 import { storyOf, type Story } from "@/utils/machines";
 import { clock } from "@/utils/time";
@@ -99,6 +99,28 @@ describe("how a machine is doing", () => {
     });
     const windows = story("cannot_boot", { system: "Windows 11", lacks: ["boot.sdi", "boot.wim"] });
     expect(windows.trouble?.more).toBe("Windows 11 still needs boot.sdi and boot.wim.");
+  });
+
+  it("is said of one whose installer can’t read its answer file, which leads to whoever has chosen that", () => {
+    const reason = "rhel-kickstart is a Kickstart file, and Debian 13 reads a preseed file.";
+    const having = (from: ItsFile["from"]): Story =>
+      story("cannot_boot", {
+        group_id: 3,
+        boot_entry_id: 4,
+        template: { id: 2, name: "rhel-kickstart", format: "kickstart", from, wrong: reason },
+        reason,
+      });
+    expect(having("machine")).toEqual({
+      line: "Can’t boot",
+      said: `Its installer can’t read its answer file: ${reason} Until it has another one, it goes to its own disk.`,
+      trouble: { what: "can’t read its answer file", more: reason },
+      deed: { words: "Choose another answer file", to: { name: "machine-edit", params: { id: 7 } } },
+    });
+    expect(having("group").deed).toEqual({ words: "Open its group", to: { name: "group", params: { id: 3 } } });
+    expect(having("boot_entry").deed).toEqual({
+      words: "Open the boot entry",
+      to: { name: "boot-entry", params: { id: 4 } },
+    });
   });
 
   it("is said of one that waits to be restarted", () => {

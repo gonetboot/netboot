@@ -258,8 +258,9 @@ func (a *applying) putMachines(all *lot[Machine], networksRefused bool) error {
 			}
 			want.ID = here.id
 		}
+		it := the(all.kind, to.called())
 		want.Change = to.change(
-			a.groups.refer(the(all.kind, to.called()), "group", to.Group), a.entries.refer(the(all.kind, to.called()), "boot_entry", to.BootEntry))
+			a.groups.refer(it, "group", to.Group), a.entries.refer(it, "boot_entry", to.BootEntry), a.templates.refer(it, "template", to.Template))
 		if want.ID != 0 && reflect.DeepEqual(all.is[i].is.Interfaces, to.Interfaces) && !a.without[want.ID] || want.ID == 0 && to.Interfaces == nil {
 			want.Cards = nil
 		}

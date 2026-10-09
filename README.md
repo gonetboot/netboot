@@ -58,7 +58,8 @@ Then open <http://localhost:8080>.
 ## What it installs
 
 Choose a system on the Media page. Netboot fetches it, and makes a boot entry of it with an
-answer file, so that a machine which gets that one installs itself.
+answer file, so that a machine which gets that one installs itself. A group of machines can have
+another answer file for the same system, and so can one machine, whose own counts most.
 
 | | | |
 |---|---|---|

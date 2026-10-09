@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/groups"
 	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/services/variables"
@@ -37,15 +38,23 @@ type bootEntry struct {
 	Icon string `json:"icon"`
 }
 
+// template is the answer file that a group has for its machines.
+type template struct {
+	ID     uint64        `json:"id"`
+	Name   string        `json:"name"`
+	Format models.Format `json:"format"`
+}
+
 // listed is what a list says of a group.
 type listed struct {
 	ID          uint64 `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 
-	// BootEntry is what its machines boot that name nothing themselves. Paused sends all of
-	// them to their own disks.
+	// BootEntry is what its machines boot that name nothing themselves, and Template their answer
+	// file in place of the one that the entry has. Paused sends all of them to their own disks.
 	BootEntry *bootEntry `json:"boot_entry"`
+	Template  *template  `json:"template"`
 	Paused    bool       `json:"paused"`
 
 	Machines []states.Machine `json:"machines"`
@@ -57,6 +66,9 @@ func toListed(g *groups.Group) listed {
 	}
 	if g.BootEntry != nil {
 		l.BootEntry = &bootEntry{ID: g.BootEntry.ID, Name: g.BootEntry.Name, Icon: g.BootEntry.Icon}
+	}
+	if g.Template != nil {
+		l.Template = &template{ID: g.Template.ID, Name: g.Template.Name, Format: g.Template.Format}
 	}
 	return l
 }
@@ -87,6 +99,7 @@ type groupRequest struct {
 	Name        *string                   `json:"name"`
 	Description *string                   `json:"description"`
 	BootEntryID response.Nullable[uint64] `json:"boot_entry_id"`
+	TemplateID  response.Nullable[uint64] `json:"template_id"`
 	Cmdline     *string                   `json:"cmdline"`
 	Variables   *map[string]string        `json:"variables"`
 	Paused      *bool                     `json:"paused"`
@@ -94,6 +107,7 @@ type groupRequest struct {
 
 func (r *groupRequest) change() groups.Change {
 	return groups.Change{
-		Name: r.Name, Description: r.Description, BootEntryID: r.BootEntryID.To, Cmdline: r.Cmdline, Variables: r.Variables, Paused: r.Paused,
+		Name: r.Name, Description: r.Description, BootEntryID: r.BootEntryID.To, TemplateID: r.TemplateID.To, Cmdline: r.Cmdline,
+		Variables: r.Variables, Paused: r.Paused,
 	}
 }

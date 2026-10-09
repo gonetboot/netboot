@@ -5,7 +5,7 @@ import { computed } from "vue";
 import type { MachineInFull } from "@/features/machines/api";
 import DeedButton from "@/features/machines/components/DeedButton.vue";
 import DidFinish from "@/features/machines/components/DidFinish.vue";
-import { adviceOn, othersOf } from "@/features/machines/words";
+import { adviceOn, offFor, othersOf } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
 import { lacking, untilAgain, type Story } from "@/utils/machines";
 
@@ -17,7 +17,22 @@ const session = useSessionStore();
 const may = computed(() => session.can("operator"));
 
 const trouble = computed(() => {
-  const { state, system, lacks, reason, group, install } = props.machine;
+  const { state, system, lacks, reason, group, install, template } = props.machine;
+  if (state === "cannot_boot" && reason) {
+    const whose = {
+      machine: "",
+      group: "Its group has that one for all in it.",
+      boot_entry: "Its boot entry comes with it.",
+    };
+    const from = whose[template!.from];
+    return {
+      title: "Its installer can’t read its answer file",
+      said: from
+        ? `${reason} ${from} Choose another one there, or one for this machine alone.`
+        : `${reason} Choose another one, and it installs at its next boot.`,
+      other: from && "Choose one for it",
+    };
+  }
   if (state === "cannot_boot")
     return {
       title: "There is nothing it could start",
@@ -38,7 +53,7 @@ const trouble = computed(() => {
       says,
       back && "If it did finish, say so.",
       says ? "Until then it boots from its own disk." : untilAgain(props.machine),
-      group?.paused && `Network boot is off for ${group.name}.`,
+      offFor(group),
       othersOf(group),
     ]
       .filter(Boolean)

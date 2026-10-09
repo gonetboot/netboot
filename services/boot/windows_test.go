@@ -174,8 +174,7 @@ func TestWindowsIsNotInstalledWithWhatItCannotRead(t *testing.T) {
 	b := newBench(t)
 	entry := b.windows(installs(t, b.db, "debian-preseed", "d-i\n"))
 	web01 := b.web01(entry)
-	check.Equal(t, "why", b.refused(web01),
-		"debian-preseed is nothing that Windows reads, so Windows Server 2025 cannot be installed with it. It takes an unattend.xml.")
+	check.Equal(t, "why", b.refused(web01), "debian-preseed is a preseed file, and Windows Server 2025 reads an unattend.xml.")
 
 	check.OK(t, b.db.Model(&models.Template{}).Where("1 = 1").UpdateColumn("format", models.FormatOther).Error)
 	check.Contains(t, b.script(web01), "install.cmd")

@@ -45,10 +45,10 @@ func TestAnOperatorWritesAnAnswerFile(t *testing.T) {
 	}).Is(201))
 	about := body{
 		"id": made["id"], "name": "debian", "comment": "Debian, on one disk", "format": "preseed", "system": "", "starter": "", "as_it_came": false,
-		"boot_entries": list{}, "updated_at": made["updated_at"],
+		"boot_entries": list{}, "groups": list{}, "machines": list{}, "updated_at": made["updated_at"],
 	}
 	whole := func(more body) body {
-		all := body{"body": text, "version": made["version"], "machines": list{}}
+		all := body{"body": text, "version": made["version"], "written_for": list{}}
 		maps.Copy(all, about)
 		maps.Copy(all, more)
 		return all
@@ -58,13 +58,14 @@ func TestAnOperatorWritesAnAnswerFile(t *testing.T) {
 	entry := seed.Entry(t, server.DB, "Debian 13", func(e *models.BootEntry) {
 		e.TemplateID, e.Icon = new(uint64(made["id"].(float64))), "debian"
 	})
-	boots := func(m *models.Machine) { m.BootEntryID = &entry.ID }
-	web01 := seed.Machine(t, server.DB, "web01", boots)
-	seed.Machine(t, server.DB, "db01")
+	web := seed.Group(t, server.DB, "Web servers", func(g *models.Group) { g.TemplateID = entry.TemplateID })
+	web01 := seed.Machine(t, server.DB, "web01", func(m *models.Machine) { m.BootEntryID = &entry.ID })
+	db01 := seed.Machine(t, server.DB, "db01", func(m *models.Machine) { m.TemplateID = entry.TemplateID }) // which boots nothing
 	at := fmt.Sprint("/api/v1/templates/", made["id"])
 	about["system"], about["boot_entries"] = "debian", list{body{"id": float64(entry.ID), "name": "Debian 13", "icon": "debian"}}
-	machines := body{"machines": list{body{"id": float64(web01.ID), "name": "web01", "boot_entry_id": float64(entry.ID)}}}
-	check.Equal(t, "once it is used", apptest.Read[body](viewer.Survive("GET", at, nil).Is(200)), whole(machines))
+	about["groups"], about["machines"] = list{body{"id": float64(web.ID), "name": "Web servers"}}, list{body{"id": float64(db01.ID), "name": "db01"}}
+	gets := body{"written_for": list{body{"id": float64(web01.ID), "name": "web01"}}}
+	check.Equal(t, "once it is used", apptest.Read[body](viewer.Survive("GET", at, nil).Is(200)), whole(gets))
 
 	items := apptest.Read[response.List[body]](viewer.Survive("GET", "/api/v1/templates", nil).Is(200)).Items
 	about["beginning"] = strings.TrimSpace(strings.Repeat("d-i\n", 14))
@@ -72,12 +73,15 @@ func TestAnOperatorWritesAnAnswerFile(t *testing.T) {
 
 	refused := apptest.Read[response.ErrorBody](operator.Survive("DELETE", at, nil).Is(409))
 	check.Equal(t, "why it stays", refused, response.ErrorBody{
-		Error: "Debian 13 uses it. Give it another answer file first.", Code: "in_use",
-		Details: body{"boot_entries": list{"Debian 13"}}, RequestID: refused.RequestID,
+		Error: "It is still chosen for the boot entry Debian 13, the group Web servers and the machine db01. Choose another one there first.",
+		Code:  "in_use", Details: body{"boot_entries": list{"Debian 13"}, "groups": list{"Web servers"}, "machines": list{"db01"}},
+		RequestID: refused.RequestID,
 	})
+	check.OK(t, server.DB.Delete(web).Error)
+	check.OK(t, server.DB.Delete(db01).Error)
 
 	changed := apptest.Read[body](operator.Survive("PATCH", at, body{"body": "short\n", "version": made["version"]}).Is(200))
-	check.Equal(t, "what changed", []any{changed["body"], changed["name"], changed["machines"]}, []any{"short\n", "debian", machines["machines"]})
+	check.Equal(t, "what changed", []any{changed["body"], changed["name"], changed["written_for"]}, []any{"short\n", "debian", gets["written_for"]})
 	late := apptest.Read[response.ErrorBody](operator.Patch(at, body{"body": "late\n", "version": made["version"]}).Is(409))
 	check.Equal(t, "whoever is late", []string{string(late.Code), late.Error}, []string{"conflict", "This template has been saved since you opened it."})
 	operator.Patch(at, body{"text": "?"}).Is(400) // There is no such thing to change.

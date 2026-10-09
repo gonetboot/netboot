@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 
 import type { BootEntry, Network } from "@/api/types";
+import AnswerField from "@/components/AnswerField.vue";
 import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import BasePicture from "@/components/BasePicture.vue";
@@ -12,8 +13,9 @@ import FolderPicture from "@/components/FolderPicture.vue";
 import MachinePicture from "@/components/MachinePicture.vue";
 import MakeWindow from "@/components/MakeWindow.vue";
 import { useAction } from "@/composables/useAction";
-import type { Load } from "@/composables/useLoad";
+import { useLoad, type Load } from "@/composables/useLoad";
 import { useNow } from "@/composables/useNow";
+import { getAnswerFiles } from "@/features/entries/api";
 import { beginningOf, copyOf, nextName, saidAbove, stillToSay, wereAdded } from "@/features/machines/adding";
 import {
   addMachine,
@@ -26,6 +28,7 @@ import {
 import GroupField from "@/features/machines/components/GroupField.vue";
 import MacField from "@/features/machines/components/MacField.vue";
 import NewAddress from "@/features/machines/components/NewAddress.vue";
+import { useItsFile } from "@/features/machines/composables/useItsFile";
 import { wrongIn } from "@/features/machines/draft";
 import { macOf } from "@/features/machines/macs";
 import { macTaken, nameTaken } from "@/features/machines/taken";
@@ -70,7 +73,24 @@ const boots = computed({
   set: (id) => (own.value = id),
 });
 const entry = computed(() => all.value?.find(({ id }) => id === (boots.value || group.value?.boot_entry?.id)));
-const begins = computed(() => beginningOf(entry.value, group.value));
+
+const files = useLoad(getAnswerFiles);
+onMounted(files.load);
+const templateId = ref(props.like?.own_template?.id ?? 0);
+const {
+  own: ownFile,
+  its,
+  none,
+  asks,
+} = useItsFile(() => ({
+  files: files.data.value,
+  saved: props.like?.own_template,
+  file: templateId.value,
+  entry: entry.value,
+  group: group.value,
+}));
+
+const begins = computed(() => beginningOf(entry.value, group.value, { own: ownFile.value }));
 const says = computed(() => {
   if (props.like) return `Everything ${props.like.name} has, but its name, its MAC and its address.`;
   return all.value ? begins.value.says : "";
@@ -87,6 +107,7 @@ const { run, busy, error, fields } = useAction(async () => {
     name: name.value,
     group_id: groupId.value || null,
     boot_entry_id: boots.value || null,
+    template_id: templateId.value || null,
   });
   const [words, more] = wereAdded([machine], begins.value, group.value, !!address.value?.next_free_on);
   toasts.done(words, (props.like && stillToSay(props.like)) || more);
@@ -103,7 +124,13 @@ const off = computed(
     !address.value,
 );
 const wrong = computed(() => wrongIn(fields.value, `interfaces.${card}`));
-const HERE = ["name", "group_id", "boot_entry_id", ...ITS_FIELDS.map((field) => `interfaces.${card}.${field}`)];
+const HERE = [
+  "name",
+  "group_id",
+  "boot_entry_id",
+  "template_id",
+  ...ITS_FIELDS.map((field) => `interfaces.${card}.${field}`),
+];
 const above = computed(() => saidAbove(error.value, fields.value, (place) => HERE.includes(place)));
 </script>
 
@@ -155,6 +182,18 @@ const above = computed(() => saidAbove(error.value, fields.value, (place) => HER
           <BasePicture v-else icon="slash-lg" none />
         </template>
       </BootChoice>
+      <AnswerField
+        v-if="asks"
+        v-model="templateId"
+        class="g-col-12"
+        :files="files"
+        :saved="like?.own_template"
+        :none="none"
+        :its="its"
+        :entry="entry"
+        stay
+        :wrong="fields.template_id"
+      />
       <GroupField v-model="groupId" class="g-col-12 g-col-sm-6" :groups="fleet.groups" :wrong="fields.group_id" />
       <NewAddress
         v-model="address"

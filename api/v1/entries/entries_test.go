@@ -55,7 +55,8 @@ func TestAnOperatorSaysWhatMachinesCanBoot(t *testing.T) {
 	at := fmt.Sprint("/api/v1/boot-entries/", made["id"])
 	want := body{
 		"name": "Debian 13", "slug": "debian-13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux",
-		"lacks": list{"kernel"}, "installs": true, "template": body{"id": float64(preseed.ID), "name": "debian-preseed"}, "usual_minutes": nil,
+		"lacks": list{"kernel"}, "installs": true, "usual_minutes": nil,
+		"template": body{"id": float64(preseed.ID), "name": "debian-preseed", "format": "preseed"}, "reads": "preseed",
 		"kernel": "", "initrds": list{"/media/initrd.gz"}, "shim": "/media/shim.efi", "cmdline": "auto=true",
 		"files": body{}, "wimboot_args": "", "image": "", "script": "",
 		"variables": body{"filesystem": "ext4"}, "hidden_variables": list{}, "groups": list{}, "machines": list{},
@@ -86,7 +87,7 @@ func TestAnOperatorSaysWhatMachinesCanBoot(t *testing.T) {
 	check.Equal(t, "how that one is doing", one["machines"].(list)[0].(body)["state"], any("own_disk"))
 	check.Equal(t, "what a list says", without(one, "id", "machines"), body{
 		"name": "Debian 13", "slug": "debian-13", "description": "The usual one", "icon": "debian", "arch": "x86_64", "method": "linux",
-		"lacks": list{}, "installs": false, "template": nil, "usual_minutes": nil,
+		"lacks": list{}, "installs": false, "template": nil, "reads": nil, "usual_minutes": nil,
 	})
 
 	check.OK(t, server.DB.Model(web).Update("boot_entry_id", nil).Error)

@@ -12,7 +12,7 @@ export interface Plan {
 }
 
 // Entry is what a plan goes by of something to boot.
-export type Entry = Pick<BootEntry, "id" | "lacks" | "template">;
+export type Entry = Pick<BootEntry, "id" | "lacks">;
 
 // planOf goes by the boot entries as far as they are known, and by the groups that have network boot switched off (off).
 export function planOf(machines: Machine[], entries: Entry[] = [], off: Named[] = []): Plan {
@@ -24,7 +24,7 @@ export function planOf(machines: Machine[], entries: Entry[] = [], off: Named[] 
     if (machine.boot_entry_id === null) return "No boot entry is set.";
     if (!finished(machine)) return `${machine.system} is not finished, and can’t be started.`;
     const group = off.find(({ id }) => id === machine.group_id);
-    return group ? `Network boot is off for ${group.name}.` : "";
+    return group ? `Network boot is off for ${group.name}.` : (machine.template?.wrong ?? "");
   }
   const installs = machines.some((machine) => machine.installs && !whyNever(machine));
   const whyNot = (machine: Machine): string =>
@@ -34,9 +34,9 @@ export function planOf(machines: Machine[], entries: Entry[] = [], off: Named[] 
   return {
     installs,
     asked,
-    boots: gathered(asked, ({ system }) => system).map(([name, some]) => ({
-      name,
-      answers: entryOf(some[0]!)?.template?.name,
+    boots: gathered(asked, ({ system, template }) => `${system}\n${template?.name}`).map(([, some]) => ({
+      name: some[0]!.system,
+      answers: some[0]!.template?.name,
       minutes: some[0]!.usual_minutes,
       machines: some,
     })),

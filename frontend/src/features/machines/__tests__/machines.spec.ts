@@ -31,12 +31,14 @@ import {
   second,
   STRANGERS,
   texts,
+  UNREAD,
   WEB,
   WEB01,
   WEB02,
   WEB03,
   WEB04,
   WEB05,
+  WEBS,
 } from "@/features/machines/__tests__/fleet";
 import type { State } from "@/content/states";
 import type { Asked, Listed, MachineInFull } from "@/features/machines/api";
@@ -391,6 +393,12 @@ describe("a machine that is pressed", () => {
       "Nothing it can start",
     ],
     [KIOSK, {}, ["It has not booted from here yet."], "Its own disk"],
+    [
+      { ...WEB03, state: "silent", template: { ...WEBS, from: "group", wrong: UNREAD } },
+      { install: { ...INSTALL, bootloader_at: null, started_at: at(11, 20), answered_at: null, ended_at: null } },
+      [`Done: Fetched its boot script${second(11, 20)}`, "Nothing since3 hours"],
+      "Its own disk",
+    ],
   ])("says what it did, as far as it came (%#)", async (one, more, steps, next) => {
     const page = await open("/machines", {
       [ALL]: { ...FLEET, items: [one] },
@@ -438,7 +446,7 @@ describe("a machine that is pressed", () => {
     const page = await open("/machines", { [`${ALL}/5`]: refuse(500, "The database is busy.") });
     await press(page, "web01");
     expect(did(page)).toEqual(["The database is busy."]);
-    expect(set(page)).toEqual(["Debian 13", "", "10.20.0.5", "52:54:00:4a:10:05", "Its own disk"]);
+    expect(set(page)).toEqual(["Debian 13", "debian-answers", "10.20.0.5", "52:54:00:4a:10:05", "Its own disk"]);
   });
 
   it("stays under the finger that pressed it, and comes into sight as far as there is room", async () => {

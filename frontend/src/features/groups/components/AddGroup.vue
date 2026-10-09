@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 
+import AnswerField from "@/components/AnswerField.vue";
 import BaseField from "@/components/BaseField.vue";
 import BootChoice from "@/components/BootChoice.vue";
 import FolderPicture from "@/components/FolderPicture.vue";
@@ -9,20 +10,22 @@ import MakeWindow from "@/components/MakeWindow.vue";
 import { useAction } from "@/composables/useAction";
 import { useLoad } from "@/composables/useLoad";
 import type { State } from "@/content/states";
-import { getEntries } from "@/features/entries/api";
+import { getAnswerFiles, getEntries } from "@/features/entries/api";
 import { addGroup } from "@/features/groups/api";
 import { requestOf } from "@/features/groups/draft";
-import { EACH_DECIDES } from "@/features/groups/words";
+import { asTheEntry, EACH_DECIDES } from "@/features/groups/words";
 import { useToastsStore } from "@/stores/toasts";
+import { answersOf } from "@/utils/answers";
 
 const emit = defineEmits<{ close: []; added: [] }>();
 
 const toasts = useToastsStore();
 
 const entries = useLoad(getEntries);
-onMounted(entries.load);
+const files = useLoad(getAnswerFiles);
+onMounted(() => Promise.all([entries.load(), files.load()]));
 
-const draft = ref({ name: "", description: "", boot_entry_id: 0 });
+const draft = ref({ name: "", description: "", boot_entry_id: 0, template_id: 0 });
 
 const { run, busy, error, fields } = useAction(async () => {
   const group = await addGroup(requestOf(draft.value));
@@ -34,18 +37,23 @@ const { run, busy, error, fields } = useAction(async () => {
 // ---- what it will be, with a few machines to see it by
 
 const chosen = computed(() => entries.data.value?.find(({ id }) => id === draft.value.boot_entry_id));
+const file = computed(() => files.data.value?.find(({ id }) => id === draft.value.template_id));
+const its = computed(() =>
+  chosen.value ? answersOf(chosen.value, { group: { boot_entry: chosen.value, template: file.value ?? null } }) : null,
+);
 const some = computed(() =>
   [1, 2, 3].map((id) => ({
     id,
-    state: (chosen.value ? "ready" : "nothing") as State,
+    state: (!chosen.value ? "nothing" : its.value?.wrong ? "cannot_boot" : "ready") as State,
     icon: chosen.value?.icon ?? "",
     percent: 0,
   })),
 );
 const says = computed(() => {
   if (!chosen.value) return "Each of its machines boots what it is set to itself.";
-  const { name, installs, lacks } = chosen.value;
-  return `Its machines ${installs ? "install" : "start"} ${name}${lacks.length ? ", once that is finished" : ""}.`;
+  const { name, lacks } = chosen.value;
+  if (its.value?.wrong) return `Its machines can’t install ${name} with that answer file.`;
+  return `Its machines ${its.value ? "install" : "start"} ${name}${lacks.length ? ", once that is finished" : ""}.`;
 });
 </script>
 
@@ -86,6 +94,16 @@ const says = computed(() => {
       :none="EACH_DECIDES"
       :entries="entries"
       :wrong="fields.boot_entry_id"
+    />
+    <AnswerField
+      v-if="draft.template_id || (chosen && chosen.reads !== null)"
+      v-model="draft.template_id"
+      :files="files"
+      :none="asTheEntry(!!chosen, chosen)"
+      :its="chosen ? its : file && { ...file, wrong: '' }"
+      :entry="chosen"
+      stay
+      :wrong="fields.template_id"
     />
   </MakeWindow>
 </template>
