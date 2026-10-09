@@ -81,8 +81,8 @@ type BootEntry struct {
 	Image       string `gorm:"column:image;type:text;not null"`
 	Script      string `gorm:"column:script;size:1048576;not null"`
 
-	// TemplateID is the answer file that lets it install by itself. Without one it only
-	// starts, and may well stop and ask.
+	// TemplateID is the answer file that lets it install by itself, where neither a machine nor
+	// its group has another one. Without any it only starts, and may well stop and ask.
 	TemplateID *uint64   `gorm:"column:template_id;index:idx_boot_entries_template_id"`
 	Template   *Template `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
 
@@ -96,9 +96,6 @@ type BootEntry struct {
 
 // TableName is the name of the table.
 func (BootEntry) TableName() string { return "boot_entries" }
-
-// Installs reports whether it installs by itself, and so says when it is done.
-func (e BootEntry) Installs() bool { return e.TemplateID != nil }
 
 // Lacks names what a machine would need to boot it and it does not have, by its name in the
 // API. An entry can be kept before it is finished.

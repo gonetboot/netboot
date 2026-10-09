@@ -159,3 +159,28 @@ func TestWhatWindowsPERunsIsNeededByEveryWindows(t *testing.T) {
 	check.Field(t, err, "name", "by Windows 11,")
 	check.Equal(t, "another one is for no Windows", d.gotSnippet(seed.Snippet(t, d.db, "motd").ID).ForWindows, false)
 }
+
+// What installs a Windows can also be the answer file of a group, or of one machine.
+func TestWhatWindowsPERunsIsNeededForThoseWithAnswersOfTheirOwn(t *testing.T) {
+	d := start(t)
+	runs := seed.Snippet(t, d.db, library.WindowsInstall)
+	answers := seed.Template(t, d.db, "windows-unattend", func(f *models.Template) { f.Format = models.FormatUnattend })
+	entry := func(name string) *models.BootEntry {
+		return seed.Entry(t, d.db, name, func(e *models.BootEntry) { e.Method = models.MethodWindows })
+	}
+	entry("Windows 7")
+	by, has := func(e *models.BootEntry) func(*models.Machine) {
+		return func(m *models.Machine) { m.BootEntryID = &e.ID }
+	}, func(m *models.Machine) { m.TemplateID = &answers.ID }
+	desks := seed.Group(t, d.db, "Desks", func(g *models.Group) { g.BootEntryID, g.TemplateID = &entry("Windows 8").ID, &answers.ID })
+	bare := seed.Group(t, d.db, "Bare", func(g *models.Group) { g.BootEntryID = &entry("Windows 9").ID })
+	seed.Machine(t, d.db, "of the group's", by(entry("Windows 10")), func(m *models.Machine) { m.GroupID = &desks.ID })
+	seed.Machine(t, d.db, "of its own", by(entry("Windows 11")), has)
+	seed.Machine(t, d.db, "of its own, by its group", has, func(m *models.Machine) { m.GroupID = &bare.ID })
+	seed.Machine(t, d.db, "of nobody's", by(entry("Windows 12")))
+	var needs []string
+	for _, one := range d.gotSnippet(runs.ID).IncludedBy {
+		needs = append(needs, one.Name)
+	}
+	check.Equal(t, "who needs it", needs, []string{"Windows 8", "Windows 9", "Windows 10", "Windows 11"})
+}

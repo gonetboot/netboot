@@ -202,14 +202,22 @@ func random(r *rand.Rand) *file {
 		}
 		return f.BootEntries[r.IntN(len(f.BootEntries))].Name
 	}
+	answers := func() string {
+		if len(f.Templates) == 0 || chance(2) {
+			return pick("", "", "debian-preseed")
+		}
+		return f.Templates[r.IntN(len(f.Templates))].Name
+	}
 	for _, name := range called(2, "web", "db", "Spare") {
-		f.Groups = append(f.Groups, group{Name: name, BootEntry: boots(), Variables: variables(), Paused: chance(3)})
+		f.Groups = append(f.Groups, group{Name: name, BootEntry: boots(), Template: answers(), Variables: variables(), Paused: chance(3)})
 	}
 
 	macs := some(r, 9, "01", "02", "03", "04", "05", "06", "07", "08", "09")
 	hosts := some(r, 9, "10", "11", "12", "13", "14", "15", "16", "17", "18")
 	for _, name := range called(4, "web01", "web02", "db01", "db02", "spare") {
-		one := kit{Name: name, Stage: models.StageProduction, BootEntry: boots(), Variables: variables(), Comment: pick("", "here")}
+		one := kit{
+			Name: name, Stage: models.StageProduction, BootEntry: boots(), Template: answers(), Variables: variables(), Comment: pick("", "here"),
+		}
 		if len(f.Groups) > 0 && chance(2) {
 			one.Group = f.Groups[r.IntN(len(f.Groups))].Name
 		}
@@ -685,7 +693,7 @@ func TestWhatIsInUseIsNotRemoved(t *testing.T) {
 	for parts, want := range map[string]string{
 		"groups: []\n":       "group Web servers: web 01 is still in it.",
 		"boot_entries: []\n": "boot entry Debian 13: It is still set for the group Web servers and the machine web 01.",
-		"templates: []\n":    "template Ours: Debian 13 uses it.",
+		"templates: []\n":    "template Ours: It is still chosen for the boot entry Debian 13, the group Web servers and the machine web 01.",
 		"snippets: []\n":     "snippet Say hello: Ours still needs it.",
 		"networks: []\n":     "network Lab: 2nd floor: Lab: 2nd floor still has web 01 on it.",
 	} {

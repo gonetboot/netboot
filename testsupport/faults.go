@@ -104,7 +104,7 @@ func (f *Faults) Each(t testing.TB, do func() error) {
 	t.Helper()
 	f.whose.Store(goroutine())
 	defer f.whose.Store(0)
-	const most = 100
+	const most = 200
 	for n := 1; n < most; n++ {
 		f.At(n)
 		err := do()

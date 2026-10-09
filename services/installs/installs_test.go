@@ -407,6 +407,28 @@ func TestAMachineIsSentToItsOwnDiskWhenThereIsNothingToBoot(t *testing.T) {
 	check.Equal(t, "and once it is on", l.boots(l.web01).Script, script)
 }
 
+// It would stop at the first question, and nobody is there to see it.
+func TestNoInstallerIsStartedThatCannotReadItsAnswers(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	kickstart := seed.Template(t, l.db, "rhel-kickstart", func(f *models.Template) { f.Format = models.FormatKickstart })
+	check.OK(t, l.db.Model(l.group).UpdateColumn("template_id", kickstart.ID).Error)
+	const why = "rhel-kickstart is a Kickstart file, and Debian 13 reads a preseed file."
+	check.Equal(t, "what it is told", l.boots(l.web01), installs.Told{Why: why})
+	l.is(l.web01, states.CannotBoot)
+	check.Equal(t, "what happened", l.history(l.web01), []string{"own_disk " + why})
+	check.Equal(t, "who is about to install", len(check.Must[[]models.Machine](t)(installs.Due(l.db))), 0)
+	_, not, err := l.Install(t.Context(), l.web01.ID)
+	check.OK(t, err)
+	check.Equal(t, "why it is not asked to", not, []installs.NotAsked{{ID: l.web01.ID, Name: "web01", Why: why}})
+
+	// It goes on to wait, as somebody has asked it to install.
+	own := seed.Template(t, l.db, "web01-preseed")
+	check.OK(t, l.db.Model(l.web01).UpdateColumn("template_id", own.ID).Error)
+	check.Equal(t, "with answers of its own", l.boots(l.web01).Script, script)
+	l.is(l.web01, states.Booting)
+}
+
 func TestAScriptThatCannotBeWrittenStopsTheInstall(t *testing.T) {
 	t.Parallel()
 	l := open(t)
@@ -473,6 +495,10 @@ func TestSomebodyDecidesOtherwiseWhileAMachineAsks(t *testing.T) {
 	told = meanwhile(l.web01, func() error { return l.db.Model(l.group).UpdateColumn("boot_entry_id", other.ID).Error })
 	check.Equal(t, "its group boots something else", told, installs.Told{Script: script})
 	check.Equal(t, "what it installs", l.installs(l.web01)[0].System, "Rocky Linux 9")
+
+	own := seed.Template(t, l.db, "web-preseed")
+	told = meanwhile(l.web01, func() error { return l.db.Model(l.group).UpdateColumn("template_id", own.ID).Error })
+	check.Equal(t, "its group has other answers", told, installs.Told{Script: script})
 
 	told = meanwhile(l.bench01, func() error { return l.db.Model(l.bench01).UpdateColumn("boot_entry_id", nil).Error })
 	check.Equal(t, "what it boots is taken away", told, installs.Told{Why: "It has nothing to boot."})
@@ -732,20 +758,25 @@ func TestThoseAreDueThatWouldBeToldToInstall(t *testing.T) {
 	t.Parallel()
 	l := open(t)
 	unfinished := seed.Entry(t, l.db, "Rocky 10", func(e *models.BootEntry) { e.TemplateID, e.Kernel = l.debian.TemplateID, "" })
-	entries := []*models.BootEntry{nil, l.debian, l.memtest, unfinished}
+	asks := seed.Entry(t, l.db, "Debian 12", func(e *models.BootEntry) { e.Cmdline = "url={{ autoinstall_url }}" })
+	entries := []*models.BootEntry{nil, l.debian, l.memtest, unfinished, asks}
 	boots := map[*models.Group]*models.BootEntry{nil: nil}
 	for i, entry := range entries {
 		for _, off := range []bool{false, true} {
-			boots[seed.Group(t, l.db, fmt.Sprint(i, off), func(g *models.Group) {
-				if g.Paused = off; entry != nil {
-					g.BootEntryID = &entry.ID
-				}
-			})] = entry
+			for _, file := range []*uint64{nil, l.debian.TemplateID} {
+				boots[seed.Group(t, l.db, fmt.Sprint(i, off, file != nil), func(g *models.Group) {
+					g.TemplateID = file
+					if g.Paused = off; entry != nil {
+						g.BootEntryID = &entry.ID
+					}
+				})] = entry
+			}
 		}
 	}
 	type way struct {
 		group *models.Group
 		entry *models.BootEntry
+		file  *uint64
 		next  models.NextBoot
 		last  models.Outcome
 	}
@@ -753,9 +784,11 @@ func TestThoseAreDueThatWouldBeToldToInstall(t *testing.T) {
 	var ways []way
 	for group := range boots {
 		for _, entry := range entries {
-			for _, next := range []models.NextBoot{models.BootOwnDisk, models.BootSystem} {
-				for _, last := range []models.Outcome{none, models.OutcomeNone, answered, models.OutcomeFinished, models.OutcomeStopped} {
-					ways = append(ways, way{group, entry, next, last})
+			for _, file := range []*uint64{nil, l.debian.TemplateID} {
+				for _, next := range []models.NextBoot{models.BootOwnDisk, models.BootSystem} {
+					for _, last := range []models.Outcome{none, models.OutcomeNone, answered, models.OutcomeFinished, models.OutcomeStopped} {
+						ways = append(ways, way{group, entry, file, next, last})
+					}
 				}
 			}
 		}
@@ -765,7 +798,9 @@ func TestThoseAreDueThatWouldBeToldToInstall(t *testing.T) {
 	var older, newest []models.Install
 	for i, way := range ways {
 		name := fmt.Sprint("m", i)
-		machines[i] = models.Machine{ID: uint64(100 + i), Name: name, Token: name, NextBoot: way.next, Interfaces: []models.Interface{{Name: "eth0"}}}
+		machines[i] = models.Machine{
+			ID: uint64(100 + i), Name: name, Token: name, NextBoot: way.next, TemplateID: way.file, Interfaces: []models.Interface{{Name: "eth0"}},
+		}
 		if way.group != nil {
 			machines[i].GroupID = &way.group.ID
 		}
@@ -795,8 +830,10 @@ func TestThoseAreDueThatWouldBeToldToInstall(t *testing.T) {
 	for i, way := range ways {
 		look := installs.Request{Machine: machines[i].ID, Look: true}
 		told := check.Must[installs.Told](t)(l.Boot(t.Context(), look, func() (string, error) { return script, nil }))
+		// Memtest makes nothing of an answer file, whoever has one for it.
 		entry := cmp.Or(way.entry, boots[way.group])
-		if does := told.Script != "" && entry.Installs(); due[machines[i].ID] != does {
+		answers := entry == asks && (way.file != nil || way.group != nil && way.group.TemplateID != nil)
+		if does := told.Script != "" && (entry.TemplateID != nil || answers); due[machines[i].ID] != does {
 			t.Errorf("one like %+v is due: %v, and it is told %+v", way, !does, told)
 		}
 	}

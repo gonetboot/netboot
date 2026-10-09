@@ -30,6 +30,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/variables"
@@ -40,7 +41,7 @@ type Plan struct {
 	Machine models.Machine // with its group, if it is in one
 	Cards   []Card         // by their names
 	Entry   models.BootEntry
-	Answers *models.Template // its answer file, if it installs by itself
+	Answers answers.Chosen // its answer file, if it installs by itself
 
 	Variables map[string]variables.Value
 }
@@ -57,7 +58,7 @@ type Card struct {
 type For struct {
 	// Machine is one of those here. Without one it is for one that is made up.
 	Machine uint64
-	// Entry is what it boots, and not what it is set to.
+	// Entry is what it boots, and not what it is set to. It comes with its answer file.
 	Entry *models.BootEntry
 	// Answers is its answer file, and not the one of what it boots.
 	Answers *models.Template
@@ -91,10 +92,13 @@ func (s *Service) Make(ctx context.Context, what For) (*Plan, error) {
 			return nil, err
 		}
 	}
-	p := &Plan{Machine: machine, Cards: cards(machine.Interfaces, networks), Entry: *entry, Answers: what.Answers}
-	if p.Answers == nil && entry.TemplateID != nil {
-		p.Answers = &models.Template{}
-		if err := tx.Take(p.Answers, *entry.TemplateID).Error; err != nil {
+	p := &Plan{Machine: machine, Cards: cards(machine.Interfaces, networks), Entry: *entry, Answers: answers.Chosen{File: what.Answers}}
+	if what.Answers == nil {
+		p.Answers = answers.For(&machine, entry)
+	}
+	if file := p.Answers.File; file != nil && file != what.Answers {
+		p.Answers.File = &models.Template{}
+		if err := tx.Take(p.Answers.File, file.ID).Error; err != nil {
 			return nil, gone(err, "This answer file is not here.")
 		}
 	}
@@ -118,7 +122,7 @@ func (s *Service) Make(ctx context.Context, what For) (*Plan, error) {
 
 func read(tx *gorm.DB, id uint64) (models.Machine, []models.Network, error) {
 	var machine models.Machine
-	err := tx.Preload("Group.BootEntry").Preload("BootEntry").Preload("Interfaces").Take(&machine, id).Error
+	err := answers.With(tx).Preload("Interfaces").Take(&machine, id).Error
 	if err != nil {
 		return machine, nil, gone(err, "This machine is not here.")
 	}
@@ -126,15 +130,23 @@ func read(tx *gorm.DB, id uint64) (models.Machine, []models.Network, error) {
 	return machine, networks, tx.Find(&networks).Error
 }
 
-// using is something to boot that an answer file is for. What there is of that here has a say in
-// what is filled in, and only a file that nothing uses gets something made up.
+// using is something to boot that an answer file is for: an entry that comes with it, or what a
+// group or a machine boots that has chosen it. What there is of that here has a say in what is
+// filled in, and only a file that nothing uses gets something made up.
 func using(tx *gorm.DB, file *models.Template) (*models.BootEntry, error) {
-	var entries []models.BootEntry
-	if err := tx.Where("template_id = ?", file.ID).Order("id").Limit(1).Find(&entries).Error; err != nil {
-		return nil, err
-	}
-	if len(entries) > 0 {
-		return &entries[0], nil
+	for _, chosen := range []*gorm.DB{
+		tx.Model(&models.BootEntry{}).Select("id").Where("template_id = ?", file.ID),
+		tx.Model(&models.Group{}).Select("boot_entry_id").Where("template_id = ?", file.ID),
+		tx.Model(&models.Machine{}).Select("COALESCE(machines.boot_entry_id, machine_groups.boot_entry_id)").
+			Joins("LEFT JOIN machine_groups ON machine_groups.id = machines.group_id").Where("machines.template_id = ?", file.ID),
+	} {
+		var entries []models.BootEntry
+		if err := tx.Where("id IN (?)", chosen).Order("id").Limit(1).Find(&entries).Error; err != nil {
+			return nil, err
+		}
+		if len(entries) > 0 {
+			return &entries[0], nil
+		}
 	}
 	return &models.BootEntry{Name: "Example", Slug: "example", Method: models.MethodLinux, Arch: models.ArchX8664}, nil
 }

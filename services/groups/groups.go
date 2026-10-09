@@ -26,6 +26,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/states"
@@ -70,7 +71,7 @@ func (s *Service) List(ctx context.Context) ([]Group, error) {
 // Of is all of them, for whoever has all the machines already.
 func (s *Service) Of(ctx context.Context, fleet *states.Fleet) ([]Group, error) {
 	var rows []models.Group
-	if err := withEntry(s.db.WithContext(ctx)).Find(&rows).Error; err != nil {
+	if err := withWhat(s.db.WithContext(ctx)).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	in := map[uint64][]states.Machine{}
@@ -103,14 +104,15 @@ func (s *Service) Get(ctx context.Context, id uint64) (*Group, error) {
 	return &Group{Group: *row, Machines: in}, nil
 }
 
-// withEntry has a query bring along the name and the icon of what is booted.
-func withEntry(tx *gorm.DB) *gorm.DB {
-	return tx.Preload("BootEntry", func(tx *gorm.DB) *gorm.DB { return tx.Select("id", "name", "icon") })
+// withWhat has a query bring along the name and the icon of what is booted, and what the answer
+// file for that is called.
+func withWhat(tx *gorm.DB) *gorm.DB {
+	return tx.Preload("BootEntry", func(tx *gorm.DB) *gorm.DB { return tx.Select("id", "name", "icon") }).Preload("Template", answers.Brief)
 }
 
 func find(tx *gorm.DB, id uint64) (*models.Group, error) {
 	var row models.Group
-	if err := withEntry(tx).Take(&row, id).Error; err != nil {
+	if err := withWhat(tx).Take(&row, id).Error; err != nil {
 		if db.IsNotFound(err) {
 			return nil, apierr.NotFound("This group is not here.")
 		}
@@ -125,6 +127,7 @@ type Change struct {
 	Name        *string
 	Description *string
 	BootEntryID **uint64 // which can be changed to none
+	TemplateID  **uint64 // and so can this
 	Cmdline     *string
 	Variables   *map[string]string
 	Paused      *bool
@@ -134,6 +137,7 @@ func (c Change) put(g *models.Group) {
 	put(&g.Name, c.Name)
 	put(&g.Description, c.Description)
 	put(&g.BootEntryID, c.BootEntryID)
+	put(&g.TemplateID, c.TemplateID)
 	put(&g.Cmdline, c.Cmdline)
 	put(&g.Variables, c.Variables)
 	put(&g.Paused, c.Paused)
@@ -154,7 +158,7 @@ func (s *Service) Add(ctx context.Context, want Change) (*Group, error) {
 		if err := check(tx, &group); err != nil {
 			return err
 		}
-		return tx.Omit("BootEntry").Create(&group).Error
+		return tx.Omit("BootEntry", "Template").Create(&group).Error
 	})
 	if err != nil {
 		return nil, err
@@ -216,7 +220,7 @@ func save(tx *gorm.DB, id uint64, change Change) (name string, err error) {
 	if err := check(tx, group); err != nil {
 		return "", err
 	}
-	return group.Name, tx.Select("*").Omit("BootEntry").Updates(group).Error
+	return group.Name, tx.Select("*").Omit("BootEntry", "Template").Updates(group).Error
 }
 
 // Delete removes one that nobody is in.

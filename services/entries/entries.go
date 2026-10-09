@@ -27,6 +27,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/names"
 	"github.com/gonetboot/netboot/services/states"
@@ -59,11 +60,10 @@ type Entry struct {
 // List is all of them by name, with what a list says of each.
 func (s *Service) List(ctx context.Context) ([]Entry, error) {
 	var rows []models.BootEntry
-	// What it loads is only there to say what is missing. Of a script it is enough to know that
-	// there is one: they can be long.
+	// What it loads is only there to say what is missing, and which answer file it takes.
 	err := withTemplate(s.db.WithContext(ctx)).
 		Select("id", "name", "slug", "description", "icon", "arch", "method", "template_id",
-			"kernel", "files", "image", "SUBSTR(script, 1, 1) AS script").
+			"kernel", "cmdline", "files", "image", answers.ScriptColumn).
 		Find(&rows).Error
 	if err != nil {
 		return nil, err
@@ -108,10 +108,8 @@ func with(fleet *states.Fleet, row models.BootEntry) Entry {
 	return Entry{BootEntry: row, Machines: booting, Usual: usual}
 }
 
-// withTemplate has a query bring the name of the answer file along.
-func withTemplate(tx *gorm.DB) *gorm.DB {
-	return tx.Preload("Template", func(tx *gorm.DB) *gorm.DB { return tx.Select("id", "name") })
-}
+// withTemplate has a query bring along what the answer file is called.
+func withTemplate(tx *gorm.DB) *gorm.DB { return tx.Preload("Template", answers.Brief) }
 
 func find(tx *gorm.DB, id uint64) (*models.BootEntry, error) {
 	var row models.BootEntry
@@ -309,10 +307,10 @@ func unused(tx *gorm.DB, ids []uint64) error {
 	}
 	var still []string
 	if len(groups) > 0 {
-		still = append(still, named("group", groups))
+		still = append(still, names.The("group", groups))
 	}
 	if len(machines) > 0 {
-		still = append(still, named("machine", machines))
+		still = append(still, names.The("machine", machines))
 	}
 	if still != nil {
 		return apierr.InUse("It is still set for %s. Choose something else there first.", strings.Join(still, " and ")).
@@ -335,11 +333,4 @@ func setTo(tx *gorm.DB, what any, ids []uint64) ([]string, error) {
 	err := tx.Model(what).Where("boot_entry_id IN ?", ids).Pluck("name", &all).Error
 	slices.SortFunc(all, names.Compare)
 	return all, err
-}
-
-func named(what string, all []string) string {
-	if len(all) > 1 {
-		what += "s"
-	}
-	return "the " + what + " " + names.Some(all)
 }

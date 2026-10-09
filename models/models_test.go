@@ -240,9 +240,6 @@ func TestWhatABootEntryLacks(t *testing.T) {
 	} {
 		check.Equal(t, name, c.entry.Lacks(), c.want)
 	}
-	id := uint64(3)
-	check.True(t, "it installs with an answer file", models.BootEntry{TemplateID: &id}.Installs())
-	check.True(t, "and only starts without one", !models.BootEntry{}.Installs())
 }
 
 func TestWhereASystemComesFrom(t *testing.T) {

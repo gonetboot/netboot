@@ -71,6 +71,14 @@ func TestASentenceNamesAFew(t *testing.T) {
 	}
 }
 
+func TestASentenceSaysWhatItNames(t *testing.T) {
+	t.Parallel()
+	check.Equal(t, "one", names.The("group", []string{"Web servers"}), "the group Web servers")
+	check.Equal(t, "two", names.The("group", []string{"Web servers", "Databases"}), "the groups Web servers and Databases")
+	check.Equal(t, "one entry", names.The("boot entry", []string{"Debian 13"}), "the boot entry Debian 13")
+	check.Equal(t, "two entries", names.The("boot entry", []string{"Debian 12", "Debian 13"}), "the boot entries Debian 12 and Debian 13")
+}
+
 // The interface works out the same as somebody types: its test has the same table.
 func TestASlugIsWhatANameComesTo(t *testing.T) {
 	t.Parallel()

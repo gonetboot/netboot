@@ -21,6 +21,7 @@ import (
 
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/inventoryfile"
 	"github.com/gonetboot/netboot/services/media"
@@ -36,6 +37,9 @@ boot_entries:
   - {name: Rescue, arch: x86_64, method: linux, kernel: /media/rescue/linux}
   - {name: Unfinished, arch: x86_64, method: linux, template: Ours}
 `
+
+// asks is one that installs with the answer file of whoever boots it.
+const asks = `boot_entries: [{name: Asks, arch: x86_64, method: linux, kernel: /media/asks/linux, cmdline: "url={{ autoinstall_url }}"}]`
 
 func (s *server) machine(name string) models.Machine {
 	s.t.Helper()
@@ -131,6 +135,13 @@ func TestWhatWouldHaveAMachineInstallIsRefused(t *testing.T) {
 			"machines: [{name: web01, boot_entry: Debian, " + card + "}]\n"},
 		{"what it boots has an answer file", "machines: [{name: web01, boot_entry: Rescue, " + card + "}]\n",
 			"boot_entries: [" + rescue + ", template: Ours}]\n"},
+		{"its group has an answer file", "groups: [{name: g, boot_entry: Asks}]\nmachines: [{name: web01, group: g, " + card + "}]\n",
+			"groups: [{name: g, boot_entry: Asks, template: Ours}]\n"},
+		{"it has an answer file of its own", "machines: [{name: web01, boot_entry: Asks, " + card + "}]\n",
+			"machines: [{name: web01, boot_entry: Asks, template: Ours, " + card + "}]\n"},
+		{"its group has one that its installer can read by now", "templates: [{name: Theirs, format: kickstart, body: text}]\n" +
+			"groups: [{name: g, template: Theirs}]\nmachines: [{name: web01, group: g, boot_entry: Asks, " + card + "}]\n",
+			"templates: [{name: Theirs, format: preseed, body: text}]\n"},
 		{"what it boots is finished", "machines: [{name: web01, boot_entry: Unfinished, " + card + "}]\n",
 			"boot_entries: [" + another + ", kernel: /media/other/linux}]\n"},
 		{"it has the MAC that it asks from", "machines: [{name: web01, boot_entry: Debian}]\n",
@@ -143,6 +154,7 @@ func TestWhatWouldHaveAMachineInstallIsRefused(t *testing.T) {
 			t.Parallel()
 			s := start(t)
 			s.applied(read(t, installer), options{})
+			s.applied(read(t, asks), options{})
 			s.applied(read(t, way.before), options{})
 			s.asked("web01")
 			for _, o := range []options{{}, {DryRun: true}} {
@@ -217,11 +229,14 @@ groups:
   - {name: installs, boot_entry: %s}
   - {name: held, boot_entry: Debian, paused: %s}
   - {name: starts, boot_entry: Rescue, paused: %s}
+  - {name: answers, boot_entry: Asks, template: Ours}
 `
 	s := start(t)
+	s.applied(read(t, asks), options{})
 	s.applied(read(t, installer+fmt.Sprintf(groups, "Debian", "true", "false")), options{})
 	kinds := []kit{{}, {BootEntry: "Debian"}, {BootEntry: "Rescue"}, {Group: "installs"}, {Group: "held"}, {Group: "starts"},
-		{Group: "held", BootEntry: "Debian"}, {Group: "starts", BootEntry: "Debian"}, {Group: "installs", BootEntry: "Unfinished"}}
+		{Group: "held", BootEntry: "Debian"}, {Group: "starts", BootEntry: "Debian"}, {Group: "installs", BootEntry: "Unfinished"},
+		{Group: "answers"}, {BootEntry: "Asks"}, {BootEntry: "Asks", Template: "Ours"}, {Group: "answers", BootEntry: "Rescue", Template: "Ours"}}
 	was, is := &file{Version: 1}, &file{Version: 1}
 	var asked, answered []string
 	for _, before := range kinds {
@@ -254,11 +269,11 @@ groups:
 
 	boots := installs.New(s.db, testsupport.Logger())
 	install := func() map[string]bool {
-		check.OK(t, s.db.Preload("Group.BootEntry").Preload("BootEntry").Find(&all).Error)
+		check.OK(t, answers.With(s.db).Find(&all).Error)
 		do := map[string]bool{}
 		for _, machine := range all {
 			told := check.Must[installs.Told](t)(boots.Boot(t.Context(), installs.Request{Machine: machine.ID, Look: true}, func() (string, error) { return "#!ipxe", nil }))
-			do[machine.Name] = told.Script != "" && machine.Boots().Installs()
+			do[machine.Name] = told.Script != "" && answers.For(&machine, machine.Boots()).Installs()
 		}
 		return do
 	}

@@ -28,9 +28,12 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/names"
+	"github.com/gonetboot/netboot/services/variables"
 )
 
 // State is how a machine is doing, in a word.
@@ -70,10 +73,12 @@ type Machine struct {
 	BootEntryID *uint64 `json:"boot_entry_id"`
 	Icon        string  `json:"icon"`
 	System      string  `json:"system"`
-	// Installs is whether that installs by itself, and does not only start. UsualMinutes is
-	// about how long it takes to here, if any install of it has ended.
-	Installs     bool `json:"installs"`
-	UsualMinutes *int `json:"usual_minutes"`
+	// Installs is whether it installs that by itself, and does not only start it. Template is the
+	// answer file that has it do so. UsualMinutes is about how long that takes here, if any install
+	// of it has ended.
+	Installs     bool      `json:"installs"`
+	Template     *Template `json:"template"`
+	UsualMinutes *int      `json:"usual_minutes"`
 
 	State State `json:"state"`
 	// At is when it began to install, or when that ended.
@@ -84,8 +89,8 @@ type Machine struct {
 	Percent     int  `json:"percent"`
 	MinutesLeft *int `json:"minutes_left"`
 
-	// Lacks is what its boot entry has not, when it cannot boot, and Reason what the installer
-	// said when it stopped.
+	// Lacks is what its boot entry has not, when it cannot boot. Reason is why it cannot when the
+	// entry lacks nothing, and what the installer said when it stopped.
 	Lacks  []string `json:"lacks"`
 	Reason string   `json:"reason"`
 
@@ -93,6 +98,27 @@ type Machine struct {
 	// is when an install of it last ended well.
 	LastInstall string     `json:"last_install"`
 	InstalledAt *time.Time `json:"installed_at"`
+}
+
+// Template is an answer file, and who has chosen it for a machine.
+type Template struct {
+	ID     uint64           `json:"id"`
+	Name   string           `json:"name"`
+	Format models.Format    `json:"format"`
+	From   variables.Source `json:"from"`
+	// Wrong is why the installer cannot read it, if anything is known to be wrong with it.
+	Wrong string `json:"wrong"`
+}
+
+func templateOf(chosen answers.Chosen) *Template {
+	if !chosen.Installs() {
+		return nil
+	}
+	file := &Template{ID: chosen.File.ID, Name: chosen.File.Name, Format: chosen.File.Format, From: chosen.From}
+	if chosen.Wrong != nil {
+		file.Wrong = apierr.Message(chosen.Wrong)
+	}
+	return file
 }
 
 // Service says it.
@@ -139,18 +165,7 @@ func Minutes(takes time.Duration) *int {
 // All is every machine, by name.
 func (s *Service) All(ctx context.Context) (*Fleet, error) {
 	tx := s.db.WithContext(ctx)
-	var machines []models.Machine
-	if err := tx.Select("id", "name", "group_id", "boot_entry_id", "next_boot").Find(&machines).Error; err != nil {
-		return nil, err
-	}
-	groups, err := byID(tx.Select("id", "boot_entry_id", "paused"), func(g *models.Group) uint64 { return g.ID })
-	if err != nil {
-		return nil, err
-	}
-	// Of a script it is enough to know that there is one: they can be long.
-	entries, err := byID(
-		tx.Select("id", "name", "icon", "method", "kernel", "files", "image", "template_id", "SUBSTR(script, 1, 1) AS script"),
-		func(e *models.BootEntry) uint64 { return e.ID })
+	machines, err := withWhatTheyBoot(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -171,32 +186,65 @@ func (s *Service) All(ctx context.Context) (*Fleet, error) {
 	for i := range machines {
 		row := &machines[i]
 		m := &fleet.Machines[i]
-		*m = Machine{ID: row.ID, Name: row.Name, GroupID: row.GroupID, BootEntryID: row.BootEntryID, Lacks: []string{}}
-		paused := false
-		if row.GroupID != nil {
-			group := groups[*row.GroupID]
-			paused = group.Paused
-			if m.BootEntryID == nil {
-				m.BootEntryID = group.BootEntryID
-			}
-		}
+		*m = Machine{ID: row.ID, Name: row.Name, GroupID: row.GroupID, Lacks: []string{}}
 		if at, ok := well[row.ID]; ok {
 			m.InstalledAt = &at
 		}
-		var entry *models.BootEntry
-		if m.BootEntryID != nil {
-			e := entries[*m.BootEntryID]
-			entry = &e
-			m.Icon, m.System, m.Installs, m.UsualMinutes = e.Icon, e.Name, e.Installs(), Minutes(fleet.usual[e.ID])
+		boots := row.Boots()
+		m.Template = templateOf(answers.For(row, boots))
+		m.Installs = m.Template != nil
+		if boots != nil {
+			m.BootEntryID, m.Icon, m.System, m.UsualMinutes = &boots.ID, boots.Icon, boots.Name, Minutes(fleet.usual[boots.ID])
 		}
-		var install *models.Install
-		if in, ok := last[row.ID]; ok {
-			install, m.LastInstall = &in, in.System
+		install := last[row.ID]
+		if install != nil {
+			m.LastInstall = install.System
 		}
-		s.judge(m, row.NextBoot == models.BootSystem && !paused, entry, install, fleet.usual)
+		s.judge(m, row.Asked(), boots, install, fleet.usual)
 	}
 	slices.SortFunc(fleet.Machines, func(a, b Machine) int { return names.Compare(a.Name, b.Name) })
 	return fleet, nil
+}
+
+// withWhatTheyBoot is every machine, with no more of its group, of what either of them boots and of
+// their answer files than it takes to say how it is doing. That is read once for all of them.
+func withWhatTheyBoot(tx *gorm.DB) ([]models.Machine, error) {
+	files, err := byID(answers.Brief(tx), func(t *models.Template) uint64 { return t.ID })
+	if err != nil {
+		return nil, err
+	}
+	// A script can be long, and mostly it is enough to know that there is one.
+	entries, err := byID(
+		tx.Select("id", "name", "icon", "method", "kernel", "cmdline", "files", "image", "template_id", answers.ScriptColumn),
+		func(e *models.BootEntry) uint64 { return e.ID })
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		entry.Template = with(files, entry.TemplateID)
+	}
+	groups, err := byID(tx.Select("id", "boot_entry_id", "template_id", "cmdline", "paused"), func(g *models.Group) uint64 { return g.ID })
+	if err != nil {
+		return nil, err
+	}
+	for _, group := range groups {
+		group.BootEntry, group.Template = with(entries, group.BootEntryID), with(files, group.TemplateID)
+	}
+	var machines []models.Machine
+	err = tx.Select("id", "name", "group_id", "boot_entry_id", "template_id", "cmdline", "next_boot").Find(&machines).Error
+	for i := range machines {
+		m := &machines[i]
+		m.Group, m.BootEntry, m.Template = with(groups, m.GroupID), with(entries, m.BootEntryID), with(files, m.TemplateID)
+	}
+	return machines, err
+}
+
+// with is the one of these that something names, if it names any.
+func with[T any](all map[uint64]*T, id *uint64) *T {
+	if id == nil {
+		return nil
+	}
+	return all[*id]
 }
 
 // judge says how a machine is doing. asked is whether it is to boot what it is set to.
@@ -210,6 +258,8 @@ func (s *Service) judge(m *Machine, asked bool, entry *models.BootEntry, last *m
 		m.State = Ready
 		if lacks := entry.Lacks(); lacks != nil {
 			m.State, m.Lacks = CannotBoot, lacks
+		} else if m.Template != nil && m.Template.Wrong != "" {
+			m.State, m.Reason = CannotBoot, m.Template.Wrong
 		}
 	case last != nil && last.Outcome == models.OutcomeStopped:
 		m.State, m.At, m.Reason = Stopped, last.EndedAt, last.Reason
@@ -265,7 +315,7 @@ func (s *Service) lastWell(tx *gorm.DB) (map[uint64]time.Time, error) {
 	}
 	at := make(map[uint64]time.Time, len(well))
 	for id, install := range well {
-		at[id] = *ended(&install)
+		at[id] = *ended(install)
 	}
 	return at, nil
 }
@@ -305,14 +355,14 @@ func (s *Service) usual(tx *gorm.DB) (map[uint64]time.Duration, error) {
 	return usual, nil
 }
 
-func byID[T any](tx *gorm.DB, id func(*T) uint64) (map[uint64]T, error) {
+func byID[T any](tx *gorm.DB, id func(*T) uint64) (map[uint64]*T, error) {
 	var rows []T
 	if err := tx.Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	all := make(map[uint64]T, len(rows))
+	all := make(map[uint64]*T, len(rows))
 	for i := range rows {
-		all[id(&rows[i])] = rows[i]
+		all[id(&rows[i])] = &rows[i]
 	}
 	return all, nil
 }

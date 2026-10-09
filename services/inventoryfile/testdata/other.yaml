@@ -94,6 +94,7 @@ groups:
   - name: Web Servers
     description: In front of it
     boot_entry: A disc
+    template: OURS
     cmdline: console=tty0
     variables:
       role: front
@@ -112,6 +113,7 @@ machines:
     hostname: web01.example.com
     group: Held
     boot_entry: Shell
+    template: OURS
     cmdline: verbose
     variables:
       disk: /dev/nvme0n1

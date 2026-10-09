@@ -144,13 +144,13 @@ func (r reader) entries() ([]has[BootEntry], error) {
 }
 
 func (r reader) groups() ([]has[Group], error) {
-	return rows(r.tx.Preload("BootEntry", called), func(row *models.Group) has[Group] {
+	return rows(r.tx.Preload("BootEntry", called).Preload("Template", called), func(row *models.Group) has[Group] {
 		return has[Group]{id: row.ID, is: groupOf(row)}
 	})
 }
 
 func (r reader) machines() ([]has[Machine], error) {
-	tx := r.tx.Preload("Group", called).Preload("BootEntry", called).Preload("Interfaces")
+	tx := r.tx.Preload("Group", called).Preload("BootEntry", called).Preload("Template", called).Preload("Interfaces")
 	return rows(tx, func(row *models.Machine) has[Machine] { return has[Machine]{id: row.ID, is: machineOf(row)} })
 }
 
@@ -199,6 +199,9 @@ func groupOf(row *models.Group) Group {
 	if row.BootEntry != nil {
 		group.BootEntry = row.BootEntry.Name
 	}
+	if row.Template != nil {
+		group.Template = row.Template.Name
+	}
 	return group
 }
 
@@ -212,6 +215,9 @@ func machineOf(row *models.Machine) Machine {
 	}
 	if row.BootEntry != nil {
 		machine.BootEntry = row.BootEntry.Name
+	}
+	if row.Template != nil {
+		machine.Template = row.Template.Name
 	}
 	for _, card := range row.Interfaces {
 		machine.Interfaces = append(machine.Interfaces, Interface{

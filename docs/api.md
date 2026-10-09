@@ -90,7 +90,7 @@ curl --header "Authorization: Bearer $TOKEN" http://10.20.0.5:8080/api/v1/machin
 | `installing` | `percent` and `minutes_left` say how far it is, as far as that can be told |
 | `installed` | It is done, and boots from its own disk |
 | `own_disk` | It boots from its own disk, and nothing was installed on it from here |
-| `cannot_boot` | **It needs somebody.** What it is set to is not finished, and `lacks` says what is missing |
+| `cannot_boot` | **It needs somebody.** What it is set to is not finished, and `lacks` says what is missing. Or its installer cannot read the answer file that it gets, and `reason` says so |
 | `stopped` | **It needs somebody.** The install did not get to its end, and `reason` says why |
 | `silent` | **It needs somebody.** It has been installing for two hours, and nothing was heard of it |
 
@@ -140,6 +140,7 @@ POST /api/v1/machines
   "hostname": "db01.example.net",
   "group_id": null,
   "boot_entry_id": 1,
+  "template_id": null,
   "cmdline": "console=ttyS0,115200",
   "variables": { "disk": "/dev/nvme0n1", "timezone": "Europe/Berlin" },
   "interfaces": [
@@ -167,6 +168,7 @@ POST /api/v1/machines
 | `stage` | `development`, `testing`, `staging`, `production` or `retired`, for answer files to go by |
 | `hostname` | Without one, its name and the domain of its network |
 | `boot_entry_id` | With `null`, it boots what its group does |
+| `template_id` | The answer file that it gets, whatever its group and its boot entry have. With `null`, it gets [theirs](#which-answer-file-a-machine-gets) |
 | `cmdline` | Goes after what its boot entry and its group add to the kernel's command line |
 | `variables` | What its answer file is told, before what its group, its boot entry and the install defaults say. Whoever is not to read a secret one finds its name in `hidden_variables` |
 | `interfaces` | Take the place of all that it has |
@@ -197,11 +199,15 @@ POST /api/v1/groups
   "name": "Database",
   "description": "Three to a cluster",
   "boot_entry_id": 1,
+  "template_id": null,
   "cmdline": "",
   "variables": { "filesystem": "ext4" },
   "paused": false
 }
 ```
+
+With a `template_id`, its machines [get that answer file](#which-answer-file-a-machine-gets) in place
+of the one that comes with what they boot.
 
 While a group is `paused`, none of its machines boots from the network. They are sent to their own
 disks, and do what they were asked to once it is not.
@@ -284,6 +290,17 @@ POST /api/v1/boot-entries
 With a `template_id`, a machine that boots it installs by itself. Its answer file is at
 `{{ autoinstall_url }}`, which the command line has to say in whatever way the installer asks for.
 
+### Which answer file a machine gets
+
+Its own, or else its group’s, or else the one of its boot entry. Whichever that is, it is the
+`template` of the machine, and `from` says who has it: `machine`, `group` or `boot_entry`.
+
+What makes nothing of an answer file, such as a memory test, is started without one. For the rest,
+`reads` of a boot entry is the format that its installer reads. A machine that is set to another boot
+entry than its group does not get the group’s file where that is in another format. Any other file
+in a wrong format is not replaced by one that would fit: the machine is `cannot_boot` then, and boots
+from its own disk until somebody has chosen another one.
+
 ## Media
 
 | | At least | |
@@ -343,7 +360,7 @@ curl --header "Authorization: Bearer $TOKEN" --upload-file debian-13-netinst.iso
 | `POST /templates` | operator | Add one |
 | `GET /templates/:id` | viewer | One of them, whole |
 | `PATCH /templates/:id` | operator | Change one |
-| `DELETE /templates/:id` | operator | Delete one that no boot entry uses |
+| `DELETE /templates/:id` | operator | Delete one that nothing uses |
 | `POST /templates/:id/preview` | operator | Fill one in for a machine: `{"machine_id": 1}`, and in `changes` what is to be different |
 | `GET /snippets` | viewer | All pieces that answer files include |
 | `POST /snippets` | operator | Add one |

@@ -619,6 +619,51 @@ func TestToBootSomethingElseIsNotToBeAskedForIt(t *testing.T) {
 	check.Equal(t, "what happened", h.history(quiet.ID), []string{"added alice"})
 }
 
+func TestAMachineHasAnAnswerFileOfItsOwn(t *testing.T) {
+	h := start(t)
+	webs, own := seed.Template(t, h.db, "web-preseed"), seed.Template(t, h.db, "web01-preseed")
+	check.OK(t, h.db.Model(h.web).UpdateColumn("template_id", webs.ID).Error)
+	web01 := h.added("web01", change{GroupID: to(h.web.ID), TemplateID: to(own.ID)})
+	is := func(id uint64) []any {
+		t.Helper()
+		m := h.got(id)
+		return []any{m.Template.Name, m.Template.From, m.Plan.Answers.File.Name}
+	}
+	check.Equal(t, "the one that it was made with", is(web01.ID), []any{"web01-preseed", variables.FromMachine, "web01-preseed"})
+	h.changed(web01.ID, change{Comment: new("in rack 7")})
+	check.Equal(t, "it stays", is(web01.ID)[0], "web01-preseed")
+	h.changed(web01.ID, change{TemplateID: new((*uint64)(nil))})
+	check.Equal(t, "its group's", is(web01.ID), []any{"web-preseed", variables.FromGroup, "web-preseed"})
+	h.changed(web01.ID, change{GroupID: new((*uint64)(nil)), BootEntryID: to(h.debian.ID)})
+	check.Equal(t, "what the entry comes with", is(web01.ID), []any{"debian-preseed", variables.FromBootEntry, "debian-preseed"})
+
+	check.Equal(t, "one that is not here", h.wrong("web02", change{TemplateID: to(99)}), map[string]string{"template_id": "This answer file is not here."})
+	all, groups, err := h.All(t.Context())
+	check.OK(t, err)
+	check.Equal(t, "what the lists say", []string{all[0].Template.Name, groups[0].Template.Name}, []string{"debian-preseed", "web-preseed"})
+}
+
+// Whoever has a machine start something once has not said that it may lose what is on its disk.
+func TestNoMachineInstallsBecauseItIsGivenAnAnswerFile(t *testing.T) {
+	h := start(t)
+	asks := seed.Entry(t, h.db, "Debian 12", func(e *models.BootEntry) { e.Cmdline = "url={{ autoinstall_url }}" })
+	bench := h.added("bench01", change{BootEntryID: to(asks.ID)})
+	check.Equal(t, "it waits to start", []any{bench.State, bench.Installs}, []any{states.Ready, false})
+	set := func(file *uint64) []any {
+		t.Helper()
+		m := h.changed(bench.ID, change{TemplateID: &file})
+		return []any{m.State, m.Installs}
+	}
+	check.Equal(t, "and does not install in place of that", set(h.debian.TemplateID), []any{states.OwnDisk, true})
+	check.Equal(t, "what happened", h.history(bench.ID), []string{"added alice", "to_start Debian 12 alice", "own_disk ben"})
+
+	// A new one is asked to install, as it was added with all that this takes.
+	fresh := h.added("bench02", change{BootEntryID: to(asks.ID), TemplateID: to(*h.debian.TemplateID)})
+	check.Equal(t, "one that is new", []any{fresh.State, fresh.Installs, h.history(fresh.ID)}, []any{states.Ready, true, []string{"added alice", "to_install Debian 12 alice"}})
+	other := seed.Template(t, h.db, "bench-preseed")
+	check.Equal(t, "it goes on to wait with another file", h.changed(fresh.ID, change{TemplateID: to(other.ID)}).State, states.Ready)
+}
+
 func TestSeveralAreSetToBootSomethingElse(t *testing.T) {
 	h := start(t)
 	var ids []uint64

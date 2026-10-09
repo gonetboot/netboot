@@ -21,6 +21,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/answers"
 )
 
 // installing is the number of what a machine installs. It refuses whatever is only for a machine
@@ -32,15 +33,16 @@ func (one *subject) installing() (entry *uint64, err error) {
 	if install := one.running(); install != nil {
 		return install.BootEntryID, nil
 	}
-	if one.Asked() && one.entry != nil && one.entry.Installs() {
+	if one.Asked() && one.file.Installs() {
 		return &one.entry.ID, nil
 	}
 	return nil, apierr.NotFound("%s is not being installed.", one.Name)
 }
 
-// Installing is what a machine installs, which can be something else than what it is set to by
-// now: its installer is that of the system that it was started with, and can do nothing with
-// the answers for another one. It refuses a machine that is not being installed.
+// Installing is what a machine installs, with the answer file that this comes with. It can be
+// something else than what the machine is set to by now: its installer is that of the system that
+// it was started with, and can do nothing with the answers for another one. It refuses a machine
+// that is not being installed.
 func (s *Service) Installing(ctx context.Context, id uint64) (*models.BootEntry, error) {
 	tx := s.db.WithContext(ctx)
 	one, err := find(tx, id)
@@ -53,7 +55,7 @@ func (s *Service) Installing(ctx context.Context, id uint64) (*models.BootEntry,
 	}
 	var entry models.BootEntry
 	if number != nil {
-		err = tx.Take(&entry, *number).Error
+		err = tx.Preload("Template", answers.Brief).Take(&entry, *number).Error
 	}
 	if number == nil || db.IsNotFound(err) {
 		return nil, apierr.NotFound("What %s installs has been deleted.", one.Name)

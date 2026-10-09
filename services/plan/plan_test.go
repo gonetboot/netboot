@@ -53,10 +53,10 @@ func TestAMachineBootsWhatItNamesOrElseWhatItsGroupDoes(t *testing.T) {
 
 	of1 := of(t, gdb, seed.Machine(t, gdb, "web01", in(web)))
 	check.Equal(t, "what one of a group boots", of1.Entry.Name, "Debian 13")
-	check.Equal(t, "its answer file", of1.Answers.Name, "debian-preseed")
+	check.Equal(t, "its answer file", of1.Answers.File.Name, "debian-preseed")
 	of2 := of(t, gdb, seed.Machine(t, gdb, "web02", in(web), boots(rescue)))
 	check.Equal(t, "what one boots that names something else", of2.Entry.Name, "Rescue shell")
-	check.True(t, "that has no answer file", of2.Answers == nil)
+	check.True(t, "that has no answer file", !of2.Answers.Installs())
 
 	service := plan.New(gdb)
 	for _, machine := range []*models.Machine{seed.Machine(t, gdb, "bench01"), seed.Machine(t, gdb, "bench02", in(idle))} {
@@ -75,7 +75,7 @@ func TestWhatIsNotSavedYetCanBeLookedAt(t *testing.T) {
 	answers := seed.Template(t, gdb, "debian-preseed")
 	debian := seed.Entry(t, gdb, "Debian 13", func(e *models.BootEntry) { e.TemplateID = &answers.ID })
 	web01 := seed.Machine(t, gdb, "web01", boots(debian))
-	draft := &models.BootEntry{Name: "Debian 14", TemplateID: &answers.ID}
+	draft := &models.BootEntry{Name: "Debian 14", TemplateID: &answers.ID, Template: answers}
 	text := &models.Template{Body: "# written a moment ago"}
 
 	made := func(what plan.For) *plan.Plan {
@@ -83,7 +83,7 @@ func TestWhatIsNotSavedYetCanBeLookedAt(t *testing.T) {
 	}
 	is := func(what string, p *plan.Plan, machine, entry, answers string) {
 		t.Helper()
-		check.Equal(t, what, []string{p.Machine.Name, p.Entry.Name, p.Answers.Name + p.Answers.Body}, []string{machine, entry, answers})
+		check.Equal(t, what, []string{p.Machine.Name, p.Entry.Name, p.Answers.File.Name + p.Answers.File.Body}, []string{machine, entry, answers})
 	}
 	is("an entry for a machine", made(plan.For{Machine: web01.ID, Entry: draft}), "web01", "Debian 14", "debian-preseed"+answers.Body)
 	is("an entry for nobody's", made(plan.For{Entry: draft}), "example", "Debian 14", "debian-preseed"+answers.Body)
@@ -97,11 +97,34 @@ func TestWhatIsNotSavedYetCanBeLookedAt(t *testing.T) {
 	bench := seed.Machine(t, gdb, "bench01")
 	is("an answer file for one with nothing to boot", made(plan.For{Machine: bench.ID, Answers: text}), "bench01", "Example", text.Body)
 
-	gone := uint64(99)
-	_, err := service.Make(t.Context(), plan.For{Entry: &models.BootEntry{TemplateID: &gone}})
+	gone := &models.Template{ID: 99}
+	_, err := service.Make(t.Context(), plan.For{Entry: &models.BootEntry{TemplateID: &gone.ID, Template: gone}})
 	check.Code(t, err, apierr.CodeNotFound)
 	_, err = service.Make(t.Context(), plan.For{})
 	check.Code(t, err, apierr.CodeInvalid)
+}
+
+// What is chosen for a group or a machine is looked at with what those boot.
+func TestAnAnswerFileByItselfIsForWhatItWasChosenFor(t *testing.T) {
+	t.Parallel()
+	gdb := testsupport.OpenDB(t)
+	service := plan.New(gdb)
+	is := func(file *models.Template) string {
+		t.Helper()
+		return check.Must[*plan.Plan](t)(service.Make(t.Context(), plan.For{Answers: file})).Entry.Name
+	}
+	debian, rocky, ubuntu := seed.Entry(t, gdb, "Debian 13"), seed.Entry(t, gdb, "Rocky 10"), seed.Entry(t, gdb, "Ubuntu 26.04")
+	webs, own, both := seed.Template(t, gdb, "web-preseed"), seed.Template(t, gdb, "web01-preseed"), seed.Template(t, gdb, "of-both")
+	idle := seed.Group(t, gdb, "On the shelf", func(g *models.Group) { g.TemplateID = &webs.ID })
+	check.Equal(t, "one of a group that boots nothing", is(webs), "Example")
+	web := seed.Group(t, gdb, "Web servers", func(g *models.Group) { g.BootEntryID, g.TemplateID = &debian.ID, &webs.ID })
+	check.Equal(t, "one of a group", is(webs), "Debian 13")
+	seed.Machine(t, gdb, "web01", in(web), func(m *models.Machine) { m.TemplateID = &own.ID })
+	check.Equal(t, "one of a machine that boots what its group does", is(own), "Debian 13")
+	seed.Machine(t, gdb, "bench01", in(idle), boots(rocky), func(m *models.Machine) { m.TemplateID = &both.ID })
+	check.Equal(t, "one of a machine that boots something of its own", is(both), "Rocky 10")
+	check.OK(t, gdb.Model(ubuntu).UpdateColumn("template_id", both.ID).Error)
+	check.Equal(t, "one that an entry comes with", is(both), "Ubuntu 26.04")
 }
 
 func TestTheNearestToTheMachineHasTheLastWord(t *testing.T) {

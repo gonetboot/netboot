@@ -43,10 +43,16 @@ type named struct {
 
 type listedGroup struct {
 	named
-	// BootEntry is what its machines boot that name nothing themselves. Paused sends all of
-	// them to their own disks.
+	// BootEntry is what its machines boot that name nothing themselves, and Template their answer
+	// file in place of the one that the entry has. Paused sends all of them to their own disks.
 	BootEntry *pictured `json:"boot_entry"`
+	Template  *template `json:"template"`
 	Paused    bool      `json:"paused"`
+}
+
+type template struct {
+	named
+	Format models.Format `json:"format"`
 }
 
 type pictured struct {
@@ -70,6 +76,9 @@ func (h *Handler) GetMachines(c *gin.Context) {
 		body.Groups[i] = listedGroup{ID: row.ID, Name: row.Name, Paused: row.Paused}
 		if entry := row.BootEntry; entry != nil {
 			body.Groups[i].BootEntry = &pictured{ID: entry.ID, Name: entry.Name, Icon: entry.Icon}
+		}
+		if file := row.Template; file != nil {
+			body.Groups[i].Template = &template{ID: file.ID, Name: file.Name, Format: file.Format}
 		}
 	}
 	response.OK(c, body)

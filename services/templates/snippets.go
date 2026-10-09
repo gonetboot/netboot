@@ -81,7 +81,7 @@ func (s *Service) needed(tx *gorm.DB, rows []models.Template) ([]Snippet, error)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := usedBy(tx)
+	used, err := usedBy(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (s *Service) needed(tx *gorm.DB, rows []models.Template) ([]Snippet, error)
 	for i, row := range rows {
 		for _, one := range by[row.ID] {
 			if one.Kind == "template" {
-				one.System = s.system(one.starter, entries[one.ID])
+				one.System = s.system(one.starter, used[one.ID])
 			}
 		}
 		all[i] = Snippet{

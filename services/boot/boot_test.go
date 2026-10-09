@@ -187,6 +187,7 @@ func TestNoInstallerIsSentToAnAnswerFileThatIsNotThere(t *testing.T) {
 	check.Contains(t, b.script(web01), "vmlinuz BOOTIF=01-${netX/mac:hexhyp} ip=dhcp autoinstall cloud-config-url=/dev/null quiet\nboot ||")
 
 	installs(t, b.db, "ubuntu-autoinstall", "#cloud-config\n")(ubuntu)
+	check.OK(t, b.db.Model(&models.Template{}).Where("1 = 1").UpdateColumn("format", models.FormatCloudInit).Error)
 	check.OK(t, b.db.Model(ubuntu).UpdateColumn("template_id", ubuntu.TemplateID).Error)
 	check.Contains(t, b.script(web01), "ds=nocloud-net;s=http://10.20.0.5:8080/autoinstall/T0KEN/ ")
 }
@@ -287,12 +288,38 @@ func TestAllThatNetbootTellsByItselfIsKnownToBe(t *testing.T) {
 
 func sorted(names ...[]string) []string { return slices.Sorted(slices.Values(slices.Concat(names...))) }
 
+func TestTheAnswerFileIsTheOneNearestToTheMachine(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	file := func(name, body string) *models.Template {
+		return seed.Template(t, b.db, name, func(f *models.Template) { f.Body = body })
+	}
+	webs, own := file("web-preseed", "for {{ group.name }}\n"), file("web01-preseed", "for {{ hostname }} alone\n")
+	debian := seed.Entry(t, b.db, "Debian 13", installs(t, b.db, "debian-preseed", "for all\n"))
+	web := seed.Group(t, b.db, "Web servers", func(g *models.Group) { g.BootEntryID = &debian.ID })
+	web01 := b.web01(debian, func(m *models.Machine) { m.GroupID, m.BootEntryID = &web.ID, nil })
+	answer := func() string {
+		t.Helper()
+		return check.Must[string](t)(b.sent(web01).AnswerFile(t.Context()))
+	}
+	check.Equal(t, "what the entry comes with", answer(), "for all\n")
+	check.OK(t, b.db.Model(web).UpdateColumn("template_id", webs.ID).Error)
+	check.Equal(t, "what its group has", answer(), "for Web servers\n")
+	check.OK(t, b.db.Model(web01).UpdateColumn("template_id", own.ID).Error)
+	check.Equal(t, "what it has itself", answer(), "for web01 alone\n")
+
+	check.OK(t, b.db.Model(own).UpdateColumn("format", models.FormatKickstart).Error)
+	_, err := b.sent(web01).AnswerFile(t.Context())
+	check.Code(t, err, apierr.CodeInvalid)
+	check.Fails(t, err, "web01-preseed is a Kickstart file, and Debian 13 reads a preseed file.")
+}
+
 func TestWhatInstallsNothingHasNoAnswerFile(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)
 	_, err := b.sent(b.web01(seed.Entry(t, b.db, "Rescue shell"))).AnswerFile(t.Context())
 	check.Code(t, err, apierr.CodeNotFound)
-	check.Fails(t, err, "web01 boots Rescue shell, which has no answer file.")
+	check.Fails(t, err, "web01 boots Rescue shell, and has no answer file for that.")
 }
 
 // An installer that gets no answer file stops, and nobody is there to see it. So the machine

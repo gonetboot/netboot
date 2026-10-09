@@ -115,6 +115,7 @@ groups:
   - name: Web servers
     description: 'Behind the balancer: yes'
     boot_entry: Debian 13
+    template: Ours
     cmdline: console=ttyS0,115200n8
     variables:
       empty: ""
@@ -140,6 +141,7 @@ machines:
     hostname: web01.example.net
     group: Web servers
     boot_entry: Debian 13
+    template: Ours
     cmdline: quiet
     variables:
       disk: /dev/sda

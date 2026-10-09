@@ -90,7 +90,7 @@ func (a *applying) template(file []Template, on *templates.Service) *lot[Templat
 			row, err := on.Draft(a.ctx, id, to.change())
 			return as(func(row *templates.Template) Template { return templateOf(&row.Template) }, row, err)
 		},
-		save:   func(id uint64, to Template) error { return save(a.ctx, id, to.change(), on.Add, on.Change) },
+		save:   func(id uint64, to Template) error { return save(a.ctx, id, to.change(), on.Add, on.Put) },
 		remove: func(id uint64) error { return on.Delete(a.ctx, id) },
 	}
 }
@@ -133,6 +133,7 @@ func (a *applying) group(file []Group, on *groups.Service) *lot[Group] {
 		return groups.Change{
 			Name: &g.Name, Description: &g.Description, Cmdline: &g.Cmdline, Variables: &g.Variables, Paused: &g.Paused,
 			BootEntryID: new(a.entries.refer(the("group", g.called()), "boot_entry", g.BootEntry)),
+			TemplateID:  new(a.templates.refer(the("group", g.called()), "template", g.Template)),
 		}
 	}
 	return &lot[Group]{
@@ -163,7 +164,7 @@ func (a *applying) machine(file []Machine) *lot[Machine] {
 	}
 }
 
-func (m Machine) change(group, entry *uint64) machines.Change {
+func (m Machine) change(group, entry, file *uint64) machines.Change {
 	m.Stage = cmp.Or(m.Stage, models.StageProduction)
 	cards := make([]machines.Card, len(m.Interfaces))
 	for i, card := range m.Interfaces {
@@ -175,7 +176,7 @@ func (m Machine) change(group, entry *uint64) machines.Change {
 	}
 	return machines.Change{
 		Name: &m.Name, Comment: &m.Comment, Stage: &m.Stage, Hostname: &m.Hostname, GroupID: &group, BootEntryID: &entry,
-		Cmdline: &m.Cmdline, Variables: &m.Variables, Cards: &cards,
+		TemplateID: &file, Cmdline: &m.Cmdline, Variables: &m.Variables, Cards: &cards,
 	}
 }
 

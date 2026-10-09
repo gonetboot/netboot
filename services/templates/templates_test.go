@@ -249,7 +249,8 @@ func TestAListShowsHowEachFileBeginsAndWhoUsesIt(t *testing.T) {
 	check.OK(t, d.db.Model(&models.Template{}).Where("name = ?", "rhel").Updates(map[string]any{"name": "Servers", "body": "text\nreboot\n"}).Error)
 	long := strings.Repeat("ä", 200) + "\n\n" + strings.Repeat("line\n", 40)
 	mine := seed.Template(t, d.db, "answers-9", func(f *models.Template) { f.Body, f.Format = long, models.FormatOther })
-	seed.Template(t, d.db, "answers-10", func(f *models.Template) { f.Body = "" })
+	seed.Template(t, d.db, "answers-10", func(f *models.Template) { f.Body, f.Format = "", models.FormatKickstart })
+	seed.Template(t, d.db, "answers-11", func(f *models.Template) { f.Body = "" })
 	using := func(id uint64, icon string) func(*models.BootEntry) {
 		return func(e *models.BootEntry) { e.TemplateID, e.Icon = &id, icon }
 	}
@@ -260,14 +261,21 @@ func TestAListShowsHowEachFileBeginsAndWhoUsesIt(t *testing.T) {
 	}
 	seed.Entry(t, d.db, "Proxmox 9", using(mine.ID, "proxmox"))
 	seed.Entry(t, d.db, "Proxmox 10", using(mine.ID, "other"))
-	seed.Entry(t, d.db, "Rocky 9", using(id["Servers"], "rocky"))
+	rocky := seed.Entry(t, d.db, "Rocky 9", using(id["Servers"], "rocky"))
 	seed.Entry(t, d.db, "Something", using(id["debian"], "other"))
 	seed.Entry(t, d.db, "Memtest")
+	bench := seed.Group(t, d.db, "Bench", func(g *models.Group) { g.BootEntryID = &rocky.ID })
+	seed.Group(t, d.db, "Rack 10", func(g *models.Group) { g.TemplateID = new(id["answers-10"]) })
+	seed.Group(t, d.db, "Rack 9", func(g *models.Group) { g.TemplateID = new(id["answers-10"]) })
+	for _, name := range []string{"bench10", "bench9"} {
+		seed.Machine(t, d.db, name, func(m *models.Machine) { m.GroupID, m.TemplateID = &bench.ID, new(id["answers-10"]) })
+	}
+	seed.Machine(t, d.db, "bench11", func(m *models.Machine) { m.GroupID, m.TemplateID = &bench.ID, new(id["answers-11"]) })
 
 	type seen struct {
 		Beginning, System string
 		AsItCame          bool
-		Entries           []string
+		Uses              []string
 	}
 	got := map[string]seen{}
 	var order []string
@@ -276,14 +284,21 @@ func TestAListShowsHowEachFileBeginsAndWhoUsesIt(t *testing.T) {
 		for _, entry := range one.Entries {
 			by = append(by, entry.Name+" "+entry.Icon)
 		}
+		for _, group := range one.Groups {
+			by = append(by, group.Name)
+		}
+		for _, machine := range one.Machines {
+			by = append(by, machine.Name)
+		}
 		order = append(order, one.Name)
 		got[one.Name] = seen{one.Body, one.System, one.AsItCame, by}
-		check.Equal(t, one.Name+" by itself is used by as many", len(d.got(one.ID).Entries), len(by))
+		check.Equal(t, one.Name+" by itself is used by the same", d.got(one.ID).Uses, one.Uses)
 	}
-	check.Equal(t, "in which order they come", order, []string{"answers-9", "answers-10", "arch", "debian", "Servers"})
+	check.Equal(t, "in which order they come", order, []string{"answers-9", "answers-10", "answers-11", "arch", "debian", "Servers"})
 	check.Equal(t, "what is seen of each", got, map[string]seen{
 		"answers-9":  {strings.Repeat("ä", 80) + "\n\n" + strings.TrimSpace(strings.Repeat("line\n", 12)), "proxmox", false, []string{"Proxmox 9 proxmox", "Proxmox 10 other"}},
-		"answers-10": {},
+		"answers-10": {"", "rocky", false, []string{"Rack 9", "Rack 10", "bench9", "bench10"}},
+		"answers-11": {"", "", false, []string{"bench11"}}, // Rocky's installer cannot read a preseed.
 		"arch":       {"echo arch\n# {{ disk }}\n", "arch", true, nil},
 		"debian":     {"d-i\n", "debian", true, []string{"Something other"}},
 		"Servers":    {"text\nreboot\n", "rocky", false, []string{"Rocky 9 rocky"}},
@@ -314,11 +329,18 @@ func TestATemplateThatIsUsedStays(t *testing.T) {
 	first := seed.Entry(t, d.db, "Debian 13", func(e *models.BootEntry) { e.TemplateID = &row.ID })
 	err := d.Delete(t.Context(), row.ID)
 	check.Code(t, err, apierr.CodeInUse)
-	check.Fails(t, err, "Debian 13 uses it. Give it another answer file first.")
+	check.Fails(t, err, "It is still chosen for the boot entry Debian 13. Choose another one there first.")
 	second := seed.Entry(t, d.db, "Debian 12", func(e *models.BootEntry) { e.TemplateID = &row.ID })
-	check.Fails(t, d.Delete(t.Context(), row.ID), "Debian 12 and Debian 13 use it. Give them another answer file first.")
+	web := seed.Group(t, d.db, "Web servers", func(g *models.Group) { g.TemplateID = &row.ID })
+	web01 := seed.Machine(t, d.db, "web01", func(m *models.Machine) { m.TemplateID = &row.ID })
+	check.Fails(t, d.Delete(t.Context(), row.ID),
+		"It is still chosen for the boot entries Debian 12 and Debian 13, the group Web servers and the machine web01. Choose another one there first.")
 
 	check.OK(t, d.db.Delete([]*models.BootEntry{first, second}).Error)
+	check.Fails(t, d.Delete(t.Context(), row.ID), "It is still chosen for the group Web servers and the machine web01.")
+	check.OK(t, d.db.Delete(web).Error)
+	check.Fails(t, d.Delete(t.Context(), row.ID), "It is still chosen for the machine web01.")
+	check.OK(t, d.db.Delete(web01).Error)
 	check.OK(t, d.Delete(t.Context(), row.ID))
 }
 
@@ -330,4 +352,42 @@ func TestADraftIsCheckedAndNotSaved(t *testing.T) {
 	check.Equal(t, "what it is", d.got(row.ID).Body, row.Body)
 	_, err := d.Draft(t.Context(), row.ID, change{Body: new("\x00")})
 	check.Field(t, err, "body", "This is not text.")
+}
+
+// Whoever has a machine start something once has not said that it may lose what is on its disk. That
+// a file can be read by its installer from now on is no reason either.
+func TestNoMachineInstallsBecauseAFileIsInAnotherFormat(t *testing.T) {
+	d := start(t)
+	webs := seed.Template(t, d.db, "web-answers", func(f *models.Template) { f.Format = models.FormatKickstart })
+	rocky := seed.Entry(t, d.db, "Rocky 10", func(e *models.BootEntry) { e.Cmdline = "inst.ks={{ autoinstall_url }}" })
+	debian := seed.Entry(t, d.db, "Debian 13", func(e *models.BootEntry) { e.Cmdline = "url={{ autoinstall_url }}" })
+	web := seed.Group(t, d.db, "Web servers", func(g *models.Group) { g.BootEntryID, g.TemplateID = &rocky.ID, &webs.ID })
+	web01 := seed.Machine(t, d.db, "web01", func(m *models.Machine) { m.GroupID, m.BootEntryID = &web.ID, &debian.ID })
+	after := func(do func() (*file, error)) models.NextBoot {
+		t.Helper()
+		check.OK(t, d.db.Model(web01).UpdateColumn("next_boot", models.BootSystem).Error)
+		_ = check.Must[*file](t)(do())
+		var is models.Machine
+		check.OK(t, d.db.Take(&is, web01.ID).Error)
+		return is.NextBoot
+	}
+	check.Equal(t, "with another text", after(func() (*file, error) { return d.Change(t.Context(), webs.ID, change{Body: new("text\n")}) }), models.BootSystem)
+	check.Equal(t, "in a format that it cannot read either",
+		after(func() (*file, error) {
+			return d.Change(t.Context(), webs.ID, change{Format: new(models.FormatAutoYaST)})
+		}), models.BootSystem)
+	check.Equal(t, "in one that it can",
+		after(func() (*file, error) {
+			return d.Change(t.Context(), webs.ID, change{Format: new(models.FormatPreseed)})
+		}), models.BootOwnDisk)
+	check.Equal(t, "once it was to install anyway",
+		after(func() (*file, error) { return d.Change(t.Context(), webs.ID, change{Format: new(models.FormatOther)}) }), models.BootSystem)
+
+	_ = check.Must[*file](t)(d.Change(t.Context(), webs.ID, change{Format: new(models.FormatKickstart)}))
+	check.Equal(t, "by whoever sees to that",
+		after(func() (*file, error) { return d.Put(t.Context(), webs.ID, change{Format: new(models.FormatPreseed)}) }), models.BootSystem)
+	d.faults.Each(t, func() error {
+		_, err := d.Change(t.Context(), webs.ID, change{Format: new(models.FormatPreseed)})
+		return err
+	})
 }

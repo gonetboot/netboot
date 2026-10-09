@@ -56,10 +56,12 @@ type machine struct {
 
 	Group *group `json:"group"`
 	// BootEntry is what it boots, and OwnChoice whether it names that itself, and does not go
-	// by its group.
-	BootEntry *bootEntry      `json:"boot_entry"`
-	OwnChoice bool            `json:"own_choice"`
-	NextBoot  models.NextBoot `json:"next_boot"`
+	// by its group. OwnTemplate is the answer file that it names itself, also when what it boots
+	// makes nothing of one. The one that it gets is Template.
+	BootEntry   *bootEntry      `json:"boot_entry"`
+	OwnChoice   bool            `json:"own_choice"`
+	OwnTemplate *template       `json:"own_template"`
+	NextBoot    models.NextBoot `json:"next_boot"`
 
 	Cmdline string `json:"cmdline"`
 	// Variables is those that whoever asks may read, and HiddenVariables the names of the rest.
@@ -81,13 +83,17 @@ func toMachine(m *machines.One, secrets bool) machine {
 	row := &m.Plan.Machine
 	shown, hidden := variables.Shown(row.Variables, secrets)
 	fqdn, _ := m.Plan.Values()["fqdn"].(string)
-	return machine{
+	all := machine{
 		listed: listed(m.Machine), Comment: row.Comment, Stage: row.Stage, Hostname: row.Hostname, FQDN: fqdn,
 		Group: toGroup(m), BootEntry: toBootEntry(m), OwnChoice: row.BootEntryID != nil, NextBoot: row.NextBoot,
 		Cmdline: row.Cmdline, Variables: shown, HiddenVariables: hidden, Told: toTold(m.Plan.Variables),
 		Interfaces: toCards(m.Plan), Install: toInstall(m.Last), BootloaderAt: row.BootloaderAt, LastBootAt: row.LastBootAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
+	if own := row.Template; own != nil {
+		all.OwnTemplate = &template{ID: own.ID, Name: own.Name, Format: own.Format}
+	}
+	return all
 }
 
 type group struct {
@@ -118,8 +124,7 @@ type bootEntry struct {
 	named
 	Method models.Method `json:"method"`
 	// Lacks is what it is not finished without, whether or not the machine is to boot it.
-	Lacks    []string `json:"lacks"`
-	Template *named   `json:"template"`
+	Lacks []string `json:"lacks"`
 }
 
 func toBootEntry(m *machines.One) *bootEntry {
@@ -127,11 +132,7 @@ func toBootEntry(m *machines.One) *bootEntry {
 	if m.BootEntryID == nil {
 		return nil
 	}
-	e := &bootEntry{ID: row.ID, Name: row.Name, Method: row.Method, Lacks: append([]string{}, row.Lacks()...)}
-	if answers := m.Plan.Answers; answers != nil {
-		e.Template = &named{ID: answers.ID, Name: answers.Name}
-	}
-	return e
+	return &bootEntry{ID: row.ID, Name: row.Name, Method: row.Method, Lacks: append([]string{}, row.Lacks()...)}
 }
 
 // told is a variable, and who says so. A secret has no value here for anybody: this is for a

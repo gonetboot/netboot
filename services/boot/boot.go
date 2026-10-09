@@ -96,9 +96,12 @@ func (s *Sent) at(location string) string {
 
 // AnswerFile is what answers its installer.
 func (s *Sent) AnswerFile(ctx context.Context) (string, error) {
-	file := s.Answers
+	file := s.Answers.File
 	if file == nil {
-		return "", apierr.NotFound("%s boots %s, which has no answer file.", s.Machine.Name, s.Entry.Name)
+		return "", apierr.NotFound("%s boots %s, and has no answer file for that.", s.Machine.Name, s.Entry.Name)
+	}
+	if s.Answers.Wrong != nil {
+		return "", s.Answers.Wrong
 	}
 	if card := s.Unplaced(); card != nil {
 		return "", apierr.Invalid("%s has the address %s, which is on none of the networks here. So nobody knows its netmask.", card.Name, card.Address)
