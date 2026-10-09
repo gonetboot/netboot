@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { BootEntry } from "@/api/types";
+import type { AnswerFile, BootEntry } from "@/api/types";
 import type { State } from "@/content/states";
 import type {
   Added,
@@ -11,34 +11,39 @@ import type {
   MachineInFull,
   MachineRequest,
 } from "@/features/machines/api";
+import { answersOf } from "@/utils/answers";
 import { lacking } from "@/utils/machines";
 import { capital, count, listed, some } from "@/utils/words";
 
 // Beginning is what comes of new machines, by what there is for them to boot. The server decides it in the same way.
 export interface Beginning {
   picture: { state: State; icon: string; percent: number };
+  installs: boolean; // by itself, and does not only start
   says: string;
 }
 
-export function beginningOf(entry: BootEntry | undefined, group: GroupOfThem | undefined, n = 1): Beginning {
+export function beginningOf(
+  entry: BootEntry | undefined,
+  group: GroupOfThem | undefined,
+  { n = 1, own }: { n?: number; own?: AnswerFile } = {}, // how many they are, and the answer file that is named for them
+): Beginning {
   const one = n === 1;
-  const picture = (state: State): Beginning["picture"] => ({ state, icon: entry?.icon ?? "", percent: 0 });
-  if (!entry)
-    return { picture: picture("nothing"), says: one ? "Nothing to boot yet." : "They have nothing to boot yet." };
+  const file = answersOf(entry, { own, group });
+  const begins = (state: State, says: string): Beginning => ({
+    picture: { state, icon: entry?.icon ?? "", percent: 0 },
+    installs: !!file,
+    says,
+  });
+  if (!entry) return begins("nothing", one ? "Nothing to boot yet." : "They have nothing to boot yet.");
 
-  const does = entry.installs ? "install" : "start";
+  const does = file ? "install" : "start";
   if (group?.paused) {
     const why = `network boot is off for ${group.name}`;
-    return { picture: picture("own_disk"), says: `${one ? "It is" : "They are"} not asked to ${does}, as ${why}.` };
+    return begins("own_disk", `${one ? "It is" : "They are"} not asked to ${does}, as ${why}.`);
   }
-  if (entry.lacks.length) {
-    const why = `${entry.name} ${lacking(entry.lacks)}`;
-    return { picture: picture("cannot_boot"), says: `${one ? "It" : "They"} can’t boot: ${why}.` };
-  }
-  return {
-    picture: picture("ready"),
-    says: one ? `${capital(does)}s at its next boot.` : `They ${does} at their next boot.`,
-  };
+  const cannot = entry.lacks.length ? `${entry.name} ${lacking(entry.lacks)}.` : file?.wrong;
+  if (cannot) return begins("cannot_boot", `${one ? "It" : "They"} can’t boot: ${cannot}`);
+  return begins("ready", one ? `${capital(does)}s at its next boot.` : `They ${does} at their next boot.`);
 }
 
 // bootsWhat is what the machines of a group boot, in a sentence.

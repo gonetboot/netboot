@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatName, forWhom, readBy, writtenIn } from "@/content/formats";
 import { byTemplate, KEYS, snippetOf } from "@/features/templates/__tests__/files";
-import { formatsOf, included, includesIn, paintedAs, uses, whoIncludes } from "@/features/templates/words";
+import { formatsOf, included, includesIn, paintedAs, usedBy, uses, whoIncludes } from "@/features/templates/words";
 
 describe("who a file is for", () => {
   it("is said by its format, and by its system where that says nothing", () => {
@@ -50,11 +50,23 @@ describe("who uses a file", () => {
     Array.from({ length: n }, (_, id) => ({ id, name: `Debian ${13 - id}`, icon: "debian" }));
 
   it("is said by name, and by number where there are many", () => {
-    expect([0, 1, 2, 6].map((n) => uses({ boot_entries: entries(n) }))).toEqual([
+    expect([0, 1, 2, 6].map((n) => uses({ boot_entries: entries(n), groups: [], machines: [] }))).toEqual([
       "Nothing uses it yet",
       "Debian 13 uses it",
       "Debian 13 and Debian 12 use it",
       "Debian 13, Debian 12, Debian 11 and 3 more use it",
+    ]);
+    const web = [{ id: 1, name: "Web servers" }];
+    const web01 = [{ id: 1, name: "web01" }];
+    expect(uses({ boot_entries: entries(1), groups: web, machines: web01 })).toBe(
+      "Debian 13, Web servers and web01 use it",
+    );
+    expect(uses({ boot_entries: [], groups: [], machines: web01 })).toBe("web01 uses it");
+    const all = usedBy({ boot_entries: entries(1), groups: web, machines: web01 });
+    expect(all.map(({ kind, name, system }) => [kind, name, system])).toEqual([
+      ["boot_entry", "Debian 13", "debian"],
+      ["group", "Web servers", ""],
+      ["machine", "web01", ""],
     ]);
   });
 

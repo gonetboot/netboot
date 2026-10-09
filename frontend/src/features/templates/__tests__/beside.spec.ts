@@ -421,9 +421,9 @@ describe("the preview", () => {
     expect(page.app.get(".nb-help [role=alert]").text()).toBe("This machine is not here.");
   });
 
-  it("is for an example machine while no machine boots it", async () => {
+  it("is for an example machine while no machine gets it", async () => {
     const page = await open("/templates/3", {
-      "GET /templates/3": { ...ROCKY, boot_entries: [], machines: [] },
+      "GET /templates/3": { ...ROCKY, written_for: [] },
       [PREVIEW]: filled({ text: "text\n" }),
     });
     await page.press("Preview");

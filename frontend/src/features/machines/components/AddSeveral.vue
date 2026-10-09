@@ -34,7 +34,7 @@ const text = ref("");
 const groupId = ref(props.group);
 const group = computed(() => props.fleet.groups.find(({ id }) => id === groupId.value));
 const entry = computed(() => props.entries.data.value?.find(({ id }) => id === group.value?.boot_entry?.id));
-const begins = computed(() => beginningOf(entry.value, group.value, n.value));
+const begins = computed(() => beginningOf(entry.value, group.value, { n: n.value }));
 
 // ---- line by line
 
@@ -77,7 +77,7 @@ const shown = computed(() => lines.value.slice(0, n.value > 4 ? 3 : 4));
 const says = computed(() => {
   if (!n.value || !props.entries.data.value) return "";
   if (!group.value || begins.value.picture.state !== "ready") return begins.value.says;
-  const does = `${entry.value!.installs ? "installing" : "starting"} ${entry.value!.name}`;
+  const does = `${begins.value.installs ? "installing" : "starting"} ${entry.value!.name}`;
   return n.value === 1 ? `In ${group.value.name}, ${does}.` : `All in ${group.value.name}, all ${does}.`;
 });
 </script>

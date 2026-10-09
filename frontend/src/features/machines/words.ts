@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Machine, Named } from "@/api/types";
+import type { BootEntry, ItsFile, Machine, Named } from "@/api/types";
 import type { Card, GroupOfThem, MachineInFull, Stranger, Told } from "@/features/machines/api";
 import { lacking, storyOf, type Story } from "@/utils/machines";
 import { ago, began, briefly } from "@/utils/time";
@@ -8,12 +8,15 @@ import { count, inWords, some } from "@/utils/words";
 
 type ItsGroup = Pick<GroupOfThem, "name" | "paused"> | null;
 
+// offFor says of a group that it has network boot switched off, if it has.
+export const offFor = (group: ItsGroup): string => (group?.paused ? `Network boot is off for ${group.name}.` : "");
+
 // storyIn is how a machine is doing, in its group. That may have network boot switched off, and then there is nothing that
 // the machine could be asked to do.
 export function storyIn(machine: Machine, group: ItsGroup, now: Date): Story {
   const story = storyOf(machine, now);
-  if (!group?.paused) return story;
-  const off = `Network boot is off for ${group.name}.`;
+  const off = offFor(group);
+  if (!off) return story;
   const goesOn = machine.state === "booting" || machine.state === "installing";
   if (goesOn || machine.state === "nothing") return story;
   if (machine.state === "own_disk")
@@ -38,14 +41,17 @@ export function inShort(machine: MachineInFull, group: ItsGroup, now: Date): str
   if (never) return never;
   if (machine.state === "stopped") return `It stopped ${ago(at, now, true)}, and boots from its own disk.`;
   if (machine.state === "silent") return `It began installing ${began(at, now)}, and has not reported back.`;
+  if (machine.state === "cannot_boot" && machine.reason)
+    return `Until it has another answer file, it goes to its own disk. ${offFor(group)}`.trim();
   return storyIn(machine, group, now).said;
 }
 
 // nextOf is what a machine does the next time that it boots. One that asks in the middle of an install is sent to its own
 // disk. It is not in the middle of one until it has fetched its answer file: nothing is on its disk before that.
-export function nextOf({ state, install, group, boot_entry }: MachineInFull): "system" | "own_disk" {
+export function nextOf({ state, install, group, boot_entry, template }: MachineInFull): "system" | "own_disk" {
   const begins = state === "ready" || (state === "silent" && !install?.answered_at);
-  return begins && !group?.paused && boot_entry && !boot_entry.lacks.length ? "system" : "own_disk";
+  const can = boot_entry && !boot_entry.lacks.length && !template?.wrong;
+  return begins && !group?.paused && can ? "system" : "own_disk";
 }
 
 // nowBoots is said once a machine that had nothing to boot was given something.
@@ -56,13 +62,14 @@ export function nowBoots({
   group,
   state,
   lacks,
+  reason,
 }: MachineInFull): [words: string, more: string] {
   if (state === "ready")
     return [
       `${name} ${installs ? "installs" : "starts"} ${system} at its next boot.`,
       "Restart it from the network, and it begins.",
     ];
-  const why = group?.paused ? `Network boot is off for ${group.name}.` : `${system} ${lacking(lacks)}.`;
+  const why = group?.paused ? `Network boot is off for ${group.name}.` : reason || `${system} ${lacking(lacks)}.`;
   return [`${name} is set to boot ${system}.`, why];
 }
 
@@ -173,4 +180,10 @@ export function asTheirGroups(groups: Pick<GroupOfThem, "boot_entry">[]): { name
   if (!groups[0]) return { name: "Nothing yet" };
   const says = groups.length > 1 ? "Each as its own" : (groups[0].boot_entry?.name ?? "Nothing yet");
   return { name: "As its group", says };
+}
+
+// asAbove is the choice to name no answer file for a machine by itself, by the one that it gets then.
+export function asAbove(above: ItsFile | null, entry: BootEntry | undefined): string {
+  if (above) return `As its ${above.from === "group" ? "group" : "boot entry"} says: ${above.name}`;
+  return !entry || entry.reads === null ? "None" : "None: it stops and asks";
 }

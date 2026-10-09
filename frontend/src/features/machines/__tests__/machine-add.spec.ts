@@ -13,6 +13,7 @@ import {
   DEBIAN,
   EMPTY,
   ENTRIES,
+  FILES,
   FLEET,
   group,
   inFull,
@@ -27,9 +28,11 @@ import {
   STORAGE,
   STRANGERS,
   texts,
+  UNREAD,
   UPLINK,
   WEB,
   WEB01,
+  WEBS,
 } from "@/features/machines/__tests__/fleet";
 import type { MachineInFull, MachineRequest } from "@/features/machines/api";
 
@@ -49,6 +52,7 @@ async function open(address: string, more: Record<string, Answer> = {}): Promise
     [ALL]: FLEET,
     "GET /strangers": { items: STRANGERS },
     "GET /boot-entries": { items: ENTRIES },
+    "GET /templates": { items: FILES },
     "GET /networks": { items: [SERVERS, UPLINK] },
     ...answersFor(MACHINES.map((one) => inFull(one))),
     ...more,
@@ -135,6 +139,7 @@ describe("adding a machine", () => {
       name: "web06",
       group_id: 3,
       boot_entry_id: null,
+      template_id: null,
       interfaces: [{ mac: "5254.004a.180d" }],
     });
     expect(said()).toEqual([["web06 is added.", "It is in Web servers, waiting for its next boot."]]);
@@ -174,6 +179,43 @@ describe("adding a machine", () => {
     await add(page);
     expect(sent(page)).toMatchObject({ group_id: null, boot_entry_id: MEMTEST.id });
     expect(said()).toEqual([["web06 is added.", "It waits for its next boot."]]);
+  });
+
+  it("can have an answer file of its own", async () => {
+    const webs = { ...WEB, template: WEBS };
+    const page = await open("/machines?add", {
+      [ALL]: { ...FLEET, groups: [EMPTY, STORAGE, webs] },
+      "GET /boot-entries": { items: [...ENTRIES, { ...DEBIAN, id: 5, name: "Debian 12", template: null }] },
+      [POST]: added(40, "web06"),
+    });
+    const asks = (): boolean => labels(page).includes("Answer file");
+    const none = (): string => options(page, "Answer file")[0]!;
+    await page.fill("Name", "web06");
+    await page.fill("MAC address", MAC);
+    expect(asks(), "before it boots anything").toBe(false);
+    await pick(page, "Memtest86+ 7");
+    expect(asks(), "which takes none").toBe(false);
+    await pick(page, "Debian 12");
+    expect([look(page)[1], none()]).toEqual(["Starts at its next boot.", "None: it stops and asks"]);
+    await pick(page, "Debian 13");
+    expect([look(page)[1], none()]).toEqual(["Installs at its next boot.", "As its boot entry says: debian-answers"]);
+
+    await choose(page, "Group", "Web servers");
+    expect([none(), selected(page, "Answer file")]).toEqual(Array(2).fill("As its group says: web-preseed"));
+    await pick(page, "Rocky Linux 9");
+    expect(none(), "that of the group is for something else").toBe("As its boot entry says: rocky-answers");
+    expect(dialog(page).find(".nb-sheet.nb-of-rocky").exists()).toBe(true);
+    await choose(page, "Answer file", "web-preseed");
+    expect(look(page)[1]).toBe(`It can’t boot: ${UNREAD}`);
+    expect(wrong(page)).toEqual([`${UNREAD} Nothing is installed until that is another one.`]);
+    expect(dialog(page).find(".nb-sheet.nb-of-debian").exists(), "it is no file for Rocky").toBe(true);
+    expect(isOff(page), "there may be another file later").toBe(false);
+
+    await pick(page, "Debian 12");
+    expect([look(page)[1], wrong(page)]).toEqual(["Installs at its next boot.", []]);
+    expect(dialog(page).findAll("a[href^='/templates']"), "nothing leads away from what is not saved").toEqual([]);
+    await add(page);
+    expect(sent(page)).toMatchObject({ group_id: 3, boot_entry_id: 5, template_id: WEBS.id });
   });
 
   it("chooses by itself while there is only one thing to boot, and no group that says something", async () => {
@@ -683,6 +725,7 @@ describe("a copy of a machine", () => {
       stage: "production",
       group_id: 3,
       boot_entry_id: null,
+      template_id: null,
       cmdline: "quiet",
       variables: { packages: "nginx" },
       interfaces: [
@@ -761,6 +804,15 @@ describe("a copy of a machine", () => {
     const page = await copy(inFull(BENCH01));
     expect(picked(page)).toBe("Memtest86+ 7");
     expect(selected(page, "Address")).toBe("From DHCP");
+  });
+
+  it("has the answer file that the machine itself was told to have, also while no other can be read", async () => {
+    const page = await copy(web01({ own_template: WEBS }), { "GET /templates": refuse(500, "The database is busy.") });
+    expect([selected(page, "Answer file"), wrong(page)]).toEqual(["web-preseed", ["The database is busy."]]);
+    await page.fill("Name", "web06");
+    await page.fill("MAC address", MAC);
+    await add(page);
+    expect(sent(page)).toMatchObject({ template_id: WEBS.id });
   });
 
   it("does not choose that by itself, where the machine has nothing to boot", async () => {

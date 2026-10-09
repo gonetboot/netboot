@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { call } from "@/api/http";
-import type { Machine, MachineEvent, Named, Sent } from "@/api/types";
+import type { AnswerFile, Machine, MachineEvent, Named, Sent } from "@/api/types";
 import type { Method } from "@/content/methods";
 import type { Values } from "@/utils/values";
 
@@ -16,6 +16,7 @@ export interface Listed extends Machine {
 // A group that machines can be in, whether or not any is.
 export interface GroupOfThem extends Named {
   boot_entry: (Named & { icon: string }) | null; // for each of its machines that names none of its own
+  template: AnswerFile | null; // likewise, in place of the one that the boot entry comes with
   paused: boolean; // none of them boots from the network, whatever it is set to
 }
 
@@ -35,6 +36,7 @@ export interface MachineInFull extends Listed {
   group: GroupItIsIn | null;
   boot_entry: WhatItBoots | null;
   own_choice: boolean; // it names that itself, and does not go by its group
+  own_template: AnswerFile | null; // that it names itself, whether or not what it boots takes one
   next_boot: "system" | "own_disk";
   cmdline: string;
   variables: Values;
@@ -61,7 +63,6 @@ export interface GroupItIsIn extends Named {
 export interface WhatItBoots extends Named {
   method: Method;
   lacks: string[]; // what is still to be said before a machine can boot it
-  template: Named | null;
 }
 
 // Something that its answer file is told, by whoever has the last word on it.
@@ -117,6 +118,7 @@ export interface MachineRequest {
   hostname?: string;
   group_id?: number | null; // null for none
   boot_entry_id?: number | null; // null where it boots what its group does
+  template_id?: number | null; // null where that comes from its group, or from what it boots
   cmdline?: string;
   variables?: Values;
   interfaces?: CardRequest[]; // in place of all that it has

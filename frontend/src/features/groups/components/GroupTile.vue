@@ -15,6 +15,13 @@ import { count } from "@/utils/words";
 // A group in the list: the folder with its machines, what they boot, and how many of them are doing what.
 const props = defineProps<{ group: Group }>();
 
+// What they boot may make nothing of an answer file, a memory test for one, and then none of them gets that of the group.
+const boots = computed(() => {
+  const { boot_entry, template, machines } = props.group;
+  const answers = template && (!machines.length || machines.some((machine) => machine.template?.id === template.id));
+  return (boot_entry?.name ?? "Each decides for itself") + (answers ? `, answered by ${template.name}` : "");
+});
+
 // Whatever somebody has to look after counts as stopped. Which of it that is stands with the machine.
 const COUNTED: { states: [State, ...State[]]; one: string; several?: string }[] = [
   { states: ["stopped", "cannot_boot", "silent"], one: "stopped" },
@@ -44,7 +51,7 @@ const chips = computed(() =>
         <p class="nb-boots">
           <SystemPicture v-if="group.boot_entry" :system="group.boot_entry.icon" size="xs" />
           <BasePicture v-else icon="slash-lg" none size="xs" />
-          {{ group.boot_entry?.name ?? "Each decides for itself" }}
+          {{ boots }}
         </p>
         <div class="nb-chips">
           <BaseChip v-if="group.paused" tone="warning" icon="pause-fill">Network boot is off</BaseChip>

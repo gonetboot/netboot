@@ -44,6 +44,6 @@ const will = computed((): Change[] => {
     @close="emit('close')"
   >
     <template #picture><FilePicture :kind="kind" :system="system" /></template>
-    {{ kind === "template" ? "No boot entry uses it" : "Nothing includes it" }}, so no machine notices.
+    Nothing {{ kind === "template" ? "uses" : "includes" }} it, so no machine notices.
   </AskWindow>
 </template>

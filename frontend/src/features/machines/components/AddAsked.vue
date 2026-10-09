@@ -40,7 +40,7 @@ const n = computed(() => those.value.length);
 const names = computed(() => those.value.map(({ name }) => name.trim()));
 const group = computed(() => props.fleet.groups.find(({ id }) => id === groupId.value));
 const entry = computed(() => props.entries.data.value?.find(({ id }) => id === group.value?.boot_entry?.id));
-const begins = computed(() => beginningOf(entry.value, group.value, n.value));
+const begins = computed(() => beginningOf(entry.value, group.value, { n: n.value }));
 
 const { run, busy, error, fields, clear } = useAction(async () => {
   const wanted = those.value.map(({ name, mac }) => ({

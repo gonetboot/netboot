@@ -12,6 +12,7 @@ import {
   DEBIAN,
   ENTRIES,
   entry,
+  FILES,
   FLEET,
   group,
   inFull,
@@ -25,10 +26,12 @@ import {
   SERVERS,
   STORAGE,
   texts,
+  UNREAD,
   UPLINK,
   WEB,
   WEB01,
   WEB02,
+  WEBS,
 } from "@/features/machines/__tests__/fleet";
 import type { CardRequest, MachineInFull, MachineRequest } from "@/features/machines/api";
 
@@ -43,6 +46,7 @@ async function open(one: MachineInFull, more: Record<string, Answer> = {}): Prom
     "GET /auth": signedIn({ role: "operator" }),
     "GET /machines": FLEET,
     "GET /boot-entries": { items: ENTRIES },
+    "GET /templates": { items: FILES },
     "GET /networks": { items: [SERVERS, UPLINK] },
     [`GET /machines/${one.id}`]: one,
     [`PATCH /machines/${one.id}`]: one,
@@ -213,6 +217,57 @@ describe("changing a machine", () => {
     expect(picked(page)).toBe("Memtest86+ 7");
     await pick(page, "As its group");
     expect(await save(page)).toEqual({ boot_entry_id: null });
+  });
+
+  describe("which file answers its installer", () => {
+    const BOOTS = "What it boots";
+    const webs = { "GET /machines": { ...FLEET, groups: [{ ...WEB, template: WEBS }] } };
+    const leads = (page: Opened): string[] =>
+      tile(page, BOOTS)
+        .findAll("a")
+        .map((link) => `${link.text()} at ${link.attributes("href")}`);
+
+    it("is that of its group or of what it boots, until it has its own", async () => {
+      const page = await open(web01());
+      expect(chosen(page, BOOTS, "Answer file")).toBe("As its boot entry says: debian-answers");
+      expect(leads(page)).toEqual(["Open debian-answers at /templates/1"]);
+      page.app.unmount();
+
+      const other = await open(web01(), webs);
+      expect(chosen(other, BOOTS, "Answer file")).toBe("As its group says: web-preseed");
+      expect(leads(other)).toEqual(["Open web-preseed at /templates/8"]);
+      await choose(other, BOOTS, "Answer file", "debian-answers");
+      expect(leads(other)).toEqual(["Open debian-answers at /templates/1"]);
+      saves(other.server, `/machines/${WEB01.id}`, web01({ own_template: DEBIAN.template }));
+      expect(await save(other)).toEqual({ template_id: 1 });
+      expect(chosen(other, BOOTS, "Answer file")).toBe("debian-answers");
+
+      await choose(other, BOOTS, "Answer file", "As its group says: web-preseed");
+      expect(await save(other), "and again when that goes").toEqual({ template_id: null });
+    });
+
+    it("says so where its installer can’t read it, or where nothing asks for one", async () => {
+      const page = await open(web01({ own_template: WEBS }));
+      expect([chosen(page, BOOTS, "Answer file"), wrong(page)]).toEqual(["web-preseed", []]);
+      await pick(page, "Rocky Linux 9");
+      expect(wrong(page)).toEqual([`${UNREAD} Nothing is installed until that is another one.`]);
+      await pick(page, "Memtest86+ 7");
+      expect([wrong(page), texts(tile(page, BOOTS), ".form-text")]).toEqual([
+        [],
+        ["Memtest86+ 7 takes no answer file, so it only starts. Open web-preseed"],
+      ]);
+      await choose(page, BOOTS, "Answer file", "None");
+      expect(labels(page, BOOTS), "there is nothing to say any more").not.toContain("Answer file");
+      expect(await save(page)).toEqual({ boot_entry_id: MEMTEST.id, template_id: null });
+    });
+
+    it("stays the one that it has while the others can’t be read", async () => {
+      const page = await open(web01({ own_template: WEBS }), {
+        "GET /templates": refuse(500, "The database is busy."),
+      });
+      expect([chosen(page, BOOTS, "Answer file"), wrong(page)]).toEqual(["web-preseed", ["The database is busy."]]);
+      expect(leads(page)).toEqual(["Open web-preseed at /templates/8"]);
+    });
   });
 
   it("has its own disk, kernel options and variables", async () => {
@@ -717,7 +772,7 @@ describe("changing a machine", () => {
       const key = "windows_product_key is five times five letters and digits, with a hyphen between them.";
       const one = inFull(machine("files01", null, WINDOWS, "ready"), {
         own_choice: true,
-        boot_entry: { id: 9, name: WINDOWS.name, method: "wimboot", lacks: [], template: null },
+        boot_entry: { id: 9, name: WINDOWS.name, method: "wimboot", lacks: [] },
       });
       const page = await openWith(one);
       page.server.answers[`PATCH /machines/${one.id}`] = refuse(422, key, { fields: { variables: key } });

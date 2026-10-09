@@ -2,7 +2,8 @@
 <script setup lang="ts">
 import { computed, shallowRef } from "vue";
 
-import type { BootEntry, Network } from "@/api/types";
+import type { AnswerFile, BootEntry, Network } from "@/api/types";
+import AnswerField from "@/components/AnswerField.vue";
 import AreaField from "@/components/AreaField.vue";
 import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
@@ -22,6 +23,7 @@ import { changeMachine, getMachine, STAGES, type Fleet, type MachineInFull } fro
 import EditCards from "@/features/machines/components/EditCards.vue";
 import ForWindows from "@/features/machines/components/ForWindows.vue";
 import GroupField from "@/features/machines/components/GroupField.vue";
+import { useItsFile } from "@/features/machines/composables/useItsFile";
 import { draftOf, filledIn, mergeCards, requestOf, stillWrong, type MachineDraft } from "@/features/machines/draft";
 import { nameTaken } from "@/features/machines/taken";
 import { asTheirGroups } from "@/features/machines/words";
@@ -32,6 +34,7 @@ import { capital, inWords } from "@/utils/words";
 const props = defineProps<{
   of: { machine: MachineInFull; fleet: Fleet; networks: Network[] };
   entries: Load<BootEntry[]>;
+  files: Load<AnswerFile[]>;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const machine = computed(() => props.of.machine);
@@ -63,7 +66,7 @@ function first(): Promise<boolean> {
   return Promise.resolve(true);
 }
 
-// ---- what it boots, by its own choice or its group's
+// ---- what it boots, by its own choice or its group's, and which file answers its installer
 
 const group = computed(() => props.of.fleet.groups.find(({ id }) => id === draft.value.group_id));
 const inIt = computed(() => props.of.fleet.items.filter(({ group_id }) => group_id === group.value?.id));
@@ -71,11 +74,19 @@ const chosen = computed(() => {
   const { own_choice, boot_entry, icon } = machine.value;
   return own_choice && boot_entry ? { ...boot_entry, icon } : null;
 });
-const windows = computed(() => {
+const entry = computed(() => {
   const boots = draft.value.boot_entry_id || group.value?.boot_entry?.id;
-  const entry = props.entries.data.value?.find(({ id }) => id === boots);
-  return entry?.method === "wimboot" ? entry.id : 0; // which one, as it asks for more
+  return props.entries.data.value?.find(({ id }) => id === boots);
 });
+const windows = computed(() => (entry.value?.method === "wimboot" ? entry.value.id : 0)); // which one, as it asks for more
+
+const { its, none, asks } = useItsFile(() => ({
+  files: props.files.data.value,
+  saved: machine.value.own_template,
+  file: draft.value.template_id,
+  entry: entry.value,
+  group: group.value,
+}));
 
 // ---- the rest
 
@@ -108,20 +119,32 @@ const called = computed(() => {
     <div class="grid">
       <div class="nb-stack g-col-12 g-col-lg-7">
         <BaseTile title="What it boots">
-          <BootChoice
-            v-model="draft.boot_entry_id"
-            label="What it boots"
-            bare
-            :none="asTheirGroups(group ? [group] : [])"
-            :entries="entries"
-            :saved="chosen"
-            :wrong="wrong.boot_entry_id"
-          >
-            <template #none>
-              <FolderPicture v-if="group" :machines="inIt" size="sm" />
-              <BasePicture v-else icon="slash-lg" none />
-            </template>
-          </BootChoice>
+          <div class="nb-form">
+            <BootChoice
+              v-model="draft.boot_entry_id"
+              label="What it boots"
+              bare
+              :none="asTheirGroups(group ? [group] : [])"
+              :entries="entries"
+              :saved="chosen"
+              :wrong="wrong.boot_entry_id"
+            >
+              <template #none>
+                <FolderPicture v-if="group" :machines="inIt" size="sm" />
+                <BasePicture v-else icon="slash-lg" none />
+              </template>
+            </BootChoice>
+            <AnswerField
+              v-if="asks"
+              v-model="draft.template_id"
+              :files="files"
+              :saved="machine.own_template"
+              :none="none"
+              :its="its"
+              :entry="entry"
+              :wrong="wrong.template_id"
+            />
+          </div>
         </BaseTile>
         <ForWindows
           v-if="windows"

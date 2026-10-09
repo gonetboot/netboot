@@ -9,6 +9,7 @@ import BaseSegments from "@/components/BaseSegments.vue";
 import DiskField from "@/components/DiskField.vue";
 import NamesAndValues from "@/components/NamesAndValues.vue";
 import PictureChoice from "@/components/PictureChoice.vue";
+import SelectField from "@/components/SelectField.vue";
 import type { Values } from "@/utils/values";
 
 describe("choosing by picture", () => {
@@ -48,6 +49,28 @@ describe("choosing by picture", () => {
     expect(ways.findAll("button").map((one) => one.attributes("aria-pressed"))).toEqual(["true", "false"]);
     await ways.findAll("button")[1]!.trigger("click");
     expect(ways.emitted("update:modelValue")).toEqual([["list"]]);
+  });
+});
+
+describe("choosing from a list", () => {
+  it("has those last that are under a heading", async () => {
+    const options = [
+      { value: 0, name: "None" },
+      { value: 1, name: "rhel-kickstart", under: "For other installers" },
+      { value: 2, name: "web-preseed" },
+      { value: 3, name: "ubuntu-autoinstall", under: "For other installers" },
+    ];
+    const field = mount(SelectField, { props: { label: "Answer file", options, modelValue: 0 } });
+    expect([...field.get("select").element.children].map((one) => one.textContent)).toEqual([
+      "None",
+      "web-preseed",
+      "rhel-kickstartubuntu-autoinstall",
+    ]);
+    expect(field.get("optgroup").attributes("label")).toBe("For other installers");
+    await field.get("select").setValue(3);
+    expect(field.emitted("update:modelValue")).toEqual([[3]]);
+    await field.setProps({ options: options.slice(0, 1) });
+    expect(field.find("optgroup").exists()).toBe(false);
   });
 });
 

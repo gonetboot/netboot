@@ -91,9 +91,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", closes));
       <dl class="nb-facts">
         <dt>Boots into</dt>
         <dd :class="{ 'text-body-secondary': !machine.system }">{{ machine.system || "Nothing yet" }}</dd>
-        <template v-if="machine.installs">
+        <template v-if="machine.template">
           <dt>Answer file</dt>
-          <dd>{{ whole.data.value?.boot_entry?.template?.name }}</dd>
+          <dd>{{ machine.template.name }}</dd>
         </template>
         <dt>Address</dt>
         <dd :class="{ 'text-body-secondary': !machine.address }">{{ machine.address || "From DHCP" }}</dd>

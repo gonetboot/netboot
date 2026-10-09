@@ -5,7 +5,7 @@ import type { DOMWrapper } from "@vue/test-utils";
 import type { Opened } from "@/__tests__/app";
 import { machineOf } from "@/__tests__/fleet";
 import type { Answer } from "@/__tests__/server";
-import type { BootEntry, MachineEvent } from "@/api/types";
+import type { AnswerFile, BootEntry, MachineEvent } from "@/api/types";
 import type { EventKind } from "@/content/events";
 import type { State } from "@/content/states";
 import type { Card, Fleet, GroupOfThem, Install, Listed, MachineInFull, Stranger } from "@/features/machines/api";
@@ -36,18 +36,26 @@ export const entry = (id: number, name: string, icon: string, more: Partial<Boot
   method: "linux",
   lacks: [],
   installs: true,
-  template: { id, name: `${icon}-answers` },
+  template: { id, name: `${icon}-answers`, format: "preseed" },
+  reads: "preseed",
   usual_minutes: 7,
   machines: [],
   ...more,
 });
-export const ONLY_STARTS = { installs: false, template: null, usual_minutes: null };
+export const ONLY_STARTS = { installs: false, template: null, reads: null, usual_minutes: null };
 export const DEBIAN = entry(1, "Debian 13", "debian");
-export const ROCKY = entry(2, "Rocky Linux 9", "rocky", { usual_minutes: 9 });
+export const ROCKY = entry(2, "Rocky Linux 9", "rocky", {
+  template: { id: 2, name: "rocky-answers", format: "kickstart" },
+  reads: "kickstart",
+  usual_minutes: 9,
+});
 export const MEMTEST = entry(3, "Memtest86+ 7", "memory", ONLY_STARTS);
 export const RESCUE = entry(4, "Rescue shell", "rescue", { ...ONLY_STARTS, lacks: ["kernel"] });
 
 export const ENTRIES = [DEBIAN, MEMTEST, RESCUE, ROCKY]; // by their names
+export const WEBS: AnswerFile = { id: 8, name: "web-preseed", format: "preseed" };
+export const FILES = [DEBIAN.template!, ROCKY.template!, WEBS];
+export const UNREAD = "web-preseed is a preseed file, and Rocky Linux 9 reads a Kickstart file.";
 
 export const group = (
   id: number,
@@ -58,6 +66,7 @@ export const group = (
   id,
   name,
   boot_entry: boots && { id: boots.id, name: boots.name, icon: boots.icon },
+  template: null,
   paused: false,
   ...more,
 });
@@ -77,6 +86,7 @@ export function machine(
 ): Listed {
   const id = ++made;
   const installed = !!boots?.installs && state !== "ready";
+  const file = boots?.template;
   return {
     ...machineOf(name, state, {
       id,
@@ -84,7 +94,8 @@ export function machine(
       boot_entry_id: boots?.id ?? null,
       icon: boots?.icon ?? "",
       system: boots?.name ?? "",
-      installs: !!boots?.installs,
+      template: file && { ...file, from: "boot_entry", wrong: "" },
+      installs: !!file,
       usual_minutes: boots?.usual_minutes ?? null,
       lacks: state === "cannot_boot" ? boots!.lacks : [],
       last_install: installed ? boots.name : "",
@@ -188,10 +199,9 @@ export function inFull(of: Listed, more: Partial<MachineInFull> = {}): MachineIn
     hostname: "",
     fqdn: address ? `${of.name}.example.net` : of.name,
     group: its ? { id: its.id, name: its.name, paused: its.paused, cmdline: "", others: 0, others_installed: 0 } : null,
-    boot_entry: boots
-      ? { id: boots.id, name: boots.name, method: boots.method, lacks: boots.lacks, template: boots.template }
-      : null,
+    boot_entry: boots ? { id: boots.id, name: boots.name, method: boots.method, lacks: boots.lacks } : null,
     own_choice: its?.boot_entry?.id !== boots?.id,
+    own_template: null,
     next_boot: of.state === "ready" ? "system" : "own_disk",
     cmdline: "",
     variables: {},

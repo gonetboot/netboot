@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { machineOf } from "@/__tests__/fleet";
 import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
-import type { BootEntry, Machine, MachineEvent } from "@/api/types";
+import type { AnswerFile, BootEntry, ItsFile, Machine, MachineEvent } from "@/api/types";
 import type { State } from "@/content/states";
 import type { GroupInFull } from "@/features/groups/api";
 import type { Asked, Fleet } from "@/features/machines/api";
@@ -28,20 +28,32 @@ const entry = (id: number, name: string, more: Partial<BootEntry> = {}): BootEnt
   lacks: [],
   installs: true,
   template: null,
+  reads: "preseed",
   usual_minutes: null,
   machines: [],
   ...more,
 });
-const DEBIAN = entry(1, "Debian 13", { template: { id: 1, name: "debian-preseed" }, usual_minutes: 7 });
+const DEBIAN = entry(1, "Debian 13", {
+  template: { id: 1, name: "debian-preseed", format: "preseed" },
+  usual_minutes: 7,
+});
 const UBUNTU = entry(2, "Ubuntu 24.04", {
   icon: "ubuntu",
-  template: { id: 2, name: "ubuntu-autoinstall" },
+  template: { id: 2, name: "ubuntu-autoinstall", format: "cloud-init" },
+  reads: "cloud-init",
   usual_minutes: 11,
 });
-const MEMTEST = entry(3, "Memtest86+ 7", { icon: "memory", method: "iso", installs: false });
-const RESCUE = entry(4, "Rescue shell", { icon: "rescue", installs: false, lacks: ["kernel"] });
-const WINDOWS = entry(5, "Windows Server 2025", { icon: "windows", method: "wimboot" });
+const MEMTEST = entry(3, "Memtest86+ 7", { icon: "memory", method: "iso", installs: false, reads: null });
+const RESCUE = entry(4, "Rescue shell", { icon: "rescue", installs: false, reads: null, lacks: ["kernel"] });
+const WINDOWS = entry(5, "Windows Server 2025", {
+  icon: "windows",
+  method: "wimboot",
+  template: { id: 3, name: "windows-unattend", format: "unattend" },
+  reads: "unattend",
+});
 const ENTRIES = [DEBIAN, UBUNTU, MEMTEST, RESCUE, WINDOWS];
+const WEBS: AnswerFile = { id: 4, name: "web-preseed", format: "preseed" };
+const FILES = [DEBIAN.template!, UBUNTU.template!, WEBS, WINDOWS.template!];
 
 let made = 0;
 // A machine that boots one of them, by its own choice or its group's.
@@ -52,12 +64,19 @@ const boots = (name: string, what: BootEntry, state: State = "installed", more: 
     boot_entry_id: what.id,
     icon: what.icon,
     system: what.name,
-    installs: what.installs,
+    template: what.template && { ...what.template, from: "boot_entry", wrong: "" },
+    installs: !!what.template,
     usual_minutes: what.usual_minutes,
     lacks: what.lacks,
     ...more,
   });
 const NOTHING = { boot_entry_id: null, icon: "", system: "", installs: false, installed_at: null };
+// The answer file that a group has for its machines, as each of them has it.
+const answered = (wrong = "", file = WEBS): Partial<Machine> => ({
+  template: { ...file, from: "group", wrong } satisfies ItsFile,
+  installs: true,
+  ...(wrong && { state: "cannot_boot", reason: wrong }),
+});
 const web = (n: number, what = DEBIAN): Machine[] =>
   Array.from({ length: n }, (_, i) => boots(`web${String(i + 1).padStart(2, "0")}`, what));
 const WEB01 = boots("web01", DEBIAN);
@@ -69,6 +88,7 @@ const group = (id: number, name: string, more: Partial<GroupInFull> = {}): Group
   name,
   description: "",
   boot_entry: null,
+  template: null,
   paused: false,
   machines: [],
   cmdline: "",
@@ -110,6 +130,7 @@ const open = (address: string, more: Record<string, Answer> = {}): Promise<Opene
   openApp(address, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /boot-entries": { items: ENTRIES },
+    "GET /templates": { items: FILES },
     [ALL]: { items: [WEB, EMPTY] },
     ...Object.fromEntries([WEB, EMPTY].map((one) => [`${ALL}/${one.id}`, one])),
     ...Object.fromEntries([3, 6].map((id) => [lately(id), { items: [] }])),
@@ -143,6 +164,13 @@ async function choose(page: Opened, label: string, option: string): Promise<void
   select.dispatchEvent(new Event("change"));
   await settled();
 }
+const labels = (page: Opened): string[] => page.app.findAll("label").map((label) => label.text());
+// What there is to choose, each with the heading that it is under.
+const options = (page: Opened, label: string): string[] =>
+  [...page.field(label).querySelectorAll("option")].map((option) => {
+    const heading = option.closest("optgroup")?.label;
+    return heading ? `${heading}: ${plain(option.text)}` : plain(option.text);
+  });
 const more = async (page: Opened, item: string): Promise<void> => {
   await page.app.get("main .dropdown > button").trigger("click");
   await page.press(item);
@@ -187,6 +215,28 @@ describe("the groups", () => {
     await page.app.get("main .card a").trigger("click");
     await settled();
     expect(page.at()).toBe("/groups/1");
+  });
+
+  it("say which answer file they have for their machines, if that does anything", async () => {
+    const [debian, memtest] = [DEBIAN, MEMTEST].map(({ id, name, icon }) => ({ id, name, icon }));
+    const page = await open("/groups", {
+      [ALL]: {
+        items: [
+          group(1, "Web", {
+            boot_entry: debian,
+            template: WEBS,
+            machines: [boots("web01", DEBIAN, "ready", answered())],
+          }),
+          group(2, "Testing", { boot_entry: memtest, template: WEBS, machines: [boots("web02", MEMTEST, "ready")] }),
+          group(3, "Later", { template: WEBS }),
+        ],
+      },
+    });
+    expect(texts(page, "main .nb-boots")).toEqual([
+      "Debian 13, answered by web-preseed",
+      "Memtest86+ 7",
+      "Each decides for itself, answered by web-preseed",
+    ]);
   });
 
   it("say what they are for while there are none", async () => {
@@ -248,6 +298,7 @@ describe("another group", () => {
       name: "Databases",
       description: "",
       boot_entry_id: 2,
+      template_id: null,
     });
     expect(said()).toEqual([
       ["Databases is added.", "It has a folder on this page, and is empty until you move machines into it."],
@@ -266,6 +317,48 @@ describe("another group", () => {
       name: "Databases",
       description: "All of PostgreSQL",
       boot_entry_id: null,
+      template_id: null,
+    });
+  });
+
+  it("can have an answer file of its own", async () => {
+    const page = await open("/groups", { "POST /groups": EMPTY });
+    await page.press("Add group");
+    await page.fill("Name", "Databases");
+    const asks = (): boolean => labels(page).includes("Answer file");
+    const look = (): string => texts(page, ".nb-look")[0]!;
+    expect(asks(), "before it boots anything").toBe(false);
+    await pick(page, "Memtest86+ 7", "dialog");
+    expect(asks(), "which takes none").toBe(false);
+
+    await pick(page, "Debian 13", "dialog");
+    expect(options(page, "Answer file")).toEqual([
+      "As the boot entry says: debian-preseed",
+      "debian-preseed",
+      "web-preseed",
+      "For other installers: ubuntu-autoinstall",
+      "For other installers: windows-unattend",
+    ]);
+    expect(page.app.find("dialog a[href]").exists(), "nothing leads away from what is not saved").toBe(false);
+    await choose(page, "Answer file", "web-preseed");
+    expect(look()).toBe("DatabasesIts machines install Debian 13.");
+
+    await pick(page, "Ubuntu 24.04", "dialog");
+    expect(look()).toBe("DatabasesIts machines can’t install Ubuntu 24.04 with that answer file.");
+    expect(wrong(page, "dialog")).toEqual([
+      "web-preseed is a preseed file, and Ubuntu 24.04 reads a cloud-init file. " +
+        "Nothing is installed until that is another one.",
+    ]);
+    await pick(page, "Each decides", "dialog");
+    expect([asks(), wrong(page, "dialog")], "it can still be taken away").toEqual([true, []]);
+
+    await pick(page, "Debian 13", "dialog");
+    await add(page);
+    expect(page.server.asked).toHaveBeenCalledWith("POST /groups", {
+      name: "Databases",
+      description: "",
+      boot_entry_id: 1,
+      template_id: 4,
     });
   });
 
@@ -446,6 +539,61 @@ describe("one group", () => {
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { boot_entry_id: null });
   });
 
+  it("can have an answer file for its machines, in place of the one that they would get", async () => {
+    const page = await open("/groups/3");
+    const opens = (): string[] =>
+      page.app.findAll("main .form-text a").map((link) => `${link.text()} at ${link.attributes("href")}`);
+    expect([page.field("Answer file").value, options(page, "Answer file")[0], opens()]).toEqual([
+      "0",
+      "As the boot entry says: debian-preseed",
+      ["Open debian-preseed at /templates/1"],
+    ]);
+    await choose(page, "Answer file", "web-preseed");
+    expect([bar(page), opens()]).toEqual(["You changed 1 thing", ["Open web-preseed at /templates/4"]]);
+    saves(page.server, "/groups/3", { ...WEB, template: WEBS });
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { template_id: 4 });
+    expect([bar(page), page.field("Answer file").value]).toEqual(["", "4"]);
+
+    await choose(page, "Answer file", "As the boot entry says: debian-preseed");
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { template_id: null });
+  });
+
+  it("says what its answer file does for what they boot", async () => {
+    const page = await openWeb({ template: WEBS });
+    const says = (): string => plain(page.field("Answer file").closest(".nb-with")!.nextElementSibling!.textContent);
+    for (const [name, first, said] of [
+      ["Debian 13", "As the boot entry says: debian-preseed", "Open web-preseed"],
+      ["Memtest86+ 7", "None", "Memtest86+ 7 takes no answer file, so it only starts."],
+      ["Each decides", "As their boot entries say", "For each of them whose installer reads it. Open web-preseed"],
+    ]) {
+      await pick(page, name!);
+      expect([options(page, "Answer file")[0], says(), wrong(page)]).toEqual([first, said, []]);
+    }
+    await pick(page, "Ubuntu 24.04");
+    expect(wrong(page)).toEqual([
+      "web-preseed is a preseed file, and Ubuntu 24.04 reads a cloud-init file. " +
+        "Nothing is installed until that is another one.",
+    ]);
+    await choose(page, "Answer file", "As the boot entry says: ubuntu-autoinstall");
+    expect(wrong(page)).toEqual([]);
+    await pick(page, "Memtest86+ 7");
+    expect(labels(page), "there is nothing to say any more").not.toContain("Answer file");
+  });
+
+  it("is told that its machines stop and ask where nothing answers their installer", async () => {
+    const page = await open("/groups/3", { "GET /boot-entries": { items: [{ ...DEBIAN, template: null }] } });
+    expect(options(page, "Answer file")[0]).toBe("None: they stop and ask");
+    expect(texts(page, "main .form-text a")).toEqual([]);
+  });
+
+  it("shows the answer file that it has while the others can’t be read", async () => {
+    const page = await openWeb({ template: WEBS }, { "GET /templates": refuse(500, "The database is busy.") });
+    expect([page.field("Answer file").value, options(page, "Answer file").at(-1)]).toEqual(["4", "web-preseed"]);
+    expect(wrong(page)).toEqual(["The database is busy."]);
+  });
+
   it("names a disk as what it boots does", async () => {
     const variables = { disk: "/dev/nvme0n1" };
     const page = await open("/groups/6", {
@@ -588,6 +736,12 @@ describe("one group", () => {
     expect(page.server.asked, "they choose nothing").not.toHaveBeenCalledWith("GET /boot-entries");
   });
 
+  it("tells a viewer which answer file its machines get", async () => {
+    const page = await openWeb({ template: WEBS }, { "GET /auth": signedIn({ role: "viewer" }) });
+    expect(tile(page, "What they boot")).toBe("Debian 13web-preseed Their answer file");
+    expect(page.app.findAll("main a.nb-row")[1]!.attributes("href")).toBe("/templates/4");
+  });
+
   it("tells a viewer that it says nothing", async () => {
     const page = await open("/groups/6", { "GET /auth": signedIn({ role: "viewer" }) });
     expect(
@@ -709,6 +863,26 @@ describe("having all machines of a group install", () => {
     ]);
   });
 
+  it("names the answer file of each, and whose installer can’t read it", async () => {
+    const unread = "web-preseed is a preseed file, and Ubuntu 24.04 reads a cloud-init file.";
+    const page = await openWeb({
+      machines: [
+        ...web(2).map((one) => ({ ...one, ...answered() })),
+        boots("web03", DEBIAN),
+        boots("web04", UBUNTU, "cannot_boot", answered(unread)),
+      ],
+    });
+    const { title, will } = await ask(page);
+    expect([title, will.slice(1, 3), will.at(-1)]).toEqual([
+      "Install 3 of 4 again?",
+      [
+        "2 install Debian 13 | With the answer file web-preseed.",
+        "web03 installs Debian 13 | With the answer file debian-preseed.",
+      ],
+      `web04 stays as it is | ${unread}`,
+    ]);
+  });
+
   it("speaks of one machine as of one", async () => {
     const page = await openWeb({ machines: [boots("web01", DEBIAN, "installing", { installed_at: null })] });
     expect(button(page)).toBe("Install it…");
@@ -733,7 +907,7 @@ describe("having all machines of a group install", () => {
     expect(will).toEqual([
       "Everything on their disks goes | The installers use the whole disk.",
       "2 install Debian 13 | With the answer file debian-preseed.",
-      "web02 installs Windows Server 2025 | ",
+      "web02 installs Windows Server 2025 | With the answer file windows-unattend.",
       "Then they boot from their own disks | ",
     ]);
   });
@@ -866,7 +1040,13 @@ describe("what else can be done with a group", () => {
     expect(page.app.find("dialog").exists()).toBe(false);
   });
 
-  const GROUPS = [WEB, EMPTY].map(({ id, name, boot_entry, paused }) => ({ id, name, boot_entry, paused }));
+  const GROUPS = [WEB, EMPTY].map(({ id, name, boot_entry, template, paused }) => ({
+    id,
+    name,
+    boot_entry,
+    template,
+    paused,
+  }));
   const fleet = (items: Machine[]): Fleet => ({
     items: items.map((one) => ({ ...one, at: null, mac: "", address: "" })),
     groups: GROUPS,

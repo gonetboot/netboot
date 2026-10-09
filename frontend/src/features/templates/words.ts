@@ -5,11 +5,27 @@ import type { Includer, Kind, Snippet, Template } from "@/features/templates/api
 import { slug } from "@/utils/slug";
 import { count, listed, some } from "@/utils/words";
 
+type Users = Pick<Template, "boot_entries" | "groups" | "machines">;
+
 // uses says what has an installer read a file: Debian 13 uses it.
-export function uses({ boot_entries }: Pick<Template, "boot_entries">): string {
-  if (!boot_entries.length) return "Nothing uses it yet";
-  return `${some(boot_entries.map(({ name }) => name))} ${boot_entries.length === 1 ? "uses" : "use"} it`;
+export function uses({ boot_entries, groups, machines }: Users): string {
+  const names = [...boot_entries, ...groups, ...machines].map(({ name }) => name);
+  if (!names.length) return "Nothing uses it yet";
+  return `${some(names)} ${names.length === 1 ? "uses" : "use"} it`;
 }
+
+// usedBy is the same one by one, as what includes a snippet is told of.
+export const usedBy = ({ boot_entries, groups, machines }: Users): Includer[] => [
+  ...boot_entries.map(({ id, name, icon }) => ({
+    kind: "boot_entry" as const,
+    id,
+    name,
+    format: "" as const,
+    system: icon,
+  })),
+  ...groups.map(({ id, name }) => ({ kind: "group" as const, id, name, format: "" as const, system: "" })),
+  ...machines.map(({ id, name }) => ({ kind: "machine" as const, id, name, format: "" as const, system: "" })),
+];
 
 // What includes a snippet, in the order in which it is told of.
 const INCLUDERS: [Includer["kind"], one: string, several?: string][] = [

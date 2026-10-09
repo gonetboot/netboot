@@ -2,7 +2,7 @@
 
 import type { RouteLocationRaw } from "vue-router";
 
-import type { Machine } from "@/api/types";
+import type { ItsFile, Machine } from "@/api/types";
 import { STATES, type State } from "@/content/states";
 import { ago, began, lasting } from "@/utils/time";
 import { count, listed, sentence } from "@/utils/words";
@@ -57,12 +57,23 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> =
     said: `Restart it from the network, and it ${installs ? "installs" : "starts"} ${system}. Nothing happens until then.`,
     deed: { words: "Keep its own disk", does: "own_disk" },
   }),
-  cannot_boot: ({ system, lacks, boot_entry_id }) => ({
-    line: "Can’t boot",
-    said: `It would not start ${system} as it is set up: the entry ${lacking(lacks)}.`,
-    trouble: { what: "can’t boot", more: `${system} ${lacking(lacks)}.` },
-    deed: { words: "Open the boot entry", to: { name: "boot-entry", params: { id: boot_entry_id! } } },
-  }),
+  cannot_boot(machine) {
+    const { system, lacks, reason } = machine;
+    const line = "Can’t boot";
+    if (reason)
+      return {
+        line,
+        said: `Its installer can’t read its answer file: ${reason} Until it has another one, it goes to its own disk.`,
+        trouble: { what: "can’t read its answer file", more: reason },
+        deed: whereFrom(machine, machine.template!.from),
+      };
+    return {
+      line,
+      said: `It would not start ${system} as it is set up: the entry ${lacking(lacks)}.`,
+      trouble: { what: "can’t boot", more: `${system} ${lacking(lacks)}.` },
+      deed: whereFrom(machine, "boot_entry"),
+    };
+  },
   booting: ({ last_install }, at, now) => ({
     line: "Just booted",
     said: `Starting the installer of ${last_install}. It began ${began(at, now)}.`,
@@ -97,6 +108,13 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> =
     deed: again(machine),
   }),
 };
+
+// whereFrom leads to whatever says what it boots, or what answers its installer.
+function whereFrom({ id, group_id, boot_entry_id }: Machine, from: ItsFile["from"]): Deed {
+  if (from === "machine") return { words: "Choose another answer file", to: { name: "machine-edit", params: { id } } };
+  if (from === "group") return { words: "Open its group", to: { name: "group", params: { id: group_id! } } };
+  return { words: "Open the boot entry", to: { name: "boot-entry", params: { id: boot_entry_id! } } };
+}
 
 // untilAgain is what a machine does that stopped, for as long as nobody has it try once more.
 export const untilAgain = ({ installs }: Pick<Machine, "installs">): string =>

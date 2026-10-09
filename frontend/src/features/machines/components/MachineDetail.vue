@@ -70,8 +70,9 @@ const why = computed(() => plan.value.left[0]?.why); // nothing would come of it
 const asking = computed(() => may.value && "again" in route.query);
 const ask = (): void => void router.push({ query: { again: null } });
 const close = (): void => void (asking.value && router.replace({ query: {} }));
-// What was asked about one of the two, or about one system, must never become another under somebody's finger.
-watch(() => [plan.value.installs, machine.value.boot_entry_id].join(), close);
+// What was asked about one of the two, about one system or with one answer file must never become another under somebody's
+// finger.
+watch(() => [plan.value.installs, machine.value.boot_entry_id, machine.value.template?.id].join(), close);
 
 const open = ref<"copy" | "sent" | "delete" | null>(null);
 </script>
@@ -114,7 +115,7 @@ const open = ref<"copy" | "sent" | "delete" | null>(null);
       <WhatHappened :events="shown.happened" :now="now" />
     </div>
   </div>
-  <WhatIsTold v-if="machine.boot_entry?.template && machine.told.length" :told="machine.told" />
+  <WhatIsTold v-if="machine.template && machine.told.length" :told="machine.told" />
 
   <BaseWindow v-if="asking && why" title="Nothing would happen" :lead="why" @close="close">
     <template #foot><button type="button" class="btn btn-primary" @click="close">Close</button></template>

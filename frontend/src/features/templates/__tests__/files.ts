@@ -36,8 +36,10 @@ export const templateOf = (id: number, name: string, more: Partial<TemplateInFul
   format: "kickstart",
   system: "",
   boot_entries: [],
-  body: "",
+  groups: [],
   machines: [],
+  body: "",
+  written_for: [],
   ...more,
 });
 export const snippetOf = (id: number, name: string, more: Partial<SnippetInFull> = {}): SnippetInFull => ({
@@ -64,9 +66,9 @@ export const ROCKY = templateOf(3, "rhel-kickstart", {
   starter: "rhel-kickstart",
   as_it_came: true,
   boot_entries: [{ id: 3, name: "Rocky Linux 9", icon: "rocky" }],
-  machines: [
-    { id: 21, name: "ceph01", boot_entry_id: 3 },
-    { id: 22, name: "ceph02", boot_entry_id: 3 },
+  written_for: [
+    { id: 21, name: "ceph01" },
+    { id: 22, name: "ceph02" },
   ],
   body: 'text\nlang en_US.UTF-8\n\nrootpw --lock\nselinux --enforcing\n%post\n{% include "ssh-authorized-keys" %}\n%end\n',
 });

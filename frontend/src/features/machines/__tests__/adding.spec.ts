@@ -2,7 +2,18 @@
 
 import { describe, expect, it } from "vitest";
 
-import { card, DEBIAN, FLEET, inFull, machine, WEB, WEB01 } from "@/features/machines/__tests__/fleet";
+import {
+  card,
+  DEBIAN,
+  FLEET,
+  inFull,
+  machine,
+  ROCKY,
+  UNREAD,
+  WEB,
+  WEB01,
+  WEBS,
+} from "@/features/machines/__tests__/fleet";
 import { nextName, stillToSay, wereAdded, beginningOf } from "@/features/machines/adding";
 import type { Fleet } from "@/features/machines/api";
 
@@ -40,13 +51,34 @@ describe("what a copy still needs", () => {
   });
 });
 
+describe("what new machines do", () => {
+  it("goes by the answer file that they get", () => {
+    const own = { own: WEBS };
+    expect([beginningOf(ROCKY, undefined).says, beginningOf(ROCKY, undefined, own)]).toEqual([
+      "Installs at its next boot.",
+      {
+        picture: { state: "cannot_boot", icon: "rocky", percent: 0 },
+        installs: true,
+        says: `It can’t boot: ${UNREAD}`,
+      },
+    ]);
+    const webs = { ...WEB, boot_entry: { id: ROCKY.id, name: ROCKY.name, icon: "rocky" }, template: WEBS };
+    expect(beginningOf(ROCKY, webs, { n: 2 }).says).toBe(`They can’t boot: ${UNREAD}`);
+    const bare = { ...DEBIAN, template: null };
+    expect([beginningOf(bare, undefined), beginningOf(bare, undefined, own)].map(({ installs }) => installs)).toEqual([
+      false,
+      true,
+    ]);
+  });
+});
+
 describe("what is said once machines are added", () => {
   const some = (n: number): Parameters<typeof wereAdded>[0] =>
     Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `node${i + 1}`, mac: "", address: `10.20.0.${i + 1}` }));
 
   it("names one or two of them, and counts more", () => {
     const say = (n: number, given: boolean, group?: typeof WEB): [string, string] =>
-      wereAdded(some(n), beginningOf(DEBIAN, group, n), group, given);
+      wereAdded(some(n), beginningOf(DEBIAN, group, { n }), group, given);
     expect(say(1, false)).toEqual(["node1 is added.", "It waits for its next boot."]);
     expect(say(2, true)).toEqual([
       "node1 and node2 are added.",
