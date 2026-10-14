@@ -146,10 +146,12 @@ needs. There is no service anywhere that can be had without being handed it.
 
 ## Changing the database
 
-Until the first release the whole schema is the first migration, which changes with
-it: a database made before a change is refused at the next start. After that a
-migration that was released is never changed. Add one, as
-`NNNN_what_it_does.go`, safe to run twice, with its `Rollback`.
+A migration that was released is never changed. Add one, as `NNNN_what_it_does.go`, safe
+to run twice, with its `Rollback`. The first one makes the tables from the models as they are
+now, so a new database has at once what yours adds. It has to look before it adds anything.
+
+What 1.0.0 made on each engine is in `migrations/testdata`, and does not change either. A test
+fails for as long as a model has a column or an index that no migration adds there.
 
 ## Releasing
 
