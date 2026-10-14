@@ -6,6 +6,7 @@ id: preseed
 # A list of debconf answers, one per line.
 
 syntax: debconf
+no_old_zones: true
 
 # Where the installer stops and waits for somebody, however much else is answered.
 refused:

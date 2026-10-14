@@ -244,6 +244,28 @@ func TestWhatDebiansInstallerStopsAndAsksAbout(t *testing.T) {
 	}
 }
 
+func TestATimeZoneByAnOldName(t *testing.T) {
+	const eastern = ": US/Eastern is an old name of a time zone. Debian 13, Ubuntu 24.04 and newer ones no longer know it. It is called America/New_York now."
+	t.Parallel()
+	all, _ := load(t)
+	for _, each := range []struct {
+		format models.Format
+		text   string
+		want   []string
+	}{
+		{"preseed", "d-i time/zone string US/Eastern\n", []string{"1" + eastern}},
+		{"preseed", "\nd-i time/zone string {{ timezone | default(\"US/Eastern\", true) }}\n", []string{"2" + eastern}},
+		{"preseed", "d-i time/zone string America/New_York\n", nil},
+		{"preseed", "# US/Eastern\nd-i time/zone string {{ timezone }}\nd-i netcfg/get_hostname string Japan\n", nil},
+		{"cloud-init", "autoinstall:\n  timezone: US/Eastern\n", []string{"2" + eastern}},
+		{"cloud-init", "autoinstall:\n  timezone: geoip\n", nil},
+		{"kickstart", "timezone US/Eastern --utc\n", nil},
+	} {
+		f := check.Must[*directives.Format](t)(all.Format(each.format))
+		check.Equal(t, each.text, wrong(t, f, each.text), each.want)
+	}
+}
+
 func TestTheNearestName(t *testing.T) {
 	t.Parallel()
 	names := []string{"disk-tuning", "find-disk", "wipe-disk", "ssh-authorized-keys"}

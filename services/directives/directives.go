@@ -128,6 +128,10 @@ type rules struct {
 	Several  []string          // commands that a file may well have more than one of
 	Known    []known
 	Refused  []refused
+
+	// NoOldZones is whether newer installers know a time zone only by the name that it has now.
+	NoOldZones bool `yaml:"no_old_zones"`
+
 	Skeleton struct {
 		File       string
 		Fields     []Field

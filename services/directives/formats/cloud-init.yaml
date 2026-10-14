@@ -11,6 +11,7 @@ id: cloud-init
 
 syntax: yaml
 prologue: '#cloud-config'
+no_old_zones: true
 
 known:
   - where: autoinstall

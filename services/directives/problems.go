@@ -15,11 +15,13 @@ package directives
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/variables"
 )
 
 // Reading is what a text says, and what is wrong with it.
@@ -69,7 +71,7 @@ func (f *Format) Read(source string) (Reading, error) {
 		found.Problems, found.Unreadable = []Problem{*flaw}, true
 		return found, nil
 	}
-	found.Problems = slices.Concat(r.missing(), r.twice(), r.misplaced(), r.unheard(), r.refused(), r.unended(), r.joined())
+	found.Problems = slices.Concat(r.missing(), r.twice(), r.misplaced(), r.unheard(), r.refused(), r.renamed(), r.unended(), r.joined())
 	slices.SortStableFunc(found.Problems, func(a, b Problem) int { return a.Line - b.Line })
 	return found, nil
 }
@@ -215,6 +217,31 @@ func (r *reading) refused() []Problem {
 		for _, one := range r.f.Refused {
 			if one.Match.MatchString(r.source[n.start:n.end]) && len(found) < most {
 				found = append(found, Problem{Title: one.Message, More: one.Detail, Line: r.line(n.start), Stops: true})
+			}
+		}
+	}
+	return found
+}
+
+var zone = regexp.MustCompile(`[A-Za-z0-9_+/-]+`)
+
+// renamed is a time zone by a name that it had once, also where that is only what is meant when a
+// machine has none.
+func (r *reading) renamed() []Problem {
+	var found []Problem
+	for i, d := range r.f.directives {
+		if !r.f.NoOldZones || d.ID != "timezone" {
+			continue
+		}
+		for _, n := range r.said(saying{i, 0}) {
+			for _, name := range zone.FindAllString(r.source[n.start:n.end], -1) {
+				if now := variables.Zone(name); now != name && len(found) < most {
+					found = append(found, Problem{
+						Title: name + " is an old name of a time zone",
+						More:  "Debian 13, Ubuntu 24.04 and newer ones no longer know it. It is called " + now + " now.",
+						Line:  r.line(n.start),
+					})
+				}
 			}
 		}
 	}
