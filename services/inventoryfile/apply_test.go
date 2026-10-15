@@ -652,9 +652,9 @@ changed machine Web-01, which was web 01: name`)
 func TestWhatCouldBeEitherIsNeither(t *testing.T) {
 	t.Parallel()
 	s := start(t)
-	s.applied(read(t, "groups: [{name: web-1}, {name: web 1}]\n"), options{})
-	check.Fails(t, s.refused(read(t, "machines: [{name: a, group: web+1}]\n"), options{}), "machine a, group: There is no group called web+1.")
-	check.Equal(t, "what was done", did(s.applied(read(t, "groups: [{name: web+1}]\n"), options{})), "added group web+1")
+	s.applied(read(t, "groups: [{name: Büro 1}, {name: Bäro 1}]\n"), options{})
+	check.Fails(t, s.refused(read(t, "machines: [{name: a, group: b ro 1}]\n"), options{}), "machine a, group: There is no group called b ro 1.")
+	check.Equal(t, "what was done", did(s.applied(read(t, "groups: [{name: b ro 1}]\n"), options{})), "added group b ro 1")
 }
 
 func TestOnlyWhatAFileIsAboutIsRemoved(t *testing.T) {

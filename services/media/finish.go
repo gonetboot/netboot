@@ -186,7 +186,7 @@ func (s *Service) freeName(ctx context.Context, name string) (*string, error) {
 		return nil, err
 	}
 	free := name
-	for n := 2; slices.ContainsFunc(taken, func(other string) bool { return strings.EqualFold(other, free) }); n++ {
+	for n := 2; slices.ContainsFunc(taken, func(other string) bool { return names.Taken("boot entry", other, free) != "" }); n++ {
 		free = fmt.Sprintf("%s (%d)", name, n)
 	}
 	return &free, nil

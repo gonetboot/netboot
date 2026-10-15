@@ -202,6 +202,8 @@ func TestThereIsOneOfEachNameWhateverTheCase(t *testing.T) {
 	other := h.added("Web servers", change{})
 	_, err = h.Change(t.Context(), other.ID, change{Name: new("überall")})
 	check.Field(t, err, "name", "Überall")
+	_, err = h.Add(t.Context(), change{Name: new("Web-Servers")})
+	check.Field(t, err, "name", "There is a group called Web servers already, and their pages would have the same address.")
 	check.Equal(t, "it can be written another way itself", h.changed(uber.ID, change{Name: new("ÜBERALL")}).Name, "ÜBERALL")
 }
 

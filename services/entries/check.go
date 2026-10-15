@@ -112,8 +112,8 @@ func checkNames(tx *gorm.DB, wrong apierr.Fields, e *models.BootEntry) error {
 	stored := make(map[string]string, len(others))
 	for _, other := range others {
 		stored[other.Slug] = other.Name
-		if strings.EqualFold(other.Name, e.Name) {
-			wrong.Add("name", "There is a boot entry called %s already.", other.Name)
+		if why := names.Taken("boot entry", other.Name, e.Name); why != "" {
+			wrong.Add("name", "%s", why)
 		}
 	}
 
@@ -134,7 +134,8 @@ func checkNames(tx *gorm.DB, wrong apierr.Fields, e *models.BootEntry) error {
 }
 
 // freeSlug is made of the name, with the architecture after it when another entry has that,
-// and with a number after both when that is not enough: Debian 13 and Debian-13 are two names.
+// and with a number after both when that is not enough. What tells two names apart can be in
+// letters that no slug has.
 func freeSlug(e *models.BootEntry, stored map[string]string) string {
 	slug := names.Slug(e.Name)
 	slug = names.Slug(slug[:min(len(slug), longestStem)])

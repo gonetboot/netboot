@@ -98,7 +98,7 @@ type others struct {
 	groups         map[uint64]string
 	entries, files map[uint64]bool
 
-	names     map[string]owner
+	names     map[string]owner  // by what the address of their page has
 	hostnames map[string]string // whose they are, as are the rest
 	macs      map[models.MAC]string
 	addresses map[netip.Addr]string
@@ -144,7 +144,7 @@ func (s *Service) others(tx *gorm.DB, instead map[uint64]bool) (*others, error) 
 		if machine.GroupID != nil {
 			is.group = o.groups[*machine.GroupID]
 		}
-		o.names[strings.ToLower(machine.Name)] = is
+		o.names[names.Path(machine.Name)] = is
 		o.hostnames[strings.ToLower(names.Hostname(machine))] = machine.Name
 	}
 	if o.book, err = s.networks.Read(tx); err != nil {
@@ -216,22 +216,34 @@ func (o *others) read(d *draft) {
 		o.readCards(d, *d.want)
 	}
 
-	o.names[strings.ToLower(d.Name)] = owner{name: d.Name, added: true}
+	o.names[names.Path(d.Name)] = owner{name: d.Name, added: true}
 	o.hostnames[strings.ToLower(names.Hostname(&d.Machine))] = d.Name
 	o.hasCards(&d.Machine)
 }
 
+// hasIt says that a machine has the name already which another one was to have, or one that is
+// so much like it that their pages could not be told apart.
+func (o owner) hasIt(name string) string {
+	same := strings.EqualFold(o.name, name)
+	is := o.name + " is already a machine"
+	switch {
+	case o.added && same:
+		is = o.name + " is in this list twice"
+	case o.added:
+		is = o.name + " is in this list too"
+	case o.group != "":
+		is += ", in " + o.group
+	}
+	if !same {
+		is += ", and " + names.OneAddress
+	}
+	return is
+}
+
 // readNames sees to it that a machine has a name and a hostname that no other one has.
 func (o *others) readNames(d *draft) {
-	if is, taken := o.names[strings.ToLower(d.Name)]; taken {
-		switch {
-		case is.added:
-			d.wrong.Add("name", "%s is in this list twice.", is.name)
-		case is.group != "":
-			d.wrong.Add("name", "%s is already a machine, in %s.", is.name, is.group)
-		default:
-			d.wrong.Add("name", "%s is already a machine.", is.name)
-		}
+	if is, taken := o.names[names.Path(d.Name)]; taken {
+		d.wrong.Add("name", "%s.", is.hasIt(d.Name))
 	}
 
 	d.Hostname = strings.TrimSpace(d.Hostname)

@@ -266,6 +266,8 @@ func TestThereIsOneOfEachNameWhateverTheCase(t *testing.T) {
 	other := h.added("Debian", models.MethodLinux, change{})
 	_, err = h.Change(t.Context(), other.ID, change{Name: new("überall")})
 	check.Field(t, err, "name", "Überall")
+	_, err = h.add("(überall)", models.MethodLinux, change{})
+	check.Field(t, err, "name", "There is a boot entry called Überall already, and their pages would have the same address.")
 	check.Equal(t, "it can be written another way itself", h.changed(uber.ID, change{Name: new("ÜBERALL")}).Name, "ÜBERALL")
 }
 
@@ -278,10 +280,10 @@ func TestWhatAnEntryIsStoredAsFollowsFromItsName(t *testing.T) {
 		slug string
 	}{
 		{"Debian 13", nil, "debian-13"},
-		{"Debian-13", nil, "debian-13-x86_64"},
-		{"Debian: 13", nil, "debian-13-x86_64-2"},
-		{"(Debian 13)", nil, "debian-13-x86_64-3"},
-		{"Debian 13!", arm, "debian-13-aarch64"},
+		{"Debian 13 東京", nil, "debian-13-x86_64"},
+		{"Debian 13 大阪", nil, "debian-13-x86_64-2"},
+		{"京都 Debian 13", nil, "debian-13-x86_64-3"},
+		{"Debian 13 京都", arm, "debian-13-aarch64"},
 		{"デビアン", nil, "x86_64"},
 		{strings.Repeat("ab ", 80), nil, strings.Repeat("ab-", 66) + "ab"},
 		{strings.Repeat("ab.", 84), nil, strings.Repeat("ab.", 66) + "ab"},

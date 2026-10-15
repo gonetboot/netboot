@@ -14,8 +14,6 @@
 package groups
 
 import (
-	"strings"
-
 	"gorm.io/gorm"
 
 	"github.com/gonetboot/netboot/apierr"
@@ -52,8 +50,8 @@ func checkName(tx *gorm.DB, wrong apierr.Fields, g *models.Group) error {
 		return err
 	}
 	for _, other := range others {
-		if strings.EqualFold(other, g.Name) {
-			wrong.Add("name", "There is a group called %s already.", other)
+		if why := names.Taken("group", other, g.Name); why != "" {
+			wrong.Add("name", "%s", why)
 		}
 	}
 	return nil

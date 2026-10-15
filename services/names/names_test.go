@@ -91,6 +91,32 @@ func TestASlugIsWhatANameComesTo(t *testing.T) {
 	}
 }
 
+// frontend/src/utils/__tests__/slug.spec.ts has the same table.
+func TestTheAddressOfAPageHasItsNameInSmallLetters(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"web01": "web01", "WEB01.Example.NET": "web01.example.net", "Debian 13, my way": "debian-13-my-way",
+		"Debian 13 (Trixie)": "debian-13-trixie", "10.20.0.0/24": "10.20.0.0-24", "rack_4 - top": "rack_4-top", "../../etc/passwd": "etc-passwd",
+		"Büro": "büro", "Κεντρικός": "κεντρικός", "サーバー 2": "サーバー-2", "हिन्दी": "हिन्दी", "Rack №2": "rack-2", "!!!": "",
+	} {
+		check.Equal(t, name, names.Path(name), want)
+	}
+}
+
+func TestTwoOfAKindCannotHaveOneNameNorOneAddress(t *testing.T) {
+	t.Parallel()
+	for name, why := range map[string]string{
+		"Web servers": "There is a group called Web servers already.",
+		"WEB SERVERS": "There is a group called Web servers already.",
+		"web-servers": "There is a group called Web servers already, and their pages would have the same address.",
+		"Web-server":  "",
+		"Wéb servers": "",
+	} {
+		check.Equal(t, name, names.Taken("group", "Web servers", name), why)
+	}
+	check.Contains(t, names.Taken("group", "!!!", "???"), "same address")
+}
+
 func TestAHostnameIsMadeOfAName(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a", 70)

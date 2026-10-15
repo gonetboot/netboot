@@ -52,8 +52,8 @@ func check(tx *gorm.DB, was *models.Network, want NewNetwork) (*models.Network, 
 		return nil, err
 	}
 	for _, other := range others {
-		if strings.EqualFold(other.Name, row.Name) {
-			wrong.Add("name", "There is a network called %s already.", other.Name)
+		if why := names.Taken("network", other.Name, row.Name); why != "" {
+			wrong.Add("name", "%s", why)
 		}
 		if other.Subnet.Overlaps(row.Subnet.Prefix) {
 			wrong.Add("subnet", "This overlaps %s, which is %s. No address can be on two networks.", other.Name, other.Subnet)
