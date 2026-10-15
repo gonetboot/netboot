@@ -68,6 +68,15 @@ docker-build: ## Build the container image
 dist: ui winpe ## Build the files of a release into dist, as GitHub does
 	scripts/dist.sh
 
+# For a server that cannot fetch it, or while there is none to fetch: docker load --input FILE
+.PHONY: dist-image
+dist-image: ## Build the container image of a release into dist as well, for PCs and for Arm
+	@mkdir -p dist
+	set -o pipefail; version=$$(cat VERSION); for arch in amd64 arm64; do \
+		docker build --platform linux/$$arch --build-arg VERSION=v$$version --tag $(DOCKER_IMAGE):$$version \
+			--output type=docker,dest=- . | gzip > dist/netboot-v$$version-image-$$arch.tar.gz || exit 1; done
+	cd dist && sha256sum ./*.tar.gz $$(ls ./*.zip 2>/dev/null) > sha256sums.txt
+
 .PHONY: clean
 clean: ## Remove what was built
 	rm -rf build/bin dist coverage.out

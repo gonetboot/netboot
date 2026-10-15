@@ -1,10 +1,11 @@
 # One static binary on an image with nothing else in it.
 #
 # The images this is built with are pinned by what is in them, because a tag can be moved.
-# Dependabot asks for the next one.
+# Dependabot asks for the next one. Both run on the processor of the computer that builds, also when
+# the image is for another: Go compiles for all of them, and none has to be emulated.
 
 # ---- the interface ------------------------------------------------------------------------
-FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS ui
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS ui
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -12,7 +13,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---- the server ---------------------------------------------------------------------------
-FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS server
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS server
 RUN apk add --no-cache ca-certificates libcap
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -26,7 +27,9 @@ RUN for arch in amd64:x86_64 arm64:aarch64; do \
         -o "build/winpe/netboot-fetch-${arch#*:}.exe" ./cmd/netboot-fetch || exit 1; \
     done
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /out/netboot .
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" \
+      -o /out/netboot .
 # Machines ask on ports 67 and 69, which take this when it is not root that listens there. The
 # file has to have it, because there is nothing in the image to hand it on. So a container that
 # is denied every capability does not start: it needs NET_BIND_SERVICE, which it has by default.
