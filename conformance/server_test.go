@@ -261,10 +261,12 @@ func (s *server) file(path, into string) error {
 
 // system is one that is here, or on its way.
 type system struct {
-	ID          uint64  `json:"id"`
-	State       string  `json:"state"`
-	Reason      string  `json:"reason"`
-	BootEntryID *uint64 `json:"boot_entry_id"`
+	ID        uint64 `json:"id"`
+	State     string `json:"state"`
+	Reason    string `json:"reason"`
+	BootEntry *struct {
+		ID uint64 `json:"id"`
+	} `json:"boot_entry"`
 }
 
 // bootloaders has it get what machines load before anything else.
@@ -296,7 +298,7 @@ func (s *server) fetched(name, version, arch, image string) (uint64, error) {
 		if err != nil {
 			return 0, fmt.Errorf("%s %s: %w", name, version, err)
 		}
-		return *one.BootEntryID, nil
+		return one.BootEntry.ID, nil
 	}))
 	return once.(func() (uint64, error))()
 }
@@ -321,7 +323,7 @@ func (s *server) gets(want map[string]any) (*system, error) {
 		now := &system{}
 		return now, s.do("GET", fmt.Sprintf("/media/%d", id), nil, now)
 	})
-	if err == nil && one.BootEntryID == nil {
+	if err == nil && one.BootEntry == nil {
 		err = errors.New("it came without a boot entry")
 	}
 	return one, err

@@ -150,11 +150,13 @@ func label(known *catalogue.Catalogue, slug string) string {
 }
 
 // boots is the entry that came with a system, as nobody could have made one sooner.
-func (u usedBy) boots() *uint64 {
-	if ids := u.those(true); len(ids) > 0 {
-		return &ids[0]
+func (u usedBy) boots() (id *uint64, name string) {
+	for _, one := range u {
+		if one.boots() {
+			return new(one.id), one.name
+		}
 	}
-	return nil
+	return nil, ""
 }
 
 func (u usedBy) ids() []uint64 { return append(u.those(true), u.those(false)...) }

@@ -309,7 +309,7 @@ var prepared = sync.OnceValues(func() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		discs[name] = *disc.BootEntryID
+		discs[name] = disc.BootEntry.ID
 	}
 	for _, network := range []map[string]any{
 		{"name": "Here", "subnet": lan + ".0/24", "gateway": lan + ".1", "name_servers": []string{lan + ".1"}},

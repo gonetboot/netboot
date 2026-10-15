@@ -307,7 +307,7 @@ from its own disk until somebody has chosen another one.
 |---|---|---|
 | `GET /media` | viewer | The systems that are here or on their way |
 | `POST /media` | operator | Get one. It goes on after the answer |
-| `GET /media/:id` | viewer | One of them: `state` is `coming`, `ready` or `failed`, and `boot_entry_id` the entry that came with it |
+| `GET /media/:id` | viewer | One of them: `state` is `coming`, `ready` or `failed`, and `boot_entry` the entry that came with it |
 | `DELETE /media/:id` | operator | Remove one that nothing boots, with its files and its boot entries |
 | `PUT /media/:id/image` | operator | Send the image of one that is to be uploaded. It is the whole body |
 | `POST /media/:id/again` | operator | Get one once more, from where it came, or as `source` and `from` say |

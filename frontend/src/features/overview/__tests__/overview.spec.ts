@@ -318,7 +318,7 @@ describe("the systems that are ready to install", () => {
   it("are here, or on their way", async () => {
     const windows = comingOf(6, "Windows Server 2025", { icon: "windows", came: 3.4e9, all: 5.6e9 });
     const rocky = comingOf(7, "Rocky Linux 9", { icon: "rocky" });
-    const memtest = systemOf(5, "Memtest86+ 7", { icon: "memory", bytes: 6e6, boot_entry_id: null });
+    const memtest = systemOf(5, "Memtest86+ 7", { icon: "memory", bytes: 6e6, boot_entry: null });
     const page = await open(DAY, media(windows, DEBIAN, rocky, memtest));
     expect(said(tile(page, "Ready to install").get("header"))).toBe("Ready to install Media on this server All media");
     expect(links(page, "Ready to install"), "one without a boot entry leads to where somebody can make it one").toEqual(

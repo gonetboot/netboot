@@ -15,8 +15,8 @@ const props = defineProps<{ system: System; may?: boolean }>();
 defineEmits<{ again: []; remove: [] }>();
 
 const entry = computed(() => {
-  const id = props.system.boot_entry_id;
-  return id === null ? undefined : { name: "boot-entry", params: { id } };
+  const { boot_entry: brought } = props.system;
+  return brought ? { name: "boot-entry", params: { id: brought.id } } : undefined;
 });
 </script>
 

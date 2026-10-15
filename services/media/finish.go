@@ -152,8 +152,11 @@ func (s *Service) suffices(j *job, by usedBy) error {
 // or was made the last time that it was got, and stays as it is.
 func (s *Service) bring(ctx context.Context, j *job, r *result) error {
 	uses, err := s.uses(ctx)
-	if err != nil || uses[j.media.Slug].boots() != nil {
+	if err != nil {
 		return err
+	}
+	if id, _ := uses[j.media.Slug].boots(); id != nil {
+		return nil
 	}
 	entry := r.boots
 	entry.Arch, entry.Icon = &j.media.Arch, &j.media.Icon

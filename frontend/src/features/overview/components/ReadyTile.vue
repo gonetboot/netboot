@@ -26,8 +26,8 @@ const shown = computed(() => {
 });
 const wordOf = (system: System): string =>
   ({ failed: "Stopped", ready: amount(system.bytes), coming: howFar(system) })[system.state];
-const toOf = ({ state, boot_entry_id: id }: System): RouteLocationRaw =>
-  state === "ready" && id !== null ? { name: "boot-entry", params: { id } } : TO_MEDIA;
+const toOf = ({ state, boot_entry: entry }: System): RouteLocationRaw =>
+  state === "ready" && entry ? { name: "boot-entry", params: { id: entry.id } } : TO_MEDIA;
 </script>
 
 <template>
