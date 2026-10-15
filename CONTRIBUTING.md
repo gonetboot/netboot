@@ -146,10 +146,12 @@ needs. There is no service anywhere that can be had without being handed it.
 
 ## Changing the database
 
-Until the first release the whole schema is the first migration, which changes with
-it: a database made before a change is refused at the next start. After that a
-migration that was released is never changed. Add one, as
-`NNNN_what_it_does.go`, safe to run twice, with its `Rollback`.
+A migration that was released is never changed. Add one, as `NNNN_what_it_does.go`, safe
+to run twice, with its `Rollback`. The first one makes the tables from the models as they are
+now, so a new database has at once what yours adds. It has to look before it adds anything.
+
+What 1.0.0 made on each engine is in `migrations/testdata`, and does not change either. A test
+fails for as long as a model has a column or an index that no migration adds there.
 
 ## Releasing
 
@@ -159,3 +161,6 @@ migration that was released is never changed. Add one, as
 2. Open a pull request from `develop` to `master` and merge it.
 3. CI tags `vx.y.z` on `master`, and the tag builds the binaries, the image and
    the GitHub release. Nobody tags by hand.
+
+To try one before that, `make dist` builds the same archives into `dist`, for every system,
+and `make dist-image` the container image beside them, for `docker load --input`.

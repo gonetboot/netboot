@@ -47,8 +47,9 @@ func tables() []any {
 	}
 }
 
-// baseline makes the whole schema. Until the first release it changes with it, and nothing
-// else is added: a database made before a change is refused at the next start, by Verify.
+// baseline makes every table, from the models as they are now. So a new database has at once what
+// later migrations add, and each of those has to look before it adds anything. A database that a
+// release has made gets it only from them.
 func baseline() *gormigrate.Migration {
 	return &gormigrate.Migration{
 		ID: "0001_baseline",

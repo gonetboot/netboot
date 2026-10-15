@@ -66,46 +66,18 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # Before the binaries: each takes them in when it is compiled.
-      - name: Build the interface and what Windows PE needs
-        run: make ui winpe
+      # In the same way as anybody builds them who wants to try a release beforehand.
+      - name: Build the archives
+        run: make dist
 
-      - name: Cross-compile
+      # Before anybody downloads one, that it becomes a service and has its interface in it.
+      - name: Make a service of one
         env:
           VERSION: ${{ github.ref_name }}
         run: |
-          mkdir -p dist stage
-          for target in \
-            linux/amd64 linux/arm64 linux/arm \
-            darwin/amd64 darwin/arm64 \
-            freebsd/amd64 \
-            windows/amd64 windows/arm64
-          do
-            GOOS="${target%/*}"; GOARCH="${target#*/}"
-            ext=""
-            [ "$GOOS" = windows ] && ext=".exe"
-
-            name="netboot-${VERSION}-${GOOS}-${GOARCH}"
-            stage="stage/${name}"
-            mkdir -p "$stage"
-
-            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build \
-              -trimpath -ldflags "-s -w -X main.Version=${VERSION}" \
-              -o "${stage}/netboot${ext}" .
-
-            cp LICENSE NOTICE README.md CHANGELOG.md .env.example "$stage/"
-            [ "$GOOS" = linux ] && cp .deploy/netboot.service .deploy/install.sh "$stage/"
-
-            if [ "$GOOS" = windows ]; then
-              (cd stage && zip -qr "../dist/${name}.zip" "$name")
-            else
-              tar -czf "dist/${name}.tar.gz" -C stage "$name"
-            fi
-          done
-          (cd dist && sha256sum ./*.tar.gz ./*.zip > sha256sums.txt)
-
-          # Before anybody downloads one, that it becomes a service and has its interface in it.
-          sudo "stage/netboot-${VERSION}-linux-amd64/install.sh"
+          name="netboot-${VERSION}-linux-amd64"
+          tar -xzf "dist/${name}.tar.gz"
+          sudo "${name}/install.sh"
           curl --silent --show-error --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health \
             | grep '"interface":true' || { echo "::error::the binary has no interface in it"; exit 1; }
 
