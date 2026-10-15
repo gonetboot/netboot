@@ -64,6 +64,10 @@ run: ui winpe ## Build what goes into the server and run it
 docker-build: ## Build the container image
 	docker build --build-arg VERSION=$(VERSION) -t $(DOCKER_IMAGE):$(VERSION) .
 
+.PHONY: dist
+dist: ui winpe ## Build the files of a release into dist, as GitHub does
+	scripts/dist.sh
+
 .PHONY: clean
 clean: ## Remove what was built
 	rm -rf build/bin dist coverage.out

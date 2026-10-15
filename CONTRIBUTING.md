@@ -161,3 +161,5 @@ fails for as long as a model has a column or an index that no migration adds the
 2. Open a pull request from `develop` to `master` and merge it.
 3. CI tags `vx.y.z` on `master`, and the tag builds the binaries, the image and
    the GitHub release. Nobody tags by hand.
+
+To try one before that, `make dist` builds the same archives into `dist`, for every system.
