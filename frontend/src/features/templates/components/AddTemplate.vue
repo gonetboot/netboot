@@ -14,6 +14,7 @@ import { FORMATS, type Format } from "@/content/formats";
 import { addFile, getFormat, type Values } from "@/features/templates/api";
 import FormatField from "@/features/templates/components/FormatField.vue";
 import { useToastsStore } from "@/stores/toasts";
+import { pageOf } from "@/utils/pages";
 
 // Writes an answer file that installs as it is, made from a few choices, and opens it.
 const emit = defineEmits<{ close: [] }>();
@@ -38,7 +39,7 @@ watch(choices, (now) => (values.value = Object.fromEntries(now.map((field) => [f
 const { run, busy, error, fields } = useAction(async () => {
   const template = await addFile("template", { name: name.value, format: format.value, choices: values.value });
   toasts.done(`${template.name} is written.`, "No machine is sent it until a boot entry uses it.");
-  await router.push({ name: "template", params: { id: template.id } });
+  await router.push(pageOf("template", template));
 });
 const elsewhere = computed(() => (Object.keys(fields.value).length ? undefined : error.value || known.error.value));
 </script>

@@ -76,7 +76,7 @@ describe("the media", () => {
       "Nothing in this image says which system it is.",
     );
     const links = page.app.findAll("main h2 a").map((one) => one.attributes("href"));
-    expect(links).toEqual(["/boot-entries/1", "/boot-entries/2", "/boot-entries/3"]);
+    expect(links).toEqual(["/boot-entries/debian-13", "/boot-entries/memtest86-7", "/boot-entries/fedora-server-45"]);
     expect(
       tile(page, "GhostBSD 25.01")
         .findAll(".dropdown-item")

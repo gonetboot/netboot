@@ -118,14 +118,14 @@ describe("the search", () => {
     await key("Enter", { isComposing: true });
     expect(marked(page), "whatever else is pressed").toContain("Web servers");
     await key("Enter");
-    expect(page.at()).toBe("/groups/4");
+    expect(page.at()).toBe("/groups/web-servers");
   });
 
   it("goes to the first as soon as there is an answer, when Enter was quicker", async () => {
     const page = await open();
     type(page, "web");
     await key("Enter");
-    expect(page.at()).toBe("/machines/1");
+    expect(page.at()).toBe("/machines/web01");
     expect(asked(page)).toEqual(["GET /search?q=web"]);
   });
 

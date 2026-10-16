@@ -9,6 +9,7 @@ import { expect, test } from "./test";
 const BODY = "text\nreboot\nlang en_US.UTF-8\nrootpw --lock\n";
 interface Template {
   id: number;
+  name: string;
   body: string;
 }
 async function make(request: APIRequestContext, name: string, body = BODY): Promise<Template> {
@@ -28,7 +29,7 @@ const parts = (page: Page): Record<"window" | "text" | "beside" | "save", Locato
 test("somebody without a mouse writes in it, finds something, and gets out again", async ({ page, tab }) => {
   const { text } = parts(page);
   const made = await make(page.request, "by-keyboard");
-  await page.goto(`/templates/${made.id}`);
+  await page.goto(`/templates/${made.name}`);
   await expect(text).toHaveAccessibleDescription("Tab indents a line. To get out, press Escape and then Tab.");
   await text.press("Tab");
   await page.keyboard.press("End");
@@ -53,7 +54,7 @@ test("somebody without a mouse writes in it, finds something, and gets out again
 test("two people in one file lose nothing", async ({ page }) => {
   const { window, text, save } = parts(page);
   const made = await make(page.request, "for-two");
-  await page.goto(`/templates/${made.id}`);
+  await page.goto(`/templates/${made.name}`);
   await text.press("ControlOrMeta+Home");
   await page.keyboard.type("# mine\n");
   const theirs = await page.request.patch(`/api/v1/templates/${made.id}`, { data: { body: `# theirs\n${BODY}` } });
@@ -76,7 +77,7 @@ test("two people in one file lose nothing", async ({ page }) => {
 test("whoever leaves with something that is not saved is asked first", async ({ page }) => {
   const { window, text } = parts(page);
   const made = await make(page.request, "half-done");
-  await page.goto(`/templates/${made.id}`);
+  await page.goto(`/templates/${made.name}`);
   await text.press("ControlOrMeta+Home");
   await page.keyboard.type("# mine\n");
   await page.getByRole("link", { name: /^Media/ }).click();
@@ -103,7 +104,7 @@ test("a file is changed on a phone, and only read by a viewer", async ({ page, p
   const made = await make(page.request, "on-a-phone", long);
   const wide = (): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   await page.setViewportSize({ width: 390, height: 780 });
-  await page.goto(`/templates/${made.id}`);
+  await page.goto(`/templates/${made.name}`);
   await expect(text).toContainText("rootpw --lock");
   expect(await wide()).toBeLessThanOrEqual(0);
 

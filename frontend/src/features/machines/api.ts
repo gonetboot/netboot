@@ -102,10 +102,10 @@ export interface Install {
   restarted_at: string | null; // when it came back from its own disk
 }
 
-export const getMachine = (id: number | string): Promise<MachineInFull> => call("GET", `/machines/${id}`);
+export const getMachine = (id: number): Promise<MachineInFull> => call("GET", `/machines/${id}`);
 
 // getHappened is the last that happened to a machine.
-export const getHappened = (id: string): Promise<MachineEvent[]> =>
+export const getHappened = (id: number): Promise<MachineEvent[]> =>
   call<{ items: MachineEvent[] }>("GET", `/events?machine_id=${id}&limit=8`).then(({ items }) => items);
 
 export const previewMachine = (id: number): Promise<Sent> => call("GET", `/machines/${id}/preview`);

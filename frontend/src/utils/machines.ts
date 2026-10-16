@@ -2,8 +2,9 @@
 
 import type { RouteLocationRaw } from "vue-router";
 
-import type { ItsFile, Machine } from "@/api/types";
+import type { ItsFile, Machine, Named } from "@/api/types";
 import { STATES, type State } from "@/content/states";
+import { pageOf } from "@/utils/pages";
 import { ago, began, lasting } from "@/utils/time";
 import { count, listed, sentence } from "@/utils/words";
 
@@ -43,21 +44,24 @@ export interface Deed {
   does?: "start" | "own_disk";
 }
 
-export const storyOf = (machine: Machine, now: Date): Story =>
-  STORIES[machine.state](machine, machine.at ? new Date(machine.at) : now, now);
+// storyOf says it. What its group is called is needed to lead there.
+export const storyOf = (machine: Machine, now: Date, group?: ItsGroup): Story =>
+  STORIES[machine.state](machine, machine.at ? new Date(machine.at) : now, now, group);
 
-const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> = {
-  nothing: ({ id }) => ({
+export type ItsGroup = Pick<Named, "name"> | null | undefined;
+
+const STORIES: Record<State, (machine: Machine, at: Date, now: Date, group: ItsGroup) => Story> = {
+  nothing: (machine) => ({
     line: "Nothing to boot yet",
     said: "Neither it nor a group of its own says what it boots. Until then it goes to its own disk.",
-    deed: { words: "Choose what it boots", to: { name: "machine-edit", params: { id } } },
+    deed: { words: "Choose what it boots", to: pageOf("machine-edit", machine) },
   }),
   ready: ({ system, installs }) => ({
     line: `${installs ? "Installs" : "Starts"} at its next boot`,
     said: `Restart it from the network, and it ${installs ? "installs" : "starts"} ${system}. Nothing happens until then.`,
     deed: { words: "Keep its own disk", does: "own_disk" },
   }),
-  cannot_boot(machine) {
+  cannot_boot(machine, _at, _now, group) {
     const { system, lacks, reason } = machine;
     const line = "Can’t boot";
     if (reason)
@@ -65,13 +69,13 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> =
         line,
         said: `Its installer can’t read its answer file: ${reason} Until it has another one, it goes to its own disk.`,
         trouble: { what: "can’t read its answer file", more: reason },
-        deed: whereFrom(machine, machine.template!.from),
+        deed: whereFrom(machine, machine.template!.from, group),
       };
     return {
       line,
       said: `It would not start ${system} as it is set up: the entry ${lacking(lacks)}.`,
       trouble: { what: "can’t boot", more: `${system} ${lacking(lacks)}.` },
-      deed: whereFrom(machine, "boot_entry"),
+      deed: whereFrom(machine, "boot_entry", group),
     };
   },
   booting: ({ last_install }, at, now) => ({
@@ -110,10 +114,14 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date) => Story> =
 };
 
 // whereFrom leads to whatever says what it boots, or what answers its installer.
-function whereFrom({ id, group_id, boot_entry_id }: Machine, from: ItsFile["from"]): Deed {
-  if (from === "machine") return { words: "Choose another answer file", to: { name: "machine-edit", params: { id } } };
-  if (from === "group") return { words: "Open its group", to: { name: "group", params: { id: group_id! } } };
-  return { words: "Open the boot entry", to: { name: "boot-entry", params: { id: boot_entry_id! } } };
+function whereFrom(machine: Machine, from: ItsFile["from"], group: ItsGroup): Deed {
+  if (from === "machine") return { words: "Choose another answer file", to: pageOf("machine-edit", machine) };
+  if (from === "group" && group)
+    return { words: "Open its group", to: pageOf("group", { id: machine.group_id!, name: group.name }) };
+  return {
+    words: "Open the boot entry",
+    to: pageOf("boot-entry", { id: machine.boot_entry_id!, name: machine.system }),
+  };
 }
 
 // untilAgain is what a machine does that stopped, for as long as nobody has it try once more.
@@ -137,8 +145,9 @@ function whyStopped(reason: string): Trouble {
 const usually = ({ last_install, system, usual_minutes }: Machine): string =>
   usual_minutes && last_install === system ? `, and it usually takes ${count(usual_minutes, "minute")} here` : "";
 
-function again({ id, system, installs, last_install }: Machine): Deed {
+function again(machine: Machine): Deed {
+  const { system, installs, last_install } = machine;
   if (!installs) return { words: `Boot ${system} once`, does: "start" };
   const words = last_install === system ? "Install again…" : `Install ${system}…`;
-  return { words, to: { name: "machine", params: { id }, query: { again: null } } };
+  return { words, to: { ...pageOf("machine", machine), query: { again: null } } };
 }

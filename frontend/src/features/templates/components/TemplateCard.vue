@@ -8,6 +8,7 @@ import { useNow } from "@/composables/useNow";
 import { pictureOf, readBy } from "@/content/formats";
 import type { TemplateInList } from "@/features/templates/api";
 import { uses } from "@/features/templates/words";
+import { pageOf } from "@/utils/pages";
 import { paint } from "@/utils/paint";
 import { ago } from "@/utils/time";
 
@@ -30,7 +31,7 @@ const changed = computed(() => ago(new Date(props.template.updated_at), now.valu
     <div class="nb-doc-words">
       <SystemPicture :system="pictureOf(template.format, template.system)" size="sm" />
       <h2>
-        <RouterLink class="stretched-link" :to="{ name: 'template', params: { id: template.id } }">
+        <RouterLink class="stretched-link" :to="pageOf('template', template)">
           {{ template.name }}
         </RouterLink>
       </h2>

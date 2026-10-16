@@ -51,7 +51,7 @@ const painted = (page: Opened): string[] =>
 
 describe("the editor", () => {
   it("says what it is, and how somebody without a mouse gets out of it", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     const content = page.app.get(".cm-content");
     expect(content.attributes("aria-label")).toBe("What is in the file");
     expect(document.getElementById(content.attributes("aria-describedby")!)!.textContent.trim()).toBe(
@@ -68,13 +68,13 @@ describe("the editor", () => {
     pass.setAttribute("property", "csp-nonce");
     pass.nonce = "let-me-in";
     document.head.append(pass);
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     expect(editorOf(page).state.facet(EditorView.cspNonce)).toBe("let-me-in");
     pass.remove();
   });
 
   it("paints a file by its format", async () => {
-    const page = await open("/templates/3", withBody('# keys\nrootpw --lock "x" {{ disk }}\n'));
+    const page = await open("/templates/rhel-kickstart", withBody('# keys\nrootpw --lock "x" {{ disk }}\n'));
     expect(painted(page)).toEqual(["comment: # keys", "command: rootpw", 'quoted: "x"', "filled: {{ disk }}"]);
   });
 
@@ -83,13 +83,13 @@ describe("the editor", () => {
     ["unattend", "<Path/>", "<!-- <Path/> -->"],
     ["ignition", "{}", "{}"],
   ])("makes a comment of a line in %s as that has them", async (format, line, comment) => {
-    const page = await open("/templates/3", withBody(line, format));
+    const page = await open("/templates/rhel-kickstart", withBody(line, format));
     await press(page, "/", { ctrlKey: true });
     expect(textOf(page)).toBe(comment);
   });
 
   it("looks for words in it", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await press(page, "f", { ctrlKey: true });
     const panel = page.app.get(".cm-search");
     expect(panel.findAll("button").map((one) => one.text())).toEqual([
@@ -108,7 +108,7 @@ describe("the editor", () => {
   });
 
   it("undoes what was put into it in one step, and keeps what was typed before", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       [PLACE]: { line: 1, remove: 1, lines: ["cmdline", "reboot"], found: 2 },
     });
     await write(page, 1, "# mine\n");
@@ -123,7 +123,7 @@ describe("the editor", () => {
   });
 
   it("keeps what can be undone when the file becomes one of another format", async () => {
-    const page = await open("/templates/3", withBody("d-i x\n"));
+    const page = await open("/templates/rhel-kickstart", withBody("d-i x\n"));
     await write(page, 1, "# mine\n");
     await page.press("Details");
     const format = page.field("Format") as unknown as HTMLSelectElement;
@@ -135,7 +135,7 @@ describe("the editor", () => {
   });
 
   it("leaves the cursor where it was when somebody else has saved the file", async () => {
-    const page = await open("/templates/3", withBody("a\nb\nc\n"));
+    const page = await open("/templates/rhel-kickstart", withBody("a\nb\nc\n"));
     putCursor(page, 3);
     page.server.answers[FILE] = { ...ROCKY, body: "a\nnew\nb\nc\n", version: "v2" };
     useConnectionStore().returns++; // which has the page read it again
@@ -145,7 +145,9 @@ describe("the editor", () => {
   });
 
   it("marks what is wrong, and has the marks go along with their lines", async () => {
-    const page = await open("/templates/3", { [READ]: reading(problem("x", { line: 4 }), problem("y", { line: 99 })) });
+    const page = await open("/templates/rhel-kickstart", {
+      [READ]: reading(problem("x", { line: 4 }), problem("y", { line: 99 })),
+    });
     expect(marked(page, "wrong")).toEqual(["rootpw --lock"]);
     await write(page, 1, "# a\n# b\n");
     expect(marked(page, "wrong"), "nobody has looked again yet").toEqual(["rootpw --lock"]);
@@ -155,14 +157,14 @@ describe("the editor", () => {
   });
 
   it("marks nothing as changed where all of it is", async () => {
-    const page = await open("/templates/3", withBody(""));
+    const page = await open("/templates/rhel-kickstart", withBody(""));
     await write(page, 1, "text\n".repeat(2_001));
     expect(page.app.get(".nb-save p").text()).toBe("You changed 2,001 lines");
     expect(marked(page, "changed")).toEqual([]);
   });
 
   it("is only for reading once somebody may not write any more", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     expect(page.app.get(".cm-content").attributes("contenteditable")).toBe("true");
     page.server.answers["GET /auth"] = signedIn({ role: "viewer" });
     await useStatusStore().read(); // which says so, beside every page
@@ -177,7 +179,7 @@ describe("the editor", () => {
     ["after a last line without an end", "a", 1, "a\nNEW"],
     ["into an empty file", "", 1, "NEW\n"],
   ])("puts a snippet in %s", async (_, body, line, after) => {
-    const page = await open("/templates/3", withBody(body));
+    const page = await open("/templates/rhel-kickstart", withBody(body));
     putCursor(page, line);
     await page.app.get("[aria-label='Include ssh-authorized-keys']").trigger("click");
     await settled();

@@ -249,7 +249,7 @@ describe("adding a machine", () => {
 
   it("says so when it would not be asked to install, because its group is off", async () => {
     const off = { ...WEB, paused: true };
-    const page = await open("/machines?add&group=3", {
+    const page = await open("/machines?add&group=web-servers", {
       [ALL]: { ...FLEET, groups: [EMPTY, STORAGE, off] },
       [POST]: added(40, "web06"),
     });
@@ -316,7 +316,7 @@ describe("the address of a new machine", () => {
   };
 
   it("is the next free one beside its group’s, which is shown before", async () => {
-    const page = await filled("/machines?add&group=3", {
+    const page = await filled("/machines?add&group=web-servers", {
       [`${FREE}?count=1&group_id=3`]: { items: ["10.20.0.26"] },
     });
     expect(options(page, "Address")).toEqual(["From DHCP", "The next free one", "One I name"]);
@@ -570,11 +570,11 @@ describe("adding several at once", () => {
   const checked = (page: Opened): string[] => texts(dialog(page), ".alert, .nb-wrong-lines li");
 
   it("takes a list, and says line by line how it is", async () => {
-    const page = await open("/machines?add&group=1", {
+    const page = await open("/machines?add&group=storage", {
       [SEVERAL]: { items: [1, 2, 3, 4].map((n) => added(40 + n, `node${n}`, `10.20.0.10${n}`)) },
     });
     await follow(page, "Add several at once");
-    expect(page.at(), "the group goes with it").toBe("/machines?add=several&group=1");
+    expect(page.at(), "the group goes with it").toBe("/machines?add=several&group=storage");
     expect(document.activeElement).toBe(page.field(LIST));
     expect(beneath(page, LIST)).toBe(HELP);
     expect(look(page)).toEqual(["No machines yet", ""]);
@@ -695,7 +695,7 @@ describe("a copy of a machine", () => {
 
   const MADE = inFull(WEB01, { id: 40, name: "web06", interfaces: [card()] });
   async function copy(one: MachineInFull, more: Record<string, Answer> = {}): Promise<Opened> {
-    const page = await open(`/machines/${one.id}`, {
+    const page = await open(`/machines/${one.name}`, {
       [`${FREE}?count=1&after=${WEB01.address}`]: { items: ["10.20.0.10"] },
       ...answersFor([one, MADE]),
       [POST]: added(40, "web06", "10.20.0.10"),
@@ -745,7 +745,7 @@ describe("a copy of a machine", () => {
     expect(said()).toEqual([
       ["web06 is added.", "It has 10.20.0.10. It is in Web servers, waiting for its next boot."],
     ]);
-    expect(page.at()).toBe("/machines/40");
+    expect(page.at()).toBe("/machines/web06");
   });
 
   it("has as many interfaces, and leads to where their MACs are written", async () => {
@@ -760,7 +760,7 @@ describe("a copy of a machine", () => {
       ],
     });
     expect(said()).toEqual([["web06 is added.", "eno2 still needs its MAC."]]);
-    expect(page.at()).toBe("/machines/40/edit");
+    expect(page.at()).toBe("/machines/web06/edit");
   });
 
   it("can be in another group, and has its address beside theirs", async () => {
@@ -838,6 +838,6 @@ describe("a copy of a machine", () => {
     await page.press("Make a copy…");
     expect(title(page)).toBe("Copy web01");
     await page.press("Cancel");
-    expect([isOpen(page), page.at()]).toEqual([false, `/machines/${WEB01.id}`]);
+    expect([isOpen(page), page.at()]).toEqual([false, "/machines/web01"]);
   });
 });

@@ -11,6 +11,7 @@ import { METHODS } from "@/content/methods";
 import type { MachineInFull } from "@/features/machines/api";
 import { useSessionStore } from "@/stores/session";
 import { pictureFor } from "@/utils/answers";
+import { pageOf } from "@/utils/pages";
 
 // What a machine boots, whoever chose that, and what answers its installer.
 const props = defineProps<{ machine: MachineInFull }>();
@@ -29,15 +30,11 @@ const FILE: Record<ItsFile["from"], string> = {
 <template>
   <BaseTile v-if="entry" title="What it boots" :note="machine.own_choice ? 'Its own choice' : 'As its group says'">
     <ul class="nb-rows nb-rows-tight">
-      <BaseRow :name="entry.name" :to="{ name: 'boot-entry', params: { id: entry.id } }">
+      <BaseRow :name="entry.name" :to="pageOf('boot-entry', entry)">
         <template #picture><SystemPicture :system="machine.icon" size="sm" /></template>
         {{ METHODS[entry.method].name }}
       </BaseRow>
-      <BaseRow
-        v-if="machine.template"
-        :name="machine.template.name"
-        :to="{ name: 'template', params: { id: machine.template.id } }"
-      >
+      <BaseRow v-if="machine.template" :name="machine.template.name" :to="pageOf('template', machine.template)">
         <template #picture><SheetPicture :system="pictureFor(machine.template, machine.icon)" size="sm" /></template>
         {{ FILE[machine.template.from] }}
       </BaseRow>

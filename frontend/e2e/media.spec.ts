@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, test } from "./test";
+import { expect, make, numberOf, test } from "./test";
 
 // Every system comes from a mirror that the server is started with (mirror.mjs), and Debian never gets to its end there.
 
@@ -43,16 +43,15 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
   await expect(page.getByLabel("Answer file").locator("option:checked")).toHaveText("alpine-install");
 
   // It stays for as long as something is set to it.
-  const entry = Number(new URL(page.url()).pathname.split("/").at(-1));
-  const group = await page.request.post("/api/v1/groups", { data: { name: "Edge", boot_entry_id: entry } });
-  await expect(group).toBeOK();
+  const entry = await numberOf(page.request, "boot-entries", "Alpine Linux 3.24");
+  const group = await make(page.request, "groups", { name: "Edge", boot_entry_id: entry });
   await page.getByRole("link", { name: /^Media/ }).click();
   await remove();
   await expect(window).toHaveAccessibleName("Alpine Linux 3.24 can’t be removed yet");
   await expect(window).toContainText("One group boots it.");
   await window.getByRole("link", { name: "Open the group" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edge");
-  await expect(await page.request.delete(`/api/v1${new URL(page.url()).pathname}`)).toBeOK();
+  await expect(await page.request.delete(`/api/v1/groups/${group}`)).toBeOK();
 
   await page.goto("/media");
   await remove();

@@ -40,7 +40,7 @@ const key = (more: KeyboardEventInit): boolean =>
 
 describe("an answer file", () => {
   it("is shown with who uses it and how it is doing", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     expect(document.title).toBe("rhel-kickstart · Netboot");
     expect(plain(page.app.get(".nb-hero").text())).toContain(
       "rhel-kickstartAs it came Kickstart, for RHEL, Rocky, AlmaLinux and Fedora. Rocky Linux 9 uses it.",
@@ -56,7 +56,7 @@ describe("an answer file", () => {
   });
 
   it("is saved as somebody has it, and says which one that was made from", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await write(page, 3, "keyboard us\n");
     expect([bar(page), chip(page), foot(page).at(-1)]).toEqual([
       "You changed 1 line",
@@ -78,7 +78,7 @@ describe("an answer file", () => {
   });
 
   it("is saved by the key that does so everywhere", async () => {
-    const page = await open("/templates/3", { [SAVE]: savedAs({ version: "v2" }) });
+    const page = await open("/templates/rhel-kickstart", { [SAVE]: savedAs({ version: "v2" }) });
     expect(key({}), "a browser would keep the page as a file").toBe(false);
     expect(times(page, SAVE), "there is nothing to save").toBe(0);
     expect([key({ ctrlKey: false }), key({ altKey: true }), key({ shiftKey: true }), key({ key: "a" })]).toEqual([
@@ -100,7 +100,9 @@ describe("an answer file", () => {
 
   it("is sent once, however often somebody says so", async () => {
     let answer: (template: TemplateInFull) => void = () => undefined;
-    const page = await open("/templates/3", { [SAVE]: () => new Promise((resolve) => (answer = resolve)) });
+    const page = await open("/templates/rhel-kickstart", {
+      [SAVE]: () => new Promise((resolve) => (answer = resolve)),
+    });
     await write(page, 1, "# mine\n");
     await page.press("Save");
     key({});
@@ -113,7 +115,9 @@ describe("an answer file", () => {
 
   it("stays as somebody wrote it when it can’t be saved", async () => {
     const long = "This is longer than a file can be.";
-    const page = await open("/templates/3", { [SAVE]: refuse(422, `body: ${long}`, { fields: { body: long } }) });
+    const page = await open("/templates/rhel-kickstart", {
+      [SAVE]: refuse(422, `body: ${long}`, { fields: { body: long } }),
+    });
     await write(page, 1, "# mine\n");
     await page.press("Save");
     page.server.answers[SAVE] = refuse(500, "The database does not answer.");
@@ -131,17 +135,17 @@ describe("an answer file", () => {
   });
 
   it("may have come from a system that ends its lines in another way", async () => {
-    const page = await open("/templates/3", { [FILE]: { ...ROCKY, body: "text\r\nreboot\r\n" } });
+    const page = await open("/templates/rhel-kickstart", { [FILE]: { ...ROCKY, body: "text\r\nreboot\r\n" } });
     expect([textOf(page), bar(page)]).toEqual(["text\nreboot\n", ""]);
   });
 
   it("is not there any more", async () => {
-    const page = await open("/templates/9", { "GET /templates/9": refuse(404, "This template is not here.") });
+    const page = await open("/templates/rhel-9", { "GET /templates": { items: [] } });
     expect(page.app.get("main h1").text()).toBe("There is nothing here");
   });
 
   it("is only read by a viewer", async () => {
-    const page = await open("/templates/3", { "GET /auth": signedIn({ role: "viewer" }) });
+    const page = await open("/templates/rhel-kickstart", { "GET /auth": signedIn({ role: "viewer" }) });
     expect(page.app.find(".nb-hero button").exists()).toBe(false);
     expect(page.app.get(".cm-content").attributes()).toMatchObject({ contenteditable: "false", tabindex: "0" });
     expect(page.app.get(".nb-editor > p").text()).toBe("You can read it, and not change it.");
@@ -149,11 +153,11 @@ describe("an answer file", () => {
   });
 
   it("goes on in the next line where one is long, for whoever likes that, and in the next file too", async () => {
-    let page = await open("/templates/3");
+    let page = await open("/templates/rhel-kickstart");
     await page.press("Not wrapping");
     expect(page.app.find(".cm-lineWrapping").exists()).toBe(true);
     page.app.unmount();
-    page = await open("/templates/3");
+    page = await open("/templates/rhel-kickstart");
     expect(page.app.find(".cm-lineWrapping").exists()).toBe(true);
     await page.press("Wrapping");
     expect(page.app.find(".cm-lineWrapping").exists()).toBe(false);
@@ -165,7 +169,7 @@ describe("two people in one file", () => {
   const THEIRS = savedAs({ body: `# theirs\n${ROCKY.body}`, version: "v2" });
   const MINE = `# mine\n${ROCKY.body}`;
   const conflict = async (): Promise<Opened> => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       [SAVE]: refuse(409, "This template has been saved since you opened it.", { code: "conflict" }),
     });
     page.server.answers[FILE] = THEIRS;
@@ -205,7 +209,7 @@ describe("two people in one file", () => {
   });
 
   it("are told as soon as the page knows, and what they wrote is still there", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await write(page, 4, "timezone UTC\n");
     const mine = textOf(page);
     page.server.answers[FILE] = THEIRS;
@@ -216,7 +220,7 @@ describe("two people in one file", () => {
   });
 
   it("are told of it when what is saved can’t be read", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       [SAVE]: refuse(409, "This template has been saved since you opened it.", { code: "conflict" }),
     });
     page.server.answers[FILE] = refuse(500, "Something went wrong.");
@@ -228,7 +232,7 @@ describe("two people in one file", () => {
 
 describe("what an answer file is", () => {
   it("is changed and saved together with its text", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await page.press("Details");
     expect(page.app.get(".nb-look").text()).toContain(
       "Kickstart, read by the installer of RHEL, Rocky, AlmaLinux, CentOS Stream and Fedora.",
@@ -252,7 +256,7 @@ describe("what an answer file is", () => {
   });
 
   it("decides how it is read", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await page.press("Details");
     const format = page.field("Format") as unknown as HTMLSelectElement;
     format.value = "other";
@@ -268,7 +272,7 @@ describe("what an answer file is", () => {
   });
 
   it("has the picture of whoever reads it, before anything uses it", async () => {
-    const page = await open("/templates/3", { "GET /templates/3": templateOf(3, "servers") });
+    const page = await open("/templates/servers", { "GET /templates/3": templateOf(3, "servers") });
     expect(page.app.find(".nb-hero .nb-sheet.nb-of-rhel").exists()).toBe(true);
     await page.press("Details");
     expect(page.app.find(".nb-look .nb-of-rhel").exists()).toBe(true);
@@ -276,7 +280,9 @@ describe("what an answer file is", () => {
 
   it("opens again where something about it is wrong", async () => {
     const taken = "There is a template called servers already.";
-    const page = await open("/templates/3", { [SAVE]: refuse(422, `name: ${taken}`, { fields: { name: taken } }) });
+    const page = await open("/templates/rhel-kickstart", {
+      [SAVE]: refuse(422, `name: ${taken}`, { fields: { name: taken } }),
+    });
     await page.press("Details");
     await page.fill("Name", "");
     expect(page.app.get(".nb-look b").text()).toBe("A template without a name");
@@ -293,7 +299,7 @@ describe("what an answer file is", () => {
 
 describe("a copy of an answer file", () => {
   it("has what is in the editor, which nobody is asked about then", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       "POST /templates": templateOf(9, "for-racks"),
       "GET /templates/9": templateOf(9, "for-racks", { body: "text\n" }),
     });
@@ -311,7 +317,7 @@ describe("a copy of an answer file", () => {
       body: `# mine\n${ROCKY.body}`,
     });
     expect([page.at(), said(), textOf(page), bar(page)]).toEqual([
-      "/templates/9",
+      "/templates/for-racks",
       [["for-racks is added."]],
       "text\n",
       "",
@@ -320,7 +326,7 @@ describe("a copy of an answer file", () => {
 
   it("says what is wrong with its name, or what else is", async () => {
     const taken = "There is a template called rhel-kickstart-copy already.";
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       "POST /templates": refuse(422, `name: ${taken}`, { fields: { name: taken } }),
     });
     await more(page, "Make a copy…");
@@ -347,7 +353,7 @@ describe("whoever leaves an answer file", () => {
   };
 
   it("is asked when something in it is not saved", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await write(page, 3, "keyboard us\n");
     await leave(page);
     expect(plain(page.app.get("dialog").text())).toContain(
@@ -358,7 +364,7 @@ describe("whoever leaves an answer file", () => {
       "The saved file staysMachines go on being sent what was saved on October 19.",
     ]);
     await page.press("Cancel");
-    expect(page.at()).toBe("/templates/3");
+    expect(page.at()).toBe("/templates/rhel-kickstart");
 
     await write(page, 6, "firewall --enabled\n");
     await leave(page);
@@ -368,7 +374,7 @@ describe("whoever leaves an answer file", () => {
   });
 
   it("is told what else would be lost", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await page.press("Details");
     await page.fill("Name", "servers");
     await page.press("Done");
@@ -383,7 +389,7 @@ describe("whoever leaves an answer file", () => {
   });
 
   it("is asked by the browser when they close it", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     const close = (): boolean => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     expect(close(), "nothing would be lost").toBe(true);
     await write(page, 1, "# mine\n");
@@ -391,7 +397,7 @@ describe("whoever leaves an answer file", () => {
   });
 
   it("is asked nothing when all of it is saved", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await leave(page);
     expect(page.at()).toBe("/templates");
   });
@@ -406,7 +412,7 @@ describe("an answer file that is to go", () => {
     ...more,
   });
   const ask = async (template: TemplateInFull, answers = {}): Promise<Opened> => {
-    const page = await open("/templates/3", { [FILE]: template, ...answers });
+    const page = await open("/templates/rhel-kickstart", { [FILE]: template, ...answers });
     await more(page, "Delete…");
     return page;
   };
@@ -435,10 +441,10 @@ describe("an answer file that is to go", () => {
     expect(
       page.app.findAll("dialog .nb-row").map((row) => `${plain(row.text())} at ${row.attributes("href")}`),
     ).toEqual([
-      "Rocky Linux 9 A boot entry at /boot-entries/3",
-      "Rocky Linux 8 A boot entry at /boot-entries/4",
-      "Storage A group at /groups/1",
-      "ceph01 A machine at /machines/21",
+      "Rocky Linux 9 A boot entry at /boot-entries/rocky-linux-9",
+      "Rocky Linux 8 A boot entry at /boot-entries/rocky-linux-8",
+      "Storage A group at /groups/storage",
+      "ceph01 A machine at /machines/ceph01",
     ]);
   });
 
@@ -450,7 +456,7 @@ describe("an answer file that is to go", () => {
   });
 
   it("goes once somebody has said so, and what was not saved with it", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       [FILE]: unused({}),
       [DELETE]: undefined,
       "GET /templates": { items: [] },
@@ -481,7 +487,10 @@ describe("a starter file that somebody has changed", () => {
   const START = "Start again from the starter";
 
   it("can begin again as it came, once that is saved", async () => {
-    const page = await open("/templates/3", { [FILE]: CHANGED, "GET /starters/rhel-kickstart": { body: ROCKY.body } });
+    const page = await open("/templates/rhel-kickstart", {
+      [FILE]: CHANGED,
+      "GET /starters/rhel-kickstart": { body: ROCKY.body },
+    });
     expect(chip(page)).toBe("Yours");
     await more(page, START);
     expect([textOf(page), chip(page)]).toEqual([ROCKY.body, "As it came once saved"]);
@@ -495,7 +504,7 @@ describe("a starter file that somebody has changed", () => {
   });
 
   it("says when the starter can’t be had", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       [FILE]: CHANGED,
       "GET /starters/rhel-kickstart": refuse(404, "There is no starter file called rhel-kickstart."),
     });
@@ -506,7 +515,10 @@ describe("a starter file that somebody has changed", () => {
 
   it("is not asked about where it is none, or as it came", async () => {
     for (const template of [ROCKY, templateOf(3, "mine")]) {
-      const page = await open("/templates/3", { [FILE]: template, "GET /templates": { items: [inList(ROCKY)] } });
+      const page = await open(`/templates/${template.name}`, {
+        [FILE]: template,
+        "GET /templates": { items: [inList(ROCKY)] },
+      });
       await page.app.get("main .dropdown > button").trigger("click");
       expect(page.app.findAll("main .dropdown-item").map((item) => item.text())).toEqual(["Make a copy…", "Delete…"]);
       page.app.unmount();

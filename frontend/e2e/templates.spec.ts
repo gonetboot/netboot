@@ -99,10 +99,8 @@ test("an answer file is written, checked, read as a machine gets it, and deleted
 
 test("a snippet is added, included, and stays for as long as it is", async ({ page }) => {
   const { window, title, text, beside, save } = parts(page);
-  const made = await page.request.post("/api/v1/templates", {
-    data: { name: "debian-lab", format: "preseed", body: "d-i netcfg/get_hostname string lab\n\n" },
-  });
-  const template = `/templates/${((await made.json()) as { id: number }).id}`;
+  const lab = { name: "debian-lab", format: "preseed", body: "d-i netcfg/get_hostname string lab\n\n" };
+  await make(page.request, "templates", lab);
 
   await page.goto("/templates");
   await page.getByRole("button", { name: "Snippets", exact: true }).click();
@@ -119,7 +117,7 @@ test("a snippet is added, included, and stays for as long as it is", async ({ pa
   const snippet = page.url();
 
   // It goes in where the cursor is.
-  await page.goto(template);
+  await page.goto("/templates/debian-lab");
   await text.press("ControlOrMeta+End");
   await beside.getByRole("button", { name: /^Snippets/ }).click();
   await beside.getByRole("button", { name: "Include Message of the day" }).click();
@@ -195,10 +193,8 @@ test("a starter file comes back, whether somebody has changed it or deleted it",
 test("what somebody writes outlives their session", async ({ page, people }) => {
   const { window, text, save } = parts(page);
   const password = await people.become("rosa");
-  const made = await page.request.post("/api/v1/templates", {
-    data: { name: "rosas-notes", format: "other", body: "one\n" },
-  });
-  await page.goto(`/templates/${((await made.json()) as { id: number }).id}`);
+  await make(page.request, "templates", { name: "rosas-notes", format: "other", body: "one\n" });
+  await page.goto("/templates/rosas-notes");
   await text.press("ControlOrMeta+End");
   await page.keyboard.type("two");
 

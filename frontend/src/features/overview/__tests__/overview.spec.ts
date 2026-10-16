@@ -104,7 +104,7 @@ async function open(overview: Answer, answers: Record<string, Answer> = {}, role
   });
   const component = { render: () => null };
   for (const [name, path] of [
-    ["machine", "/machines/:id"],
+    ["machine", "/machines/:name"],
     ["machines", "/machines"],
   ] as const)
     page.router.addRoute({ path, name, component });
@@ -157,8 +157,8 @@ describe("the overview", () => {
     expect(links(page, "Asked to boot")).toEqual([["Add them…", "/machines?add=asked"]]);
     expect(said(tile(page, "Storage"))).toBe("Storage Rocky Linux 9 ceph04 Stopped ceph05");
     expect(links(page, "Kubernetes")).toEqual([
-      ["k8s-node07 2 min left", "/machines/17"],
-      ["k8s-node08 Booting", "/machines/18"],
+      ["k8s-node07 2 min left", "/machines/k8s-node07"],
+      ["k8s-node08 Booting", "/machines/k8s-node08"],
     ]);
     expect(said(tile(page, "On their own"))).toBe("On their own bench01 Own disk");
   });
@@ -168,8 +168,8 @@ describe("the overview", () => {
     const need = tile(page, "ceph04 found no disk to install on");
     expect(said(need.get("p"))).toMatch(/^It stopped at (2:06 PM|14:06)\. The other one in Storage installed fine\.$/);
     expect(links(page, "ceph04 found no disk to install on")).toEqual([
-      ["Install again…", "/machines/24?again"],
-      ["See why", "/machines/24"],
+      ["Install again…", "/machines/ceph04?again"],
+      ["See why", "/machines/ceph04"],
     ]);
   });
 
@@ -184,8 +184,8 @@ describe("the overview", () => {
     const page = await open({ ...QUIET, needing: some(bench), alone: some(bench) });
     expect(said(tile(page, "bench01 can’t boot").get("p"))).toBe("Memtest86+ has no kernel yet.");
     expect(links(page, "bench01 can’t boot")).toEqual([
-      ["Open the boot entry", "/boot-entries/5"],
-      ["See why", "/machines/31"],
+      ["Open the boot entry", "/boot-entries/memtest86"],
+      ["See why", "/machines/bench01"],
     ]);
   });
 
@@ -195,7 +195,7 @@ describe("the overview", () => {
     expect(said(tile(page, "2 machines need you"))).toBe(
       "2 machines need you ceph04 Found no disk to install on web06 Has not reported back",
     );
-    expect(links(page, "2 machines need you").map(([, to]) => to)).toEqual(["/machines/24", "/machines/6"]);
+    expect(links(page, "2 machines need you").map(([, to]) => to)).toEqual(["/machines/ceph04", "/machines/web06"]);
   });
 
   it("lists the first of them where they are many", async () => {
@@ -218,7 +218,7 @@ describe("the overview", () => {
     expect(tile(page, "Installing now").findAll(".nb-ico-xl")).toHaveLength(0);
     expect(links(page, "Installing now")).toHaveLength(12);
     expect(links(page, "Installing now").at(-1)).toEqual(["+3 and more", "/machines?show=installing"]);
-    expect(links(page, "Storage").at(-1)).toEqual(["+1,189 and more", "/groups/3"]);
+    expect(links(page, "Storage").at(-1)).toEqual(["+1,189 and more", "/groups/storage"]);
     expect(links(page, "On their own").at(-1)).toEqual(["+3 and more", "/machines"]);
   });
 
@@ -249,7 +249,7 @@ describe("the overview", () => {
   it("offers a viewer nothing that they may not do", async () => {
     const page = await open(DAY, {}, "viewer");
     expect(page.app.find(".nb-head > .btn").exists()).toBe(false);
-    expect(links(page, "ceph04 found no disk to install on")).toEqual([["See why", "/machines/24"]]);
+    expect(links(page, "ceph04 found no disk to install on")).toEqual([["See why", "/machines/ceph04"]]);
     expect(links(page, "Asked to boot")).toEqual([]);
   });
 
@@ -324,7 +324,7 @@ describe("the systems that are ready to install", () => {
     expect(links(page, "Ready to install"), "one without a boot entry leads to where somebody can make it one").toEqual(
       [
         ["All media", "/media"],
-        ["Debian 13 48 MB", "/boot-entries/1"],
+        ["Debian 13 48 MB", "/boot-entries/debian-13"],
         ["Memtest86+ 7 6 MB", "/media"],
         ["Windows Server 2025 3.4 of 5.6 GB", "/media"],
         ["Rocky Linux 9 It has just begun", "/media"],

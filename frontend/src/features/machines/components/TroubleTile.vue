@@ -8,6 +8,7 @@ import DidFinish from "@/features/machines/components/DidFinish.vue";
 import { adviceOn, offFor, othersOf } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
 import { lacking, untilAgain, type Story } from "@/utils/machines";
+import { pageOf } from "@/utils/pages";
 
 // What went wrong with a machine that stopped, or that has nothing it could start, and what can be done about that.
 const props = defineProps<{ machine: MachineInFull; story: Story }>();
@@ -78,12 +79,9 @@ const trouble = computed(() => {
           @changed="$emit('changed')"
         />
         <DidFinish v-if="trouble.back" class="btn-soft" :machine="machine" @changed="$emit('changed')" />
-        <RouterLink
-          v-if="trouble.other"
-          class="btn btn-sm btn-soft"
-          :to="{ name: 'machine-edit', params: { id: machine.id } }"
-          >{{ trouble.other }}</RouterLink
-        >
+        <RouterLink v-if="trouble.other" class="btn btn-sm btn-soft" :to="pageOf('machine-edit', machine)">{{
+          trouble.other
+        }}</RouterLink>
       </div>
     </div>
   </section>

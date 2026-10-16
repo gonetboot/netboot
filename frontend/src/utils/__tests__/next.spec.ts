@@ -6,7 +6,7 @@ import { next } from "@/utils/next";
 
 describe("where to go after signing in", () => {
   it("is the page that was asked for", () => {
-    expect(next("/machines/3?tab=log#end")).toBe("/machines/3?tab=log#end");
+    expect(next("/machines/web01?tab=log#end")).toBe("/machines/web01?tab=log#end");
   });
 
   it("is the first page when none was, or more than one", () => {

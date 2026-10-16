@@ -8,6 +8,7 @@ import BasePicture from "@/components/BasePicture.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import { onIt } from "@/features/networks/api";
 import NetworkFacts from "@/features/networks/components/NetworkFacts.vue";
+import { pageOf } from "@/utils/pages";
 
 const props = defineProps<{ network: Network }>();
 
@@ -25,7 +26,7 @@ const unused = computed(() => {
           <BasePicture icon="diagram-3" colour="teal" />
           <div>
             <h2>
-              <RouterLink class="stretched-link" :to="{ name: 'network', params: { id: network.id } }">
+              <RouterLink class="stretched-link" :to="pageOf('network', network)">
                 {{ network.name }}
               </RouterLink>
             </h2>

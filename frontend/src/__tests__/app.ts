@@ -9,6 +9,7 @@ import { serve, STATUS, type Answer, type Server } from "@/__tests__/server";
 import App from "@/App.vue";
 import { makeRouter } from "@/router";
 import { routes } from "@/router/routes";
+import { pageOf, type PageOfOne } from "@/utils/pages";
 
 export interface Opened {
   app: VueWrapper;
@@ -37,9 +38,30 @@ export function gone(name: string): Mock {
   return vi.spyOn(route, "component").mockRejectedValue(new TypeError("Failed to fetch dynamically imported module"));
 }
 
+// linked has the app know the number of whatever the server has, as if a link had led there. What it does without one is
+// tested by itself (PageFound).
+const PAGES: Record<string, PageOfOne> = {
+  machines: "machine",
+  groups: "group",
+  networks: "network",
+  "boot-entries": "boot-entry",
+  templates: "template",
+  snippets: "snippet",
+  users: "settings-user",
+};
+function linked(answers: Record<string, Answer>): void {
+  for (const [request, answer] of Object.entries(answers)) {
+    const [, list, id] = /^GET \/([a-z-]+)\/(\d+)$/.exec(request) ?? [];
+    const { name, username } = (answer ?? {}) as { name?: string; username?: string };
+    const called = username ?? name;
+    if (list && list in PAGES && called) pageOf(PAGES[list]!, { id: Number(id), name: called });
+  }
+}
+
 // openApp opens the whole of it at an address, as a browser does, with a server that gives these answers.
 export async function openApp(address: string, answers: Record<string, Answer>): Promise<Opened> {
   const server = serve({ "GET /status": STATUS, ...answers });
+  linked(answers);
   const history = createMemoryHistory();
   history.replace(address);
   const loaded: string[] = [];

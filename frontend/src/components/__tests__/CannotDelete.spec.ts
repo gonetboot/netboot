@@ -46,8 +46,8 @@ describe("the window that says why something can’t be deleted yet", () => {
   it("leads to each of them, and has in a group those of its own", () => {
     const window = open([...web(2, 2), machineOf("db1", "installed", { id: 9 })], groups(2));
     expect(window.findAllComponents(RouterLinkStub).map((link) => link.props("to"))).toEqual([
-      ...[1, 2].map((id) => ({ name: "group", params: { id } })),
-      ...[1, 2, 9].map((id) => ({ name: "machine", params: { id } })),
+      ...["group-1", "group-2"].map((name) => ({ name: "group", params: { name } })),
+      ...["web1", "web2", "db1"].map((name) => ({ name: "machine", params: { name } })),
     ]);
     expect(window.findAll(".nb-folder").map((folder) => folder.findAll(".nb-ico").length)).toEqual([0, 2]);
   });

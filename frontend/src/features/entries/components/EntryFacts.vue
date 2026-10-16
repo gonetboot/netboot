@@ -7,6 +7,7 @@ import CodeLines from "@/components/CodeLines.vue";
 import { METHODS } from "@/content/methods";
 import type { EntryInFull } from "@/features/entries/api";
 import WhoBootsIt from "@/features/entries/components/WhoBootsIt.vue";
+import { pageOf } from "@/utils/pages";
 import { toRead } from "@/utils/values";
 
 // An entry for whoever may look and not change it. Of the secrets among its variables they are only sent the names.
@@ -64,7 +65,7 @@ const told = computed(() => toRead(props.entry.variables, props.entry.hidden_var
         <dl class="nb-facts">
           <dt>Answer file</dt>
           <dd v-if="entry.template">
-            <RouterLink class="nb-link" :to="{ name: 'template', params: { id: entry.template.id } }">
+            <RouterLink class="nb-link" :to="pageOf('template', entry.template)">
               {{ entry.template.name }}
             </RouterLink>
           </dd>

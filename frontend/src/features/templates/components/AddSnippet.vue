@@ -12,6 +12,7 @@ import { addFile } from "@/features/templates/api";
 import FilePicture from "@/features/templates/components/FilePicture.vue";
 import { formatsOf } from "@/features/templates/words";
 import { useToastsStore } from "@/stores/toasts";
+import { pageOf } from "@/utils/pages";
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -24,7 +25,7 @@ const format = ref<SnippetFormat>("any");
 const { run, busy, error, fields } = useAction(async () => {
   const snippet = await addFile("snippet", { name: name.value, format: format.value });
   toasts.done(`${snippet.name} is added.`, "It is empty, for you to write.");
-  await router.push({ name: "snippet", params: { id: snippet.id } });
+  await router.push(pageOf("snippet", snippet));
 });
 </script>
 

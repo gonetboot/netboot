@@ -6,6 +6,7 @@ import BaseTile from "@/components/BaseTile.vue";
 import type { MachineInFull, Told } from "@/features/machines/api";
 import { WHO } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
+import { pageOf } from "@/utils/pages";
 import { diskNames, DISKS } from "@/utils/values";
 import { capital } from "@/utils/words";
 
@@ -28,14 +29,12 @@ const from = (one: Told): string => (one.from === "machine" ? "" : `from ${WHO[o
 <template>
   <BaseTile title="How it is set">
     <template v-if="session.can('operator')" #end>
-      <RouterLink :to="{ name: 'machine-edit', params: { id: machine.id } }">Edit</RouterLink>
+      <RouterLink :to="pageOf('machine-edit', machine)">Edit</RouterLink>
     </template>
     <dl class="nb-facts">
       <dt>Group</dt>
       <dd>
-        <RouterLink v-if="machine.group" :to="{ name: 'group', params: { id: machine.group.id } }">{{
-          machine.group.name
-        }}</RouterLink>
+        <RouterLink v-if="machine.group" :to="pageOf('group', machine.group)">{{ machine.group.name }}</RouterLink>
         <span v-else class="text-body-secondary">None</span>
       </dd>
       <dt>Hostname</dt>

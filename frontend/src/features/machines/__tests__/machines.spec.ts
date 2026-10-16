@@ -104,7 +104,7 @@ describe("the machines", () => {
       ["Debian 13", "Open group"],
       ["In no group"],
     ]);
-    expect(tiles(page)[0]!.get("header a").attributes("href")).toBe("/groups/1");
+    expect(tiles(page)[0]!.get("header a").attributes("href")).toBe("/groups/storage");
   });
 
   it("have a group say when it leaves it to them, and when its network boot is off", async () => {
@@ -236,7 +236,7 @@ describe("the machines as a list", () => {
     ]);
     await page.app.get(".nb-list-row a").trigger("click");
     await settled();
-    expect(page.at()).toBe("/machines/3");
+    expect(page.at()).toBe("/machines/ceph02");
   });
 
   it("are as each person left them", async () => {
@@ -303,8 +303,8 @@ describe("a machine that is pressed", () => {
         .findAll(".nb-acts a")
         .map((one) => [one.text(), one.attributes("href")]),
     ).toEqual([
-      ["Install again…", "/machines/3?again"],
-      ["Open ceph02", "/machines/3"],
+      ["Install again…", "/machines/ceph02?again"],
+      ["Open ceph02", "/machines/ceph02"],
     ]);
   });
 
@@ -405,7 +405,7 @@ describe("a machine that is pressed", () => {
       [`${ALL}/${one.id}`]: inFull(one, more),
       "GET /boot-entries/4": undefined,
     });
-    page.router.addRoute({ path: "/boot-entries/:id", name: "boot-entry", component: { render: () => null } });
+    page.router.addRoute({ path: "/boot-entries/:name", name: "boot-entry", component: { render: () => null } });
     await press(page, one.name);
     expect(did(page)).toEqual(steps);
     expect(set(page).at(-1)).toBe(next);
@@ -675,7 +675,7 @@ describe("picking several machines", () => {
 
   it("can begin with coming to the page, and with a group in sight", async () => {
     const seen = vi.spyOn(Element.prototype, "scrollIntoView");
-    const page = await open(`/machines?pick=${WEB.id}&show=installed`);
+    const page = await open("/machines?pick=web-servers&show=installed");
     expect([page.at(), bar(page)], "it is not begun again by whoever comes back").toEqual([
       "/machines?show=installed",
       "Pick some machines",

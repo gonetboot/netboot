@@ -47,13 +47,13 @@ describe("what was found", () => {
       ["Settings", 2],
     ]);
     expect(parts.flatMap(({ hits }) => hits.map(({ to, name, about, state }) => [to, name, about, state]))).toEqual([
-      [{ name: "machine", params: { id: 7 } }, "sensor01", "Debian 13, 10.20.0.21", "3 min left"],
-      [{ name: "group", params: { id: 1 } }, "Servers", "6 machines", undefined],
-      [{ name: "network", params: { id: 2 } }, "Servers", "10.20.0.0/24", undefined],
-      [{ name: "boot-entry", params: { id: 3 } }, "Windows Server 2025", "Windows PE", undefined],
-      [{ name: "template", params: { id: 4 } }, "servers-preseed", "Preseed, for Debian", undefined],
-      [{ name: "template", params: { id: 5 } }, "serial-console", "Plain text", undefined],
-      [{ name: "snippet", params: { id: 6 } }, "server-keys", "Any format", undefined],
+      [{ name: "machine", params: { name: "sensor01" } }, "sensor01", "Debian 13, 10.20.0.21", "3 min left"],
+      [{ name: "group", params: { name: "servers" } }, "Servers", "6 machines", undefined],
+      [{ name: "network", params: { name: "servers" } }, "Servers", "10.20.0.0/24", undefined],
+      [{ name: "boot-entry", params: { name: "windows-server-2025" } }, "Windows Server 2025", "Windows PE", undefined],
+      [{ name: "template", params: { name: "servers-preseed" } }, "servers-preseed", "Preseed, for Debian", undefined],
+      [{ name: "template", params: { name: "serial-console" } }, "serial-console", "Plain text", undefined],
+      [{ name: "snippet", params: { name: "server-keys" } }, "server-keys", "Any format", undefined],
       [{ name: "settings-sessions" }, "Sessions", "Settings", undefined],
       [{ name: "settings-users" }, "Users", "Settings", undefined],
     ]);

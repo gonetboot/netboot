@@ -11,7 +11,7 @@ const has = (address: string, kind: AddressKind, id: number | null = null, name 
   address,
   kind,
   machine_id: id,
-  machine: name ? { name } : null,
+  machine: id === null ? null : { id, name },
 });
 const SERVERS: Mapped = {
   name: "Servers",
@@ -148,7 +148,7 @@ describe("the map of a network", () => {
   it("leads to a machine by its square, and to nothing by another", async () => {
     const map = draw(SERVERS);
     for (const i of [0, 1, 5, 21, 100, 151, 152, 158, 255]) await spots(map)[i]!.trigger("click");
-    expect(map.emitted("machine")).toEqual([[1], [3]]);
+    expect(map.emitted("machine")).toEqual([[{ id: 1, name: "web01" }], [{ id: 3, name: "web03" }]]);
   });
 
   it("is only a picture where all around it is pressed", async () => {
@@ -211,7 +211,7 @@ describe("the map of a large network", () => {
     expect(await pointAt(map, 0), "only the first of all of them is reserved").toBe("|desk0|10.60.1.0|");
     expect(await pointAt(map, 255)).toBe("|Free|10.60.1.255|");
     await spots(map)[3]!.trigger("click");
-    expect(map.emitted("machine")).toEqual([[3]]);
+    expect(map.emitted("machine")).toEqual([[{ id: 3, name: "desk3" }]]);
     map.get("button").element.focus();
     await map.get("button").trigger("click");
     expect([map.find(".nb-map-open").exists(), Object.keys(looks(map)).length]).toEqual([false, 5]);

@@ -30,7 +30,6 @@ test("a machine installs, and its page says how far it is until it needs somebod
     data: { name: "depot01", boot_entry_id, interfaces: [{ mac }] },
   });
   expect(made.status(), await made.text()).toBe(201);
-  const { id } = (await made.json()) as { id: number };
 
   const machine = await people.elsewhere(MACHINE);
   const boots = async (): Promise<string> => (await machine.get(`/boot.ipxe?mac=${mac}`)).text();
@@ -39,7 +38,7 @@ test("a machine installs, and its page says how far it is until it needs somebod
   await page.clock.install();
   const later = (): Promise<void> => page.clock.fastForward(5_000);
 
-  await page.goto(`/machines/${id}`);
+  await page.goto("/machines/depot01");
   await expect(title).toHaveText(/^depot01\s*Next boot$/);
   await expect(main.getByRole("radio", { name: "Installs Debian for the depot" })).toBeChecked();
 
@@ -94,8 +93,7 @@ test("a machine with Secure Boot on says what it refused to start", async ({ pag
     data: { name: "depot03", boot_entry_id, interfaces: [{ mac }] },
   });
   expect(made.status(), await made.text()).toBe(201);
-  const { id } = (await made.json()) as { id: number };
-  await page.goto(`/machines/${id}`);
+  await page.goto("/machines/depot03");
   await expect(main).toContainText("Restart it from the network, and it starts Rescue 3.24.");
 
   const machine = await people.elsewhere(MACHINE);
@@ -109,7 +107,7 @@ test("a machine with Secure Boot on says what it refused to start", async ({ pag
     main.getByRole("heading", { name: /^It has Secure Boot on, and refused to start Rescue 3\.24$/ }),
   ).toBeVisible();
   await main.getByRole("link", { name: "Choose something else" }).click();
-  await expect(page).toHaveURL(`/machines/${id}/edit`);
+  await expect(page).toHaveURL("/machines/depot03/edit");
 });
 
 test("machines that asked to boot are added from the list, or forgotten", async ({ page, people }) => {

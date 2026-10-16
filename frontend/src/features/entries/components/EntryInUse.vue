@@ -4,6 +4,7 @@ import { computed } from "vue";
 
 import CannotDelete from "@/components/CannotDelete.vue";
 import type { EntryInFull } from "@/features/entries/api";
+import { pageOf } from "@/utils/pages";
 import { capital, count, listed } from "@/utils/words";
 
 // Why an entry stays, or something that has one: groups are set to it, and machines boot it. When it is one group, that is
@@ -36,7 +37,7 @@ const lead = computed(() => {
     @close="$emit('close')"
   >
     <template v-if="only" #foot>
-      <RouterLink class="btn btn-primary" :to="{ name: 'group', params: { id: only.id } }">Open the group</RouterLink>
+      <RouterLink class="btn btn-primary" :to="pageOf('group', only)">Open the group</RouterLink>
     </template>
   </CannotDelete>
 </template>

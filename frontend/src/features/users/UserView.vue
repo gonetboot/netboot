@@ -1,19 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { onMounted } from "vue";
 
 import BaseLoaded from "@/components/BaseLoaded.vue";
 import PageBack from "@/components/PageBack.vue";
+import { useItsName } from "@/composables/useItsName";
 import { useLoad } from "@/composables/useLoad";
-import { usePageTitle } from "@/composables/usePageTitle";
 import { getUser } from "@/features/users/api";
 import UserDetail from "@/features/users/components/UserDetail.vue";
 
-const props = defineProps<{ id: string }>();
+const props = defineProps<{ id: number }>();
 
 const user = useLoad(() => getUser(props.id));
 onMounted(user.load);
-usePageTitle(computed(() => user.data.value?.username ?? ""));
+useItsName(props.id, () => user.data.value?.username);
 </script>
 
 <template>

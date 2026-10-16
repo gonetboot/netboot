@@ -20,6 +20,7 @@ import WhoHasWhich from "@/features/networks/components/WhoHasWhich.vue";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
 import { blockOf, fromTo } from "@/utils/addresses";
+import { pageOf } from "@/utils/pages";
 import { count, sentence } from "@/utils/words";
 
 const props = defineProps<{ network: NetworkInFull }>();
@@ -93,7 +94,7 @@ function deleted(): void {
     </template>
   </PageHero>
   <BaseTile title="Its addresses" :note="addresses">
-    <AddressMap :of="network" size="lg" @machine="(id) => router.push({ name: 'machine', params: { id } })" />
+    <AddressMap :of="network" size="lg" @machine="(one) => router.push(pageOf('machine', one))" />
   </BaseTile>
   <div class="grid">
     <WhoHasWhich class="g-col-12 g-col-lg-7 align-self-start" :network="network" @changed="emit('changed')" />

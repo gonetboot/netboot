@@ -61,6 +61,13 @@ describe("where a page is on the screen", () => {
     expect(scrollBehavior(at("/b", "#part"), at("/a"), null)).toEqual({ el: "#part" });
     expect(scrollBehavior(at("/a"), at("/a"), null)).toBe(false);
   });
+
+  it("stays where it is when what the page is about is called something else", () => {
+    const called = (name: string, hash = ""): ReturnType<typeof at> => ({ ...at(`/${name}`, hash), meta: { id: 5 } });
+    expect(scrollBehavior(called("web09"), called("web01"), null)).toBe(false);
+    expect(scrollBehavior(called("web09", "#main"), called("web01", "#main"), null)).toBe(false);
+    expect(scrollBehavior(called("web01", "#main"), called("web01"), null)).toEqual({ el: "#main" });
+  });
 });
 
 describe("the focus", () => {

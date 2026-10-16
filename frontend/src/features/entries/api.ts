@@ -29,7 +29,7 @@ export interface EntryInFull extends BootEntry, Loads {
 
 export const getEntries = (): Promise<BootEntry[]> =>
   call<{ items: BootEntry[] }>("GET", "/boot-entries").then(({ items }) => items);
-export const getEntry = (id: number | string): Promise<EntryInFull> => call("GET", `/boot-entries/${id}`);
+export const getEntry = (id: number): Promise<EntryInFull> => call("GET", `/boot-entries/${id}`);
 
 // getEditions is what an entry of Windows can install. There are none to choose from where its image is not on this server.
 export const getEditions = (id: number): Promise<Edition[]> =>

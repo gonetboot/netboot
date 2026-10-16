@@ -60,7 +60,7 @@ describe("the templates", () => {
     expect(page.app.findAll(".nb-doc-page .nb-code-command").map((piece) => piece.text())).toContain("rootpw");
     await page.app.get(".nb-doc a").trigger("click");
     await settled();
-    expect(page.at()).toBe("/templates/1");
+    expect(page.at()).toBe("/templates/debian-preseed");
   });
 
   it("have the picture of what they install, or of whoever reads them", async () => {
@@ -154,7 +154,7 @@ describe("the snippets", () => {
     ]);
     await page.app.get("main .nb-row").trigger("click");
     await settled();
-    expect(page.at()).toBe("/snippets/6");
+    expect(page.at()).toBe("/snippets/ssh-authorized-keys");
   });
 
   it("say what one is while there are none", async () => {
@@ -193,7 +193,7 @@ describe("a new template", () => {
       choices: { filesystem: "xfs", separate_boot: "false" },
     });
     expect(said()).toEqual([["rhel-kickstart is written.", "No machine is sent it until a boot entry uses it."]]);
-    expect(page.at()).toBe("/templates/3");
+    expect(page.at()).toBe("/templates/rhel-kickstart");
   });
 
   it("has nothing to choose where nothing is known of its format", async () => {
@@ -254,7 +254,7 @@ describe("a new snippet", () => {
       format: "kickstart",
     });
     expect(said()).toEqual([["ssh-authorized-keys is added.", "It is empty, for you to write."]]);
-    expect(page.at()).toBe("/snippets/6");
+    expect(page.at()).toBe("/snippets/ssh-authorized-keys");
   });
 
   it("says what is wrong at its field, or over them", async () => {
@@ -303,7 +303,7 @@ describe("the starter files", () => {
     expect(foot(page)).toBe("Their 2 snippets are here too.");
     await page.app.get("dialog .nb-row a").trigger("click");
     await settled();
-    expect(page.at()).toBe("/templates/5");
+    expect(page.at()).toBe("/templates/arch-install");
   });
 
   it("are only put in place of what somebody wrote once they have said so twice", async () => {

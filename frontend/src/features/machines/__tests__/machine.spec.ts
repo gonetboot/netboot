@@ -39,6 +39,7 @@ import {
   WEBS,
 } from "@/features/machines/__tests__/fleet";
 import type { Asked, GroupItIsIn, Listed, MachineInFull, Told } from "@/features/machines/api";
+import { pageOf } from "@/utils/pages";
 import { clock } from "@/utils/time";
 
 const TIMERS = ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] as const;
@@ -54,7 +55,7 @@ interface Shown {
   query?: string;
 }
 async function open(one: MachineInFull, { more, events, query = "" }: Shown = {}): Promise<Opened> {
-  return openApp(`/machines/${one.id}${query}`, {
+  return openApp(`/machines/${pageOf("machine", one).params.name}${query}`, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /machines": FLEET,
     "GET /strangers": { items: [] },
@@ -143,7 +144,7 @@ describe("the page of a machine", () => {
     const leads = tile(page, "What it boots")
       .findAll("a")
       .map((row) => row.attributes("href"));
-    expect(leads).toEqual(["/boot-entries/1", "/templates/1"]);
+    expect(leads).toEqual(["/boot-entries/debian-13", "/templates/debian-answers"]);
 
     expect(facts(page)).toEqual({
       Group: "Web servers",
@@ -153,12 +154,12 @@ describe("the page of a machine", () => {
       "Kernel options": "console=ttyS0,115200 from its group",
       Comment: "Rack 1, unit 12",
     });
-    expect(tile(page, "How it is set").get("dd a").attributes("href")).toBe("/groups/3");
-    expect(tile(page, "How it is set").get("header a").attributes("href")).toBe(`/machines/${WEB01.id}/edit`);
+    expect(tile(page, "How it is set").get("dd a").attributes("href")).toBe("/groups/web-servers");
+    expect(tile(page, "How it is set").get("header a").attributes("href")).toBe("/machines/web01/edit");
 
     expect(note(page, "Its network")).toBe("Servers, 10.20.0.0/24");
     expect(rows(page, "Its network")).toEqual(["10.20.0.5 eno1, 52:54:00:4a:10:05 Primary"]);
-    expect(tile(page, "Its network").get("header a").attributes("href")).toBe("/networks/1");
+    expect(tile(page, "Its network").get("header a").attributes("href")).toBe("/networks/servers");
     expect(tile(page, "Its network").get("[role=img]").attributes("aria-label")).toBe(
       "The addresses of Servers: web01, 6 other machines",
     );
@@ -398,7 +399,7 @@ describe("where a machine is", () => {
     await page.app.findAll("main .nb-spot-opens").at(3)!.trigger("click");
     await settled();
     expect(SERVERS.addresses[3]!.machine!.name).toBe("web02");
-    expect(page.at()).toBe(`/machines/${WEB02.id}`);
+    expect(page.at()).toBe("/machines/web02");
   });
 });
 
@@ -422,8 +423,8 @@ describe("a machine that stopped", () => {
     ]);
     const links = page.app.findAll(`${NEED} a`).map((one) => [one.text(), one.attributes("href")]);
     expect(links).toEqual([
-      ["Install again…", "/machines/3?again"],
-      ["Name a disk", "/machines/3/edit"],
+      ["Install again…", "/machines/ceph02?again"],
+      ["Name a disk", "/machines/ceph02/edit"],
     ]);
     expect(note(page, "What it did")).toBe("Today, 3 minutes");
     expect(steps(page, "What it did").at(-1)).toBe(`Failed: Stopped installing${second(14, 6, 41)}`);
@@ -579,8 +580,8 @@ describe("a machine that can’t boot", () => {
     ]);
     const links = page.app.findAll("main .nb-need a").map((one) => [one.text(), one.attributes("href")]);
     expect(links).toEqual([
-      ["Open the boot entry", "/boot-entries/4"],
-      ["Choose something else", `/machines/${CANNOT.id}/edit`],
+      ["Open the boot entry", "/boot-entries/rescue-shell"],
+      ["Choose something else", "/machines/bench02/edit"],
     ]);
     expect(titles(page)).not.toContain("Next time it boots");
     expect(note(page, "What it boots")).toBe("Its own choice");
@@ -601,12 +602,12 @@ describe("a machine whose installer can’t read its answer file", () => {
     [
       "group",
       "Its group has that one for all in it. Choose another one there, or one for this machine alone.",
-      ["Open its group at /groups/3", "Choose one for it at EDIT"],
+      ["Open its group at /groups/web-servers", "Choose one for it at EDIT"],
     ],
     [
       "boot_entry",
       "Its boot entry comes with it. Choose another one there, or one for this machine alone.",
-      ["Open the boot entry at /boot-entries/2", "Choose one for it at EDIT"],
+      ["Open the boot entry at /boot-entries/rocky-linux-9", "Choose one for it at EDIT"],
     ],
     ["machine", "Choose another one, and it installs at its next boot.", ["Choose another answer file at EDIT"]],
   ])("says so, and leads to where that was chosen (%s)", async (from, what, leads) => {
@@ -618,7 +619,7 @@ describe("a machine whose installer can’t read its answer file", () => {
       `${UNREAD} ${what}`,
     ]);
     expect(page.app.findAll("main .nb-need a").map((link) => `${link.text()} at ${link.attributes("href")}`)).toEqual(
-      leads.map((lead) => lead.replace("EDIT", `/machines/${one.id}/edit`)),
+      leads.map((lead) => lead.replace("EDIT", `/machines/${one.name}/edit`)),
     );
     expect(tile(page, "What it boots").find(".nb-sheet.nb-of-debian").exists(), "it is no file for Rocky").toBe(true);
   });
@@ -735,11 +736,11 @@ describe("the next boot of a machine", () => {
       "Installs Debian 13Over everything on its disk, once. Then its own disk again.",
     ]);
     await choose(page, "Installs Debian 13");
-    expect(page.at()).toBe("/machines/5?again");
+    expect(page.at()).toBe("/machines/web01?again");
     expect(dialog(page).get("h2").text()).toBe("Install web01 again?");
     expect(chosen(page)).toBe("Installs Debian 13");
     await page.press("Cancel");
-    expect([page.at(), chosen(page)]).toEqual(["/machines/5", "Starts from its own disk"]);
+    expect([page.at(), chosen(page)]).toEqual(["/machines/web01", "Starts from its own disk"]);
     expect(page.server.asked).not.toHaveBeenCalledWith("POST /machines/install", expect.anything());
 
     await choose(page, "Installs Debian 13");
@@ -747,7 +748,7 @@ describe("the next boot of a machine", () => {
     await page.press("Install again");
     expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", asShown(WEB01));
     expect(said()).toEqual([["web01 installs at its next boot.", "Restart it from the network, and it begins."]]);
-    expect([page.at(), dialog(page).exists(), chosen(page)]).toEqual(["/machines/5", false, "Installs Debian 13"]);
+    expect([page.at(), dialog(page).exists(), chosen(page)]).toEqual(["/machines/web01", false, "Installs Debian 13"]);
     expect(choices(page)[0]).toBe("Starts from its own diskNothing is installed.");
   });
 
@@ -784,6 +785,7 @@ describe("the next boot of a machine", () => {
     const page = await open(inFull(WEB02), {
       more: { "POST /machines/own-disk": () => new Promise<void>((resolve) => (answer = resolve)) },
     });
+    page.server.answers["GET /health"] = { status: "ok", version: "v1.0.0" }; // it is there, and only slow
     await choose(page, "Starts from its own disk");
     await pass(5_000);
     expect(chosen(page)).toBe("Starts from its own disk");
@@ -837,7 +839,7 @@ describe("asking a machine to install, from elsewhere", () => {
     const page = await open(inFull(KIOSK), { query });
     expect(texts(dialog(page), "h2, p")).toEqual(["Nothing would happen", "No boot entry is set."]);
     await page.press("Close");
-    expect(page.at()).toBe(`/machines/${KIOSK.id}`);
+    expect(page.at()).toBe("/machines/kiosk-lobby");
     page.app.unmount();
     const off = await open(inFull(WEB01, { group: group({ paused: true }) }), { query });
     expect(texts(dialog(off), "p")).toEqual(["Network boot is off for Web servers."]);
@@ -851,7 +853,7 @@ describe("asking a machine to install, from elsewhere", () => {
     expect(dialog(page).exists()).toBe(true);
     become(page, inFull({ ...WEB01, ...by }));
     await pass(5_000);
-    expect([page.at(), dialog(page).exists()]).toEqual(["/machines/5", false]);
+    expect([page.at(), dialog(page).exists()]).toEqual(["/machines/web01", false]);
     become(page, inFull(WEB01));
     await pass(5_000);
     expect(dialog(page).exists()).toBe(false);
@@ -962,6 +964,6 @@ describe("deleting a machine", () => {
     await page.press("Delete");
     expect(dialog(page).text()).toContain("The database is busy.");
     await page.press("Cancel");
-    expect([page.at(), dialog(page).exists()]).toEqual(["/machines/1", false]);
+    expect([page.at(), dialog(page).exists()]).toEqual(["/machines/bench01", false]);
   });
 });

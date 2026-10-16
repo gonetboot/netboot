@@ -11,6 +11,7 @@ import type { GroupOfThem, Listed } from "@/features/machines/api";
 import PickMark from "@/features/machines/components/PickMark.vue";
 import type { Picks } from "@/features/machines/composables/usePicks";
 import { timeLeft } from "@/utils/machines";
+import { pageOf } from "@/utils/pages";
 import { onDay } from "@/utils/time";
 
 // The same machines in columns. A tablet has room for four of them, and a phone for a name and how that machine is doing.
@@ -71,9 +72,7 @@ const picksAll = computed(() => !props.machines.every(({ id }) => props.picks.ha
             >
               {{ machine.name }}
             </button>
-            <RouterLink v-else class="stretched-link" :to="{ name: 'machine', params: { id: machine.id } }">{{
-              machine.name
-            }}</RouterLink>
+            <RouterLink v-else class="stretched-link" :to="pageOf('machine', machine)">{{ machine.name }}</RouterLink>
             <small>{{ machine.mac }}</small>
           </span>
         </span>

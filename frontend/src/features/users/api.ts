@@ -22,7 +22,7 @@ export interface User {
 }
 
 export const getUsers = (): Promise<User[]> => callForAll("/users");
-export const getUser = (id: string): Promise<User> => call("GET", `/users/${id}`);
+export const getUser = (id: number): Promise<User> => call("GET", `/users/${id}`);
 
 // Somebody is given a password that they change when they first sign in, or has one in the directory, which says the rest.
 export type NewUser = { username: string; password: string; role: Role } | { username: string; source: "directory" };

@@ -11,6 +11,7 @@ import BaseTile from "@/components/BaseTile.vue";
 import type { MachineInFull } from "@/features/machines/api";
 import { cardIn } from "@/features/machines/words";
 import type { NetworkInFull } from "@/features/networks/api";
+import { pageOf } from "@/utils/pages";
 
 // Where a machine is: its interfaces, the one that it boots over first, and that one's place on its network.
 const props = defineProps<{ machine: MachineInFull; network: NetworkInFull | null }>();
@@ -28,7 +29,7 @@ const note = computed(() => {
 <template>
   <BaseTile title="Its network" :note="note">
     <template v-if="on" #end>
-      <RouterLink :to="{ name: 'network', params: { id: on.id } }">Open {{ on.name }}</RouterLink>
+      <RouterLink :to="pageOf('network', on)">Open {{ on.name }}</RouterLink>
     </template>
     <ul class="nb-rows nb-rows-tight">
       <BaseRow v-for="card in cards" :key="card.name" :name="card.address || card.name">
@@ -39,11 +40,6 @@ const note = computed(() => {
         <template v-if="card.primary && (card.address || cards.length > 1)" #end><BaseChip>Primary</BaseChip></template>
       </BaseRow>
     </ul>
-    <AddressMap
-      v-if="network"
-      :of="network"
-      :me="machine"
-      @machine="(id) => router.push({ name: 'machine', params: { id } })"
-    />
+    <AddressMap v-if="network" :of="network" :me="machine" @machine="(one) => router.push(pageOf('machine', one))" />
   </BaseTile>
 </template>

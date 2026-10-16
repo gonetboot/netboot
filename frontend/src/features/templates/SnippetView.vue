@@ -1,19 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { onMounted } from "vue";
 
 import BaseLoaded from "@/components/BaseLoaded.vue";
 import PageBack from "@/components/PageBack.vue";
+import { useItsName } from "@/composables/useItsName";
 import { useLoad } from "@/composables/useLoad";
-import { usePageTitle } from "@/composables/usePageTitle";
 import { getSnippet } from "@/features/templates/api";
 import SnippetDetail from "@/features/templates/components/SnippetDetail.vue";
 
-const props = defineProps<{ id: string }>();
+const props = defineProps<{ id: number }>();
 
 const snippet = useLoad(() => getSnippet(props.id));
 onMounted(snippet.load);
-usePageTitle(computed(() => snippet.data.value?.name ?? ""));
+useItsName(props.id, () => snippet.data.value?.name);
 </script>
 
 <template>

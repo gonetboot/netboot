@@ -6,6 +6,7 @@ import BasePicture from "@/components/BasePicture.vue";
 import BaseRow from "@/components/BaseRow.vue";
 import MachinePicture from "@/components/MachinePicture.vue";
 import type { Holder } from "@/features/networks/api";
+import { pageOf } from "@/utils/pages";
 import { ends, when } from "@/utils/time";
 
 // An address that is in use, and who has it. What was set aside can be freed by whoever may.
@@ -35,7 +36,7 @@ const until = computed(() => {
 <template>
   <BaseRow
     :name="holder.address"
-    :to="holder.machine ? { name: 'machine', params: { id: holder.machine.id } } : undefined"
+    :to="holder.machine ? pageOf('machine', holder.machine) : undefined"
     :under="until !== ''"
   >
     <template #picture>

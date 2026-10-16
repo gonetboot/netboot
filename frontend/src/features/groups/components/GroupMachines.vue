@@ -9,6 +9,7 @@ import BaseTile from "@/components/BaseTile.vue";
 import MachineApp from "@/components/MachineApp.vue";
 import type { GroupInFull } from "@/features/groups/api";
 import { useSessionStore } from "@/stores/session";
+import { pathOf } from "@/utils/slug";
 
 // The machines of a group, as each is doing. Of very many it shows the first at first, so that the page stays quick, and the
 // rest once somebody wants them.
@@ -44,7 +45,7 @@ async function showAll(): Promise<void> {
 <template>
   <BaseTile title="Its machines">
     <template v-if="may && machines.length" #end>
-      <RouterLink :to="{ name: 'machines', query: { pick: group.id } }">Move some out</RouterLink>
+      <RouterLink :to="{ name: 'machines', query: { pick: pathOf(group.name) } }">Move some out</RouterLink>
     </template>
     <p v-if="!machines.length" class="text-body-secondary">
       Nobody yet.
@@ -59,7 +60,7 @@ async function showAll(): Promise<void> {
       <BaseApp v-if="hidden" button name="and more" @click="showAll">
         <span class="nb-ico nb-ico-more">+{{ hidden.toLocaleString("en-US") }}</span>
       </BaseApp>
-      <BaseApp v-if="may" name="Add one" :to="{ name: 'machines', query: { add: null, group: group.id } }">
+      <BaseApp v-if="may" name="Add one" :to="{ name: 'machines', query: { add: null, group: pathOf(group.name) } }">
         <BasePicture icon="plus-lg" none />
       </BaseApp>
     </div>

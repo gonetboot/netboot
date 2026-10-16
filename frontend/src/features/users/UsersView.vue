@@ -16,6 +16,7 @@ import { SOURCES } from "@/content/sources";
 import { getUsers, lockedUntil, waysIn, type User } from "@/features/users/api";
 import AddUser from "@/features/users/components/AddUser.vue";
 import { useSessionStore } from "@/stores/session";
+import { pageOf } from "@/utils/pages";
 import { ago } from "@/utils/time";
 import { capital, listed } from "@/utils/words";
 
@@ -45,7 +46,7 @@ const adding = ref(false);
           v-for="user in data"
           :key="user.id"
           :name="user.username"
-          :to="{ name: 'settings-user', params: { id: user.id } }"
+          :to="pageOf('settings-user', { id: user.id, name: user.username })"
         >
           <template #picture><PersonPicture :role="user.role" :off="user.disabled" /></template>
           <template #chip>

@@ -19,6 +19,7 @@ import TroubleTile from "@/features/overview/components/TroubleTile.vue";
 import { layout, ROOM, type Wish } from "@/features/overview/layout";
 import { useSessionStore } from "@/stores/session";
 import { useStatusStore } from "@/stores/status";
+import { pageOf } from "@/utils/pages";
 
 // Everything there is to see at a glance, in the order that it matters: what does not run, what goes on, who needs
 // somebody, and then the machines and the rest of it. Until the first machine has booted from here there is little of
@@ -67,7 +68,7 @@ const tiles = computed((): Tile[] => {
           title: group.name,
           note: group.paused ? "Network boot is off" : group.boot_entry?.name,
           some: group,
-          rest: { name: "group", params: { id: group.id } },
+          rest: pageOf("group", group),
         },
         ...roomFor(group),
       })),

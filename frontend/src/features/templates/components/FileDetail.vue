@@ -25,6 +25,7 @@ import { DETAILS, type Writing } from "@/features/templates/composables/useWriti
 import { paintedAs, usedBy } from "@/features/templates/words";
 import { useSessionStore } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
+import { pageOf } from "@/utils/pages";
 import { ago } from "@/utils/time";
 import { capital, count, listed } from "@/utils/words";
 
@@ -179,7 +180,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", pressed));
     :written="draft"
     :changed="changed"
     @close="asked = null"
-    @added="(id) => leave({ name: kind, params: { id } })"
+    @added="(copy) => leave(pageOf(kind, copy))"
   />
   <FileInUse v-else-if="asked === 'delete' && needed" :file="file" @close="asked = null" />
   <DeleteFile

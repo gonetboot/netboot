@@ -8,6 +8,7 @@ import MachineApp from "@/components/MachineApp.vue";
 import PickMark from "@/features/machines/components/PickMark.vue";
 import type { Picks } from "@/features/machines/composables/usePicks";
 import type { Together } from "@/features/machines/fleet";
+import { pageOf } from "@/utils/pages";
 
 // The machines of a group as icons, or those that are in none. One that is pressed opens under its row, in the slot, or is
 // picked while somebody picks. Where there are very many machines it shows the first at first (cut), and the rest once
@@ -57,11 +58,7 @@ const picksAll = computed(() => !props.of.machines.every(({ id }) => props.picks
       >
         {{ picksAll ? "Pick all" : "Pick none" }}
       </button>
-      <RouterLink
-        v-else-if="of.group"
-        :to="{ name: 'group', params: { id: of.id } }"
-        :aria-label="`Open group ${title}`"
-      >
+      <RouterLink v-else-if="of.group" :to="pageOf('group', of.group)" :aria-label="`Open group ${title}`">
         Open group
       </RouterLink>
       <span v-else>In no group</span>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { signedInWith } from "./alice";
-import { expect, test } from "./test";
+import { expect, make, test } from "./test";
 
 test("somebody is added, changed, stopped, let in again, given another password and deleted", async ({
   page,
@@ -36,7 +36,7 @@ test("somebody is added, changed, stopped, let in again, given another password 
   await expect(window.getByRole("heading", { level: 2 })).toHaveText("Leave without saving?");
   await page.keyboard.press("Escape");
   await expect(window).toBeHidden();
-  await expect(page).toHaveURL(/\/settings\/users\/\d+$/);
+  await expect(page).toHaveURL(`/settings/users/${username}`);
   await page.getByRole("button", { name: "Save" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Saved.")).toBeVisible();
@@ -115,9 +115,7 @@ test("somebody who may do less by now has a page to read, once nothing on theirs
   const username = "tomas";
   const hers = await people.elsewhere({ storageState: signedInWith(browserName) });
   await people.become(username);
-  const made = await page.request.post("/api/v1/groups", { data: { name: "Night shift" } });
-  expect(made.status(), await made.text()).toBe(201);
-  const { id } = (await made.json()) as { id: number };
+  await make(page.request, "groups", { name: "Night shift" });
 
   await page.clock.install();
   const later = async (): Promise<void> => {
@@ -125,7 +123,7 @@ test("somebody who may do less by now has a page to read, once nothing on theirs
     await page.clock.fastForward(10_000);
     await (await status).finished();
   };
-  await page.goto(`/groups/${id}`);
+  await page.goto("/groups/night-shift");
   const description = page.getByLabel("Description");
   await description.fill("Whatever runs at night");
   const { items } = (await (await hers.get("/api/v1/users")).json()) as { items: { id: number; username: string }[] };
@@ -145,11 +143,9 @@ test("somebody who may do less by now has a page to read, once nothing on theirs
 test("a page is somebody else’s once they have signed in in another tab", async ({ page, people, context }) => {
   const password = await people.become("wanda");
   await people.become("yusuf");
-  const made = await page.request.post("/api/v1/groups", { data: { name: "Day shift" } });
-  expect(made.status(), await made.text()).toBe(201);
-  const { id } = (await made.json()) as { id: number };
+  await make(page.request, "groups", { name: "Day shift" });
   await page.clock.install();
-  await page.goto(`/groups/${id}`);
+  await page.goto("/groups/day-shift");
   await page.getByLabel("Description").fill("What only Yusuf knows yet");
 
   const other = await context.newPage();

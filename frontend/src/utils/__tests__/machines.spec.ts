@@ -13,10 +13,10 @@ const NOW = at(14, 32);
 const MEMTEST = { icon: "memory", system: "Memtest86+ 7", installs: false, usual_minutes: null, last_install: "" };
 
 const story = (state: State, more: Partial<Machine> = {}): Story =>
-  storyOf(machineOf("web01", state, { id: 7, ...more }), NOW);
+  storyOf(machineOf("web01", state, { id: 7, ...more }), NOW, { name: "Web servers" });
 const began = (then: Date): Partial<Machine> => ({ at: then.toISOString() });
 
-const AGAIN = { words: "Install again…", to: { name: "machine", params: { id: 7 }, query: { again: null } } };
+const AGAIN = { words: "Install again…", to: { name: "machine", params: { name: "web01" }, query: { again: null } } };
 
 describe("how a machine is doing", () => {
   it("is said of one that is installed, and was a while ago", () => {
@@ -95,7 +95,7 @@ describe("how a machine is doing", () => {
       line: "Can’t boot",
       said: "It would not start Rescue shell as it is set up: the entry has no kernel yet.",
       trouble: { what: "can’t boot", more: "Rescue shell has no kernel yet." },
-      deed: { words: "Open the boot entry", to: { name: "boot-entry", params: { id: 4 } } },
+      deed: { words: "Open the boot entry", to: { name: "boot-entry", params: { name: "rescue-shell" } } },
     });
     const windows = story("cannot_boot", { system: "Windows 11", lacks: ["boot.sdi", "boot.wim"] });
     expect(windows.trouble?.more).toBe("Windows 11 still needs boot.sdi and boot.wim.");
@@ -114,12 +114,15 @@ describe("how a machine is doing", () => {
       line: "Can’t boot",
       said: `Its installer can’t read its answer file: ${reason} Until it has another one, it goes to its own disk.`,
       trouble: { what: "can’t read its answer file", more: reason },
-      deed: { words: "Choose another answer file", to: { name: "machine-edit", params: { id: 7 } } },
+      deed: { words: "Choose another answer file", to: { name: "machine-edit", params: { name: "web01" } } },
     });
-    expect(having("group").deed).toEqual({ words: "Open its group", to: { name: "group", params: { id: 3 } } });
+    expect(having("group").deed).toEqual({
+      words: "Open its group",
+      to: { name: "group", params: { name: "web-servers" } },
+    });
     expect(having("boot_entry").deed).toEqual({
       words: "Open the boot entry",
-      to: { name: "boot-entry", params: { id: 4 } },
+      to: { name: "boot-entry", params: { name: "debian-13" } },
     });
   });
 
@@ -147,7 +150,7 @@ describe("how a machine is doing", () => {
     expect(story("nothing", { at: null })).toEqual({
       line: "Nothing to boot yet",
       said: "Neither it nor a group of its own says what it boots. Until then it goes to its own disk.",
-      deed: { words: "Choose what it boots", to: { name: "machine-edit", params: { id: 7 } } },
+      deed: { words: "Choose what it boots", to: { name: "machine-edit", params: { name: "web01" } } },
     });
   });
 });

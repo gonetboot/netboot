@@ -47,7 +47,7 @@ export interface Events {
 
 // useEvents is what happened to all machines, or to those in a group: the newest of it, which is read again and again, and
 // as much of what was before as somebody has asked for.
-export function useEvents(group?: string): Events {
+export function useEvents(group?: number): Events {
   const all = group ? OF_MACHINES : [...OF_MACHINES, STRANGERS];
   const word = useAsked("show");
   const shows = computed(() => all.find((one) => one.word === word.value) ?? EVERYTHING);

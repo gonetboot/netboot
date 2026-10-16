@@ -4,15 +4,15 @@ import { computed, onMounted } from "vue";
 
 import BaseLoaded from "@/components/BaseLoaded.vue";
 import PageBack from "@/components/PageBack.vue";
+import { useItsName } from "@/composables/useItsName";
 import { useKeepUp } from "@/composables/useKeepUp";
 import { useLoad } from "@/composables/useLoad";
-import { usePageTitle } from "@/composables/usePageTitle";
 import { getAnswerFiles, getEntries } from "@/features/entries/api";
 import { getFleet, getMachine } from "@/features/machines/api";
 import MachineEdit from "@/features/machines/components/MachineEdit.vue";
 import { getNetworks } from "@/features/networks/api";
 
-const props = defineProps<{ id: string }>();
+const props = defineProps<{ id: number }>();
 
 // Everything comes at once, so that no field is moved by what comes after it. What other machines have already is among it.
 const entries = useLoad(getEntries);
@@ -31,11 +31,15 @@ onMounted(page.load);
 useKeepUp(page.load, 10);
 
 const name = computed(() => page.data.value?.machine.name);
-usePageTitle(computed(() => (name.value ? `Edit ${name.value}` : "")));
+useItsName(
+  props.id,
+  () => name.value,
+  (name) => `Edit ${name}`,
+);
 </script>
 
 <template>
-  <PageBack :to="{ name: 'machine', params: { id } }">{{ name ?? "Machine" }}</PageBack>
+  <PageBack :to="{ name: 'machine' }">{{ name ?? "Machine" }}</PageBack>
   <BaseLoaded v-slot="{ data }" :of="page" what="the machine">
     <MachineEdit :of="data" :entries="entries" :files="files" @changed="page.load" />
   </BaseLoaded>

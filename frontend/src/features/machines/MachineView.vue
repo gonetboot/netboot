@@ -1,17 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { onMounted } from "vue";
 
 import BaseLoaded from "@/components/BaseLoaded.vue";
 import PageBack from "@/components/PageBack.vue";
+import { useItsName } from "@/composables/useItsName";
 import { useKeepUp } from "@/composables/useKeepUp";
 import { useLoad } from "@/composables/useLoad";
-import { usePageTitle } from "@/composables/usePageTitle";
 import { getHappened, getMachine } from "@/features/machines/api";
 import MachineDetail from "@/features/machines/components/MachineDetail.vue";
 import { getNetwork, type NetworkInFull } from "@/features/networks/api";
 
-const props = defineProps<{ id: string }>();
+const props = defineProps<{ id: number }>();
 
 // Everything comes at once, so that nothing on the page is moved by what comes after it.
 const page = useLoad(async () => {
@@ -26,13 +26,13 @@ const MAP_MS = 30_000;
 let map: { id: number; at: number; network: NetworkInFull | null } | undefined;
 async function mapOf(id: number): Promise<NetworkInFull | null> {
   if (map?.id !== id || Date.now() - map.at >= MAP_MS)
-    map = { id, at: Date.now(), network: await getNetwork(String(id)).catch(() => null) };
+    map = { id, at: Date.now(), network: await getNetwork(id).catch(() => null) };
   return map.network;
 }
 
 onMounted(page.load);
 useKeepUp(page.load, 5);
-usePageTitle(computed(() => page.data.value?.machine.name ?? ""));
+useItsName(props.id, () => page.data.value?.machine.name);
 </script>
 
 <template>

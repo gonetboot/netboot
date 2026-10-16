@@ -6,6 +6,7 @@ import { useRouter } from "vue-router";
 import AskWindow, { type Change } from "@/components/AskWindow.vue";
 import { useSessionStore } from "@/stores/session";
 import { useUnsavedStore } from "@/stores/unsaved";
+import { samePage } from "@/utils/pages";
 
 // Asks whoever leaves a page while something on it is not saved (unsaved) whether they mean to. What that is goes into the
 // slot, and the picture of the page into another.
@@ -20,7 +21,7 @@ const ask = (): Promise<boolean> => new Promise((resolve) => (answer.value = res
 // another it is the same route.
 let leaves = false; // they have said so, and the router is on its way
 const stopAsking = router.beforeEach(async (to, from) => {
-  if (!props.unsaved || to.path === from.path || !session.me) return true;
+  if (!props.unsaved || samePage(to, from) || !session.me) return true;
   return (leaves = await ask());
 });
 const stopWaiting = router.afterEach(() => void (leaves = false));

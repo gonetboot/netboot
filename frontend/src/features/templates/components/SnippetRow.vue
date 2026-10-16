@@ -8,6 +8,7 @@ import { formatName } from "@/content/formats";
 import type { Snippet } from "@/features/templates/api";
 import FilePicture from "@/features/templates/components/FilePicture.vue";
 import { whoIncludes } from "@/features/templates/words";
+import { pageOf } from "@/utils/pages";
 
 const props = defineProps<{ snippet: Snippet }>();
 
@@ -19,7 +20,7 @@ const where = computed(() => {
 </script>
 
 <template>
-  <BaseRow :name="snippet.name" :to="{ name: 'snippet', params: { id: snippet.id } }" under>
+  <BaseRow :name="snippet.name" :to="pageOf('snippet', snippet)" under>
     <template #picture><FilePicture kind="snippet" size="sm" /></template>
     {{ snippet.comment }}
     <template #end>
