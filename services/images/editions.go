@@ -21,7 +21,6 @@ import (
 	"io/fs"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 )
 
 // Edition is one of the systems that an image of Windows can install.
@@ -98,12 +97,9 @@ func readWIM(file io.ReaderAt) ([]wimImage, error) {
 		mostText   = 4 << 20 // bytes. With ten editions it is a few thousand
 		mostImages = 1000
 	)
-	header := make([]byte, 208)
-	if _, err := file.ReadAt(header, 0); err != nil {
-		return nil, fmt.Errorf("it is too short: %w", err)
-	}
-	if string(header[:8]) != "MSWIM\x00\x00\x00" {
-		return nil, errors.New("it is not a file of Windows images")
+	header, err := headerOf(file)
+	if err != nil {
+		return nil, err
 	}
 	size := le.Uint64(header[72:]) & (1<<56 - 1) // the eighth byte is about something else
 	at := le.Uint64(header[80:])
@@ -118,11 +114,7 @@ func readWIM(file io.ReaderAt) ([]wimImage, error) {
 		return nil, errCutShort
 	}
 
-	units := make([]uint16, len(raw)/2)
-	for n := range units {
-		units[n] = le.Uint16(raw[2*n:])
-	}
-	described := strings.TrimPrefix(string(utf16.Decode(units)), "\uFEFF")
+	described := strings.TrimPrefix(windowsText(raw), "\uFEFF")
 	var wim struct {
 		Images []wimImage `xml:"IMAGE"`
 	}
