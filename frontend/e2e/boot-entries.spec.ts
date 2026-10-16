@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "./test";
+import { expect, numberOf, test } from "./test";
 
 test("something to boot is added, finished later, copied and deleted", async ({ page }) => {
   const window = page.getByRole("dialog");
@@ -130,7 +130,7 @@ test("Windows is added on a phone, and a viewer is told all but its password", a
   await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("definition").filter({ hasText: "sources/boot.wim" })).toBeVisible();
   await expect(page.getByRole("definition").filter({ hasText: "Not shown" })).toBeVisible();
-  const at = `/api/v1${new URL(page.url()).pathname}`;
+  const at = `/api/v1/boot-entries/${await numberOf(page.request, "boot-entries", "Windows Server 2025")}`;
   const sent = (await (await page.request.get(at)).json()) as Record<string, unknown>;
   expect([sent.variables, sent.hidden_variables], "nor is it sent").toEqual([{}, ["windows_admin_password"]]);
   expect((await page.request.delete(at)).status()).toBe(403);

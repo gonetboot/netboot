@@ -93,7 +93,7 @@ func (a asking) run(t *testing.T, name string, number int) {
 	add := func(h hardware) uint64 {
 		var added machine
 		s.ask(t, "POST", "/machines", map[string]any{
-			"name": "else-" + strings.ReplaceAll(name, ".", "-"), "boot_entry_id": *came.BootEntryID, "cmdline": "console=" + h.console,
+			"name": "else-" + strings.ReplaceAll(name, ".", "-"), "boot_entry_id": came.BootEntry.ID, "cmdline": "console=" + h.console,
 			"interfaces": []any{map[string]any{"name": "eth0", "mac": h.mac, "primary": true}},
 		}, &added)
 		return added.ID

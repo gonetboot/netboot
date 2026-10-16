@@ -8,6 +8,7 @@ import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
 import type { Machine } from "@/api/types";
 import type { EntryInFull, EntryRequest } from "@/features/entries/api";
 import { useToastsStore } from "@/stores/toasts";
+import { pathOf } from "@/utils/slug";
 
 afterEach(() => vi.useRealTimers());
 
@@ -121,7 +122,7 @@ describe("the boot entries", () => {
     ]);
     await page.app.get("main .nb-row").trigger("click");
     await settled();
-    expect(page.at()).toBe("/boot-entries/2");
+    expect(page.at()).toBe("/boot-entries/debian-13");
     expect(document.title).toBe("Debian 13 · Netboot");
   });
 
@@ -236,7 +237,7 @@ describe("another boot entry", () => {
 
 describe("one boot entry", () => {
   it("is changed, and only that is sent", async () => {
-    const page = await open("/boot-entries/2");
+    const page = await open("/boot-entries/debian-13");
     expect(plain(page.app.get(".nb-hero").text())).toMatch(
       /^Debian 13 ?Ready Kernel and initrd, for x86_64\. 6 machines boot it\./,
     );
@@ -281,7 +282,9 @@ describe("one boot entry", () => {
     ["an image", MEMTEST, { "Where the image is": "/m.iso" }, { image: "/m.iso" }],
     ["a script", FIRMWARE, { Script: "#!ipxe\nexit" }, { script: "#!ipxe\nexit" }],
   ])("has a field for all there is to say about one with %s", async (_, one, written, sent) => {
-    const page = await open(`/boot-entries/${one.id}`, { [`PATCH /boot-entries/${one.id}`]: { ...one, ...sent } });
+    const page = await open(`/boot-entries/${pathOf(one.name)}`, {
+      [`PATCH /boot-entries/${one.id}`]: { ...one, ...sent },
+    });
     for (const [label, words] of Object.entries(written)) await page.fill(label, words);
     await choose(page, "Architecture", "aarch64");
     await page.press("Save");
@@ -289,7 +292,7 @@ describe("one boot entry", () => {
   });
 
   it("asks for something else when it boots in another way", async () => {
-    const page = await open("/boot-entries/2");
+    const page = await open("/boot-entries/debian-13");
     await choose(page, "How it boots", "ISO image");
     expect(labels(page, "main").slice(0, 2)).toEqual(["How it boots", "Where the image is"]);
     expect(wrong(page)).toEqual(["It needs one: a path on this server, or a whole address."]);
@@ -303,7 +306,9 @@ describe("one boot entry", () => {
   });
 
   it("says what it still needs, and what happens until then", async () => {
-    const page = await open("/boot-entries/6", { "PATCH /boot-entries/6": refuse(500, "The database is busy.") });
+    const page = await open("/boot-entries/rescue-shell", {
+      "PATCH /boot-entries/6": refuse(500, "The database is busy."),
+    });
     expect(plain(page.app.get(".nb-hero").text())).toContain("Rescue shellIncomplete");
     expect(plain(page.app.get("main .alert").text())).toBe(
       "It has no kernel yet. A machine that boots into it is sent to its own disk until it has one.",
@@ -318,7 +323,7 @@ describe("one boot entry", () => {
 
   it("has what goes wrong said at its field, before what is missing", async () => {
     const said = "This takes small letters, digits, dots, hyphens and underscores, such as rescue.";
-    const page = await open("/boot-entries/6", {
+    const page = await open("/boot-entries/rescue-shell", {
       "PATCH /boot-entries/6": refuse(422, `slug: ${said}`, { fields: { slug: said } }),
     });
     await page.fill("Stored as", "Rescue");
@@ -328,7 +333,7 @@ describe("one boot entry", () => {
   });
 
   it("is for Windows, whose variables have fields of their own", async () => {
-    const page = await open("/boot-entries/7", {
+    const page = await open("/boot-entries/windows-server-2025", {
       "PATCH /boot-entries/7": (body: unknown) => ({ ...WINDOWS, ...(body as object) }),
     });
     expect(plain(page.app.get("main .alert").text())).toContain("until it has all four.");
@@ -372,7 +377,7 @@ describe("one boot entry", () => {
     const files = { bcd: "/w/bcd", bootmgr: "/w/bootmgr", "boot.sdi": "/w/boot.sdi", "boot.wim": "/w/boot.wim" };
     const COMPLETE = { ...WINDOWS, files, lacks: [] };
     const editions = async (items: unknown, windows_image = ""): Promise<Opened> =>
-      open("/boot-entries/7", {
+      open("/boot-entries/windows-server-2025", {
         [`${ALL}/7`]: { ...COMPLETE, variables: windows_image ? { windows_image } : {} },
         "GET /boot-entries/7/editions": items,
       });
@@ -422,7 +427,7 @@ describe("one boot entry", () => {
   });
 
   it("keeps the file that somebody else has replaced, when another one is saved", async () => {
-    const page = await open("/boot-entries/7");
+    const page = await open("/boot-entries/windows-server-2025");
     await page.app.findAll("main .nb-pairs-long textarea")[0]!.setValue("/media/win/bootmgr.exe");
     const files = { ...WINDOWS.files, bcd: "/media/win/bcd-2", "boot.sdi": "/media/win/boot.sdi" };
     page.server.answers[`${ALL}/7`] = { ...WINDOWS, files };
@@ -433,14 +438,14 @@ describe("one boot entry", () => {
   });
 
   it("has nothing to tell an answer file while there is none", async () => {
-    const page = await open("/boot-entries/5");
+    const page = await open("/boot-entries/memtest86-7");
     expect(labels(page, "main").slice(-1)).toEqual(["Answer file"]);
     await choose(page, "Answer file", "debian-preseed");
     expect(labels(page, "main").slice(-3)).toEqual(["Answer file", "Disk to install onto", "Variables"]);
   });
 
   it("can be a script, which is filled in with variables but asks for no disk", async () => {
-    const page = await open("/boot-entries/8");
+    const page = await open("/boot-entries/firmware-updates");
     expect(plain(page.app.get(".nb-hero p").text())).toBe("A script of its own, for x86_64. Nobody boots it yet.");
     expect(page.app.text()).toContain("What is in {{ }} is filled in for each machine.");
     await page.press("Add one");
@@ -454,7 +459,7 @@ describe("one boot entry", () => {
   });
 
   it("shows what is saved, whatever the way it boots makes of it", async () => {
-    const page = await open("/boot-entries/5", {
+    const page = await open("/boot-entries/memtest86-7", {
       [`${ALL}/5`]: { ...MEMTEST, variables: { disk_type: "nvme", timezone: "UTC" } },
     });
     expect(labels(page, "main").slice(-3)).toEqual(["Answer file", "Disk to install onto", "Variables"]);
@@ -464,20 +469,20 @@ describe("one boot entry", () => {
   });
 
   it("leads to its answer file, or to another that somebody has just chosen", async () => {
-    const page = await open("/boot-entries/2");
+    const page = await open("/boot-entries/debian-13");
     const link = (): [string, string?] => {
       const found = page.app.get("main .form-text a");
       return [found.text(), found.attributes("href")];
     };
-    expect(link()).toEqual(["Open debian-preseed", "/templates/1"]);
+    expect(link()).toEqual(["Open debian-preseed", "/templates/debian-preseed"]);
     await choose(page, "Answer file", "windows-unattend");
-    expect(link()).toEqual(["Open windows-unattend", "/templates/2"]);
+    expect(link()).toEqual(["Open windows-unattend", "/templates/windows-unattend"]);
     await choose(page, "Answer file", "None: it stops and asks");
     expect(page.app.find("main .form-text a").exists()).toBe(false);
   });
 
   it("says so when its installer can’t read the answer file that it has", async () => {
-    const page = await open("/boot-entries/2", { [`${ALL}/2`]: { ...DEBIAN, template: TEMPLATES[1] } });
+    const page = await open("/boot-entries/debian-13", { [`${ALL}/2`]: { ...DEBIAN, template: TEMPLATES[1] } });
     expect(wrong(page)).toEqual([
       "windows-unattend is an unattend.xml, and Debian 13 reads a preseed file. " +
         "Nothing is installed until that is another one.",
@@ -489,14 +494,14 @@ describe("one boot entry", () => {
   });
 
   it("keeps its answer file while the others can’t be read", async () => {
-    const page = await open("/boot-entries/2", { "GET /templates": refuse(500, "The database is busy.") });
+    const page = await open("/boot-entries/debian-13", { "GET /templates": refuse(500, "The database is busy.") });
     const select = page.field("Answer file") as unknown as HTMLSelectElement;
     expect(select.selectedOptions[0]!.text).toBe("debian-preseed");
     expect(wrong(page)).toEqual(["The database is busy."]);
   });
 
   it("is not there, or not any more", async () => {
-    const page = await open("/boot-entries/99", { [`${ALL}/99`]: refuse(404, "This boot entry is not here.") });
+    const page = await open("/boot-entries/debian-12");
     expect(page.app.get("h1").text()).toBe("There is nothing here");
     expect(page.app.get("a.nb-back").attributes("href")).toBe("/boot-entries");
   });
@@ -504,7 +509,10 @@ describe("one boot entry", () => {
 
 describe("who boots an entry", () => {
   const boots = async (of: Partial<EntryInFull>, role: "operator" | "viewer" = "operator"): Promise<string> => {
-    const page = await open("/boot-entries/2", { "GET /auth": signedIn({ role }), [`${ALL}/2`]: { ...DEBIAN, ...of } });
+    const page = await open("/boot-entries/debian-13", {
+      "GET /auth": signedIn({ role }),
+      [`${ALL}/2`]: { ...DEBIAN, ...of },
+    });
     const tile = page.app.findAll("main .card").find((one) => one.text().startsWith("Who boots it"))!;
     return plain(tile.text().replace(/Who boots it|web\d+/g, ""));
   };
@@ -541,7 +549,7 @@ describe("who boots an entry", () => {
   });
 
   it("is not all shown at first when there are many", async () => {
-    const page = await open("/boot-entries/2", { [`${ALL}/2`]: { ...DEBIAN, machines: some(1000, 1) } });
+    const page = await open("/boot-entries/debian-13", { [`${ALL}/2`]: { ...DEBIAN, machines: some(1000, 1) } });
     const shown = (): number => page.app.findAll("main .nb-app").length;
     expect(shown()).toBe(28);
     await page.press("Show all 1,000");
@@ -570,7 +578,7 @@ describe("what a boot entry sends", () => {
   };
 
   it("is read before it is saved, as each of its machines would be sent it", async () => {
-    const page = await open("/boot-entries/2", { [at]: SENT });
+    const page = await open("/boot-entries/debian-13", { [at]: SENT });
     await page.fill("Kernel command line", "quiet");
     await page.press("See what it sends");
     expect(page.app.get("dialog h2").text()).toBe("What a machine is sent");
@@ -587,7 +595,7 @@ describe("what a boot entry sends", () => {
 
   it("is not there while something is wrong with a field, which is said there", async () => {
     const wrongs = { fields: { kernel: "This is neither a path nor an address." } };
-    const page = await open("/boot-entries/2", { [at]: refuse(422, "kernel: This is neither …", wrongs) });
+    const page = await open("/boot-entries/debian-13", { [at]: refuse(422, "kernel: This is neither …", wrongs) });
     await page.fill("Kernel", "vmlinuz");
     await page.press("See what it sends");
     expect([page.app.find("dialog").exists(), wrong(page)]).toEqual([false, [wrongs.fields.kernel]]);
@@ -598,24 +606,26 @@ describe("what a boot entry sends", () => {
   });
 
   it("is why not, when that is about no field", async () => {
-    const page = await open("/boot-entries/2", { [at]: refuse(500, "Something went wrong on the server.") });
+    const page = await open("/boot-entries/debian-13", { [at]: refuse(500, "Something went wrong on the server.") });
     await page.press("See what it sends");
     expect(page.app.get("dialog [role=alert]").text()).toBe("Something went wrong on the server.");
   });
 
   it.each([
-    [2, "operator", true],
-    [6, "operator", false], // which lacks its kernel
-    [2, "viewer", false],
-  ])("is there to read (%i, for an %s): %s", async (id, role, there) => {
-    const page = await open(`/boot-entries/${id}`, { "GET /auth": signedIn({ role: role as "operator" | "viewer" }) });
+    ["debian-13", "operator", true],
+    ["rescue-shell", "operator", false], // which lacks its kernel
+    ["debian-13", "viewer", false],
+  ])("is there to read (%s, for an %s): %s", async (name, role, there) => {
+    const page = await open(`/boot-entries/${name}`, {
+      "GET /auth": signedIn({ role: role as "operator" | "viewer" }),
+    });
     expect(page.app.findAll("main button").some((one) => one.text() === "See what it sends")).toBe(there);
   });
 });
 
 describe("what else can be done with a boot entry", () => {
   it("is a copy of it, with everything that it has", async () => {
-    const page = await open("/boot-entries/2", { "POST /boot-entries": entry(9, "Debian 13 copy") });
+    const page = await open("/boot-entries/debian-13", { "POST /boot-entries": entry(9, "Debian 13 copy") });
     page.server.answers[`${ALL}/9`] = entry(9, "Debian 13 copy", { kernel: "/k" });
     await more(page, "Make a copy…");
     expect(page.app.get("dialog h2").text()).toBe("Make a copy of Debian 13");
@@ -635,11 +645,11 @@ describe("what else can be done with a boot entry", () => {
         variables: DEBIAN.variables,
       }),
     );
-    expect([page.at(), page.app.get("h1").text()]).toEqual(["/boot-entries/9", "Debian 13 copyReady"]);
+    expect([page.at(), page.app.get("h1").text()]).toEqual(["/boot-entries/debian-13-copy", "Debian 13 copyReady"]);
   });
 
   it("says over the form of a copy what is wrong with something that has no field in it", async () => {
-    const page = await open("/boot-entries/2", {
+    const page = await open("/boot-entries/debian-13", {
       "POST /boot-entries": refuse(422, "template_id: This template is not here.", {
         fields: { template_id: "This template is not here.", name: "This is too long." },
       }),
@@ -654,7 +664,7 @@ describe("what else can be done with a boot entry", () => {
   });
 
   it("is another icon, which is saved with the rest", async () => {
-    const page = await open("/boot-entries/8");
+    const page = await open("/boot-entries/firmware-updates");
     await more(page, "Choose another icon…");
     await page.app.get("dialog input[value=shell]").setValue();
     await page.press("Done");
@@ -669,16 +679,18 @@ describe("what else can be done with a boot entry", () => {
   });
 
   it.each([
-    [6, "The entry goesThis can’t be undone."],
-    [8, "The entry and its script goThis can’t be undone."],
-  ])("says what goes with it (%i)", async (id, words) => {
-    const page = await open(`/boot-entries/${id}`);
+    ["rescue-shell", "The entry goesThis can’t be undone."],
+    ["firmware-updates", "The entry and its script goThis can’t be undone."],
+  ])("says what goes with it (%s)", async (name, words) => {
+    const page = await open(`/boot-entries/${name}`);
     await more(page, "Delete…");
     expect(page.app.get("dialog li").text()).toBe(words);
   });
 
   it("is to delete it, after which nobody asks about what was changed", async () => {
-    const page = await open("/boot-entries/8", { "DELETE /boot-entries/8": refuse(409, "It is still set for web01.") });
+    const page = await open("/boot-entries/firmware-updates", {
+      "DELETE /boot-entries/8": refuse(409, "It is still set for web01."),
+    });
     await page.fill("Description", "Not any more");
     await more(page, "Delete…");
     expect(page.app.get("dialog h2").text()).toBe("Delete Firmware updates?");
@@ -694,7 +706,7 @@ describe("what else can be done with a boot entry", () => {
   });
 
   it("is not to delete it while somebody boots it, who are shown", async () => {
-    const page = await open("/boot-entries/2");
+    const page = await open("/boot-entries/debian-13");
     await more(page, "Delete…");
     expect(page.app.get("dialog h2").text()).toBe("Debian 13 can’t be deleted yet");
     expect(page.app.get("dialog header p").text()).toBe(
@@ -706,7 +718,7 @@ describe("what else can be done with a boot entry", () => {
     ]);
     await page.app.get("dialog footer a").trigger("click");
     await settled();
-    expect(page.at()).toBe("/groups/1");
+    expect(page.at()).toBe("/groups/web-servers");
   });
 
   it.each<[string, Partial<EntryInFull>, number]>([
@@ -719,7 +731,7 @@ describe("what else can be done with a boot entry", () => {
       8,
     ],
   ])("says who boots it: %s", async (words, of, pictures) => {
-    const page = await open("/boot-entries/2", { [`${ALL}/2`]: { ...DEBIAN, ...of } });
+    const page = await open("/boot-entries/debian-13", { [`${ALL}/2`]: { ...DEBIAN, ...of } });
     await more(page, "Delete…");
     expect(page.app.get("dialog header p").text()).toBe(words);
     expect(page.app.findAll("dialog .nb-app")).toHaveLength(pictures);
@@ -729,8 +741,8 @@ describe("what else can be done with a boot entry", () => {
 });
 
 describe("a boot entry to a viewer", () => {
-  const look = async (id: number, more: Record<string, Answer> = {}): Promise<Opened> => {
-    const page = await open(`/boot-entries/${id}`, { "GET /auth": signedIn({ role: "viewer" }), ...more });
+  const look = async (name: string, more: Record<string, Answer> = {}): Promise<Opened> => {
+    const page = await open(`/boot-entries/${name}`, { "GET /auth": signedIn({ role: "viewer" }), ...more });
     expect(page.app.find("main :is(form, input, .dropdown):not([role=search] *)").exists()).toBe(false);
     return page;
   };
@@ -741,7 +753,7 @@ describe("a boot entry to a viewer", () => {
 
   it("has all that it is told, and which secrets there are besides", async () => {
     const seen = { variables: { timezone: "UTC" }, hidden_variables: ["ubuntu_pro_token", "windows_admin_password"] };
-    const page = await look(7, { [`${ALL}/7`]: { ...WINDOWS, ...seen } });
+    const page = await look("windows-server-2025", { [`${ALL}/7`]: { ...WINDOWS, ...seen } });
     expect(facts(page)).toEqual({
       bcd: "/media/win/bcd",
       bootmgr: "/media/win/bootmgr",
@@ -760,8 +772,8 @@ describe("a boot entry to a viewer", () => {
   });
 
   it("has what it is for, and what answers for it", async () => {
-    const page = await look(2, { [`${ALL}/2`]: { ...DEBIAN, description: "For everything" } });
-    expect(page.app.get("main dd a").attributes("href")).toBe("/templates/1");
+    const page = await look("debian-13", { [`${ALL}/2`]: { ...DEBIAN, description: "For everything" } });
+    expect(page.app.get("main dd a").attributes("href")).toBe("/templates/debian-preseed");
     expect(facts(page)).toMatchObject({
       Kernel: "/media/debian-13/vmlinuz",
       Initrd: "/media/debian-13/initrd.gz",
@@ -774,7 +786,7 @@ describe("a boot entry to a viewer", () => {
   });
 
   it("has its script, or nothing yet", async () => {
-    expect((await look(8)).app.get("main .nb-code").text()).toContain("shell");
-    expect((await look(6)).app.get("main .card").text()).toContain("Nothing yet.");
+    expect((await look("firmware-updates")).app.get("main .nb-code").text()).toContain("shell");
+    expect((await look("rescue-shell")).app.get("main .card").text()).toContain("Nothing yet.");
   });
 });

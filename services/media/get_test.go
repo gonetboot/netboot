@@ -256,10 +256,10 @@ func TestABootEntryThatWantsOtherFilesIsNamed(t *testing.T) {
 func TestABootEntryGetsANameThatIsFree(t *testing.T) {
 	h := start(t)
 	seed.Entry(t, h.db, "debian 13", func(e *models.BootEntry) { e.Kernel = "http://10.20.0.9/media/debian-13-x86_64/vmlinuz" })
-	seed.Entry(t, h.db, "Debian 13 (2)", func(e *models.BootEntry) { e.Kernel = "/media/another/vmlinuz" })
+	seed.Entry(t, h.db, "Debian-13-2", func(e *models.BootEntry) { e.Kernel = "/media/another/vmlinuz" })
 	got := h.got(debian)
 	h.is(got, models.MediaReady, "")
-	check.Equal(t, "what machines can boot", h.entries(), []string{"debian 13", "Debian 13 (2)", "Debian 13 (3)"})
+	check.Equal(t, "what machines can boot", h.entries(), []string{"debian 13", "Debian-13-2", "Debian 13 (3)"})
 	check.Equal(t, "the one that boots it", h.entry(got.EntryID).Name, "Debian 13 (3)")
 }
 

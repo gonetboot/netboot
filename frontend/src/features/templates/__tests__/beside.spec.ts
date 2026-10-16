@@ -58,7 +58,7 @@ const edit = (line: number, ...lines: string[]): Edit => ({ line, remove: 0, lin
 
 describe("the directives", () => {
   it("say which of them the file has, and where", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     expect(parts(page)).toEqual(["Install mode and source1 of 2", "Accounts1 of 2", "Snippets1"]);
     expect(items(page)).toEqual([
       "Install without a graphical installerNobody is watching it. Line 1",
@@ -74,7 +74,7 @@ describe("the directives", () => {
   });
 
   it("lead to their lines, and take the keyboard along of whoever has come by it", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await button(page, "Accounts1 of 2");
     await button(page, "Line 4");
     expect([at(page), editorOf(page).hasFocus]).toEqual(["Line 4, column 1", false]);
@@ -84,7 +84,7 @@ describe("the directives", () => {
   });
 
   it("are found by what they are called, and by what they are about", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     await find(page, "LOCAL account");
     expect(parts(page)).toEqual(["Accounts1 of 2"]);
     expect(items(page)).toEqual(["An unprivileged accountOne local account.Add"]);
@@ -101,7 +101,7 @@ describe("the directives", () => {
   });
 
   it("go into the file at once, where there is nothing to say about them", async () => {
-    const page = await open("/templates/3", { [PLACE]: edit(2, "reboot") });
+    const page = await open("/templates/rhel-kickstart", { [PLACE]: edit(2, "reboot") });
     await button(page, "Add Reboot when it finishes");
     expect(page.server.asked).toHaveBeenCalledWith(PLACE, { body: ROCKY.body, directive: "reboot" });
     expect(textOf(page)).toBe(ROCKY.body.replace("text\n", "text\nreboot\n"));
@@ -113,7 +113,7 @@ describe("the directives", () => {
   });
 
   it("ask first where there is something to say, and show where they go", async () => {
-    const page = await open("/templates/3", { [PLACE]: edit(5, "user --name=admin") });
+    const page = await open("/templates/rhel-kickstart", { [PLACE]: edit(5, "user --name=admin") });
     await button(page, "Accounts1 of 2");
     await button(page, "Add An unprivileged account");
     expect([page.field("Username").value, at(page)]).toEqual(["admin", "Line 5, column 1"]);
@@ -132,7 +132,7 @@ describe("the directives", () => {
   });
 
   it("say what is wrong with what was said about them", async () => {
-    const page = await open("/templates/3", { [PLACE]: edit(5, "user") });
+    const page = await open("/templates/rhel-kickstart", { [PLACE]: edit(5, "user") });
     await button(page, "Accounts1 of 2");
     await button(page, "Add An unprivileged account");
     const wrong = "A username has no spaces.";
@@ -147,7 +147,7 @@ describe("the directives", () => {
   });
 
   it("can be asked for before anybody knows where they go, and again where there can be several", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       [PLACE]: refuse(500, "Something went wrong."),
       "GET /templates/3": { ...ROCKY, body: "user --name=admin\nrootpw --lock\n" },
     });
@@ -161,7 +161,7 @@ describe("the directives", () => {
   });
 
   it("are asked about again when somebody has written on meanwhile", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     const answers: ((edit: Edit) => void)[] = [];
     page.server.answers[PLACE] = () => new Promise((resolve) => answers.push(resolve));
     await button(page, "Add Reboot when it finishes");
@@ -177,13 +177,13 @@ describe("the directives", () => {
   });
 
   it("say so when they can’t go in", async () => {
-    const page = await open("/templates/3", { [PLACE]: refuse(422, "This text can’t be read.") });
+    const page = await open("/templates/rhel-kickstart", { [PLACE]: refuse(422, "This text can’t be read.") });
     await button(page, "Add Reboot when it finishes");
     expect(said()).toEqual([["It is not in the file.", "This text can’t be read."]]);
   });
 
   it("are only read by a viewer", async () => {
-    const page = await open("/templates/3", VIEWER);
+    const page = await open("/templates/rhel-kickstart", VIEWER);
     expect(items(page)[1]).toBe("Reboot when it finishesWithout it the installer waits.");
     await button(page, "Reboot when it finishesWithout it the installer waits.");
     expect(page.app.find(".nb-item-form").exists()).toBe(false);
@@ -193,7 +193,9 @@ describe("the directives", () => {
   });
 
   it("say when nobody knows them", async () => {
-    const page = await open("/templates/3", { "GET /formats/kickstart": refuse(500, "Something went wrong.") });
+    const page = await open("/templates/rhel-kickstart", {
+      "GET /formats/kickstart": refuse(500, "Something went wrong."),
+    });
     expect(page.app.get(".nb-help [role=alert]").text()).toBe("Something went wrong.");
   });
 });
@@ -202,7 +204,7 @@ describe("the snippets of a file", () => {
   const some = (...more: object[]): object => ({ items: [KEYS, ...more] });
 
   it("are those that are for its format, or for any", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       "GET /snippets": some(
         snippetOf(7, "clean-up", { format: "kickstart" }),
         snippetOf(8, "windows-install", { format: "unattend" }),
@@ -220,7 +222,7 @@ describe("the snippets of a file", () => {
   });
 
   it("are not offered where one can’t go in just anywhere", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       "GET /templates/3": { ...ROCKY, format: "cloud-init" },
       "GET /formats/cloud-init": { ...KICKSTART, id: "cloud-init" },
       "POST /formats/cloud-init/read": reading(),
@@ -229,7 +231,7 @@ describe("the snippets of a file", () => {
   });
 
   it("are all there is where nothing is known of a format", async () => {
-    const page = await open("/templates/3", { "GET /templates/3": { ...ROCKY, format: "other" } });
+    const page = await open("/templates/rhel-kickstart", { "GET /templates/3": { ...ROCKY, format: "other" } });
     expect(beside(page)).toContain("Netboot does not know what a file like this can say");
     expect(parts(page)).toEqual(["Snippets1"]);
     expect(items(page), "and they are open").toHaveLength(1);
@@ -241,7 +243,10 @@ describe("the checks", () => {
   const NO_DISK = problem("There is no disk", { more: "Nothing says where it goes.", line: 2, also: 4, stops: true });
 
   it("say what an installer would trip over, and where", async () => {
-    const page = await open("/templates/3", { [READ]: reading(NO_DISK, NO_REBOOT), [PLACE]: edit(2, "reboot") });
+    const page = await open("/templates/rhel-kickstart", {
+      [READ]: reading(NO_DISK, NO_REBOOT),
+      [PLACE]: edit(2, "reboot"),
+    });
     expect(marked(page, "wrong")).toEqual(["lang en_US.UTF-8", "rootpw --lock"]);
     await page.press("2 problems");
     expect(document.activeElement?.classList.contains("nb-beside"), "on a phone they are out of sight").toBe(true);
@@ -261,7 +266,7 @@ describe("the checks", () => {
   });
 
   it("wait until whoever writes pauses, and are then about all that they wrote", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     expect(times(page, READ)).toBe(1);
     await write(page, 1, "# a\n");
     vi.advanceTimersByTime(400);
@@ -279,7 +284,7 @@ describe("the checks", () => {
   });
 
   it("are never those of an earlier text", async () => {
-    const page = await open("/templates/3");
+    const page = await open("/templates/rhel-kickstart");
     const answers: ((reading: unknown) => void)[] = [];
     page.server.answers[READ] = () => new Promise((resolve) => answers.push(resolve));
     await write(page, 1, "# a\n");
@@ -294,13 +299,13 @@ describe("the checks", () => {
   });
 
   it("have only looked at the Jinja where nothing is known of a format", async () => {
-    const page = await open("/templates/3", { "GET /templates/3": { ...ROCKY, format: "other" } });
+    const page = await open("/templates/rhel-kickstart", { "GET /templates/3": { ...ROCKY, format: "other" } });
     await page.press("No problems");
     expect(beside(page)).toContain("It has only looked at the Jinja in it.");
   });
 
   it("say when nobody could look, and look again once somebody can", async () => {
-    const page = await open("/templates/3", { [READ]: () => new Promise(() => undefined) });
+    const page = await open("/templates/rhel-kickstart", { [READ]: () => new Promise(() => undefined) });
     await page.app.findAll(".nb-help .nb-segments button")[1]!.trigger("click");
     expect(beside(page)).toContain("Looking through the file");
     page.server.answers[READ] = refuse(500, "Something went wrong.");
@@ -320,7 +325,7 @@ describe("the checks", () => {
   });
 
   it("offer a viewer nothing to put right", async () => {
-    const page = await open("/templates/3", { ...VIEWER, [READ]: reading(NO_REBOOT) });
+    const page = await open("/templates/rhel-kickstart", { ...VIEWER, [READ]: reading(NO_REBOOT) });
     await page.press("1 problem");
     expect(items(page)).toEqual(["It never rebootsThe installer waits for a key."]);
   });
@@ -328,7 +333,7 @@ describe("the checks", () => {
 
 describe("the preview", () => {
   const show = async (answer: Filled): Promise<Opened> => {
-    const page = await open("/templates/3", { [PREVIEW]: answer });
+    const page = await open("/templates/rhel-kickstart", { [PREVIEW]: answer });
     expect(times(page, PREVIEW), "nobody has asked for it").toBe(0);
     await page.press("Preview");
     return page;
@@ -412,7 +417,7 @@ describe("the preview", () => {
   });
 
   it("says so when it can’t be had", async () => {
-    const page = await open("/templates/3", { [PREVIEW]: () => new Promise(() => undefined) });
+    const page = await open("/templates/rhel-kickstart", { [PREVIEW]: () => new Promise(() => undefined) });
     await page.press("Preview");
     expect(beside(page)).toContain("Filling it in");
     page.server.answers[PREVIEW] = refuse(404, "This machine is not here.");
@@ -422,7 +427,7 @@ describe("the preview", () => {
   });
 
   it("is for an example machine while no machine gets it", async () => {
-    const page = await open("/templates/3", {
+    const page = await open("/templates/rhel-kickstart", {
       "GET /templates/3": { ...ROCKY, written_for: [] },
       [PREVIEW]: filled({ text: "text\n" }),
     });

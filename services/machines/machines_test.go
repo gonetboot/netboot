@@ -312,7 +312,10 @@ func TestNoTwoMachinesHaveTheSame(t *testing.T) {
 	}{
 		{"WEB SERVER 01", change{}, texts{"name": "Web Server 01 is already a machine, in Web servers."}},
 		{"Web02", change{}, texts{"name": "web02 is already a machine."}},
-		{"web-server-01", change{}, texts{
+		{"web-server-01", change{Hostname: new("web01")}, texts{
+			"name": "Web Server 01 is already a machine, in Web servers, and their pages would have the same address.",
+		}},
+		{"web_server_01", change{}, texts{
 			"name": "Web Server 01 calls itself web-server-01 already. This one needs another name, or a hostname of its own.",
 		}},
 		{"web03", change{Hostname: new("WEB-server-01")}, texts{"hostname": "Web Server 01 has this one."}},
@@ -427,6 +430,8 @@ func TestSeveralAreAddedAllOrNone(t *testing.T) {
 		named("web03", card{MAC: "52:54:00:4a:10:02"}),
 		named("WEB01", card{MAC: "52:54:00:4a:10", Address: "10.20.0.21"}),
 		named("web04", card{MAC: "52:54:00:4a:10:04"}),
+		{Name: new("Web 05"), Cards: one(card{MAC: "52:54:00:4a:10:05"})},
+		{Name: new("web-05"), Hostname: new("web05"), Cards: one(card{MAC: "52:54:00:4a:10:06"})},
 	})
 	check.Equal(t, "what is wrong, each at its place", apierr.FieldsOf(err), texts{
 		"machines.1.name":                 "web02 is in this list twice.",
@@ -434,6 +439,7 @@ func TestSeveralAreAddedAllOrNone(t *testing.T) {
 		"machines.3.name":                 "web01 is already a machine, in Web servers.",
 		"machines.3.interfaces.0.mac":     "A MAC has six parts, and this has five.",
 		"machines.3.interfaces.0.address": "web01 has this one. The next free one is 10.20.0.22.",
+		"machines.6.name":                 "Web 05 is in this list too, and their pages would have the same address.",
 	})
 	check.Equal(t, "nobody was added", len(h.are()), 1)
 

@@ -43,7 +43,7 @@ test("a machine is found by its name, its MAC or its address, and everything els
   await page.keyboard.press("ArrowUp");
   await expect(marked).toContainText("10.77.0.0/24");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/networks\/\d+$/);
+  await expect(page).toHaveURL("/networks/finding-lab");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finding lab");
   await expect(field).toHaveValue("");
 
@@ -54,7 +54,7 @@ test("a machine is found by its name, its MAC or its address, and everything els
   await expect(rows).toHaveText([/finder4.*10\.77\.0\.24/, /Finding lab/]);
   await field.fill("finder6");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/machines\/\d+$/);
+  await expect(page).toHaveURL("/machines/finder6");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^finder6\s*Nothing yet$/);
 
   // An answer file and a snippet are found from where another one is written.
@@ -73,6 +73,6 @@ test("a machine is found by its name, its MAC or its address, and everything els
   await expect(page.getByText("A machine is found by its name, its MAC or its address.")).toBeHidden();
   await field.fill("finders");
   await rows.first().click();
-  await expect(page).toHaveURL(/\/groups\/\d+$/);
+  await expect(page).toHaveURL("/groups/finders");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finders");
 });

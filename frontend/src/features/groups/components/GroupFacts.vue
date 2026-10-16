@@ -9,6 +9,7 @@ import SheetPicture from "@/components/SheetPicture.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
 import { pictureOf } from "@/content/formats";
 import type { GroupInFull } from "@/features/groups/api";
+import { pageOf } from "@/utils/pages";
 import { toRead } from "@/utils/values";
 
 // What the machines of a group boot, and what it adds, for whoever may look and not change it. Of the secrets among its
@@ -21,21 +22,13 @@ const told = computed(() => toRead(props.group.variables, props.group.hidden_var
 <template>
   <BaseTile title="What they boot" note="A machine that names its own still has its own">
     <ul class="nb-rows">
-      <BaseRow
-        v-if="group.boot_entry"
-        :name="group.boot_entry.name"
-        :to="{ name: 'boot-entry', params: { id: group.boot_entry.id } }"
-      >
+      <BaseRow v-if="group.boot_entry" :name="group.boot_entry.name" :to="pageOf('boot-entry', group.boot_entry)">
         <template #picture><SystemPicture :system="group.boot_entry.icon" size="sm" /></template>
       </BaseRow>
       <BaseRow v-else name="Each decides for itself">
         <template #picture><BasePicture icon="slash-lg" none size="sm" /></template>
       </BaseRow>
-      <BaseRow
-        v-if="group.template"
-        :name="group.template.name"
-        :to="{ name: 'template', params: { id: group.template.id } }"
-      >
+      <BaseRow v-if="group.template" :name="group.template.name" :to="pageOf('template', group.template)">
         <template #picture><SheetPicture :system="pictureOf(group.template.format, '')" size="sm" /></template>
         Their answer file
       </BaseRow>

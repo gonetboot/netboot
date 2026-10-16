@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { computed } from "vue";
-import type { RouteLocationRaw } from "vue-router";
 
 import BasePicture from "@/components/BasePicture.vue";
 import BaseRow from "@/components/BaseRow.vue";
@@ -9,18 +8,19 @@ import SheetPicture from "@/components/SheetPicture.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
 import { forWhom, pictureOf, type Format } from "@/content/formats";
 import type { Includer } from "@/features/templates/api";
+import { pageOf, type PageOfOne } from "@/utils/pages";
 
 // One of what includes a snippet: another file, or something whose script or command line does.
 const props = defineProps<{ by: Includer }>();
 
-const ROUTES: Record<Includer["kind"], string> = {
+const PAGES: Record<Includer["kind"], PageOfOne> = {
   template: "template",
   snippet: "snippet",
   boot_entry: "boot-entry",
   group: "group",
   machine: "machine",
 };
-const to = computed((): RouteLocationRaw => ({ name: ROUTES[props.by.kind], params: { id: props.by.id } }));
+const to = computed(() => pageOf(PAGES[props.by.kind], props.by));
 const says = computed(() => {
   const { kind, format, system } = props.by;
   if (kind === "template") return forWhom(format as Format, system);

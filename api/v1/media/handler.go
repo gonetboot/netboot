@@ -55,8 +55,8 @@ type system struct {
 	StartedAt time.Time  `json:"started_at"`
 	EndedAt   *time.Time `json:"ended_at"`
 
-	BootEntryID  *uint64 `json:"boot_entry_id"` // the one that came with it
-	MachineCount int     `json:"machine_count"` // of those that boot it
+	BootEntry    *named `json:"boot_entry"`    // the one that came with it
+	MachineCount int    `json:"machine_count"` // of those that boot it
 }
 
 // progress is how far one is, or how far it came.
@@ -75,7 +75,10 @@ func toSystem(s *media.System) system {
 		ID: s.ID, Name: s.Name, Slug: s.Slug, System: s.System, Version: s.Version, Arch: s.Arch, Icon: s.Icon,
 		Origin: s.Origin.Shown(), Files: s.Files, Bytes: s.Bytes, Note: s.Note,
 		State: s.State, Reason: s.Reason, Came: s.Came, All: s.All, WaitingFor: []string{}, StartedAt: s.StartedAt, EndedAt: s.EndedAt,
-		BootEntryID: s.EntryID, MachineCount: len(s.Machines),
+		MachineCount: len(s.Machines),
+	}
+	if s.EntryID != nil {
+		row.BootEntry = &named{ID: *s.EntryID, Name: s.EntryName}
 	}
 	if s.Again != nil {
 		row.Again = new(s.Again.Shown())

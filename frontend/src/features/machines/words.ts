@@ -14,7 +14,7 @@ export const offFor = (group: ItsGroup): string => (group?.paused ? `Network boo
 // storyIn is how a machine is doing, in its group. That may have network boot switched off, and then there is nothing that
 // the machine could be asked to do.
 export function storyIn(machine: Machine, group: ItsGroup, now: Date): Story {
-  const story = storyOf(machine, now);
+  const story = storyOf(machine, now, group);
   const off = offFor(group);
   if (!off) return story;
   const goesOn = machine.state === "booting" || machine.state === "installing";

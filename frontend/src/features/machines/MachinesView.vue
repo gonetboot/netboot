@@ -21,6 +21,7 @@ import { useLook, type Look } from "@/features/machines/composables/useLook";
 import { usePicks } from "@/features/machines/composables/usePicks";
 import { isPart, LARGE, needFirst, partOf, steady, together, type Part } from "@/features/machines/fleet";
 import { useSessionStore } from "@/stores/session";
+import { pathOf } from "@/utils/slug";
 
 const route = useRoute();
 const router = useRouter();
@@ -123,7 +124,8 @@ if ("pick" in route.query) {
 onMounted(async () => {
   await read();
   await nextTick();
-  if (from) document.getElementById(`group-${from}`)?.scrollIntoView({ block: "center" });
+  const group = fleet.data.value?.groups.find(({ name }) => pathOf(name) === from);
+  if (group) document.getElementById(`group-${group.id}`)?.scrollIntoView({ block: "center" });
 });
 </script>
 

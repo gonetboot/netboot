@@ -19,6 +19,7 @@ import AddEntry from "@/features/entries/components/AddEntry.vue";
 import { boots } from "@/features/entries/words";
 import { useSessionStore } from "@/stores/session";
 import { lacking } from "@/utils/machines";
+import { pageOf } from "@/utils/pages";
 import { count } from "@/utils/words";
 
 const session = useSessionStore();
@@ -49,12 +50,7 @@ const adding = ref(false);
   <BaseLoaded v-slot="{ data }" :of="entries" what="the boot entries">
     <BaseTile v-if="data.length">
       <ul class="nb-rows">
-        <BaseRow
-          v-for="entry in data"
-          :key="entry.id"
-          :name="entry.name"
-          :to="{ name: 'boot-entry', params: { id: entry.id } }"
-        >
+        <BaseRow v-for="entry in data" :key="entry.id" :name="entry.name" :to="pageOf('boot-entry', entry)">
           <template #picture><SystemPicture :system="entry.icon" /></template>
           <template v-if="entry.lacks.length" #chip>
             <BaseChip tone="warning" icon="exclamation-triangle-fill">Incomplete</BaseChip>

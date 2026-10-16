@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { signedInWith } from "./alice";
-import { expect, test } from "./test";
+import { expect, make, test } from "./test";
 
 test("a network is added, looked at, changed and deleted", async ({ page }) => {
   // As on a network of its own, where Netboot is spoken to over plain HTTP: a browser gives a page no clipboard there.
@@ -35,7 +35,7 @@ test("a network is added, looked at, changed and deleted", async ({ page }) => {
   await expect(tile).toContainText("10.30.0.100 to .199");
   await tile.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Office");
-  await expect(page).toHaveURL(/\/networks\/\d+$/);
+  await expect(page).toHaveURL("/networks/office");
   await expect(key).toContainText("100 free to give out");
   await expect(key).toContainText("3 reserved");
   for (const [i, words] of [
@@ -85,8 +85,7 @@ test("a viewer looks through a large one, also on a phone, and can change nothin
 }) => {
   const hers = await people.elsewhere({ storageState: signedInWith(browserName) });
   const wanted = { name: "Campus", subnet: "10.60.0.0/16", range_from: "10.60.128.0", range_to: "10.60.191.255" };
-  const made = await hers.post("/api/v1/networks", { data: wanted });
-  expect(made.status(), await made.text()).toBe(201);
+  const at = `/api/v1/networks/${await make(hers, "networks", wanted)}`;
 
   await people.become("olivia", "viewer");
   await page.setViewportSize({ width: 390, height: 780 });
@@ -103,10 +102,9 @@ test("a viewer looks through a large one, also on a phone, and can change nothin
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.getByRole("button", { name: "Back" }).press("Enter");
   await expect(page.getByRole("img", { name: "The addresses of Campus: 0 machines" })).toBeFocused();
-  const refused = await page.request.delete(`/api/v1${new URL(page.url()).pathname}`);
-  expect(refused.status()).toBe(403);
+  expect((await page.request.delete(at)).status()).toBe(403);
 
-  await expect(await hers.delete(`/api/v1${new URL(page.url()).pathname}`)).toBeOK();
+  await expect(await hers.delete(at)).toBeOK();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("There is nothing here");
 });

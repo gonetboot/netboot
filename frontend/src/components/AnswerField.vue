@@ -8,6 +8,7 @@ import SelectField from "@/components/SelectField.vue";
 import SheetPicture from "@/components/SheetPicture.vue";
 import type { Load } from "@/composables/useLoad";
 import { pictureFor } from "@/utils/answers";
+import { pageOf } from "@/utils/pages";
 
 // Which file answers what an installer would ask. The first choice is to name none here (0), and what that is called is for
 // whoever draws this to say (none), and so is which file there is then, whoever has named it (its). An installer reads only
@@ -54,9 +55,7 @@ const says = computed(() =>
     </div>
     <p v-if="says || (its && !stay)" class="form-text">
       {{ says }}
-      <RouterLink v-if="its && !stay" class="nb-link" :to="{ name: 'template', params: { id: its.id } }">
-        Open {{ its.name }}
-      </RouterLink>
+      <RouterLink v-if="its && !stay" class="nb-link" :to="pageOf('template', its)"> Open {{ its.name }} </RouterLink>
     </p>
   </div>
 </template>

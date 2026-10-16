@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onScopeDispose, watch, watchEffect } from "vue";
+import { computed, onScopeDispose, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { onUnauthorized } from "@/api/http";
 import AppFrame from "@/components/AppFrame.vue";
 import AppToasts from "@/components/AppToasts.vue";
 import AppUnreached from "@/components/AppUnreached.vue";
+import PageFound from "@/components/PageFound.vue";
 import SignInAgain from "@/components/SignInAgain.vue";
 import { useLostFocus } from "@/composables/useLostFocus";
 import { APP_NAME } from "@/content/app";
@@ -15,6 +16,7 @@ import { useConnectionStore } from "@/stores/connection";
 import { useSessionStore } from "@/stores/session";
 import { useTitleStore } from "@/stores/title";
 import { useToastsStore } from "@/stores/toasts";
+import { isPageOfOne, samePage } from "@/utils/pages";
 
 const route = useRoute();
 const router = useRouter();
@@ -27,6 +29,12 @@ watchEffect(() => {
   document.title = title.value ? `${title.value} · ${APP_NAME}` : APP_NAME;
 });
 useLostFocus();
+
+// Going from one machine to another begins a page anew, and so does whoever may do more by now, or less. A machine that is
+// called something else by now has another address, and its page goes on.
+const page = ref(0);
+onScopeDispose(router.afterEach((to, from, failure) => void (failure || samePage(to, from) || page.value++)));
+const key = computed(() => `${session.me?.role} ${page.value}`);
 
 // A session that ends while a page is open, here or in another tab, leads to the sign-in page and back again. From a
 // page with something on it that is not saved it leads nowhere: they sign in over it (SignInAgain).
@@ -73,9 +81,11 @@ watch(
   <RouterView v-else-if="route.meta.door" />
   <!-- Everybody has their own: whoever comes after somebody else sees nothing of what those had open. -->
   <AppFrame v-else-if="session.me" :key="session.me.id" :class="{ invisible: session.ended }">
-    <!-- A page for each address: going from one machine to another begins anew. So does whoever may do more by now, or less. -->
     <RouterView v-slot="{ Component }">
-      <component :is="Component" :key="`${session.me.role} ${route.path}`" />
+      <PageFound v-if="isPageOfOne(route.name)" :key="key" v-slot="{ id }" :page="route.name">
+        <component :is="Component" :id="id" />
+      </PageFound>
+      <component :is="Component" v-else :key="key" />
     </RouterView>
   </AppFrame>
   <SignInAgain v-if="session.ended" />

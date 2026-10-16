@@ -43,7 +43,7 @@ test("a machine is added, opened, changed, copied and deleted", async ({ page })
   await main.getByRole("button", { name: /^rack7-node1/ }).click();
   await main.getByRole("link", { name: "Open rack7-node1" }).click();
   await expect(title).toHaveText(/^rack7-node1\s*Next boot$/);
-  await expect(page).toHaveURL(/\/machines\/\d+$/);
+  await expect(page).toHaveURL("/machines/rack7-node1");
   await expect(main.getByRole("radio", { name: "Boots Tester for racks" })).toBeChecked();
 
   // What it takes from its network stands in its empty fields, and what is wrong is said where it is.
@@ -151,14 +151,14 @@ test("a list of machines is added, and they are picked to be moved into a new gr
 });
 
 test("addresses and MACs are never cut off, however wide the page is", async ({ page }) => {
-  const network = await make(page.request, "networks", {
+  await make(page.request, "networks", {
     name: "Warehouse",
     subnet: "192.168.100.0/24",
     gateway: "192.168.100.254",
     range_from: "192.168.100.200",
     range_to: "192.168.100.249",
   });
-  const machine = await make(page.request, "machines", {
+  await make(page.request, "machines", {
     name: "forklift",
     interfaces: [
       {
@@ -188,8 +188,8 @@ test("addresses and MACs are never cut off, however wide the page is", async ({ 
     });
 
   for (const [path, last] of [
-    [`/machines/${machine}/edit`, "IPv6 gateway"],
-    [`/networks/${network}`, "To"],
+    ["/machines/forklift/edit", "IPv6 gateway"],
+    ["/networks/warehouse", "To"],
   ] as const) {
     await page.goto(path);
     await expect(page.getByLabel(last, { exact: true })).toBeVisible();

@@ -217,6 +217,8 @@ func TestOnlyWhatIsSentIsChanged(t *testing.T) {
 	_, err := h.Change(t.Context(), row.ID, networks.Change{Name: new("lab"), Subnet: new("10.40.0.0/16")})
 	check.Field(t, err, "name", "called Lab already")
 	check.Field(t, err, "subnet", "overlaps Lab")
+	_, err = h.Change(t.Context(), row.ID, networks.Change{Name: new("(Lab)")})
+	check.Field(t, err, "name", "There is a network called Lab already, and their pages would have the same address.")
 	_, err = h.Change(t.Context(), 404, networks.Change{})
 	check.Code(t, err, apierr.CodeNotFound)
 }

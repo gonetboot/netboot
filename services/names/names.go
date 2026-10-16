@@ -89,21 +89,48 @@ func unseen(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t'
 // Slug is a name for where not every character will do: a path, a hostname, a file. Debian 13
 // is debian-13. It is empty for a name that has nothing in it to keep.
 func Slug(name string) string {
-	var slug strings.Builder
+	return joined(name, func(r rune) bool { return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' })
+}
+
+// Path is a name as the address of its page has it, which the interface works out the same
+// (pathOf): Debian 13 is at /boot-entries/debian-13. Unlike a slug it can be of any alphabet.
+func Path(name string) string {
+	return joined(name, func(r rune) bool { return unicode.In(r, unicode.L, unicode.M, unicode.N) })
+}
+
+// joined is a name in small letters, with a hyphen for each gap between what is kept of it.
+func joined(name string, keeps func(rune) bool) string {
+	var all strings.Builder
 	gap := false
 	for _, r := range strings.ToLower(name) {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '_' {
+		if !keeps(r) && r != '.' && r != '_' {
 			gap = true
 			continue
 		}
-		if gap && slug.Len() > 0 {
-			slug.WriteByte('-')
+		if gap && all.Len() > 0 {
+			all.WriteByte('-')
 		}
 		gap = false
-		slug.WriteRune(r)
+		all.WriteRune(r)
 	}
-	return strings.Trim(slug.String(), "-._")
+	return strings.Trim(all.String(), "-._")
 }
+
+// Taken says why something cannot have a name when another of its kind has this one: it is the
+// same, or both pages would have one address. It is empty when it can.
+func Taken(kind, other, name string) string {
+	switch {
+	case strings.EqualFold(other, name):
+		return fmt.Sprintf("There is a %s called %s already.", kind, other)
+	case Path(other) == Path(name):
+		return fmt.Sprintf("There is a %s called %s already, and %s.", kind, other, OneAddress)
+	default:
+		return ""
+	}
+}
+
+// OneAddress is why two names cannot be told apart, although they are not written the same.
+const OneAddress = "their pages would have the same address"
 
 // Compare puts names in the order that people do: web2 comes before web10, and Web servers
 // beside web01.

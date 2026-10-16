@@ -57,6 +57,39 @@ test("an address with nothing at it says so, and leads back", async ({ page }) =
   await expect(page).toHaveURL("/");
 });
 
+test("an address has the name of what its page is about, in small letters, and keeps to it", async ({ page }) => {
+  const title = page.getByRole("heading", { level: 1 });
+  await make(page.request, "groups", { name: "Büro 4 (West)" });
+  await make(page.request, "machines", { name: "Buero.example.net", interfaces: [{ mac: "52:54:00:9a:00:04" }] });
+
+  await page.goto("/groups");
+  await page.getByRole("link", { name: "Büro 4 (West)" }).click();
+  await expect(title).toHaveText("Büro 4 (West)");
+  await expect(page).toHaveURL(encodeURI("/groups/büro-4-west"));
+  await page.reload();
+  await expect(title).toHaveText("Büro 4 (West)");
+
+  // It is called something else, here and by somebody else, and the page goes on where it is.
+  await page.getByLabel("Name", { exact: true }).fill("West Wing");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/groups/west-wing");
+  await expect(title).toHaveText("West Wing");
+  await page.goBack();
+  await expect(page).toHaveURL("/groups");
+  await page.goForward();
+  await expect(title).toHaveText("West Wing");
+
+  // Whoever has the old address is told, and one that is typed in as the name is written is good as well.
+  await page.goto("/groups/büro-4-west");
+  await expect(title).toHaveText("There is nothing here");
+  await expect(page.getByText("Nothing here is called büro-4-west. It may have another name by now.")).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Groups" }).click();
+  await expect(page).toHaveURL("/groups");
+  await page.goto("/machines/BUERO.Example.Net/edit");
+  await expect(title).toHaveText("Edit Buero.example.net");
+  await expect(page).toHaveURL("/machines/buero.example.net/edit");
+});
+
 // All that the router knows, so that a new page is among them by itself, with names as long as somebody might make them.
 test("no page is wider than its window, whatever it has to show", async ({ page }) => {
   const long = "The second rack in the cellar of the old building, behind the door that is always locked";
@@ -65,22 +98,17 @@ test("no page is wider than its window, whatever it has to show", async ({ page 
   const group = await add("groups", { name: long, description: long, boot_entry_id: entry });
   const interfaces = [{ mac: "52:54:00:9a:00:03", address: "192.168.248.240", ipv6_address: "2001:db8:248::240" }];
   const name = "storage01.second-rack.cellar.internal.example.com";
-  const ids: Record<string, number> = {
-    "boot-entries": entry,
-    groups: group,
-    networks: await add("networks", { name: long, subnet: "192.168.248.0/22", domain: name }),
-    machines: await add("machines", { name, comment: long, group_id: group, interfaces }),
-    templates: await add("templates", {
-      name: "answers-for-the-second-rack-in-the-cellar",
-      format: "preseed",
-      body: long,
-    }),
-    snippets: await add("snippets", { name: "disks-of-the-second-rack-in-the-cellar", format: "preseed", body: long }),
-    users: await add("users", {
-      username: "bartholomew.featherstonehaugh",
-      password: "maple-harbor-lantern",
-      role: "viewer",
-    }),
+  const [template, snippet] = ["answers", "disks"].map((what) => `${what}-of-the-second-rack-in-the-cellar`);
+  const username = "bartholomew.featherstonehaugh";
+  await add("networks", { name: long, subnet: "192.168.248.0/22", domain: name });
+  await add("machines", { name, comment: long, group_id: group, interfaces });
+  await add("templates", { name: template, format: "preseed", body: long });
+  await add("snippets", { name: snippet, format: "preseed", body: long });
+  await add("users", { username, password: "maple-harbor-lantern", role: "viewer" });
+  const inAddress = long.toLowerCase().replace(/[^a-z]+/g, "-");
+  const called: Record<string, string | undefined> = {
+    ...{ "boot-entries": inAddress, groups: inAddress, networks: inAddress, machines: name },
+    ...{ templates: template, snippets: snippet, users: username },
   };
   const router = fs.readFileSync(path.join(import.meta.dirname, "../src/router/routes.ts"), "utf8");
   const pages = [...router.matchAll(/^ {4}path: "(.+)",$/gm)].flatMap(([, address]) => {
@@ -88,7 +116,7 @@ test("no page is wider than its window, whatever it has to show", async ({ page 
     if (kinds) return kinds.split("|").map((kind) => before + kind);
     return address!
       .replace("/:pathMatch(.*)*", "/nowhere")
-      .replace(/([a-z-]+)\/:id\(.+?\)/, (_, what: string) => `${what}/${ids[what]}`);
+      .replace(/([a-z-]+)\/:name/, (_, what: string) => `${what}/${called[what]}`);
   });
   expect(pages.length).toBeGreaterThan(30);
 

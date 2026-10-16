@@ -4,11 +4,14 @@ import { enableAutoUnmount } from "@vue/test-utils";
 import { createPinia, disposePinia, setActivePinia, type Pinia } from "pinia";
 import { afterEach, beforeEach } from "vitest";
 
+import { forgetAddresses } from "@/utils/pages";
+
 // Every test has stores of its own, as every visit does, and leaves nothing on the page.
 let pinia: Pinia;
 beforeEach(() => {
   pinia = createPinia();
   setActivePinia(pinia);
+  forgetAddresses();
 });
 afterEach(() => disposePinia(pinia));
 enableAutoUnmount(afterEach);

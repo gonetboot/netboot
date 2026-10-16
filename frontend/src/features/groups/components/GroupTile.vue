@@ -10,6 +10,7 @@ import SystemPicture from "@/components/SystemPicture.vue";
 import { STATES, type State } from "@/content/states";
 import type { Group } from "@/features/groups/api";
 import { about } from "@/features/groups/words";
+import { pageOf } from "@/utils/pages";
 import { count } from "@/utils/words";
 
 // A group in the list: the folder with its machines, what they boot, and how many of them are doing what.
@@ -43,7 +44,7 @@ const chips = computed(() =>
       <FolderPicture :machines="group.machines" />
       <div>
         <h2>
-          <RouterLink class="stretched-link" :to="{ name: 'group', params: { id: group.id } }">
+          <RouterLink class="stretched-link" :to="pageOf('group', group)">
             {{ group.name }}
           </RouterLink>
         </h2>

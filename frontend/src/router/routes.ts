@@ -10,10 +10,12 @@ declare module "vue-router" {
     role?: Role; // it takes this role, or a higher one
     title?: string; // of the tab. A page that has to load something first calls usePageTitle.
     part?: string; // the part of the menu that it belongs to, where it is not that part's first page
+    id?: number; // of what the page that is open is about, where that is a single thing and known (utils/pages.ts)
   }
 }
 
-// Every page, fetched when it is first gone to.
+// Every page, fetched when it is first gone to. One about a single thing has the name of that in its address, and is given its
+// number (PageFound).
 export const routes: RouteRecordRaw[] = [
   {
     path: "/login",
@@ -52,17 +54,15 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Machines" },
   },
   {
-    path: "/machines/:id(\\d+)",
+    path: "/machines/:name",
     name: "machine",
     component: () => import("@/features/machines/MachineView.vue"),
-    props: true,
     meta: { title: "Machine", part: "machines" },
   },
   {
-    path: "/machines/:id(\\d+)/edit",
+    path: "/machines/:name/edit",
     name: "machine-edit",
     component: () => import("@/features/machines/MachineEditView.vue"),
-    props: true,
     meta: { title: "Edit a machine", part: "machines", role: "operator" },
   },
   {
@@ -72,17 +72,15 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Groups" },
   },
   {
-    path: "/groups/:id(\\d+)",
+    path: "/groups/:name",
     name: "group",
     component: () => import("@/features/groups/GroupView.vue"),
-    props: true,
     meta: { title: "Group", part: "groups" },
   },
   {
-    path: "/groups/:id(\\d+)/activity",
+    path: "/groups/:name/activity",
     name: "group-activity",
     component: () => import("@/features/groups/GroupActivityView.vue"),
-    props: true,
     meta: { title: "What happened", part: "groups" },
   },
   {
@@ -92,10 +90,9 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Networks" },
   },
   {
-    path: "/networks/:id(\\d+)",
+    path: "/networks/:name",
     name: "network",
     component: () => import("@/features/networks/NetworkView.vue"),
-    props: true,
     meta: { title: "Network", part: "networks" },
   },
   {
@@ -105,10 +102,9 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Boot entries" },
   },
   {
-    path: "/boot-entries/:id(\\d+)",
+    path: "/boot-entries/:name",
     name: "boot-entry",
     component: () => import("@/features/entries/EntryView.vue"),
-    props: true,
     meta: { title: "Boot entry", part: "boot-entries" },
   },
   {
@@ -124,17 +120,15 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Templates" },
   },
   {
-    path: "/templates/:id(\\d+)",
+    path: "/templates/:name",
     name: "template",
     component: () => import("@/features/templates/TemplateView.vue"),
-    props: true,
     meta: { title: "Template", part: "templates" },
   },
   {
-    path: "/snippets/:id(\\d+)",
+    path: "/snippets/:name",
     name: "snippet",
     component: () => import("@/features/templates/SnippetView.vue"),
-    props: true,
     meta: { title: "Snippet", part: "templates" },
   },
   {
@@ -191,10 +185,9 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Users", role: "admin" },
   },
   {
-    path: "/settings/users/:id(\\d+)",
+    path: "/settings/users/:name",
     name: "settings-user",
     component: () => import("@/features/users/UserView.vue"),
-    props: true,
     meta: { title: "User", role: "admin", part: "settings-users" },
   },
   {

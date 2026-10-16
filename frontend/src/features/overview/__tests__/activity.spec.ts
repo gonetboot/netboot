@@ -44,7 +44,7 @@ async function open(address: string, answers: Record<string, Answer>, me: Partia
   const page = await openApp("/no/such/page", { "GET /auth": signedIn(me), [DAYS]: month(), ...answers });
   const component = { render: () => null };
   for (const [name, path] of [
-    ["machine", "/machines/:id"],
+    ["machine", "/machines/:name"],
     ["machines", "/machines"],
   ] as const)
     page.router.addRoute({ path, name, component });
@@ -79,9 +79,9 @@ describe("what happened", () => {
     ]);
     expect(page.app.findAll("a.nb-row").map((row) => row.attributes("href"))).toEqual([
       "/machines?add=asked",
-      "/machines/3",
-      "/machines/3",
-      "/machines/3",
+      "/machines/web03",
+      "/machines/web03",
+      "/machines/web03",
     ]);
     expect(page.app.text(), "there is nothing before that").not.toContain("Show earlier days");
   });

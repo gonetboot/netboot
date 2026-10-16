@@ -56,9 +56,9 @@ export type FileInFull = Files[Kind];
 const items = <T>({ items }: { items: T[] }): T[] => items;
 export const getTemplates = (): Promise<TemplateInList[]> =>
   call<{ items: TemplateInList[] }>("GET", "/templates").then(items);
-export const getTemplate = (id: string): Promise<TemplateInFull> => call("GET", `/templates/${id}`);
+export const getTemplate = (id: number): Promise<TemplateInFull> => call("GET", `/templates/${id}`);
 export const getSnippets = (): Promise<Snippet[]> => call<{ items: Snippet[] }>("GET", "/snippets").then(items);
-export const getSnippet = (id: string): Promise<SnippetInFull> => call("GET", `/snippets/${id}`);
+export const getSnippet = (id: number): Promise<SnippetInFull> => call("GET", `/snippets/${id}`);
 
 // What is left out stays as it is, and is empty in a new one.
 export interface FileRequest {

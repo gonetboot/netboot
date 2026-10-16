@@ -7,6 +7,7 @@ import BaseApp from "@/components/BaseApp.vue";
 import BaseWindow from "@/components/BaseWindow.vue";
 import FolderPicture from "@/components/FolderPicture.vue";
 import MachineApp from "@/components/MachineApp.vue";
+import { pageOf } from "@/utils/pages";
 
 // Why something can't be deleted yet: machines still need it, and sometimes groups. These are some of them, and how many
 // more there are. The lead says what has to be done first, and a button that helps with it can stand beside Close (foot).
@@ -35,7 +36,7 @@ const shown = computed(() => ({
         :key="`group ${group.id}`"
         :name="group.name"
         word="The group"
-        :to="{ name: 'group', params: { id: group.id } }"
+        :to="pageOf('group', group)"
       >
         <FolderPicture :machines="group.machines" size="sm" />
       </BaseApp>

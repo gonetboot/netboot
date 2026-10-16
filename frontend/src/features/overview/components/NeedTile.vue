@@ -9,6 +9,7 @@ import type { Overview } from "@/features/overview/api";
 import { others, since } from "@/features/overview/words";
 import { useSessionStore } from "@/stores/session";
 import { storyOf } from "@/utils/machines";
+import { pageOf } from "@/utils/pages";
 import { capital, count } from "@/utils/words";
 
 // The machines that somebody has to look after. Of one it says what went wrong, and what can be done. Several are a list.
@@ -27,8 +28,8 @@ const several = computed(() =>
 const one = computed(() => {
   const machine = needing.value.machines[0]!;
   if (needing.value.count > 1) return null;
-  const { trouble, deed } = storyOf(machine, now.value);
   const group = props.overview.groups.find(({ id }) => id === machine.group_id);
+  const { trouble, deed } = storyOf(machine, now.value, group);
   return {
     machine,
     title: `${machine.name} ${trouble!.what}`,
@@ -48,7 +49,7 @@ const one = computed(() => {
         <RouterLink
           class="btn btn-sm"
           :class="one.deed ? 'btn-soft' : 'btn-primary'"
-          :to="{ name: 'machine', params: { id: one.machine.id } }"
+          :to="pageOf('machine', one.machine)"
           >See why</RouterLink
         >
       </div>
@@ -60,7 +61,7 @@ const one = computed(() => {
           v-for="{ machine, what } in several"
           :key="machine.id"
           :name="machine.name"
-          :to="{ name: 'machine', params: { id: machine.id } }"
+          :to="pageOf('machine', machine)"
           plain
         >
           <template #picture><MachinePicture :machine="machine" size="sm" /></template>

@@ -9,6 +9,7 @@ import BaseRow from "@/components/BaseRow.vue";
 import MachinePicture from "@/components/MachinePicture.vue";
 import { EVENTS } from "@/content/events";
 import { useSessionStore } from "@/stores/session";
+import { pageOf } from "@/utils/pages";
 import { briefly, clock, when } from "@/utils/time";
 import { capital } from "@/utils/words";
 
@@ -22,7 +23,7 @@ const at = computed(() => new Date(props.event.at));
 const size = computed(() => (props.ofADay ? "sm" : "xs"));
 const to = computed((): RouteLocationRaw | undefined => {
   const { machine } = props.event;
-  if (machine) return { name: "machine", params: { id: machine.id } };
+  if (machine) return pageOf("machine", machine);
   return session.can("operator") ? { name: "machines", query: { add: "asked" } } : undefined;
 });
 </script>

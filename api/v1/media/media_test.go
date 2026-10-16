@@ -109,14 +109,14 @@ func TestAnOperatorGetsASystemAndRemovesIt(t *testing.T) {
 		[]any{"Debian 13", "coming", 0.0, nil, nil})
 	one := fmt.Sprint(at, "/", added["id"])
 	got := ended(operator, one)
-	entry := got["boot_entry_id"]
-	check.True(t, "it has a boot entry", entry != nil)
+	entry := got["boot_entry"].(body)["id"]
 	check.Contains(t, got["from"].(string), "/debian")
-	check.Equal(t, "what it says in the end", without(got, "id", "from", "started_at", "ended_at", "boot_entry_id"), body{
+	check.Equal(t, "what it says in the end", without(got, "id", "from", "started_at", "ended_at"), body{
 		"name": "Debian 13", "slug": "debian-13-x86_64", "system": "debian", "version": "13", "arch": "x86_64", "icon": "debian",
 		"source": "mirror", "by": "alice", "files": 2.0, "bytes": 1400.0, "note": "A machine needs Secure Boot off to start it.",
 		"state": "ready", "reason": "", "again": nil, "came": 1400.0, "all": 1400.0, "unpacking": false, "seconds_left": nil, "waiting_for": list{},
-		"machine_count": 0.0, "machines": list{}, "groups": list{}, "boot_entries": list{body{"id": entry, "name": "Debian 13"}},
+		"boot_entry": body{"id": entry, "name": "Debian 13"}, "boot_entries": list{body{"id": entry, "name": "Debian 13"}},
+		"machine_count": 0.0, "machines": list{}, "groups": list{},
 	})
 	operator.Post(at, body{"system": "debian", "version": "13", "arch": "x86_64", "source": "mirror"}).Is(409)
 	operator.Get("/media/debian-13-x86_64/boot/vmlinuz").Is(200)
@@ -279,7 +279,7 @@ func TestTheNextImageWaitsForWhoStillInstallsFromThisOne(t *testing.T) {
 	one := fmt.Sprint(at, "/", apptest.Read[body](operator.Post(at, want).Is(202))["id"])
 	got := ended(operator, one)
 	check.Equal(t, "whom it waits for", got["waiting_for"], any(list{}))
-	entry := &models.BootEntry{ID: uint64(got["boot_entry_id"].(float64)), Name: "A tool 1"}
+	entry := &models.BootEntry{ID: uint64(got["boot_entry"].(body)["id"].(float64)), Name: "A tool 1"}
 	for _, name := range []string{"web10", "web9"} {
 		seed.Install(t, server.DB, seed.Machine(t, server.DB, name), entry)
 	}

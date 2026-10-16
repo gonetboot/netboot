@@ -247,8 +247,8 @@ func (k kind) check(tx *gorm.DB, row *models.Template, was string) error {
 		return err
 	}
 	for _, other := range others {
-		if k.clash(other, row.Name) {
-			wrong.Add("name", "There is a %s called %s already.", k.name, other)
+		if why := k.taken(other, row.Name); why != "" {
+			wrong.Add("name", "%s", why)
 		}
 	}
 	if k.table == ofSnippets.table {
@@ -259,11 +259,18 @@ func (k kind) check(tx *gorm.DB, row *models.Template, was string) error {
 	return wrong.Err()
 }
 
-// clash is whether two of a kind cannot have these names. An include finds a snippet also by
-// its name as an address has it, and must not be able to mean either of two.
-func (k kind) clash(a, b string) bool {
-	return strings.EqualFold(a, b) || k.table == ofSnippets.table && finds(a, b)
+// taken says why one of a kind cannot have a name when another has this one. An include finds a
+// snippet also by its slug, and must not be able to mean either of two.
+func (k kind) taken(other, name string) string {
+	why := names.Taken(k.name, other, name)
+	if why == "" && k.table == ofSnippets.table && finds(other, name) {
+		return fmt.Sprintf("There is a %s called %s already, and files could mean either.", k.name, other)
+	}
+	return why
 }
+
+// clash is whether two of a kind cannot have these names.
+func (k kind) clash(a, b string) bool { return k.taken(a, b) != "" }
 
 func listed(formats []models.Format) string {
 	all := make([]string, len(formats))

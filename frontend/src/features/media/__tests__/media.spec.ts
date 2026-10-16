@@ -61,7 +61,7 @@ describe("the media", () => {
         source: "server",
         from: "ghostbsd.iso",
         bytes: 2.1e9,
-        boot_entry_id: null,
+        boot_entry: null,
         note: "Nothing in this image says which system it is.",
       }),
     ]);
@@ -76,7 +76,7 @@ describe("the media", () => {
       "Nothing in this image says which system it is.",
     );
     const links = page.app.findAll("main h2 a").map((one) => one.attributes("href"));
-    expect(links).toEqual(["/boot-entries/1", "/boot-entries/2", "/boot-entries/3"]);
+    expect(links).toEqual(["/boot-entries/debian-13", "/boot-entries/memtest86-7", "/boot-entries/fedora-server-45"]);
     expect(
       tile(page, "GhostBSD 25.01")
         .findAll(".dropdown-item")
@@ -313,7 +313,7 @@ describe("removing a system", () => {
   });
 
   it("asks also where no entry boots it, and can be given up", async () => {
-    const page = await open([systemOf(1, "Debian 13", { boot_entry_id: null, boot_entries: [] })]);
+    const page = await open([systemOf(1, "Debian 13", { boot_entry: null, boot_entries: [] })]);
     await choose(page, "Debian 13", "Remove…");
     expect(will(page)).toHaveLength(2);
     await page.press("Cancel");

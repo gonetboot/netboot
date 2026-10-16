@@ -31,6 +31,7 @@ import { draftOf, requestOf } from "@/features/entries/draft";
 import { boots } from "@/features/entries/words";
 import { useSessionStore } from "@/stores/session";
 import { lacking } from "@/utils/machines";
+import { pageOf } from "@/utils/pages";
 import { mergeVariables } from "@/utils/values";
 
 const props = defineProps<{ entry: EntryInFull }>();
@@ -168,7 +169,7 @@ function deleted(): void {
     v-else-if="asked === 'copy'"
     :of="entry"
     @close="asked = null"
-    @added="(id) => router.push({ name: 'boot-entry', params: { id } })"
+    @added="(copy) => router.push(pageOf('boot-entry', copy))"
   />
   <ChooseIcon v-else-if="asked === 'icon'" v-model="draft.icon" @close="asked = null" />
   <EntryInUse v-else-if="asked === 'delete' && inUse" :entry="entry" @close="asked = null" />

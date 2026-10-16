@@ -43,7 +43,7 @@ export interface System extends Origin {
   started_at: string;
   ended_at: string | null;
 
-  boot_entry_id: number | null; // the one that came with it
+  boot_entry: Named | null; // the one that came with it
   machine_count: number; // that boot it
 }
 

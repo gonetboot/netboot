@@ -12,6 +12,7 @@ import DeedButton from "@/features/machines/components/DeedButton.vue";
 import { stepsOf } from "@/features/machines/steps";
 import { neverAsked, nextOf, storyIn } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
+import { pageOf } from "@/utils/pages";
 import { ago } from "@/utils/time";
 
 // What opens under a machine that is pressed: how it is doing and what there is to do about that, what it did, and how it
@@ -75,7 +76,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", closes));
           :deed="story.deed"
           @changed="emit('changed')"
         />
-        <RouterLink class="btn btn-tile" :to="{ name: 'machine', params: { id: machine.id } }"
+        <RouterLink class="btn btn-tile" :to="pageOf('machine', machine)"
           ><span>Open {{ machine.name }}</span></RouterLink
         >
       </div>

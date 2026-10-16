@@ -19,8 +19,8 @@ onMounted(editions.load);
 
 // Its group has the last word over its boot entry.
 const above = useLoad(async () => {
-  const group = props.group ? getGroup(String(props.group)) : undefined;
-  const [entry, its] = await Promise.all([getEntry(String(props.entry)), group]);
+  const group = props.group ? getGroup(props.group) : undefined;
+  const [entry, its] = await Promise.all([getEntry(props.entry), group]);
   return [
     { who: "its group", variables: its?.variables ?? {} },
     { who: "its boot entry", variables: entry.variables },

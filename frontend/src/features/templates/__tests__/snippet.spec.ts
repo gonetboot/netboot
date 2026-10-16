@@ -36,7 +36,7 @@ const rows = (page: Opened): string[] => page.app.findAll(".nb-beside .nb-row").
 
 describe("a snippet", () => {
   it("is shown with who includes it, and the line that does so", async () => {
-    const page = await open("/snippets/6");
+    const page = await open("/snippets/ssh-authorized-keys");
     expect(document.title).toBe("ssh-authorized-keys · Netboot");
     expect(hero(page)).toContain("Puts in the keys that may sign in. 1 template includes it.");
     expect(textOf(page)).toBe(KEYS.body);
@@ -44,7 +44,7 @@ describe("a snippet", () => {
     expect(beside(page)).toContain(`Who includes it1 templatedebian-preseed For DebianIn a template, write${LINE}`);
     await page.app.get(".nb-beside .nb-row").trigger("click");
     await settled();
-    expect(page.at()).toBe("/templates/1");
+    expect(page.at()).toBe("/templates/debian-preseed");
   });
 
   it("can be in all sorts of things, and leads to each of them", async () => {
@@ -53,7 +53,7 @@ describe("a snippet", () => {
       kind,
       system: "debian",
     });
-    const page = await open("/snippets/6", {
+    const page = await open("/snippets/ssh-authorized-keys", {
       [FILE]: {
         ...KEYS,
         comment: "",
@@ -75,22 +75,22 @@ describe("a snippet", () => {
       "ceph01 A machine",
     ]);
     expect(page.app.findAll(".nb-beside a.nb-row").map((row) => row.attributes("href"))).toEqual([
-      "/templates/1",
-      "/snippets/7",
-      "/boot-entries/2",
-      "/groups/4",
-      "/machines/9",
+      "/templates/debian-preseed",
+      "/snippets/motd",
+      "/boot-entries/debian-13",
+      "/groups/web-servers",
+      "/machines/ceph01",
     ]);
   });
 
   it("may be in nothing yet", async () => {
-    const page = await open("/snippets/6", { [FILE]: { ...KEYS, included_by: [] } });
+    const page = await open("/snippets/ssh-authorized-keys", { [FILE]: { ...KEYS, included_by: [] } });
     expect(hero(page)).toContain("Nothing includes it yet.");
     expect(beside(page)).toContain("Nothing yet.");
   });
 
   it("is run by Windows PE itself, if it is for that", async () => {
-    const page = await open("/snippets/6", {
+    const page = await open("/snippets/windows-install", {
       [FILE]: { ...KEYS, name: "windows-install", format: "unattend", for_windows: true, body: "wpeinit\n" },
     });
     expect(hero(page)).toContain("Windows PE runs it once it has started.");
@@ -101,7 +101,9 @@ describe("a snippet", () => {
   });
 
   it("is read as a piece of any file, and says what is wrong with it", async () => {
-    const page = await open("/snippets/6", { [READ]: reading(problem("A block is never closed", { line: 1 })) });
+    const page = await open("/snippets/ssh-authorized-keys", {
+      [READ]: reading(problem("A block is never closed", { line: 1 })),
+    });
     expect(beside(page)).toContain("ChecksA block is never closed Line 1");
     await write(page, 1, "# a\n");
     await page.press("Line 1");
@@ -121,7 +123,7 @@ describe("a snippet", () => {
   });
 
   it("is saved with what somebody has changed", async () => {
-    const page = await open("/snippets/6");
+    const page = await open("/snippets/ssh-authorized-keys");
     await write(page, 1, "# mine\n");
     await page.press("Details");
     expect(page.app.get(".nb-look").text()).toContain("A piece that several files can include");
@@ -145,7 +147,7 @@ describe("a snippet", () => {
   it("has a line to copy, which goes into a file", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.assign(navigator, { clipboard: { writeText } });
-    const page = await open("/snippets/6");
+    const page = await open("/snippets/ssh-authorized-keys");
     await more(page, "Copy the line that includes it");
     expect(writeText).toHaveBeenCalledWith(LINE);
     expect(said()).toEqual([["The line is copied.", LINE]]);
@@ -153,13 +155,13 @@ describe("a snippet", () => {
 
   it("says so when its line can’t be copied", async () => {
     Object.assign(navigator, { clipboard: undefined });
-    const page = await open("/snippets/6");
+    const page = await open("/snippets/ssh-authorized-keys");
     await more(page, "Copy the line that includes it");
     expect(said()).toEqual([["This browser would not copy it.", "Select it, and copy it by hand."]]);
   });
 
   it("can’t go while something includes it", async () => {
-    const page = await open("/snippets/6");
+    const page = await open("/snippets/ssh-authorized-keys");
     await more(page, "Delete…");
     expect(plain(page.app.get("dialog").text())).toContain(
       "ssh-authorized-keys can’t be deleted yet1 template includes it. Take that line out first.",
@@ -168,7 +170,7 @@ describe("a snippet", () => {
   });
 
   it("is asked for by several", async () => {
-    const page = await open("/snippets/6", {
+    const page = await open("/snippets/ssh-authorized-keys", {
       [FILE]: {
         ...KEYS,
         included_by: [byTemplate(1, "debian-preseed"), { ...byTemplate(2, "mine"), format: "kickstart", system: "" }],
@@ -183,7 +185,7 @@ describe("a snippet", () => {
   });
 
   it("is needed by every Windows that is installed with it", async () => {
-    const page = await open("/snippets/6", {
+    const page = await open("/snippets/ssh-authorized-keys", {
       [FILE]: {
         ...KEYS,
         for_windows: true,
@@ -199,7 +201,7 @@ describe("a snippet", () => {
   });
 
   it("goes back to the other snippets once it is deleted, or copied", async () => {
-    const page = await open("/snippets/6", {
+    const page = await open("/snippets/ssh-authorized-keys", {
       [FILE]: { ...KEYS, included_by: [] },
       "DELETE /snippets/6": undefined,
       "POST /snippets": snippetOf(9, "copy"),
@@ -208,8 +210,8 @@ describe("a snippet", () => {
     await more(page, "Make a copy…");
     await page.app.get("dialog form").trigger("submit");
     await settled();
-    expect(page.at()).toBe("/snippets/9");
-    await page.router.push("/snippets/6");
+    expect(page.at()).toBe("/snippets/copy");
+    await page.router.push("/snippets/ssh-authorized-keys");
     await settled();
     await more(page, "Delete…");
     await page.app.get("dialog .btn-danger").trigger("click");
@@ -218,7 +220,7 @@ describe("a snippet", () => {
   });
 
   it("is only read by a viewer", async () => {
-    const page = await open("/snippets/6", { "GET /auth": signedIn({ role: "viewer" }) });
+    const page = await open("/snippets/ssh-authorized-keys", { "GET /auth": signedIn({ role: "viewer" }) });
     expect(page.app.find(".nb-hero button").exists()).toBe(false);
     expect(page.app.get(".cm-content").attributes("contenteditable")).toBe("false");
   });

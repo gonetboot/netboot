@@ -64,10 +64,10 @@ export interface Part {
 }
 
 // getEvents reads what is of these kinds, or everything where there are none, and only of the machines in a group.
-export function getEvents(look: { kinds: EventKind[]; group?: string; limit: number; before?: number }): Promise<Part> {
+export function getEvents(look: { kinds: EventKind[]; group?: number; limit: number; before?: number }): Promise<Part> {
   const asked = new URLSearchParams({ limit: `${look.limit}` });
   if (look.before) asked.set("before", `${look.before}`);
-  if (look.group) asked.set("group_id", look.group);
+  if (look.group) asked.set("group_id", `${look.group}`);
   for (const kind of look.kinds) asked.append("kind", kind);
   return call("GET", `/events?${asked}`);
 }

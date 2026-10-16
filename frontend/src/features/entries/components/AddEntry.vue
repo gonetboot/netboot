@@ -18,7 +18,7 @@ import { lacking } from "@/utils/machines";
 
 // Adds an entry, or a copy of another one (of) with everything that this has.
 const props = defineProps<{ of?: EntryInFull }>();
-const emit = defineEmits<{ close: []; added: [id: number] }>();
+const emit = defineEmits<{ close: []; added: [entry: EntryInFull] }>();
 
 const toasts = useToastsStore();
 
@@ -30,7 +30,7 @@ const { run, busy, error, fields } = useAction(async () => {
     `${entry.name} is added.`,
     entry.lacks.length ? `It ${lacking(entry.lacks)}.` : "A machine can boot into it now.",
   );
-  emit("added", entry.id);
+  emit("added", entry);
   emit("close");
 });
 

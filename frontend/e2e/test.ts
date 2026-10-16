@@ -21,6 +21,12 @@ export async function make(request: APIRequestContext, what: string, data: objec
   return ((await made.json()) as { id: number }).id;
 }
 
+// numberOf is the number that the API has something by. The page about it has its name in the address.
+export async function numberOf(request: APIRequestContext, what: string, name: string): Promise<number> {
+  const { items } = (await (await request.get(`/api/v1/${what}`)).json()) as { items: { id: number; name: string }[] };
+  return items.find((one) => one.name === name)!.id;
+}
+
 type Place = Parameters<PlaywrightWorkerArgs["playwright"]["request"]["newContext"]>[0];
 
 interface People {

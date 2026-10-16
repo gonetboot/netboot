@@ -81,8 +81,10 @@ type System struct {
 	// Progress is there while it is on its way.
 	Progress *Progress
 
-	// EntryID is the boot entry that came with it, or nil when nothing boots its files.
-	EntryID *uint64
+	// EntryID is the boot entry that came with it, or nil when nothing boots its files, and
+	// EntryName what that is called.
+	EntryID   *uint64
+	EntryName string
 	// Machines is those that boot it, by their own choice or their group's.
 	Machines []states.Machine
 	// Groups is those that are set to it, and Entries the boot entries that go with it when it is
@@ -111,7 +113,7 @@ func (s *Service) List(ctx context.Context) ([]System, error) {
 	all := make([]System, len(rows))
 	for i, row := range rows {
 		all[i] = s.asItIs(row, jobs[row.ID])
-		all[i].EntryID = uses[row.Slug].boots()
+		all[i].EntryID, all[i].EntryName = uses[row.Slug].boots()
 		all[i].Machines = uses[row.Slug].machines(fleet)
 	}
 	return all, nil
@@ -142,7 +144,8 @@ func (s *Service) Get(ctx context.Context, id uint64) (*System, error) {
 		return nil, err
 	}
 	system, by := s.asItIs(*row, jobs[id]), uses[row.Slug]
-	system.EntryID, system.Machines = by.boots(), by.machines(fleet)
+	system.EntryID, system.EntryName = by.boots()
+	system.Machines = by.machines(fleet)
 	for _, one := range by {
 		if one.boots() {
 			system.Entries = append(system.Entries, models.BootEntry{ID: one.id, Name: one.name})

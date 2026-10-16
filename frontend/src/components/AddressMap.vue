@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-import type { Address, AddressKind, Machine, NetworkSettings } from "@/api/types";
+import type { Address, AddressKind, Named, NetworkSettings } from "@/api/types";
 
-// What there is to know of a network to draw it. A machine can only be told by its name where it comes along.
+// What there is to know of a network to draw it. A machine can only be told by its name, and gone to, where it comes along.
 export interface Mapped extends Pick<NetworkSettings, "name" | "subnet" | "range_from" | "range_to"> {
-  addresses: (Address & { machine?: Pick<Machine, "name"> | null })[];
+  addresses: (Address & { machine?: Named | null })[];
 }
 
 const LOOKS: Record<AddressKind, { look: string; words: string }> = {
@@ -43,11 +43,11 @@ import {
 // which address in words as well.
 const props = defineProps<{
   of: Mapped;
-  me?: Pick<Machine, "id" | "name">; // whom it is shown for: that machine has a ring, and the others are counted
+  me?: Named; // whom it is shown for: that machine has a ring, and the others are counted
   size?: "sm" | "lg"; // sm is the picture of a window, without a key, and lg has the numbers of its rows
   still?: boolean; // only to be seen, as a part of something that is pressed as a whole
 }>();
-const emit = defineEmits<{ machine: [id: number] }>();
+const emit = defineEmits<{ machine: [one: Named] }>();
 
 const network = computed(() => blockOf(props.of.subnet) ?? NOT_YET);
 const givenOut = computed(() => between(props.of.range_from, props.of.range_to));
@@ -101,11 +101,11 @@ function tell({ size, held }: Square): string {
   return held[0] ? (held[0].machine?.name ?? LOOKS[held[0].kind].words) : "Free";
 }
 
-const opens = (square: Square): boolean => !props.still && (square.size > 1 || !!square.held[0]?.machine_id);
+const opens = (square: Square): boolean => !props.still && (square.size > 1 || !!square.held[0]?.machine);
 function press(square: Square): void {
   if (!opens(square)) return;
   if (square.size > 1) opened.value.push({ first: square.first, size: square.size });
-  else emit("machine", square.held[0]!.machine_id!);
+  else emit("machine", square.held[0]!.machine!);
 }
 
 const pointedAt = ref<number>(); // by the first address of a square

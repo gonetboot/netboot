@@ -35,7 +35,7 @@ export function systemOf(id: number, name: string, more: Partial<SystemInFull> =
     waiting_for: [],
     started_at: "2000-11-30T20:12:00Z",
     ended_at: "2000-11-30T20:13:00Z",
-    boot_entry_id: id,
+    boot_entry: { id, name },
     machine_count: 0,
     machines: [],
     groups: [],
@@ -45,7 +45,7 @@ export function systemOf(id: number, name: string, more: Partial<SystemInFull> =
 }
 
 // comingOf is one that has just begun to come, and failedOf one that did not get here.
-const notHere = { files: 0, bytes: 0, came: 0, all: 0, boot_entry_id: null, boot_entries: [] };
+const notHere = { files: 0, bytes: 0, came: 0, all: 0, boot_entry: null, boot_entries: [] };
 export const comingOf = (id: number, name: string, more: Partial<SystemInFull> = {}): SystemInFull =>
   systemOf(id, name, { ...notHere, state: "coming", ended_at: null, ...more });
 export const failedOf = (id: number, name: string, more: Partial<SystemInFull> = {}): SystemInFull =>

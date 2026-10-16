@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
+import type { Named } from "@/api/types";
 import BaseField from "@/components/BaseField.vue";
 import MakeWindow from "@/components/MakeWindow.vue";
 import { useAction } from "@/composables/useAction";
@@ -12,7 +13,7 @@ import { useToastsStore } from "@/stores/toasts";
 
 // Keeps what is in the editor as another file. The one that it comes from stays as it is saved.
 const props = defineProps<{ kind: Kind; system?: string; written: Written; changed: boolean }>();
-const emit = defineEmits<{ close: []; added: [id: number] }>();
+const emit = defineEmits<{ close: []; added: [file: Named] }>();
 
 const toasts = useToastsStore();
 const name = ref(`${props.written.name}-copy`);
@@ -20,7 +21,7 @@ const name = ref(`${props.written.name}-copy`);
 const { run, busy, error, fields } = useAction(async () => {
   const file = await addFile(props.kind, { ...props.written, name: name.value });
   toasts.done(`${file.name} is added.`);
-  emit("added", file.id);
+  emit("added", file);
 });
 </script>
 

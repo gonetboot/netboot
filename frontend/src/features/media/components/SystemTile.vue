@@ -9,15 +9,13 @@ import SystemPicture from "@/components/SystemPicture.vue";
 import type { System } from "@/features/media/api";
 import { booted, broughtBy } from "@/features/media/words";
 import { amount } from "@/utils/bytes";
+import { pageOf } from "@/utils/pages";
 
 // A system that is here. It leads to its boot entry, which somebody can have deleted.
 const props = defineProps<{ system: System; may?: boolean }>();
 defineEmits<{ again: []; remove: [] }>();
 
-const entry = computed(() => {
-  const id = props.system.boot_entry_id;
-  return id === null ? undefined : { name: "boot-entry", params: { id } };
-});
+const entry = computed(() => props.system.boot_entry && pageOf("boot-entry", props.system.boot_entry));
 </script>
 
 <template>

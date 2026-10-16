@@ -6,6 +6,7 @@ import BaseChip from "@/components/BaseChip.vue";
 import BaseRow from "@/components/BaseRow.vue";
 import SheetPicture from "@/components/SheetPicture.vue";
 import type { Starter } from "@/features/templates/api";
+import { pageOf } from "@/utils/pages";
 
 // A starter file: whether it is here as it came, and otherwise what can be done about that. What somebody has changed in
 // it only goes once they have said so twice.
@@ -33,7 +34,7 @@ async function ask(now: boolean): Promise<void> {
       </template>
       <template v-else-if="starter.state === 'kept_out'">
         <span>One of yours has its name</span>
-        <RouterLink class="btn btn-sm btn-soft" :to="{ name: 'template', params: { id: starter.id } }">
+        <RouterLink class="btn btn-sm btn-soft" :to="pageOf('template', { id: starter.id!, name: starter.name })">
           Open that
         </RouterLink>
       </template>

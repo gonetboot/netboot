@@ -88,7 +88,7 @@ describe("what happened to a machine", () => {
 
   it("leads to the machine, as it is doing now, and has the time of today or the day", () => {
     const today = row(happened("started", { system: "Debian 13" }));
-    expect(today.getComponent(RouterLinkStub).props("to")).toEqual({ name: "machine", params: { id: 3 } });
+    expect(today.getComponent(RouterLinkStub).props("to")).toEqual({ name: "machine", params: { name: "web03" } });
     expect(today.find(".nb-ico-filling").exists()).toBe(true);
     expect(today.find(".bi-chevron-right").exists()).toBe(false);
     expect(today.get("time").text()).toBe(clock(NOW));

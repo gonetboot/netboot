@@ -12,6 +12,7 @@ import type { System } from "@/features/media/api";
 import { howFar, percentOf } from "@/features/media/words";
 import { ROOM } from "@/features/overview/layout";
 import { amount } from "@/utils/bytes";
+import { pageOf } from "@/utils/pages";
 
 // The systems that machines can have from this server, and those on their way to it. One that did not get here comes first.
 const props = defineProps<{ systems: System[]; may?: boolean }>();
@@ -26,8 +27,8 @@ const shown = computed(() => {
 });
 const wordOf = (system: System): string =>
   ({ failed: "Stopped", ready: amount(system.bytes), coming: howFar(system) })[system.state];
-const toOf = ({ state, boot_entry_id: id }: System): RouteLocationRaw =>
-  state === "ready" && id !== null ? { name: "boot-entry", params: { id } } : TO_MEDIA;
+const toOf = ({ state, boot_entry: entry }: System): RouteLocationRaw =>
+  state === "ready" && entry ? pageOf("boot-entry", entry) : TO_MEDIA;
 </script>
 
 <template>

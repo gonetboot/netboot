@@ -8,6 +8,7 @@ import { formatName, pictureOf, readBy } from "@/content/formats";
 import { TO_SETTINGS, type Part } from "@/content/menu";
 import { METHODS } from "@/content/methods";
 import { wordFor } from "@/utils/machines";
+import { pageOf } from "@/utils/pages";
 import { count } from "@/utils/words";
 
 // What a search finds, as it stands under the field.
@@ -42,38 +43,38 @@ export function partsOf(found: Found, settings: Part[], words: string): Hits[] {
   const pages = settings.filter(({ name }) => name.toLowerCase().includes(words.toLowerCase()));
   return [
     part("Machines", "machines", found.machines, (machine) => ({
-      to: { name: "machine", params: { id: machine.id } },
+      to: pageOf("machine", machine),
       about: aboutMachine(machine),
       state: wordFor(machine),
       picture: { machine },
     })),
-    part("Groups", "groups", found.groups, ({ id, count: of, machines }) => ({
-      to: { name: "group", params: { id } },
-      about: count(of, "machine"),
-      picture: { folder: machines },
+    part("Groups", "groups", found.groups, (group) => ({
+      to: pageOf("group", group),
+      about: count(group.count, "machine"),
+      picture: { folder: group.machines },
     })),
-    part("Networks", "networks", found.networks, ({ id, subnet }) => ({
-      to: { name: "network", params: { id } },
-      about: subnet,
+    part("Networks", "networks", found.networks, (network) => ({
+      to: pageOf("network", network),
+      about: network.subnet,
       picture: { icon: "diagram-3", colour: "teal" },
     })),
-    part("Boot entries", "boot-entries", found.boot_entries, ({ id, icon, method }) => ({
-      to: { name: "boot-entry", params: { id } },
-      about: METHODS[method].name,
-      picture: { system: icon },
+    part("Boot entries", "boot-entries", found.boot_entries, (entry) => ({
+      to: pageOf("boot-entry", entry),
+      about: METHODS[entry.method].name,
+      picture: { system: entry.icon },
     })),
-    part("Templates", "templates", found.templates, ({ id, format, system }) => ({
-      to: { name: "template", params: { id } },
-      about: readBy(format, system),
-      picture: { sheet: pictureOf(format, system) },
+    part("Templates", "templates", found.templates, (template) => ({
+      to: pageOf("template", template),
+      about: readBy(template.format, template.system),
+      picture: { sheet: pictureOf(template.format, template.system) },
     })),
     part(
       "Snippets",
       "snippets",
       found.snippets,
-      ({ id, format }) => ({
-        to: { name: "snippet", params: { id } },
-        about: formatName(format),
+      (snippet) => ({
+        to: pageOf("snippet", snippet),
+        about: formatName(snippet.format),
         picture: { icon: "puzzle" },
       }),
       { name: "templates", query: { show: "snippets" } },

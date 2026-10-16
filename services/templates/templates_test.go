@@ -156,14 +156,18 @@ func TestWhatIsWrongWithAFileIsSaidAtItsField(t *testing.T) {
 	}
 	for _, c := range []wrong{
 		{change{Name: new("Debian-Preseed")}, "name", "There is a template called debian-preseed already."},
+		{change{Name: new("debian preseed")}, "name", "There is a template called debian-preseed already, and their pages would have the same address."},
 		{change{Format: new(models.FormatAny)}, "format", "preseed, kickstart, cloud-init, autoyast, unattend, ignition, other."},
 	} {
 		_, err := d.Add(t.Context(), good(c.what))
 		check.Field(t, err, c.field, c.word)
 	}
-	for _, name := range []string{"FIND-DISK", "Find disk", "find disk!"} {
+	for name, why := range map[string]string{
+		"FIND-DISK": "There is a snippet called find-disk already.", "Find disk": "already, and their pages would have the same address.",
+		"find disk é": "There is a snippet called find-disk already, and files could mean either.",
+	} {
 		_, err := d.AddSnippet(t.Context(), good(change{Name: &name}))
-		check.Field(t, err, "name", "There is a snippet called find-disk already.")
+		check.Field(t, err, "name", why)
 	}
 	for _, name := range []string{`my "best"`, `a\b`} {
 		_, err := d.AddSnippet(t.Context(), good(change{Name: &name}))
@@ -174,10 +178,10 @@ func TestWhatIsWrongWithAFileIsSaidAtItsField(t *testing.T) {
 	check.Equal(t, "how much is wrong at once", len(apierr.FieldsOf(err)), 3)
 
 	// None of these is one of those.
-	for _, name := range []string{"debian preseed", `my "best"`, "—", "–"} {
+	for _, name := range []string{"debian preseed é", `my "best"`, "—"} {
 		check.Must[*file](t)(d.Add(t.Context(), good(change{Name: &name, Body: new(strings.Repeat("a", models.BodySize))})))
 	}
-	for _, name := range []string{"find-disks", "—", "debian-preseed"} {
+	for _, name := range []string{"find-disks", "find_disk", "debian-preseed"} {
 		check.Must[*snippet](t)(d.AddSnippet(t.Context(), good(change{Name: &name, Format: new(models.FormatAny)})))
 	}
 }

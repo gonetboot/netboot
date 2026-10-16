@@ -10,6 +10,7 @@ import { getFleet, type Added, type MachineInFull } from "@/features/machines/ap
 import AddMachine from "@/features/machines/components/AddMachine.vue";
 import { getNetworks } from "@/features/networks/api";
 import { useToastsStore } from "@/stores/toasts";
+import { pageOf } from "@/utils/pages";
 
 // Makes a machine like another one, and goes on to it: to where the rest is said that only somebody at the machine knows, if
 // there is any.
@@ -28,8 +29,8 @@ watch(fleet.error, (why) => {
   emit("close");
 });
 
-const go = ({ id }: Added): void =>
-  void router.push({ name: stillToSay(props.machine) ? "machine-edit" : "machine", params: { id } });
+const go = (copy: Added): void =>
+  void router.push(pageOf(stillToSay(props.machine) ? "machine-edit" : "machine", copy));
 </script>
 
 <template>

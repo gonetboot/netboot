@@ -51,7 +51,7 @@ test("a group is added, told what its machines boot, switched off and deleted", 
   await expect(tile).toContainText("No machines yet. Whatever answers on port 443.");
   await tile.click();
   await expect(title).toHaveText("Front ends");
-  await expect(page).toHaveURL(/\/groups\/\d+$/);
+  await expect(page).toHaveURL("/groups/front-ends");
   await expect(page.getByRole("radio", { name: "Debian for the web" })).toBeChecked();
   await expect(page.getByText("Nothing yet. What its machines do is written down here.")).toBeVisible();
   await expect(main.getByRole("button", { name: /^(Install|Start)/ }), "there is nobody to do it").toHaveCount(0);
@@ -107,13 +107,12 @@ test("the answer file of a group counts more than the one of its boot entry, and
   const cmdline = "auto=true url={{ autoinstall_url }}";
   const boot_entry_id = await make(page.request, "boot-entries", { name: "Racks", ...SYSTEM, cmdline, template_id });
   const group_id = await make(page.request, "groups", { name: "Racked", boot_entry_id });
-  const [one, other] = await Promise.all(
-    ["racked-1", "racked-2"].map((name, i) =>
-      make(page.request, "machines", { name, group_id, interfaces: [{ mac: `52:54:00:75:00:0${i}` }] }),
-    ),
-  );
-  const isSent = async (id: number, body: string): Promise<void> => {
-    await page.goto(`/machines/${id}`);
+  const [one, other] = ["racked-1", "racked-2"] as const;
+  for (const name of [one, other]) {
+    await make(page.request, "machines", { name, group_id, interfaces: [{ mac: `52:54:00:75:00:0${name.at(-1)}` }] });
+  }
+  const isSent = async (name: string, body: string): Promise<void> => {
+    await page.goto(`/machines/${name}`);
     await main.getByRole("button", { name: "See what it is sent" }).click();
     await window.getByRole("button", { name: "Answer file" }).click();
     await expect(window.getByRole("region", { name: "Answer file" })).toContainText(body);
@@ -121,22 +120,22 @@ test("the answer file of a group counts more than the one of its boot entry, and
     await expect(window).toBeHidden();
   };
 
-  await isSent(one!, "This is answers-for-all.");
-  await page.goto(`/groups/${group_id}`);
+  await isSent(one, "This is answers-for-all.");
+  await page.goto("/groups/racked");
   await expect(file.locator("option:checked")).toHaveText("As the boot entry says: answers-for-all");
   await file.selectOption("answers-for-the-racks");
   await save.click();
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  await isSent(one!, "This is answers-for-the-racks.");
+  await isSent(one, "This is answers-for-the-racks.");
 
   await page.goto(`/machines/${one}/edit`);
   await expect(file.locator("option:checked")).toHaveText("As its group says: answers-for-the-racks");
   await file.selectOption("answers-for-one");
   await save.click();
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  await isSent(one!, "This is answers-for-one.");
+  await isSent(one, "This is answers-for-one.");
   await expect(main.getByRole("link", { name: /^answers-for-one/ })).toContainText("by its own choice");
-  await isSent(other!, "This is answers-for-the-racks.");
+  await isSent(other, "This is answers-for-the-racks.");
 
   // One that its installer cannot read installs nothing, and that is said before it is saved, and where the machine is.
   await page.goto(`/machines/${other}/edit`);
@@ -196,21 +195,21 @@ test("a long name makes no page and no window wider than there is room for", asy
   const boot_entry_id = await make(page.request, "boot-entries", { name, ...SYSTEM });
   const group_id = await make(page.request, "groups", { name: "Second rack", boot_entry_id });
   const node = "storage01.cellar.internal.example.com";
-  const id = await make(page.request, "machines", {
+  await make(page.request, "machines", {
     name: node,
     group_id,
     interfaces: [{ mac: "52:54:00:9a:00:02" }],
   });
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
 
-  await page.goto(`/groups/${group_id}`);
+  await page.goto("/groups/second-rack");
   for (const width of [360, 600, 1000]) {
     await page.setViewportSize({ width, height: 720 });
     await expect(page.getByRole("button", { name: `Start ${name}` })).toBeInViewport({ ratio: 1 });
     expect(await wide(), `the page of the group at ${width}`).toBe(width);
   }
 
-  await page.goto(`/machines/${id}`);
+  await page.goto(`/machines/${node}`);
   await page.getByRole("main").getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "See what it is sent" }).click();
   const window = page.getByRole("dialog");
@@ -260,7 +259,7 @@ test("what two people save of a group at the same time is all there", async ({ p
   const { id } = (await made.json()) as { id: number };
   const at = `/api/v1/groups/${id}`;
 
-  await page.goto(`/groups/${id}`);
+  await page.goto("/groups/load-balancers");
   await page.getByLabel("Value of packages").fill("htop haproxy");
   const theirs = { disk: "/dev/nvme0n1", packages: "htop" };
   await expect(await page.request.patch(at, { data: { description: "In rack 4", variables: theirs } })).toBeOK();
@@ -274,15 +273,12 @@ test("what two people save of a group at the same time is all there", async ({ p
 });
 
 test("a viewer reads a group on a phone, all but its secrets, and can do nothing with it", async ({ page, people }) => {
-  const made = await page.request.post("/api/v1/groups", {
-    data: {
-      name: "Cluster workers",
-      description: "All of production",
-      cmdline: "console=ttyS0",
-      variables: { root_password: "a lantern in the harbor", timezone: "UTC" },
-    },
+  const id = await make(page.request, "groups", {
+    name: "Cluster workers",
+    description: "All of production",
+    cmdline: "console=ttyS0",
+    variables: { root_password: "a lantern in the harbor", timezone: "UTC" },
   });
-  expect(made.status(), await made.text()).toBe(201);
 
   await people.become("piotr", "viewer");
   await page.setViewportSize({ width: 390, height: 780 });
@@ -295,7 +291,7 @@ test("a viewer reads a group on a phone, all but its secrets, and can do nothing
   await expect(main.getByRole("button").or(main.getByRole("textbox")).or(main.getByRole("radio"))).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
-  const at = `/api/v1${new URL(page.url()).pathname}`;
+  const at = `/api/v1/groups/${id}`;
   const sent = (await (await page.request.get(at)).json()) as Record<string, unknown>;
   expect([sent.variables, sent.hidden_variables], "nor is it sent").toEqual([{ timezone: "UTC" }, ["root_password"]]);
   const refused = await Promise.all([

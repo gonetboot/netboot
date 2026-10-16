@@ -8,6 +8,7 @@ import { refuse, saves, signedIn, type Answer } from "@/__tests__/server";
 import type { Address, AddressKind, Machine, Network } from "@/api/types";
 import type { Holder, NetworkInFull } from "@/features/networks/api";
 import { useToastsStore } from "@/stores/toasts";
+import { pathOf } from "@/utils/slug";
 
 // It is the middle of an afternoon, and stays it.
 beforeEach(() => void vi.useFakeTimers({ now: new Date(2000, 11, 23, 14, 31), toFake: ["Date"] }));
@@ -124,7 +125,7 @@ describe("the networks", () => {
     ]);
     await page.app.get("main .card a").trigger("click");
     await settled();
-    expect(page.at()).toBe("/networks/1");
+    expect(page.at()).toBe("/networks/servers");
     expect([page.app.get("h1").text(), document.title]).toEqual(["Servers", "Servers · Netboot"]);
     expect(page.app.get(".nb-side [aria-current=page], .nb-side .active").text()).toBe("Networks");
   });
@@ -262,7 +263,7 @@ describe("another network", () => {
 
 describe("one network", () => {
   it("says who has which address, the first and the last of them, and all when asked", async () => {
-    const page = await open("/networks/1");
+    const page = await open("/networks/servers");
     expect(plain(page.app.get(".nb-hero p").text())).toBe(
       "10.20.0.0/24, 7 machines and 2 others. Production, racks 1 to 4. Ask Ben first.",
     );
@@ -302,21 +303,21 @@ describe("one network", () => {
     expect(rows(page)).toHaveLength(10);
     await page.app.findAll("main .nb-row")[3]!.trigger("click");
     await settled();
-    expect(page.at()).toBe("/machines/1");
+    expect(page.at()).toBe("/machines/web01");
   });
 
   it("says it of all of them where they are few", async () => {
     const ten = { ...SERVERS, addresses: SERVERS.addresses.slice(0, 10) };
-    const page = await open("/networks/1", { "GET /networks/1": ten });
+    const page = await open("/networks/servers", { "GET /networks/1": ten });
     expect(rows(page)).toHaveLength(10);
     expect(page.app.text()).not.toContain("Show all");
   });
 
   it("opens a machine by its square", async () => {
-    const page = await open("/networks/1");
+    const page = await open("/networks/servers");
     await page.app.findAll(".nb-map .nb-spot")[24]!.trigger("click");
     await settled();
-    expect(page.at()).toBe("/machines/4");
+    expect(page.at()).toBe("/machines/web04");
   });
 
   it.each([
@@ -324,42 +325,42 @@ describe("one network", () => {
     [inFull(LAB, holder("10.40.0.9", "lease")), "10.40.0.0/24, none of your machines and 1 other. Not used yet."],
     [STORAGE, "10.20.8.0/24, 1 machine."],
   ])("says in a line who is on it (%#)", async (network, words) => {
-    const page = await open("/networks/3", { "GET /networks/3": network });
+    const page = await open(`/networks/${pathOf(network.name)}`, { "GET /networks/3": network });
     expect(plain(page.app.get(".nb-hero p").text())).toBe(words);
   });
 
   it("says how somebody gets an address on it while nobody has one", async () => {
-    const page = await open("/networks/3");
+    const page = await open("/networks/lab");
     expect(rows(page)).toEqual(["10.40.0.0 Network address", "10.40.0.1 Gateway", "10.40.0.255 Broadcast address"]);
     const words = (): string => plain(page.app.get("main .grid .card .form-text").text());
     expect(words()).toBe("The rest is free. Give one to a machine on its own page, or switch on giving them out.");
     expect(page.app.get<HTMLInputElement>("[role=switch]").element.checked).toBe(false);
     page.server.answers["GET /networks/3"] = { ...LAB, range_from: "10.40.0.100", range_to: "10.40.0.199" };
     await page.router.push("/networks");
-    await page.router.push("/networks/3");
+    await page.router.push("/networks/lab");
     await settled();
     expect(words()).toBe("The rest is free. Give one to a machine on its own page.");
   });
 
   it("is only looked at by whoever may not change it", async () => {
-    const page = await open("/networks/1", viewer);
+    const page = await open("/networks/servers", viewer);
     expect(page.app.find("form").exists()).toBe(false);
     expect(texts(page, ".nb-facts")).toEqual([
       "Addresses10.20.0.0/24Gateway10.20.0.1Name servers10.20.0.53, 10.20.0.54Domainexample.netGives out10.20.0.150 to .199",
     ]);
     expect(texts(page, "main button").filter(Boolean)).toEqual(["Next free address", "Show all 14"]);
-    await page.router.push("/networks/3");
+    await page.router.push("/networks/lab");
     await settled();
     expect(plain(page.app.get("main .grid .card .form-text").text())).toBe("The rest is free.");
   });
 
   it("is not there, or not any more", async () => {
-    const page = await open("/networks/99", { "GET /networks/99": refuse(404, "This network is not here.") });
+    const page = await open("/networks/attic");
     expect([page.app.get("h1").text(), page.app.get("a.nb-back").attributes("href")]).toEqual([
       "There is nothing here",
       "/networks",
     ]);
-    expect(page.app.text()).toContain("This network is not here.");
+    expect(page.app.text()).toContain("Nothing here is called attic. It may have another name by now.");
   });
 });
 
@@ -368,7 +369,7 @@ describe("what a network is", () => {
     const { addresses, ...before } = SERVERS;
     const words = { gateway: "10.20.0.254", domain: "lab.example.net", comment: "", range_from: "", range_to: "" };
     const after = { ...before, ...words, name: "Production", name_servers: [], mtu: 1400 };
-    const page = await open("/networks/1");
+    const page = await open("/networks/servers");
     expect(bar(page)).toBe("");
     await page.fill("Name", " Production");
     await page.fill("Comment", "");
@@ -391,7 +392,7 @@ describe("what a network is", () => {
   });
 
   it("is asked about by its name when somebody leaves before it is saved", async () => {
-    const page = await open("/networks/1");
+    const page = await open("/networks/servers");
     await page.fill("Domain", "");
     await page.app.get("a.nb-back").trigger("click");
     await settled();
@@ -401,7 +402,7 @@ describe("what a network is", () => {
   });
 
   it("is put back as it is saved, with the range that it had", async () => {
-    const page = await open("/networks/1");
+    const page = await open("/networks/servers");
     await page.fill("Addresses", "10.21.0.0/24");
     await giveOut(page);
     expect(bar(page)).toBe("You changed 2 things");
@@ -421,7 +422,9 @@ describe("what a network is", () => {
       mtu: "An MTU is from 68 to 65535. Without one, machines are told none.",
       range_to: "Say where they end as well.",
     };
-    const page = await open("/networks/1", { "PATCH /networks/1": refuse(422, "name: It needs a name.", { fields }) });
+    const page = await open("/networks/servers", {
+      "PATCH /networks/1": refuse(422, "name: It needs a name.", { fields }),
+    });
     await page.fill("Name", "");
     await page.fill("Addresses", "10.20.0.128/25");
     await page.fill("MTU", "large");
@@ -454,14 +457,14 @@ describe("the next free address", () => {
   it("is copied, and said", async () => {
     const write = vi.fn<(words: string) => Promise<void>>().mockResolvedValue();
     clipboard(write);
-    const page = await open("/networks/1", { "GET /networks/1/free": { items: ["10.20.0.27"] } });
+    const page = await open("/networks/servers", { "GET /networks/1/free": { items: ["10.20.0.27"] } });
     await page.press("Next free address");
     expect(write).toHaveBeenCalledWith("10.20.0.27");
     expect(said()).toEqual([["10.20.0.27 is free, and copied.", ""]]);
   });
 
   it("is said where the browser would not copy it", async () => {
-    const page = await open("/networks/1", { "GET /networks/1/free": { items: ["10.20.0.27"] } });
+    const page = await open("/networks/servers", { "GET /networks/1/free": { items: ["10.20.0.27"] } });
     await page.press("Next free address");
     expect(said()).toEqual([
       ["This browser would not copy it.", "Select it, and copy it by hand."],
@@ -470,7 +473,7 @@ describe("the next free address", () => {
   });
 
   it("may be none, or not to be had", async () => {
-    const page = await open("/networks/1", { "GET /networks/1/free": { items: [] } });
+    const page = await open("/networks/servers", { "GET /networks/1/free": { items: [] } });
     await page.press("Next free address");
     page.server.answers["GET /networks/1/free"] = refuse(500, "The database does not answer.");
     await page.press("Next free address");
@@ -483,7 +486,7 @@ describe("the next free address", () => {
 
 describe("an address that was set aside", () => {
   it("is freed", async () => {
-    const page = await open("/networks/1", { "DELETE /networks/1/leases/12": undefined });
+    const page = await open("/networks/servers", { "DELETE /networks/1/leases/12": undefined });
     page.server.answers["GET /networks/1"] = FREED;
     await page.press("Free it: 10.20.0.158");
     expect(page.server.asked).toHaveBeenCalledWith("DELETE /networks/1/leases/12");
@@ -493,7 +496,7 @@ describe("an address that was set aside", () => {
   });
 
   it("may have been freed by somebody else meanwhile, which the page then shows", async () => {
-    const page = await open("/networks/1", {
+    const page = await open("/networks/servers", {
       "DELETE /networks/1/leases/12": refuse(404, "This address is not set aside any more."),
     });
     page.server.answers["GET /networks/1"] = FREED;
@@ -504,7 +507,7 @@ describe("an address that was set aside", () => {
 
   it("is freed once, however often that is pressed", async () => {
     let answer = (): void => undefined;
-    const page = await open("/networks/1", {
+    const page = await open("/networks/servers", {
       "DELETE /networks/1/leases/12": () => new Promise<void>((resolve) => (answer = resolve)),
     });
     await page.press("Free it: 10.20.0.158");
@@ -520,7 +523,7 @@ describe("a network that is deleted", () => {
   const will = (page: Opened): string[] => texts(page, "dialog li");
 
   it("leaves the others, and asks no more about what was changed", async () => {
-    const page = await open("/networks/3", { "DELETE /networks/3": undefined });
+    const page = await open("/networks/lab", { "DELETE /networks/3": undefined });
     await page.fill("Name", "Laboratory");
     await page.press("Delete…");
     expect(texts(page, "dialog h2, dialog p")).toEqual([
@@ -542,7 +545,7 @@ describe("a network that is deleted", () => {
 
   it("takes along what was given out on it", async () => {
     const lab = inFull(LAB, holder("10.40.0.100", "lease"), holder("10.40.0.101", "lease"));
-    const page = await open("/networks/3", {
+    const page = await open("/networks/lab", {
       "GET /networks/3": lab,
       "DELETE /networks/3": refuse(500, "The database does not answer."),
     });
@@ -557,15 +560,15 @@ describe("a network that is deleted", () => {
     await page.press("Delete");
     expect(page.app.get("dialog [role=alert]").text()).toBe("The database does not answer.");
     page.server.answers["GET /networks/3"] = inFull(LAB, holder("10.40.0.100", "lease"));
-    await page.router.push("/networks/1");
-    await page.router.push("/networks/3");
+    await page.router.push("/networks/servers");
+    await page.router.push("/networks/lab");
     await settled();
     await page.press("Delete…");
     expect(will(page)[1]).toMatch(/^1 address given out is forgotten/);
   });
 
   it("has to wait while machines are on it", async () => {
-    const page = await open("/networks/1");
+    const page = await open("/networks/servers");
     await page.press("Delete…");
     expect(texts(page, "dialog h2, dialog p")).toEqual([
       "Servers can’t be deleted yet",
@@ -585,7 +588,7 @@ describe("a network that is deleted", () => {
     const machines = Array.from({ length: all }, (_, i) => machineOf(`web${i}`, "installed", { id: i + 1 }));
     const on = (machine: Machine, i: number): Holder => holder(`10.20.${i >> 8}.${i & 255}`, "machine", { machine });
     const twice = holder("10.20.9.9", "machine", { machine: machines[0]! }); // by another of its interfaces
-    const page = await open("/networks/1", {
+    const page = await open("/networks/servers", {
       "GET /networks/1": inFull({ ...SERVERS, subnet: "10.20.0.0/16" }, ...machines.map(on), twice),
     });
     expect(page.app.get(".nb-hero p").text()).toContain(`, ${all.toLocaleString("en-US")} machine`);

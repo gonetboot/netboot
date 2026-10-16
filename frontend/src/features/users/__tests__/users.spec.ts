@@ -70,7 +70,7 @@ describe("the users", () => {
     ]);
     await page.app.findAll("main .nb-row")[1]!.trigger("click");
     await settled();
-    expect(page.at()).toBe("/settings/users/2");
+    expect(page.at()).toBe("/settings/users/ben");
     expect(page.app.get("h1").text()).toBe("benOperator");
     expect(document.title).toBe("ben · Netboot");
   });
@@ -246,7 +246,7 @@ describe("people from outside", () => {
 
 describe("one user", () => {
   it("is changed, counted and saved together", async () => {
-    const page = await open("/settings/users/2", {
+    const page = await open("/settings/users/ben", {
       "PATCH /users/2": { ...BEN, role: "admin", full_name: "Benjamin" },
     });
     expect(page.app.get(".nb-hero p").text()).toBe("Ben Okafor, ben@example.net. Last signed in 1 hour ago.");
@@ -274,14 +274,14 @@ describe("one user", () => {
   });
 
   it("is put back as it is saved", async () => {
-    const page = await open("/settings/users/2");
+    const page = await open("/settings/users/ben");
     await page.fill("Full name", "Benjamin");
     await page.press("Undo");
     expect([bar(page), page.field("Full name").value]).toEqual(["", "Ben Okafor"]);
   });
 
   it("says what is wrong at the field, and goes there, or what else is in the way", async () => {
-    const page = await open("/settings/users/2", {
+    const page = await open("/settings/users/ben", {
       "PATCH /users/2": refuse(422, "email: This is no address.", { fields: { email: "This is no address." } }),
     });
     await page.fill("Email", "ben");
@@ -299,7 +299,7 @@ describe("one user", () => {
   });
 
   it("asks whoever leaves before it is saved", async () => {
-    const page = await open("/settings/users/2");
+    const page = await open("/settings/users/ben");
     const closing = (): boolean => {
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
@@ -315,7 +315,7 @@ describe("one user", () => {
     expect(page.app.get("dialog p").text()).toBe("You changed ben, and that is not saved.");
     expect(page.app.get("dialog li").text()).toBe("What you changed is lost");
     await page.press("Cancel");
-    expect([page.at(), page.field("Full name").value]).toEqual(["/settings/users/2", "Benjamin"]);
+    expect([page.at(), page.field("Full name").value]).toEqual(["/settings/users/ben", "Benjamin"]);
     await page.fill("Email", "benjamin@example.net");
     await back.trigger("click");
     await settled();
@@ -323,13 +323,13 @@ describe("one user", () => {
     await page.press("Leave");
     expect(page.at()).toBe("/settings/users");
     expect(closing()).toBe(false);
-    await page.router.push("/settings/users/3");
+    await page.router.push("/settings/users/carla");
     await settled();
-    expect(page.at(), "it asks no more once the page is gone").toBe("/settings/users/3");
+    expect(page.at(), "it asks no more once the page is gone").toBe("/settings/users/carla");
   });
 
   it("is stopped from signing in, and let in again", async () => {
-    const page = await open("/settings/users/2", { "PATCH /users/2": refuse(500, "The database does not answer.") });
+    const page = await open("/settings/users/ben", { "PATCH /users/2": refuse(500, "The database does not answer.") });
     await page.press("Stop them signing in…");
     expect(page.app.get("dialog h2").text()).toBe("Stop ben signing in?");
     await page.press("Stop them");
@@ -352,7 +352,7 @@ describe("one user", () => {
   });
 
   it("is deleted, which leads back to the others, and asks no more about what was changed", async () => {
-    const page = await open("/settings/users/2", { "DELETE /users/2": undefined, [ALL]: list(SELF) });
+    const page = await open("/settings/users/ben", { "DELETE /users/2": undefined, [ALL]: list(SELF) });
     await page.fill("Full name", "Benjamin");
     await page.press("Delete…");
     expect(page.app.get("dialog p").text()).toContain("can’t be brought back");
@@ -366,7 +366,7 @@ describe("one user", () => {
   });
 
   it("is let in with another password once too many wrong ones have locked them out", async () => {
-    const page = await open("/settings/users/4", {
+    const page = await open("/settings/users/dmitri", {
       "POST /users/4/password": refuse(422, "password: It has 5 characters, and needs at least 12.", {
         fields: { password: "It has 5 characters, and needs at least 12." },
       }),
@@ -396,7 +396,7 @@ describe("one user", () => {
   });
 
   it("has no password here when somebody else keeps it, and is told where their role comes from", async () => {
-    const page = await open("/settings/users/3");
+    const page = await open("/settings/users/carla");
     expect(page.app.text()).not.toContain("Reset");
     expect(note(page)).toMatch(/ Until 2:47 PM they can sign in only from where they have before\.$/);
     expect(page.app.text()).toContain("Set again from their groups each time they sign in");
@@ -407,34 +407,34 @@ describe("one user", () => {
 
   it("is locked out of a single place, when the wrong passwords come from where they are themselves", async () => {
     const there = { locked_from: "10.20.0.7" };
-    const page = await open("/settings/users/4", {
+    const page = await open("/settings/users/dmitri", {
       "GET /users/3": { ...CARLA, ...there },
       "GET /users/4": { ...DMITRI, ...there },
     });
     const says = "Ten wrong passwords in a row from 10.20.0.7. It opens there by itself at 2:47 PM";
     expect(note(page)).toBe(`${says}, or at once if you reset the password.`);
-    await page.router.push("/settings/users/3");
+    await page.router.push("/settings/users/carla");
     await settled();
     expect(note(page)).toBe(`${says}.`);
   });
 
   it("has not signed in yet", async () => {
-    const page = await open("/settings/users/5");
+    const page = await open("/settings/users/erin");
     expect(page.app.get(".nb-hero p").text()).toBe("Has not signed in yet.");
     expect(page.app.findAll(".nb-facts dd")[1]!.text()).toBe("Not yet");
   });
 
   it("is not there, or not any more", async () => {
-    const page = await open("/settings/users/99", { "GET /users/99": refuse(404, "This person is not here.") });
+    const page = await open("/settings/users/mallory");
     expect(page.app.get("h1").text()).toBe("There is nothing here");
-    expect(page.app.text()).toContain("This person is not here.");
+    expect(page.app.text()).toContain("Nothing here is called mallory. It may have another name by now.");
     expect(page.app.get("a.nb-back").attributes("href")).toBe("/settings/users");
   });
 });
 
 describe("oneself among the users", () => {
   it("can neither be stopped nor deleted, and has their own page for the rest", async () => {
-    const page = await open("/settings/users/1");
+    const page = await open("/settings/users/alice");
     expect(page.app.get(".nb-hero p").text()).toBe("Alice Moreau, alice@example.net. This is you.");
     expect(page.app.find("main .dropdown").exists()).toBe(false);
     expect(page.app.get(".nb-hero .btn").attributes("href")).toBe("/settings/account");
@@ -442,12 +442,12 @@ describe("oneself among the users", () => {
   });
 
   it("may do less from then on when they say so, which the whole page knows", async () => {
-    const page = await open("/settings/users/1", { "PATCH /users/1": { ...SELF, role: "operator" } });
+    const page = await open("/settings/users/alice", { "PATCH /users/1": { ...SELF, role: "operator" } });
     await page.app.get("input[value=operator]").setValue();
     page.server.answers["GET /auth"] = signedIn({ role: "operator" });
     await page.press("Save");
     expect(useSessionStore().me).toEqual({ ...ALICE, role: "operator" });
-    expect(page.at()).toBe("/settings/users/1");
+    expect(page.at()).toBe("/settings/users/alice");
     expect(page.app.get("h1").text()).toBe("This page is for admins");
     expect(page.app.text()).not.toContain("Server");
   });

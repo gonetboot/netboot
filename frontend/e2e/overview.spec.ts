@@ -139,7 +139,7 @@ test("all that happened can be read, of every machine or of those of a group", a
 
   const row = (words: string | RegExp): Locator =>
     page.getByRole("main").getByRole("listitem").filter({ hasText: words });
-  await page.goto(`/groups/${group}`);
+  await page.goto("/groups/attic");
   await page.getByRole("link", { name: "All of it" }).click();
   await expect(title(page)).toHaveText("What happened");
   await expect(row(/^attic01\s*Finished installing Alpine for the attic/)).toHaveCount(1);
@@ -153,5 +153,5 @@ test("all that happened can be read, of every machine or of those of a group", a
   await page.goto("/activity");
   await expect(row("52:54:00:aa:00:03")).toContainText("nobody has added it");
   await row(/^attic01\s*Finished installing/).click();
-  await expect(page).toHaveURL(/\/machines\/\d+$/);
+  await expect(page).toHaveURL("/machines/attic01");
 });

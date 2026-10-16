@@ -11,6 +11,7 @@ import AddAsked from "@/features/machines/components/AddAsked.vue";
 import AddMachine from "@/features/machines/components/AddMachine.vue";
 import AddSeveral from "@/features/machines/components/AddSeveral.vue";
 import { getNetworks } from "@/features/networks/api";
+import { pathOf } from "@/utils/slug";
 
 // Adds machines. How is in the address, for others to lead there: one by itself (add), or by the MAC that it asked with, all
 // that asked (asked), or a list (several). They can come with the group that they are to be in.
@@ -20,7 +21,8 @@ const emit = defineEmits<{ added: [] }>();
 const route = useRoute();
 const router = useRouter();
 const how = useAsked("add");
-const group = Number(useAsked("group").value) || 0;
+const { value: into } = useAsked("group");
+const group = props.fleet.groups.find(({ name }) => pathOf(name) === into)?.id ?? 0;
 
 const networks = useLoad(getNetworks);
 const entries = useLoad(getEntries);

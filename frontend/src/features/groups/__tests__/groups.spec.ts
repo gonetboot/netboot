@@ -137,7 +137,7 @@ const open = (address: string, more: Record<string, Answer> = {}): Promise<Opene
     ...more,
   });
 const openWeb = (of: Partial<GroupInFull>, more: Record<string, Answer> = {}): Promise<Opened> =>
-  open("/groups/3", { [`${ALL}/3`]: { ...WEB, ...of }, ...more });
+  open("/groups/web-servers", { [`${ALL}/3`]: { ...WEB, ...of }, ...more });
 
 const plain = (words: string): string => words.replace(/\s+/g, " ").trim();
 const texts = (page: Opened, of: string): string[] => page.app.findAll(of).map((one) => plain(one.text()));
@@ -214,7 +214,7 @@ describe("the groups", () => {
     ]);
     await page.app.get("main .card a").trigger("click");
     await settled();
-    expect(page.at()).toBe("/groups/1");
+    expect(page.at()).toBe("/groups/storage");
   });
 
   it("say which answer file they have for their machines, if that does anything", async () => {
@@ -384,7 +384,7 @@ describe("another group", () => {
 
 describe("one group", () => {
   it("has its machines, what they boot, what it adds, and what happened lately", async () => {
-    const page = await open("/groups/3", {
+    const page = await open("/groups/web-servers", {
       [lately(3)]: {
         items: [
           event(9, {}),
@@ -396,7 +396,9 @@ describe("one group", () => {
     expect(document.title).toBe("Web servers · Netboot");
     expect(texts(page, ".nb-hero-words")).toEqual(["Web servers 3 machines. The public front ends."]);
     expect(names(page)).toEqual(["web01", "web02", "web033 min left"]);
-    expect(inIt(page).map((one) => one.attributes("href"))).toEqual(WEB.machines.map(({ id }) => `/machines/${id}`));
+    expect(inIt(page).map((one) => one.attributes("href"))).toEqual(
+      WEB.machines.map(({ name }) => `/machines/${name}`),
+    );
     expect(page.app.get<HTMLInputElement>("main .nb-pick input:checked").element.value).toBe("1");
     expect(page.field("Which disk").value).toBe("/dev/sda");
     expect(page.field("Extra kernel options").value).toBe("console=ttyS0,115200");
@@ -411,14 +413,14 @@ describe("one group", () => {
 
   it("leads to all that happened to its machines, and from there back", async () => {
     const all = "GET /events?limit=50&group_id=3";
-    const page = await open("/groups/3", {
+    const page = await open("/groups/web-servers", {
       [lately(3)]: { items: [event(9, {})] },
       [all]: { items: [event(9, {}), event(4, { machine: WEB01 })], next: null },
       "GET /events?limit=50&group_id=3&kind=stopped": { items: [], next: null },
     });
-    await page.app.get('a[href="/groups/3/activity"]').trigger("click");
+    await page.app.get('a[href="/groups/web-servers/activity"]').trigger("click");
     await settled();
-    expect([page.at(), document.title]).toEqual(["/groups/3/activity", "Web servers · Netboot"]);
+    expect([page.at(), document.title]).toEqual(["/groups/web-servers/activity", "Web servers · Netboot"]);
     expect(page.app.get(".nb-side [aria-current=page]").text()).toBe("Groups");
     expect(plain(page.app.get(".nb-head-words p").text())).toBe("To the machines in Web servers, kept for 90 days.");
     expect(texts(page, "main .nb-row-words b")).toEqual(["web03", "web01"]);
@@ -430,23 +432,25 @@ describe("one group", () => {
     await page.app.findAll(".nb-pills a")[2]!.trigger("click");
     await settled();
     expect([page.at(), page.app.get(".nb-nothing").text()]).toEqual([
-      "/groups/3/activity?show=stopped",
+      "/groups/web-servers/activity?show=stopped",
       "Nothing has stoppedThat goes for the last 90 days.",
     ]);
     await page.app.get("main a.nb-back").trigger("click");
     await settled();
-    expect(page.at()).toBe("/groups/3");
+    expect(page.at()).toBe("/groups/web-servers");
   });
 
   it("says that nothing has happened to its machines", async () => {
-    const page = await open("/groups/6/activity", { "GET /events?limit=50&group_id=6": { items: [], next: null } });
+    const page = await open("/groups/databases/activity", {
+      "GET /events?limit=50&group_id=6": { items: [], next: null },
+    });
     expect(plain(page.app.get(".nb-empty").text())).toBe(
       "Nothing has happened yet Every time one of its machines boots, installs or stops, it is written down here.",
     );
   });
 
   it("is changed, and only that is sent", async () => {
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     await pick(page, "Ubuntu 24.04");
     await choose(page, "Disk to install onto", "As the boot entry says");
     await page.fill("Description", "");
@@ -467,7 +471,7 @@ describe("one group", () => {
   });
 
   it("can be changed by whoever was made an operator while it was open", async () => {
-    const page = await open("/groups/3", { "GET /auth": signedIn({ role: "viewer" }) });
+    const page = await open("/groups/web-servers", { "GET /auth": signedIn({ role: "viewer" }) });
     expect(page.app.find("main form").exists()).toBe(false);
     page.server.answers["GET /auth"] = signedIn({ role: "operator" });
     await useStatusStore().read(); // which says so, beside every page
@@ -476,7 +480,7 @@ describe("one group", () => {
   });
 
   it("keeps the disk that somebody else has corrected, when its packages are saved", async () => {
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     const packages = page.app.get<HTMLTextAreaElement>("main .nb-pair textarea");
     await packages.setValue("htop nginx vim");
     const theirs = { disk: "/dev/disk/by-id/nvme-1", packages: "htop nginx" };
@@ -493,7 +497,7 @@ describe("one group", () => {
   });
 
   it("installs onto the disk that is chosen here, and not onto half of what each of two has chosen", async () => {
-    const page = await open("/groups/6", { [`${ALL}/6`]: { ...EMPTY, variables: { disk_type: "nvme" } } });
+    const page = await open("/groups/databases", { [`${ALL}/6`]: { ...EMPTY, variables: { disk_type: "nvme" } } });
     await choose(page, "Disk to install onto", "Its only SCSI or SATA disk");
     page.server.answers[`${ALL}/6`] = { ...EMPTY, variables: { disk: "/dev/nvme1n1", timezone: "UTC" } };
     await page.press("Save");
@@ -503,7 +507,7 @@ describe("one group", () => {
   });
 
   it("is not saved while the server cannot say how it is by now", async () => {
-    const page = await open("/groups/3", { "PATCH /groups/3": WEB });
+    const page = await open("/groups/web-servers", { "PATCH /groups/3": WEB });
     await page.fill("Name", "Front ends");
     page.server.answers[`${ALL}/3`] = refuse(500, "Something went wrong.");
     await page.press("Save");
@@ -513,7 +517,7 @@ describe("one group", () => {
   });
 
   it("can be told all there is to say of one", async () => {
-    const page = await open("/groups/6", {
+    const page = await open("/groups/databases", {
       "PATCH /groups/6": (body: unknown) => ({ ...EMPTY, ...(body as object) }),
     });
     await page.fill("Name", "Postgres");
@@ -533,23 +537,23 @@ describe("one group", () => {
   });
 
   it("can leave it to each of its machines what it boots", async () => {
-    const page = await open("/groups/3", { "PATCH /groups/3": { ...WEB, boot_entry: null } });
+    const page = await open("/groups/web-servers", { "PATCH /groups/3": { ...WEB, boot_entry: null } });
     await pick(page, "Each decides");
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { boot_entry_id: null });
   });
 
   it("can have an answer file for its machines, in place of the one that they would get", async () => {
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     const opens = (): string[] =>
       page.app.findAll("main .form-text a").map((link) => `${link.text()} at ${link.attributes("href")}`);
     expect([page.field("Answer file").value, options(page, "Answer file")[0], opens()]).toEqual([
       "0",
       "As the boot entry says: debian-preseed",
-      ["Open debian-preseed at /templates/1"],
+      ["Open debian-preseed at /templates/debian-preseed"],
     ]);
     await choose(page, "Answer file", "web-preseed");
-    expect([bar(page), opens()]).toEqual(["You changed 1 thing", ["Open web-preseed at /templates/4"]]);
+    expect([bar(page), opens()]).toEqual(["You changed 1 thing", ["Open web-preseed at /templates/web-preseed"]]);
     saves(page.server, "/groups/3", { ...WEB, template: WEBS });
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /groups/3", { template_id: 4 });
@@ -583,7 +587,7 @@ describe("one group", () => {
   });
 
   it("is told that its machines stop and ask where nothing answers their installer", async () => {
-    const page = await open("/groups/3", { "GET /boot-entries": { items: [{ ...DEBIAN, template: null }] } });
+    const page = await open("/groups/web-servers", { "GET /boot-entries": { items: [{ ...DEBIAN, template: null }] } });
     expect(options(page, "Answer file")[0]).toBe("None: they stop and ask");
     expect(texts(page, "main .form-text a")).toEqual([]);
   });
@@ -596,7 +600,7 @@ describe("one group", () => {
 
   it("names a disk as what it boots does", async () => {
     const variables = { disk: "/dev/nvme0n1" };
-    const page = await open("/groups/6", {
+    const page = await open("/groups/databases", {
       [`${ALL}/6`]: { ...EMPTY, variables },
       "PATCH /groups/6": (body: unknown) => ({ ...EMPTY, ...(body as object) }),
     });
@@ -624,7 +628,7 @@ describe("one group", () => {
       boot_entry_id: "This boot entry is not here.",
       description: "This is too long.",
     };
-    const page = await open("/groups/3", {
+    const page = await open("/groups/web-servers", {
       "PATCH /groups/3": refuse(422, "There is something wrong.", { fields }),
     });
     await page.fill("Name", "databases");
@@ -640,17 +644,17 @@ describe("one group", () => {
   });
 
   it("asks before it is left with something that is not saved", async () => {
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     await page.fill("Name", "Front ends");
     await page.app.get("a.nb-back").trigger("click");
     await settled();
-    expect(page.at()).toBe("/groups/3");
+    expect(page.at()).toBe("/groups/web-servers");
     expect(page.app.find("dialog .nb-folder").exists()).toBe(true);
   });
 
   it("keeps up with its machines, and not over what somebody is writing", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     await page.fill("Name", "Front ends");
     page.server.answers[`${ALL}/3`] = { ...WEB, machines: [WEB01] };
     page.server.answers[lately(3)] = { items: [event(1, {})] };
@@ -662,7 +666,7 @@ describe("one group", () => {
   });
 
   it("has nobody in it at first, and nothing that happened", async () => {
-    const page = await open("/groups/6");
+    const page = await open("/groups/databases");
     expect(texts(page, ".nb-hero-words")).toEqual(["Databases No machines yet."]);
     expect(tile(page, "Its machines")).toBe(
       "Nobody yet. Choose this group for a machine, and its icon is here. Add one",
@@ -672,22 +676,25 @@ describe("one group", () => {
   });
 
   it.each([
-    ["/groups/3", { "Move some out": "/machines?pick=3", "Add one": "/machines?add&group=3" }],
-    ["/groups/6", { "Choose this group for a machine": "/machines?pick", "Add one": "/machines?add&group=6" }],
-  ])("leads to where machines are added to it, and where they are picked to go or to come (%s)", async (at, where) => {
-    const page = await open(at);
-    const links = page.app.findAll("main a[href^='/machines?']");
-    expect(Object.fromEntries(links.map((one) => [plain(one.text()), one.attributes("href")]))).toEqual(where);
-  });
+    ["web-servers", { "Move some out": "/machines?pick=web-servers", "Add one": "/machines?add&group=web-servers" }],
+    ["databases", { "Choose this group for a machine": "/machines?pick", "Add one": "/machines?add&group=databases" }],
+  ])(
+    "leads to where machines are added to it, and where they are picked to go or to come (%s)",
+    async (name, where) => {
+      const page = await open(`/groups/${name}`);
+      const links = page.app.findAll("main a[href^='/machines?']");
+      expect(Object.fromEntries(links.map((one) => [plain(one.text()), one.attributes("href")]))).toEqual(where);
+    },
+  );
 
   it("says that it can’t tell what happened, and shows the rest", async () => {
-    const page = await open("/groups/3", { [lately(3)]: refuse(500, "The database is busy.") });
+    const page = await open("/groups/web-servers", { [lately(3)]: refuse(500, "The database is busy.") });
     expect(tile(page, "Lately")).toBe("The database is busy.");
     expect(page.field("Name").value).toBe("Web servers");
   });
 
   it("shows what it boots while the rest there is to boot can’t be read", async () => {
-    const page = await open("/groups/3", { "GET /boot-entries": refuse(500, "The database is busy.") });
+    const page = await open("/groups/web-servers", { "GET /boot-entries": refuse(500, "The database is busy.") });
     expect(texts(page, "main .nb-pick")).toEqual(["Each decidesfor itself", "Debian 13"]);
     expect(wrong(page)).toEqual(["The database is busy."]);
   });
@@ -704,10 +711,7 @@ describe("one group", () => {
   });
 
   it("is not there, or not any more", async () => {
-    const page = await open("/groups/99", {
-      [`${ALL}/99`]: refuse(404, "This group is not here."),
-      [lately(99)]: { items: [] },
-    });
+    const page = await open("/groups/attic");
     expect(page.app.get("h1").text()).toBe("There is nothing here");
     expect(page.app.get("a.nb-back").attributes("href")).toBe("/groups");
   });
@@ -721,7 +725,7 @@ describe("one group", () => {
       [],
     );
     expect(tile(page, "What they boot")).toBe("Debian 13");
-    expect(page.app.get("main a.nb-row").attributes("href")).toBe("/boot-entries/1");
+    expect(page.app.get("main a.nb-row").attributes("href")).toBe("/boot-entries/debian-13");
     expect(texts(page, "main .nb-facts > *")).toEqual([
       "Extra kernel options",
       "console=ttyS0,115200",
@@ -739,11 +743,11 @@ describe("one group", () => {
   it("tells a viewer which answer file its machines get", async () => {
     const page = await openWeb({ template: WEBS }, { "GET /auth": signedIn({ role: "viewer" }) });
     expect(tile(page, "What they boot")).toBe("Debian 13web-preseed Their answer file");
-    expect(page.app.findAll("main a.nb-row")[1]!.attributes("href")).toBe("/templates/4");
+    expect(page.app.findAll("main a.nb-row")[1]!.attributes("href")).toBe("/templates/web-preseed");
   });
 
   it("tells a viewer that it says nothing", async () => {
-    const page = await open("/groups/6", { "GET /auth": signedIn({ role: "viewer" }) });
+    const page = await open("/groups/databases", { "GET /auth": signedIn({ role: "viewer" }) });
     expect(
       ["Its machines", "What they boot", "What it adds", "Network boot"].map((title) => tile(page, title)),
     ).toEqual(["Nobody yet.", "Each decides for itself", "Nothing.", "They may boot from the network."]);
@@ -752,7 +756,7 @@ describe("one group", () => {
 
 describe("a group whose network boot is off", () => {
   it("is switched off, and its machines are on their own disks", async () => {
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     saves(page.server, "/groups/3", { ...WEB, paused: true, machines: [WEB01, WEB03] });
     const about = (): string => tile(page, "Network boot");
     expect(about()).toContain("Switch it off during maintenance");
@@ -797,7 +801,7 @@ describe("having all machines of a group install", () => {
   const button = (page: Opened): string => page.app.get("main .nb-hero .nb-acts > .btn").text();
 
   it("says before what will come of it", async () => {
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     expect(button(page)).toBe("Install all again…");
     expect(await ask(page)).toEqual<Window>({
       title: "Install all 3 again?",
@@ -956,7 +960,7 @@ describe("having all machines of a group install", () => {
   });
 
   it("goes by what is saved, and says so of what is not", async () => {
-    const page = await open("/groups/3");
+    const page = await open("/groups/web-servers");
     await pick(page, "Ubuntu 24.04");
     const { will } = await ask(page);
     expect(will.slice(0, 3)).toEqual([
@@ -984,7 +988,7 @@ describe("having all machines of a group install", () => {
       ["No machine was asked.", "What they are set to has changed in the meantime."],
     ],
   ])("says who will (%#)", async (answer, words) => {
-    const page = await open("/groups/3", { "POST /machines/install": answer });
+    const page = await open("/groups/web-servers", { "POST /machines/install": answer });
     await ask(page);
     page.server.answers[`${ALL}/3`] = { ...WEB, machines: [boots("web01", DEBIAN, "ready")] };
     await page.press("Install all again");
@@ -995,7 +999,7 @@ describe("having all machines of a group install", () => {
 
   it("says in the window what goes wrong", async () => {
     const gone = "One of these machines is not here any more.";
-    const page = await open("/groups/3", { "POST /machines/install": refuse(404, gone) });
+    const page = await open("/groups/web-servers", { "POST /machines/install": refuse(404, gone) });
     await ask(page);
     await page.press("Install all again");
     expect(page.app.get("dialog [role=alert]").text()).toBe(gone);
@@ -1015,7 +1019,7 @@ describe("having all machines of a group install", () => {
 
 describe("what else can be done with a group", () => {
   it("is sending its machines to their own disks", async () => {
-    const page = await open("/groups/3", { "POST /groups/3/own-disk": undefined });
+    const page = await open("/groups/web-servers", { "POST /groups/3/own-disk": undefined });
     page.server.answers[`${ALL}/3`] = { ...WEB, machines: [WEB01] };
     await more(page, "Send all to their own disks");
     expect(page.server.asked).toHaveBeenCalledWith("POST /groups/3/own-disk");
@@ -1053,7 +1057,7 @@ describe("what else can be done with a group", () => {
   });
 
   it("is moving all its machines to another one, so that it can be deleted", async () => {
-    const page = await open("/groups/3", {
+    const page = await open("/groups/web-servers", {
       "GET /machines": fleet([...WEB.machines, boots("bench01", MEMTEST, "ready", { group_id: null })]),
       "POST /machines/group": undefined,
     });
@@ -1074,7 +1078,7 @@ describe("what else can be done with a group", () => {
   });
 
   it("is not moving them when nobody knows where to, or when they are gone", async () => {
-    const page = await open("/groups/3", { "GET /machines": refuse(500, "The database is busy.") });
+    const page = await open("/groups/web-servers", { "GET /machines": refuse(500, "The database is busy.") });
     await more(page, "Delete…");
     await page.press("Move them…");
     expect(said()).toEqual([["That did not work.", "The database is busy."]]);
@@ -1087,7 +1091,7 @@ describe("what else can be done with a group", () => {
   });
 
   it("is deleting it, with whatever was not saved", async () => {
-    const page = await open("/groups/6", { "DELETE /groups/6": undefined });
+    const page = await open("/groups/databases", { "DELETE /groups/6": undefined });
     expect(texts(page, "main .dropdown-item"), "there is nobody to send anywhere").toEqual(["Delete…"]);
     await page.fill("Name", "Postgres");
     await more(page, "Delete…");

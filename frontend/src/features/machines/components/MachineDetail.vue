@@ -30,6 +30,7 @@ import { planOf } from "@/features/machines/plan";
 import { inShort, storyIn } from "@/features/machines/words";
 import type { NetworkInFull } from "@/features/networks/api";
 import { useSessionStore } from "@/stores/session";
+import { pageOf } from "@/utils/pages";
 
 const props = defineProps<{
   of: { machine: MachineInFull; happened: MachineEvent[]; network: NetworkInFull | null };
@@ -89,7 +90,7 @@ const open = ref<"copy" | "sent" | "delete" | null>(null);
       <RouterLink
         class="btn"
         :class="state === 'own_disk' ? 'btn-primary' : 'btn-tile'"
-        :to="{ name: 'machine-edit', params: { id: machine.id } }"
+        :to="pageOf('machine-edit', machine)"
         >Edit</RouterLink
       >
       <BaseMenu>

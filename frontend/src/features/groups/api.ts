@@ -25,7 +25,7 @@ export interface GroupInFull extends Group {
 }
 
 export const getGroups = (): Promise<Group[]> => call<{ items: Group[] }>("GET", "/groups").then(({ items }) => items);
-export const getGroup = (id: number | string): Promise<GroupInFull> => call("GET", `/groups/${id}`);
+export const getGroup = (id: number): Promise<GroupInFull> => call("GET", `/groups/${id}`);
 
 // What is left out stays as it is, and is empty in a new one.
 export interface GroupRequest {
@@ -45,5 +45,5 @@ export const deleteGroup = (id: number): Promise<void> => call("DELETE", `/group
 export const sendToOwnDisks = (id: number): Promise<void> => call("POST", `/groups/${id}/own-disk`);
 
 // lately is the last that happened to any machine in a group.
-export const getLately = (id: string): Promise<MachineEvent[]> =>
+export const getLately = (id: number): Promise<MachineEvent[]> =>
   call<{ items: MachineEvent[] }>("GET", `/events?group_id=${id}&limit=5`).then(({ items }) => items);

@@ -34,6 +34,7 @@ import {
   WEBS,
 } from "@/features/machines/__tests__/fleet";
 import type { CardRequest, MachineInFull, MachineRequest } from "@/features/machines/api";
+import { pageOf } from "@/utils/pages";
 
 afterEach(() => void vi.useRealTimers());
 
@@ -42,7 +43,7 @@ const bench01 = (more: Partial<MachineInFull> = {}): MachineInFull => inFull(BEN
 const FREE = "GET /networks/1/free";
 
 async function open(one: MachineInFull, more: Record<string, Answer> = {}): Promise<Opened> {
-  return openApp(`/machines/${one.id}/edit`, {
+  return openApp(`/machines/${pageOf("machine-edit", one).params.name}/edit`, {
     "GET /auth": signedIn({ role: "operator" }),
     "GET /machines": FLEET,
     "GET /boot-entries": { items: ENTRIES },
@@ -180,7 +181,7 @@ describe("changing a machine", () => {
     saves(page.server, `/machines/${WEB01.id}`, web01({ comment: "Rack 2, unit 21", stage: "testing" }));
     expect(await save(page)).toEqual({ boot_entry_id: 2, stage: "testing", comment: "Rack 2, unit 21" });
     expect(said()).toEqual([["Saved."]]);
-    expect(page.at()).toBe(`/machines/${WEB01.id}/edit`);
+    expect(page.at()).toBe("/machines/web01/edit");
     expect(page.app.find(".nb-save").exists()).toBe(false);
     expect(chosen(page, ABOUT, "Stage")).toBe("Testing");
   });
@@ -230,14 +231,14 @@ describe("changing a machine", () => {
     it("is that of its group or of what it boots, until it has its own", async () => {
       const page = await open(web01());
       expect(chosen(page, BOOTS, "Answer file")).toBe("As its boot entry says: debian-answers");
-      expect(leads(page)).toEqual(["Open debian-answers at /templates/1"]);
+      expect(leads(page)).toEqual(["Open debian-answers at /templates/debian-answers"]);
       page.app.unmount();
 
       const other = await open(web01(), webs);
       expect(chosen(other, BOOTS, "Answer file")).toBe("As its group says: web-preseed");
-      expect(leads(other)).toEqual(["Open web-preseed at /templates/8"]);
+      expect(leads(other)).toEqual(["Open web-preseed at /templates/web-preseed"]);
       await choose(other, BOOTS, "Answer file", "debian-answers");
-      expect(leads(other)).toEqual(["Open debian-answers at /templates/1"]);
+      expect(leads(other)).toEqual(["Open debian-answers at /templates/debian-answers"]);
       saves(other.server, `/machines/${WEB01.id}`, web01({ own_template: DEBIAN.template }));
       expect(await save(other)).toEqual({ template_id: 1 });
       expect(chosen(other, BOOTS, "Answer file")).toBe("debian-answers");
@@ -266,7 +267,7 @@ describe("changing a machine", () => {
         "GET /templates": refuse(500, "The database is busy."),
       });
       expect([chosen(page, BOOTS, "Answer file"), wrong(page)]).toEqual(["web-preseed", ["The database is busy."]]);
-      expect(leads(page)).toEqual(["Open web-preseed at /templates/8"]);
+      expect(leads(page)).toEqual(["Open web-preseed at /templates/web-preseed"]);
     });
   });
 
