@@ -67,6 +67,7 @@ var addresses = map[string]access{
 	"GET /autoinstall/:token/winpeshl.ini":          machines,
 	"GET /autoinstall/:token/install.cmd":           machines,
 	"GET /autoinstall/:token/netboot-fetch.exe":     machines,
+	"GET /autoinstall/:token/netboot-drivers.zip":   machines,
 	"GET /install/:token/done":                      machines,
 	"POST /install/:token/done":                     machines,
 	"GET /install/:token/failed":                    machines,

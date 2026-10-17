@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -387,11 +389,12 @@ func TestWindowsIsInstalled(t *testing.T) {
 	}
 
 	script := l.boots("/boot.ipxe?mac=52:54:00:4a:10:0c")
-	for _, file := range []string{"winpeshl.ini", "netboot-fetch.exe", "install.cmd"} {
+	for _, file := range []string{"winpeshl.ini", "netboot-fetch.exe", "netboot-drivers.zip", "install.cmd"} {
 		check.Contains(t, script, "initrd --name "+file+" http://example.com"+at+"/"+file+" "+file+"\n")
 	}
 	check.Equal(t, "what starts first", get(at+"/winpeshl.ini"), boot.StartWith)
 	check.Equal(t, "what fetches the rest", get(at+"/netboot-fetch.exe"), apptest.Fetcher)
+	check.Equal(t, "the drivers of an image that is not here", get(at+"/netboot-drivers.zip"), "PK\x05\x06"+strings.Repeat("\x00", 18))
 	check.Equal(t, "what is written down before it installs", l.happened(), []models.EventKind{models.EventBooted})
 	check.Equal(t, "what installs it", get(at+"/install.cmd"), "fetch http://example.com/w/sources\r\n")
 	check.Equal(t, "what is written down then", l.happened(), []models.EventKind{models.EventBooted, models.EventStarted})
@@ -405,13 +408,32 @@ func TestWindowsIsInstalled(t *testing.T) {
 
 	// What there is for Windows is not for others, nor for nobody.
 	l.Client().Get("/autoinstall/" + l.token() + "/netboot-fetch.exe").Is(http.StatusNotFound)
-	for _, file := range []string{"winpeshl.ini", "netboot-fetch.exe", "install.cmd"} {
+	l.Client().Get("/autoinstall/" + l.token() + "/netboot-drivers.zip").Is(http.StatusNotFound)
+	for _, file := range []string{"winpeshl.ini", "netboot-fetch.exe", "netboot-drivers.zip", "install.cmd"} {
 		l.Client().Get("/autoinstall/somebody/" + file).Is(http.StatusNotFound)
 	}
 	win02 := l.machine("win02", "52:54:00:4a:10:0d", entry)
 	check.OK(t, l.DB.Model(win02).UpdateColumn("next_boot", models.BootOwnDisk).Error)
 	answer := l.Client().Get("/autoinstall/" + win02.Token + "/netboot-fetch.exe").Is(http.StatusNotFound)
 	check.Equal(t, "what it says", string(answer.Body), "# netboot: win02 is not being installed.\n")
+}
+
+// An image can be broken in a place that nothing else looks at, and most machines need no driver.
+func TestWindowsPEStartsWithoutTheDriversOfABrokenImage(t *testing.T) {
+	t.Parallel()
+	var sources string
+	l := open(t, func(cfg *config.Config) { sources = filepath.Join(cfg.DataDir, "media", "w", "sources") })
+	check.OK(t, os.MkdirAll(sources, 0o750))
+	for _, name := range []string{"boot.wim", "install.wim"} {
+		check.OK(t, os.WriteFile(filepath.Join(sources, name), []byte("broken"), 0o600))
+	}
+	entry := seed.Entry(t, l.DB, "Windows Server 2025", l.answers("windows-unattend", "<unattend/>\n"), func(e *models.BootEntry) {
+		e.Method, e.Kernel, e.Files = models.MethodWindows, "", map[string]string{"boot.wim": "/media/w/sources/boot.wim"}
+	})
+	win01 := l.machine("win01", "52:54:00:4a:10:0c", entry)
+	answer := l.Client().Get("/autoinstall/" + win01.Token + "/netboot-drivers.zip").Is(http.StatusOK)
+	check.Equal(t, "what it is", answer.Header.Get("Content-Type"), "application/zip")
+	check.Equal(t, "how much there is of an empty archive", len(answer.Body), 22)
 }
 
 // It takes an installer a minute to start, and in that somebody can set its machine to something

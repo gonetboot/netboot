@@ -117,6 +117,19 @@ func TestWhatAnImageOfWindowsCanInstall(t *testing.T) {
 	check.Fails(t, err, "install.wim")
 }
 
+func TestTheDriversOfAnImageOfWindows(t *testing.T) {
+	t.Parallel()
+	store, data := newStore(t)
+	put(t, filepath.Join(data, "media"), map[string]string{
+		"server/sources/boot.wim": disc.WIMOf(1, map[string]string{"Windows/INF/": ""}), "server/sources/install.wim": disc.WIMOf(0, map[string]string{"Windows/": ""}),
+	})
+	_, err := store.NetworkDrivers("/media/server/sources/boot.wim", 2)
+	check.Fails(t, err, "it has no image 2")
+	archive, err := store.NetworkDrivers("http://10.20.0.9/server/sources/boot.wim", 1)
+	check.OK(t, err)
+	check.Equal(t, "of an image that is somewhere else", archive, []byte(nil))
+}
+
 func TestTheImagesThatSomebodyHasPutHere(t *testing.T) {
 	t.Parallel()
 	store, data := newStore(t)

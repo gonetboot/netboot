@@ -85,8 +85,9 @@ Windows 11, and most of them [with Secure Boot on](#secure-boot).
 come from a mirror and with Windows Server. They sign in on each, and see whether it is what its
 answer file says. Red Hat Enterprise Linux and Windows 10 and 11 have not been through that yet.
 
-Windows is installed by a small Windows, which has no driver for the network cards vmxnet3 and
-virtio. A virtual machine needs an e1000e for that.
+Windows is installed by a small Windows, which has fewer drivers for network cards. Netboot gives
+it those of the Windows that it installs, and vmxnet3 of VMware is one from Windows Server 2022
+on. A virtual machine with 2019, or with virtio, needs an e1000e.
 
 Of anything else, give it the image as “Something else”. What is made like one of these starts
 its own installer, which asks its questions at the machine. All the rest starts as if the image

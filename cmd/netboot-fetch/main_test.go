@@ -14,6 +14,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
@@ -161,6 +162,38 @@ func TestTheServerIsToldSomething(t *testing.T) {
 	check.Equal(t, "what it sends", *asked, []string{"POST", "POST"})
 }
 
+func TestAnArchiveIsUnpacked(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	var packed bytes.Buffer
+	to := zip.NewWriter(&packed)
+	for name, body := range map[string]string{"INF/card.inf": "a card", "System32/deep/er/card.sys": "its program", "INF/known.inf": "another"} {
+		_, err := check.Must[io.Writer](t)(to.Create(name)).Write([]byte(body))
+		check.OK(t, err)
+	}
+	check.OK(t, to.Close())
+	archive := filepath.Join(t.TempDir(), "drivers.zip")
+	check.OK(t, os.WriteFile(archive, packed.Bytes(), 0o600))
+	check.OK(t, os.MkdirAll(filepath.Join(folder, "INF"), 0o750))
+	check.OK(t, os.WriteFile(filepath.Join(folder, "INF", "known.inf"), []byte("its own"), 0o400))
+
+	var said strings.Builder
+	check.Equal(t, "how it ends", quick(&said).run([]string{"unpack", archive, folder}), done)
+	check.Equal(t, "what it says", said.String(), "")
+	for name, want := range map[string]string{"INF/card.inf": "a card", "System32/deep/er/card.sys": "its program", "INF/known.inf": "its own"} {
+		check.Equal(t, name, string(check.Must[[]byte](t)(os.ReadFile(filepath.Join(folder, filepath.FromSlash(name))))), want)
+	}
+
+	// What cannot be unpacked is no better the next time.
+	check.Equal(t, "one that is not there", quick(&said).run([]string{"unpack", archive + "x", folder}), failed)
+	check.OK(t, os.WriteFile(archive, bytes.Replace(packed.Bytes(), []byte("PK\x03\x04"), []byte("PK\x03\x05"), 1), 0o600))
+	check.Equal(t, "one that is broken", quick(&said).run([]string{"unpack", archive, folder + "-2"}), failed)
+	check.OK(t, os.WriteFile(archive, packed.Bytes(), 0o600))
+	check.OK(t, os.WriteFile(folder+"-3", nil, 0o600))
+	check.Equal(t, "into what is no folder", quick(&said).run([]string{"unpack", archive, folder + "-3"}), failed)
+	check.Lacks(t, said.String(), "Trying again")
+}
+
 func TestItGivesUpInTheEnd(t *testing.T) {
 	t.Parallel()
 	url, asked := server(t, status(500))
@@ -269,6 +302,6 @@ func TestItSaysHowItIsCalled(t *testing.T) {
 	for _, args := range [][]string{nil, {"get", "http://a"}, {"post"}, {"put", "http://a"}} {
 		var said strings.Builder
 		check.Equal(t, "how it ends", quick(&said).run(args), failed)
-		check.Equal(t, "what it says", said.String(), "netboot-fetch get URL FILE | netboot-fetch post URL\n")
+		check.Equal(t, "what it says", said.String(), "netboot-fetch get URL FILE | netboot-fetch post URL | netboot-fetch unpack ARCHIVE FOLDER\n")
 	}
 }

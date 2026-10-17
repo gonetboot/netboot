@@ -5,17 +5,23 @@ rem Windows Setup wants its files on a share. These tools are what it uses itsel
 rem with netboot-fetch beside them there is nothing else to set up: a disk is laid out,
 rem the image is fetched onto it and applied, and the machine starts from it. The answer
 rem file is what Windows reads when it does.
+set FETCH=netboot-fetch.exe
+
+rem Windows PE has not every driver for network cards that Windows has, and vmxnet3 is one that it
+rem lacks. Those that this image has come with it, and are put where its own are. That has to be
+rem before it looks for its hardware, which it does with the first of the commands after this.
+%FETCH% unpack X:\Windows\System32\netboot-drivers.zip X:\Windows
+if exist X:\Windows\netboot-drivers.reg reg import X:\Windows\netboot-drivers.reg
 wpeinit
 wpeutil WaitForNetwork
 wpeutil UpdateBootInfo
-set FETCH=netboot-fetch.exe
 
 rem The answer file comes first, while there is nothing lost yet. Without a network, or with a
 rem mistake in the file, this is as far as it goes.
 set STEP=fetch the answer file
 %FETCH% get "{{ autoinstall_url }}" X:\netboot-unattend.xml
 if errorlevel 1 (
-  echo netboot: if the server was not reached, Windows PE may have no driver for this network card. It has none for vmxnet3 or virtio.
+  echo netboot: if the server was not reached, there may be no driver for this network card. Windows has none for virtio, and for vmxnet3 only from Windows Server 2022 on.
   goto failed
 )
 

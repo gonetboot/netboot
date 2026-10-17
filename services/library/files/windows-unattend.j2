@@ -34,7 +34,8 @@
 
   Windows PE has its own drivers for NVMe, SATA, LSI Logic SAS and Intel's network cards,
   which covers VMware's e1000e, and from Windows Server 2022 on for VMware's paravirtual
-  SCSI. It has none for vmxnet3 or virtio.
+  SCSI. Those for other network cards it is given out of the image of Windows, which has one
+  for vmxnet3 from 2022 on too, and none for virtio.
 
   A later version of Netboot updates this file for as long as nobody has changed it.
   Change it, and it is yours: nothing overwrites it from then on.

@@ -20,6 +20,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/installs"
@@ -100,18 +101,8 @@ func (h *Handler) StartWith(c *gin.Context) {
 
 // Fetcher is the program that Windows PE fetches all the rest with.
 func (h *Handler) Fetcher(c *gin.Context) {
-	machine, ok := h.machine(c)
+	sent, ok := h.installing(c)
 	if !ok {
-		return
-	}
-	entry, err := h.installs.Installing(c.Request.Context(), machine.ID)
-	if err != nil {
-		refuse(c, err)
-		return
-	}
-	sent, err := h.sent(c, machine, entry)
-	if err != nil {
-		refuse(c, err)
 		return
 	}
 	tools, name, err := sent.Fetcher()
@@ -121,4 +112,39 @@ func (h *Handler) Fetcher(c *gin.Context) {
 	}
 	c.Header("Content-Type", "application/octet-stream")
 	http.ServeFileFS(c.Writer, c.Request, tools, name)
+}
+
+// Drivers is those that Windows PE is given along: see boot.Sent.Drivers.
+func (h *Handler) Drivers(c *gin.Context) {
+	sent, ok := h.installing(c)
+	if !ok {
+		return
+	}
+	archive, err := sent.Drivers()
+	if archive == nil {
+		refuse(c, err)
+		return
+	}
+	if err != nil {
+		response.Logger(c).Warn("Windows PE is not given every driver for network cards that Windows has", "error", err)
+	}
+	c.Data(http.StatusOK, "application/zip", archive)
+}
+
+// installing is what a machine is sent for what it installs.
+func (h *Handler) installing(c *gin.Context) (*boot.Sent, bool) {
+	machine, ok := h.machine(c)
+	if !ok {
+		return nil, false
+	}
+	entry, err := h.installs.Installing(c.Request.Context(), machine.ID)
+	if err != nil {
+		refuse(c, err)
+		return nil, false
+	}
+	sent, err := h.sent(c, machine, entry)
+	if err != nil {
+		refuse(c, err)
+	}
+	return sent, err == nil
 }

@@ -152,7 +152,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	everything := overview.New(gdb, doing, grouped, unknown, kept)
 	addresses := leases.New(gdb, log, own)
 	renderer := render.New(answers.Snippet)
-	writer := boot.New(plans, renderer, store.Editions, built.WindowsPE)
+	writer := boot.New(plans, renderer, store.Editions, store.NetworkDrivers, built.WindowsPE)
 	a := &App{
 		cfg:       cfg,
 		log:       log,
