@@ -46,7 +46,7 @@ func (s *Sent) windowsPE() []string {
 
 	// What a boot entry brings itself takes the place of ours.
 	if s.Answers.Installs() {
-		for _, name := range []string{"winpeshl.ini", "install.cmd", "netboot-fetch.exe"} {
+		for _, name := range []string{"winpeshl.ini", "install.cmd", "netboot-fetch.exe", "netboot-drivers.zip"} {
 			given[name] = cmp.Or(given[name], s.answersAt()+"/"+name)
 		}
 	}
@@ -75,6 +75,27 @@ func (s *Sent) Fetcher() (tools fs.FS, name string, err error) {
 		return nil, "", apierr.Invalid("This server has no netboot-fetch for %s, which Windows PE needs to fetch the rest with.", s.Entry.Arch)
 	}
 	return s.tools, name, nil
+}
+
+// noDrivers is an archive with nothing in it.
+var noDrivers = append([]byte("PK\x05\x06"), make([]byte, 18)...)
+
+// Drivers is what Windows PE is given along for network cards that only the Windows it installs
+// has a driver for: see images.NetworkDrivers. There is an archive in any case, and an error may
+// be beside it. iPXE starts nothing when something is missing, and most machines need no driver.
+func (s *Sent) Drivers() ([]byte, error) {
+	if err := s.isWindows(); err != nil {
+		return nil, err
+	}
+	number := 1 // the first there is
+	if chosen, ok := s.values["windows_image"].(string); ok && chosen != "" {
+		number, _ = strconv.Atoi(chosen) // What is no number is no image, and that is said.
+	}
+	archive, err := s.drivers(s.Entry.Files["boot.wim"], number)
+	if len(archive) == 0 {
+		archive = noDrivers
+	}
+	return archive, err
 }
 
 func (s *Sent) isWindows() error {

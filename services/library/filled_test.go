@@ -85,7 +85,7 @@ func (l *lab) sent(file *models.Template, said told) *boot.Sent {
 		return l.files.Snippets[at].Text, nil
 	}
 	none := func(string) ([]images.Edition, error) { return nil, nil }
-	writer := boot.New(plan.New(l.db), render.New(snippets), none, fstest.MapFS{"netboot-fetch-x86_64.exe": {}})
+	writer := boot.New(plan.New(l.db), render.New(snippets), none, nil, fstest.MapFS{"netboot-fetch-x86_64.exe": {}})
 	return check.Must[*boot.Sent](l)(writer.For(l.Context(), plan.For{Machine: l.web01.ID, Answers: file}, "http://10.20.0.5:8080"))
 }
 
@@ -502,6 +502,9 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 	l := open(t)
 	text := l.windowsPE(nil)
 	l.has("what it runs", text,
+		// A driver that comes any later than that is refused.
+		"\r\n%FETCH% unpack X:\\Windows\\System32\\netboot-drivers.zip X:\\Windows\r\n"+
+			"if exist X:\\Windows\\netboot-drivers.reg reg import X:\\Windows\\netboot-drivers.reg\r\nwpeinit\r\n",
 		`get "http://10.20.0.5:8080/media/windows/sources/install.wim"`, `get "http://10.20.0.5:8080/media/windows/sources/install.esd"`,
 		// Or a disk on SAS or SCSI cannot be written on.
 		"select disk %DISK%\r\n>> %LAYOUT% echo online disk noerr\r\n>> %LAYOUT% echo attributes disk clear readonly noerr\r\n>> %LAYOUT% echo clean\r\n",

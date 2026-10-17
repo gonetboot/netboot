@@ -106,23 +106,42 @@ func (s *Store) hands(slug, name string) bool {
 // boot entry has it, such as /media/windows-11-x86_64/sources/boot.wim. One that is not here
 // is of no image.
 func (s *Store) Editions(file string) ([]images.Edition, error) {
+	image, here, err := s.imageOf(file)
+	if !here {
+		return nil, err
+	}
+	return images.Editions(image)
+}
+
+// NetworkDrivers is an archive of those that a system in that image has and its Windows PE has
+// not: see images.NetworkDrivers. Of an image that is not here there is none.
+func (s *Store) NetworkDrivers(file string, number int) ([]byte, error) {
+	image, here, err := s.imageOf(file)
+	if !here {
+		return nil, err
+	}
+	return images.NetworkDrivers(image, number)
+}
+
+// imageOf is the image of Windows that a file is of, if it is here.
+func (s *Store) imageOf(file string) (image images.Tree, here bool, err error) {
 	name, here := strings.CutPrefix(file, at)
 	if !here {
-		return nil, nil
+		return nil, false, nil
 	}
 	opened, err := s.Open(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	_ = opened.Close()
 	folder := path.Dir(path.Clean("/" + name))
 	if strings.EqualFold(path.Base(folder), "sources") {
 		folder = path.Dir(folder)
 	}
-	return images.Editions(part{s.tree, folder})
+	return part{s.tree, folder}, true, nil
 }
 
 // part is a folder of a tree.

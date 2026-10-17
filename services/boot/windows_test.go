@@ -15,9 +15,11 @@ package boot_test
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"testing"
@@ -98,6 +100,7 @@ func TestWindowsThatInstallsByItselfIsToldWhatToRun(t *testing.T) {
 	web01 := b.web01(entry)
 	check.Contains(t, b.script(web01), `/wimboot
 initrd --name install.cmd http://10.20.0.5:8080/autoinstall/T0KEN/install.cmd install.cmd
+initrd --name netboot-drivers.zip http://10.20.0.5:8080/autoinstall/T0KEN/netboot-drivers.zip netboot-drivers.zip
 initrd --name netboot-fetch.exe http://10.20.0.5:8080/autoinstall/T0KEN/netboot-fetch.exe netboot-fetch.exe
 initrd --name winpeshl.ini http://10.20.0.5:8080/autoinstall/T0KEN/winpeshl.ini winpeshl.ini
 initrd --name bootmgr `)
@@ -226,6 +229,37 @@ func TestWindowsIsNotInstalledWithoutWhatFetchesIt(t *testing.T) {
 	debian := seed.Machine(t, b.db, "web02", func(m *models.Machine) { m.BootEntryID = &seed.Entry(t, b.db, "Debian 13").ID })
 	_, _, err = b.sent(debian).Fetcher()
 	check.Code(t, err, apierr.CodeNotFound)
+}
+
+func TestWindowsPEIsGivenDriversAndStartsWithoutThem(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	b.images["/media/windows/sources/boot.wim"] = editions
+	entry := b.windows(b.unattended("ServerStandard"))
+	web01 := b.web01(entry)
+	var asked string
+	b.drivers = func(file string, number int) ([]byte, error) {
+		asked = fmt.Sprint(file, " ", number)
+		return []byte("some drivers"), nil
+	}
+	check.Equal(t, "what there is", string(check.Must[[]byte](t)(b.sent(web01).Drivers())), "some drivers")
+	check.Equal(t, "what they are taken out of", asked, "/media/windows/sources/boot.wim 2")
+
+	b.drivers = func(_ string, number int) ([]byte, error) {
+		asked = fmt.Sprint(number)
+		return nil, errors.New("the image is broken")
+	}
+	entry.Variables = map[string]string{}
+	check.OK(t, b.db.Save(entry).Error)
+	archive, err := b.sent(web01).Drivers()
+	check.Fails(t, err, "the image is broken")
+	check.Equal(t, "the number of the first system", asked, "1")
+	check.Equal(t, "how much is in it all the same", len(check.Must[*zip.Reader](t)(zip.NewReader(bytes.NewReader(archive), int64(len(archive)))).File), 0)
+
+	debian := seed.Machine(t, b.db, "web02", func(m *models.Machine) { m.BootEntryID = &seed.Entry(t, b.db, "Debian 13").ID })
+	archive, err = b.sent(debian).Drivers()
+	check.Code(t, err, apierr.CodeNotFound)
+	check.Equal(t, "what there is for another system", archive, []byte(nil))
 }
 
 func TestAlpineRunsAnOverlayWhenItHasStarted(t *testing.T) {

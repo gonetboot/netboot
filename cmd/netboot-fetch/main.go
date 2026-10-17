@@ -18,12 +18,14 @@
 //
 //	netboot-fetch get URL FILE
 //	netboot-fetch post URL
+//	netboot-fetch unpack ARCHIVE FOLDER
 //
 // It exits with 2 when there is nothing at that address, so that a script can try another,
 // and with 1 when it has given up.
 package main
 
 import (
+	"archive/zip"
 	"cmp"
 	"context"
 	"errors"
@@ -72,19 +74,23 @@ func tool() *fetcher {
 
 func (f *fetcher) run(args []string) int {
 	var try func() error
+	attempts := f.attempts
 	switch {
 	case len(args) == 3 && args[0] == "get":
 		file := &download{fetcher: f, from: args[1], to: args[2]}
 		try = file.get
 	case len(args) == 2 && args[0] == "post":
 		try = func() error { return f.post(args[1]) }
+	case len(args) == 3 && args[0] == "unpack":
+		try = func() error { return unpack(args[1], args[2]) }
+		attempts = 1 // It will be no better the next time.
 	default:
-		f.say("netboot-fetch get URL FILE | netboot-fetch post URL")
+		f.say("netboot-fetch get URL FILE | netboot-fetch post URL | netboot-fetch unpack ARCHIVE FOLDER")
 		return failed
 	}
 
 	err, said := try(), ""
-	for n := 1; n < f.attempts && mayPass(err); n++ {
+	for n := 1; n < attempts && mayPass(err); n++ {
 		// Once, or it pushes off the screen what somebody has come to read there.
 		if why := sentence(err); why != said {
 			f.say("netboot-fetch: %s Trying again every %s.", why, f.pause)
@@ -210,4 +216,37 @@ func (d *download) write(answer *http.Response, alive func()) error {
 		return nil
 	}
 	return err
+}
+
+// unpack puts what is in an archive into a folder. What is there already stays as it is, because
+// Windows PE lets nobody change its own files, and those are the same. To the archive as a tree of
+// files, which this goes through, nothing belongs whose name would lead out of the folder.
+func unpack(archive, folder string) error {
+	from, err := zip.OpenReader(archive)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = from.Close() }()
+	return fs.WalkDir(from, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		to := filepath.Join(folder, filepath.FromSlash(name))
+		if entry.IsDir() {
+			return os.MkdirAll(to, 0o750) //nolint:gosec // as above
+		}
+		data, err := fs.ReadFile(from, name)
+		if err != nil {
+			return err
+		}
+		file, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // as above
+		if errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		_, err = file.Write(data)
+		return errors.Join(err, file.Close())
+	})
 }

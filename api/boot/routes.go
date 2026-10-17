@@ -42,6 +42,7 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 	answers.Match(reads, "/winpeshl.ini", h.StartWith)
 	answers.Match(reads, "/install.cmd", h.InstallCmd)
 	answers.Match(reads, "/netboot-fetch.exe", h.Fetcher)
+	answers.Match(reads, "/netboot-drivers.zip", h.Drivers)
 
 	// These change something, and take GET as well: not every installer has a program that can
 	// send anything else.

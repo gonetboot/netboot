@@ -35,18 +35,23 @@ import (
 // its boot.wim. It has nothing to say of an image that is not on this server.
 type Editions func(file string) ([]images.Edition, error)
 
+// Drivers is an archive of the drivers for network cards that a system in such an image has, by
+// its number, and the Windows PE beside it has not. What could not be had is the error.
+type Drivers func(file string, number int) ([]byte, error)
+
 // Writer writes it.
 type Writer struct {
 	plans    *plan.Service
 	renderer *render.Renderer
 	editions Editions
+	drivers  Drivers
 	tools    fs.FS
 }
 
 // New makes one. The tools are the programs that Windows PE is given along: see
 // build.WindowsPE.
-func New(plans *plan.Service, renderer *render.Renderer, editions Editions, tools fs.FS) *Writer {
-	return &Writer{plans: plans, renderer: renderer, editions: editions, tools: tools}
+func New(plans *plan.Service, renderer *render.Renderer, editions Editions, drivers Drivers, tools fs.FS) *Writer {
+	return &Writer{plans: plans, renderer: renderer, editions: editions, drivers: drivers, tools: tools}
 }
 
 // Sent is what one machine is sent.
@@ -54,6 +59,7 @@ type Sent struct {
 	*plan.Plan
 
 	renderer *render.Renderer
+	drivers  Drivers
 	tools    fs.FS
 	base     string
 	values   map[string]any
@@ -67,7 +73,9 @@ func (w *Writer) For(ctx context.Context, what plan.For, base string) (*Sent, er
 	if err != nil {
 		return nil, err
 	}
-	s := &Sent{Plan: p, renderer: w.renderer, tools: w.tools, base: strings.TrimSuffix(base, "/"), values: p.Values()}
+	s := &Sent{
+		Plan: p, renderer: w.renderer, drivers: w.drivers, tools: w.tools, base: strings.TrimSuffix(base, "/"), values: p.Values(),
+	}
 	s.values["base_url"] = s.base
 	s.values["autoinstall_url"] = s.answersAt()
 	s.values["report_url"] = s.base + "/install/" + p.Machine.Token + "/done"

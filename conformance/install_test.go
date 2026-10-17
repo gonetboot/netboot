@@ -689,8 +689,11 @@ func (c install) run(t *testing.T, name string, number int) {
 	}
 	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
 	h := hardware{computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, first: c.chosen, cutOff: c.image != "" && !c.online}
-	if c.isWindows() {
-		h.card = "e1000e" // Windows PE has no driver for the one that the others have
+	switch {
+	case c.release == server2019:
+		h.card = "e1000e"
+	case c.isWindows():
+		h.card = "vmxnet3" // which Windows PE is given a driver for, out of the Windows that it installs
 	}
 	proof := on.proof(t, h, entry, image)
 	proof.skipIfPassed(t)
