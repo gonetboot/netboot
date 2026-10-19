@@ -260,7 +260,7 @@
   padding: px(16) px(16) px(18);
   border-radius: px(22);
   background: var(--nb-soft);
-  &:not(:has(:checked, :disabled)):hover {
+  &:not(:has(:checked)):hover {
     background: var(--nb-soft-2);
   }
   .nb-pick-words {

@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openApp, settled, type Opened } from "@/__tests__/app";
+import { openApp, type Opened } from "@/__tests__/app";
 import { refuse, signedIn, type Answer } from "@/__tests__/server";
 import type { General } from "@/features/server-settings/api";
 import { useToastsStore } from "@/stores/toasts";
@@ -12,9 +12,8 @@ afterEach(() => vi.useRealTimers());
 
 const GENERAL: General = {
   settings: { public_url: "", trusted_proxies: "", log_level: "info" },
-  fixed: {},
   proxy: null,
-  metrics: { token: false, fixed: "", made_at: null },
+  metrics: { token: false, made_at: null },
   server: {
     version: "0.1.0",
     started_at: new Date(2000, 11, 23, 9, 0).toISOString(),
@@ -94,19 +93,6 @@ describe("the general settings", () => {
     expect(page.app.get(".invalid-feedback").text()).toBe(wrong);
     expect(document.activeElement).toBe(page.field("Proxies in front of it"));
   });
-
-  it("cannot be changed where the server was started with them", async () => {
-    const page = await open({
-      settings: { public_url: "http://10.20.0.5:8080", trusted_proxies: "", log_level: "warn" },
-      fixed: { public_url: "PUBLIC_URL", log_level: "LOG_LEVEL" },
-    });
-    expect(page.field("Address machines are told").disabled).toBe(true);
-    expect(page.field("Proxies in front of it").disabled).toBe(false);
-    expect(page.app.get<HTMLInputElement>("input[value=warn]").element.matches(":disabled")).toBe(true);
-    const lines = page.app.findAll(".form-text").map((one) => plain(one.text()));
-    expect(lines).toContain("Set by PUBLIC_URL where this server starts.");
-    expect(lines).toContain("Set by LOG_LEVEL where this server starts.");
-  });
 });
 
 describe("a proxy that nobody trusts yet", () => {
@@ -122,11 +108,6 @@ describe("a proxy that nobody trusts yet", () => {
     expect(document.activeElement).toBe(page.field("Proxies in front of it"));
     expect(page.app.find(".alert").exists(), "it is in the field").toBe(false);
     expect(page.app.get(".nb-save p").text(), "and has to be saved").toBe("You changed 1 thing");
-  });
-
-  it("has to be named where the server starts, if they are set there", async () => {
-    const page = await open({ proxy, fixed: { trusted_proxies: "TRUSTED_PROXIES" } });
-    expect(plain(page.app.get(".alert").text())).toMatch(/If that is your proxy, name it in TRUSTED_PROXIES\.$/);
   });
 });
 
@@ -145,7 +126,7 @@ describe("the metrics", () => {
     page.server.answers[MAKE] = { token: "nbm_4cVt8LqXwR2z" };
     page.server.answers[ASK] = {
       ...GENERAL,
-      metrics: { token: true, fixed: "", made_at: new Date(2000, 11, 23, 14, 31).toISOString() },
+      metrics: { token: true, made_at: new Date(2000, 11, 23, 14, 31).toISOString() },
     };
     await page.press("Make it");
     expect(page.field("The token").value).toBe("nbm_4cVt8LqXwR2z");
@@ -164,7 +145,7 @@ describe("the metrics", () => {
   it("say that a new token ends the one before, and that Prometheus is told of https", async () => {
     vi.stubGlobal("location", { protocol: "https:", host: "netboot.example.net" });
     const made_at = new Date(2000, 11, 2).toISOString();
-    const page = await open({ metrics: { token: true, fixed: "", made_at } }, { [MAKE]: { token: "nbm_new" } });
+    const page = await open({ metrics: { token: true, made_at } }, { [MAKE]: { token: "nbm_new" } });
     expect(tile(page)).toContain("Made Dec 2");
     await page.press("Make a new one…");
     expect(page.app.get("dialog .nb-disc-bad + div").text()).toBe("The token there is stops workingAt once.");
@@ -174,7 +155,7 @@ describe("the metrics", () => {
 
   it("can do without one again", async () => {
     const made_at = new Date(2000, 11, 2).toISOString();
-    const page = await open({ metrics: { token: true, fixed: "", made_at } }, { [DROP]: undefined });
+    const page = await open({ metrics: { token: true, made_at } }, { [DROP]: undefined });
     await page.press("Do without one…");
     await page.press("Cancel");
     expect(page.app.find("dialog").exists()).toBe(false);
@@ -184,11 +165,5 @@ describe("the metrics", () => {
     expect(page.server.asked).toHaveBeenCalledWith(DROP);
     expect(said()).toEqual(["The metrics can be read without a token."]);
     expect(tile(page)).toContain("Anybody who reaches this server can read them");
-  });
-
-  it("have none made here where the server was started with one", async () => {
-    const page = await open({ metrics: { token: true, fixed: "METRICS_TOKEN", made_at: null } });
-    await settled();
-    expect(tile(page)).toMatch(/It needs a tokenSet by METRICS_TOKEN where this server starts$/);
   });
 });

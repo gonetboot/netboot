@@ -39,7 +39,6 @@ const dhcpHears = computed(() =>
         mono
         placeholder=":69"
         help="Firmware asks on port 69."
-        :fixed="boot.fixed.tftp_addr"
         :wrong="wrong.tftp_addr"
       />
       <BaseField
@@ -49,7 +48,6 @@ const dhcpHears = computed(() =>
         mono
         placeholder=":67"
         :help="dhcpHears"
-        :fixed="boot.fixed.dhcp_addr"
         :wrong="wrong.dhcp_addr"
       />
       <BaseField
@@ -59,7 +57,6 @@ const dhcpHears = computed(() =>
         mono
         placeholder=":4011"
         help="Only beside your DHCP server."
-        :fixed="boot.fixed.dhcp_proxy_addr"
         :wrong="wrong.dhcp_proxy_addr"
       />
     </div>

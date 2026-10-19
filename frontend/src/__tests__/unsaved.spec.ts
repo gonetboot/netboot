@@ -11,9 +11,8 @@ import { useToastsStore } from "@/stores/toasts";
 
 const GENERAL: General = {
   settings: { public_url: "", trusted_proxies: "", log_level: "info" },
-  fixed: {},
   proxy: null,
-  metrics: { token: false, fixed: "", made_at: null },
+  metrics: { token: false, made_at: null },
   server: {
     version: "0.1.0",
     started_at: "2000-12-23T09:00:00Z",

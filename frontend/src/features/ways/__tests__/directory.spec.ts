@@ -95,15 +95,6 @@ describe("a directory that nobody has set up", () => {
     expect(said()).toEqual([["Saved."]]);
     expect(texts(page, "h1")).toEqual(["LDAP or Active DirectoryWorking"]);
   });
-
-  it("is not switched on where a variable has it off", async () => {
-    const page = await openWay(untouched("directory", { fixed: { directory_enabled: "DIRECTORY_ENABLED" } }));
-    await page.press("Set it up");
-    await page.fill("Address", "ldaps://dc.example.net");
-    saves(page.server, PATH, DIRECTORY);
-    await page.press("Save");
-    expect(changesOf(page, CHANGE)).toEqual({ directory_url: "ldaps://dc.example.net" });
-  });
 });
 
 describe("the settings of a directory", () => {
@@ -148,35 +139,13 @@ describe("the settings of a directory", () => {
     expect(page.field("Address").value, "another port is meant").toBe("ldaps://dc.example.net:10389");
   });
 
-  it("do not warn of it with StartTLS, and offer nothing that a variable has set", async () => {
+  it("do not warn of it with StartTLS", async () => {
     const page = await openWay(
       sent("directory", { directory_url: "ldap://dc.example.net", directory_start_tls: "true" }),
     );
     expect(texts(page, "main .alert")).toEqual([]);
     await page.app.get(`#${page.field("StartTLS, for an address that begins with ldap://").id}`).setValue(false);
     expect(texts(page, "main .alert")).toHaveLength(1);
-    page.app.unmount();
-    const fixed = await openWay(
-      sent("directory", { directory_url: "ldap://dc.example.net" }, { fixed: { directory_url: "DIRECTORY_URL" } }),
-    );
-    expect(texts(fixed, "main .alert")).toEqual(["Passwords would cross the network unencrypted."]);
-  });
-
-  it("cannot be changed where the server was started with them", async () => {
-    const names = Object.keys(DIRECTORY.settings).concat("directory_bind_password");
-    const page = await openWay(
-      sent("directory", {}, { fixed: Object.fromEntries(names.map((name) => [name, name.toUpperCase()])) }),
-    );
-    const mine = page.app.findAll<HTMLInputElement>("main :is(input, select, textarea)").map((one) => one.element);
-    const free = mine.filter((one) => !one.disabled).map((one) => one.labels?.[0]?.textContent.trim());
-    expect(free, "it can be tried all the same").toEqual(["Somebody’s name", "Their password"]);
-    const says = page.app.get("main").text();
-    for (const name of names) expect(words(says)).toContain(`Set by ${name.toUpperCase()} where this server starts.`);
-    expect(page.app.findAll("button").map((one) => one.text())).not.toContain("Add a group");
-    expect(
-      page.app.findAll("button").map((one) => one.text()),
-      "nor taken away",
-    ).not.toContain("Take it away");
   });
 
   it("are read again now and then, and what somebody has typed stays", async () => {

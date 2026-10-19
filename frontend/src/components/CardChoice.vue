@@ -21,17 +21,16 @@ const props = defineProps<{
   long?: boolean; // there is a sentence on each
   help?: string;
   wrong?: string;
-  fixed?: string;
 }>();
 const value = defineModel<T>({ required: true });
 
 const id = useId();
 const slots = useSlots();
-const line = computed(() => (props.wrong || props.fixed || props.help || slots.help ? `${id}-line` : undefined));
+const line = computed(() => (props.wrong || props.help || slots.help ? `${id}-line` : undefined));
 </script>
 
 <template>
-  <fieldset :aria-describedby="line" :disabled="!!fixed">
+  <fieldset :aria-describedby="line">
     <legend class="form-label" :class="{ 'visually-hidden': bare }">{{ label }}</legend>
     <div class="nb-cards" :class="{ 'nb-cards-short': short, 'nb-cards-long': long }">
       <label v-for="card in cards" :key="card.value" class="nb-choice">
@@ -41,7 +40,7 @@ const line = computed(() => (props.wrong || props.fixed || props.help || slots.h
         </span>
       </label>
     </div>
-    <FieldLine v-if="line" :id="line" :wrong="wrong" :fixed="fixed">
+    <FieldLine v-if="line" :id="line" :wrong="wrong">
       <slot name="help">{{ help }}</slot>
     </FieldLine>
   </fieldset>

@@ -23,7 +23,6 @@ export interface Listener extends Service {
 
 export interface NetworkBoot {
   settings: NetworkBootSettings;
-  fixed: Partial<Record<keyof NetworkBootSettings, string>>; // by which variable, for those that are set where it starts
   address: string; // that it finds by itself, or nothing where it cannot tell
   gives_out: boolean; // there is a network with addresses for machines that have none
   tftp: Listener;

@@ -19,7 +19,6 @@ const props = defineProps<{
   by: string; // what is gone by
   fresh?: boolean;
   wrong: Partial<Record<"groups" | "others", string>>;
-  fixed: Partial<Record<"groups" | "others", string>>;
 }>();
 const groups = defineModel<string>("groups", { required: true });
 const others = defineModel<AnyRole>("others", { required: true });
@@ -88,34 +87,26 @@ const nobody = computed(() => !props.fresh && !others.value && !groups.value);
               :aria-label="group"
               :aria-invalid="refused(one) ? true : undefined"
               :aria-describedby="refused(one) ? line : undefined"
-              :disabled="!!fixed.groups"
               autocomplete="off"
               autocapitalize="none"
               spellcheck="false"
               @input="tell"
             />
-            <select
-              v-model="one.role"
-              class="form-select"
-              aria-label="What they are"
-              :disabled="!!fixed.groups"
-              @change="tell"
-            >
+            <select v-model="one.role" class="form-select" aria-label="What they are" @change="tell">
               <option v-for="{ value, name } in roles" :key="value" :value="value">{{ name }}</option>
             </select>
             <button
               type="button"
               class="btn btn-sm btn-round btn-soft"
               :aria-label="`Take ${one.name || 'this group'} away`"
-              :disabled="!!fixed.groups"
               @click="takeAway(one.key)"
             >
               <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
           </div>
         </div>
-        <FieldLine v-if="wrong.groups || fixed.groups" :id="line" :wrong="wrong.groups" :fixed="fixed.groups" />
-        <div v-if="!fixed.groups" class="nb-acts">
+        <FieldLine v-if="wrong.groups" :id="line" :wrong="wrong.groups" />
+        <div class="nb-acts">
           <button ref="more" type="button" class="btn btn-sm btn-soft" @click="add">
             <i class="bi bi-plus-lg" aria-hidden="true"></i>Add a group
           </button>
@@ -128,7 +119,6 @@ const nobody = computed(() => !props.fresh && !others.value && !groups.value);
         :options="anyRole"
         :help="others === 'admin' ? '' : `${by} Somebody in two groups gets the higher role.`"
         :wrong="wrong.others"
-        :fixed="fixed.others"
       />
       <BaseNote v-if="others === 'admin'" class="g-col-12" tone="warning">
         Everybody who can sign in there could wipe any machine here.

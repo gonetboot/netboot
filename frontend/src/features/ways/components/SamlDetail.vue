@@ -53,7 +53,6 @@ const asks = ref(false);
           mono
           :placeholder="way.address"
           help="As people reach it. The other two are worked out from it."
-          :fixed="way.fixed.saml_root_url"
           :wrong="fields.saml_root_url"
         />
         <BaseNote v-if="plain(root)" icon="info-circle">
@@ -73,7 +72,6 @@ const asks = ref(false);
         <ProviderMetadata
           v-model:url="draft.saml_metadata_url"
           v-model:xml="draft.saml_metadata_xml"
-          :fixed="{ url: way.fixed.saml_metadata_url, xml: way.fixed.saml_metadata_xml }"
           :wrong="{ url: fields.saml_metadata_url, xml: fields.saml_metadata_xml }"
         />
         <BaseField
@@ -81,7 +79,6 @@ const asks = ref(false);
           label="What the button says"
           :placeholder="PLAIN.saml"
           autocapitalize="sentences"
-          :fixed="way.fixed.saml_name"
           :wrong="fields.saml_name"
         />
       </div>
@@ -93,7 +90,6 @@ const asks = ref(false);
       placeholder="netboot-admins"
       by="By what the assertion’s groups attribute says."
       :fresh="!way.set_up"
-      :fixed="{ groups: way.fixed.saml_group_roles, others: way.fixed.saml_default_role }"
       :wrong="{ groups: fields.saml_group_roles, others: fields.saml_default_role }"
     />
 
@@ -110,7 +106,6 @@ const asks = ref(false);
         label="Username"
         mono
         placeholder="uid"
-        :fixed="way.fixed.saml_attr_username"
         :wrong="fields.saml_attr_username"
       />
       <BaseField
@@ -119,7 +114,6 @@ const asks = ref(false);
         label="Email"
         mono
         placeholder="mail"
-        :fixed="way.fixed.saml_attr_email"
         :wrong="fields.saml_attr_email"
       />
       <BaseField
@@ -128,7 +122,6 @@ const asks = ref(false);
         label="Full name"
         mono
         placeholder="displayName"
-        :fixed="way.fixed.saml_attr_full_name"
         :wrong="fields.saml_attr_full_name"
       />
       <BaseField
@@ -137,7 +130,6 @@ const asks = ref(false);
         label="Groups"
         mono
         placeholder="groups"
-        :fixed="way.fixed.saml_attr_groups"
         :wrong="fields.saml_attr_groups"
       />
       <BaseField
@@ -147,7 +139,6 @@ const asks = ref(false);
         mono
         :placeholder="usual"
         help="What this server calls itself to the identity provider, if something else has to be."
-        :fixed="way.fixed.saml_entity_id"
         :wrong="fields.saml_entity_id"
       />
     </template>

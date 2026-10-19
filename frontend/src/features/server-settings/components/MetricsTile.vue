@@ -22,14 +22,11 @@ const made = computed(() => (props.metrics.made_at ? `Made ${ago(new Date(props.
     <ul class="nb-rows nb-rows-tight">
       <BaseRow :name="metrics.token ? 'It needs a token' : 'Anybody who reaches this server can read them'">
         <template #picture><BasePicture icon="speedometer2" size="sm" /></template>
-        <template v-if="metrics.fixed"
-          >Set by <code>{{ metrics.fixed }}</code> where this server starts</template
-        >
-        <template v-else-if="metrics.token">{{ made }}</template>
+        <template v-if="metrics.token">{{ made }}</template>
         <template v-else>They say how many machines there are, and what they asked for</template>
       </BaseRow>
     </ul>
-    <div v-if="!metrics.fixed" class="nb-acts">
+    <div class="nb-acts">
       <button type="button" class="btn btn-sm btn-soft" @click="emit('make')">
         {{ metrics.token ? "Make a new one…" : "Ask for a token…" }}
       </button>

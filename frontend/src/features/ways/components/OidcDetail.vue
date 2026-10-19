@@ -60,7 +60,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
           mono
           placeholder="https://login.example.com"
           help="The address its .well-known/openid-configuration is under."
-          :fixed="way.fixed.oidc_issuer"
           :wrong="fields.oidc_issuer"
         />
         <BaseNote v-if="plain(draft.oidc_issuer)" class="g-col-12" tone="warning">
@@ -71,7 +70,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
           class="g-col-12 g-col-sm-6"
           label="Client ID"
           mono
-          :fixed="way.fixed.oidc_client_id"
           :wrong="fields.oidc_client_id"
         />
         <SecretField
@@ -80,7 +78,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
           label="Client secret"
           :saved="way.secrets.oidc_client_secret"
           help="Empty for a public client."
-          :fixed="way.fixed.oidc_client_secret"
           :wrong="fields.oidc_client_secret"
         />
         <BaseField
@@ -89,7 +86,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
           label="What the button says"
           :placeholder="PLAIN.oidc"
           autocapitalize="sentences"
-          :fixed="way.fixed.oidc_name"
           :wrong="fields.oidc_name"
         />
       </div>
@@ -101,7 +97,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
       placeholder="netboot-admins"
       by="By the groups your provider sends."
       :fresh="!way.set_up"
-      :fixed="{ groups: way.fixed.oidc_group_roles, others: way.fixed.oidc_default_role }"
       :wrong="{ groups: fields.oidc_group_roles, others: fields.oidc_default_role }"
     />
 
@@ -118,7 +113,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
         mono
         placeholder="openid profile email"
         help="Add the one that makes your provider send groups, if it needs one."
-        :fixed="way.fixed.oidc_scopes"
         :wrong="fields.oidc_scopes"
       />
       <BaseField
@@ -127,7 +121,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
         label="Username"
         mono
         placeholder="preferred_username"
-        :fixed="way.fixed.oidc_username_claim"
         :wrong="fields.oidc_username_claim"
       />
       <BaseField
@@ -136,7 +129,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
         label="Groups"
         mono
         placeholder="groups"
-        :fixed="way.fixed.oidc_groups_claim"
         :wrong="fields.oidc_groups_claim"
       />
       <BaseField
@@ -146,7 +138,6 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
         mono
         :placeholder="usual"
         help="Change it only if people reach this server at another address than you do."
-        :fixed="way.fixed.oidc_redirect_url"
         :wrong="fields.oidc_redirect_url"
       />
     </template>

@@ -82,7 +82,6 @@ function answer(starts: boolean): void {
             bare
             :choices="MODES"
             large
-            :fixed="boot.fixed.dhcp_mode"
             :wrong="fields.dhcp_mode"
           >
             <WiresPicture :mode="choice.value" />
@@ -101,7 +100,6 @@ function answer(starts: boolean): void {
             v-model="tftp"
             label="Answer TFTP"
             about="How a machine’s firmware fetches its first bootloader. A network that hands out iPXE some other way does not need it."
-            :fixed="boot.fixed.tftp_enabled"
           />
           <BaseField
             v-model="draft.dhcp_server_ip"
@@ -109,7 +107,6 @@ function answer(starts: boolean): void {
             mono
             :placeholder="boot.address"
             help="What machines are told to come back to. Empty: the one its default route leaves from."
-            :fixed="boot.fixed.dhcp_server_ip"
             :wrong="fields.dhcp_server_ip"
           />
         </div>
@@ -120,7 +117,6 @@ function answer(starts: boolean): void {
           label="Addresses allowed to fetch boot files"
           mono
           help="Empty: anybody who can reach this server. A machine that is booting has no account to sign in with."
-          :fixed="boot.fixed.media_allowed_cidrs"
           :wrong="fields.media_allowed_cidrs"
         />
       </BaseTile>

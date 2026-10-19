@@ -24,7 +24,7 @@ const SETTINGS: NetworkBootSettings = {
 function boot(settings: Partial<NetworkBootSettings> = {}, more: Partial<NetworkBoot> = {}): NetworkBoot {
   const all = { ...SETTINGS, ...settings };
   const dhcp = all.dhcp_mode === "off" ? OFF : at("0.0.0.0:67");
-  return { settings: all, fixed: {}, address: "10.20.0.5", gives_out: true, tftp: at("[::]:69"), dhcp, ...more };
+  return { settings: all, address: "10.20.0.5", gives_out: true, tftp: at("[::]:69"), dhcp, ...more };
 }
 
 const ASK = "GET /settings/network-boot";
@@ -75,31 +75,6 @@ describe("how machines find the server", () => {
     [at("10.20.0.5:67", "0.0.0.0:4011"), "Running, on 10.20.0.5:67 and port 4011"],
   ])("says what is so, and not what the settings say: %j", async (dhcp, words) => {
     expect(note(await open(boot({ dhcp_mode: "proxy" }, { dhcp })))).toBe(words);
-  });
-
-  it("cannot be changed where the server was started with it", async () => {
-    const page = await open(
-      boot(
-        { tftp_addr: ":1069", dhcp_server_ip: "10.20.0.5", media_allowed_cidrs: "10.20.0.0/16" },
-        {
-          fixed: {
-            tftp_enabled: "TFTP_ENABLED",
-            tftp_addr: "TFTP_ADDR",
-            dhcp_mode: "DHCP_MODE",
-            dhcp_server_ip: "DHCP_SERVER_IP",
-            media_allowed_cidrs: "MEDIA_ALLOWED_CIDRS",
-          },
-        },
-      ),
-    );
-    const locked = page.app
-      .findAll<HTMLInputElement>("main input")
-      .filter(({ element }) => element.matches(":disabled"));
-    expect(locked).toHaveLength(7);
-    const lines = page.app.findAll(".form-text, .form-check small").map((line) => plain(line.text()));
-    for (const name of ["TFTP_ENABLED", "TFTP_ADDR", "DHCP_MODE", "DHCP_SERVER_IP", "MEDIA_ALLOWED_CIDRS"])
-      expect(lines).toContain(`Set by ${name} where this server starts.`);
-    expect(fold(page).open, "somebody has said something in there").toBe(true);
   });
 });
 
@@ -273,6 +248,10 @@ describe("where they listen", () => {
     await page.fill("Its address", "10.20.0.5");
     await save(page, boot({ dhcp_server_ip: "10.20.0.5" }));
     expect(fold(page).open).toBe(false);
+  });
+
+  it("is there to be seen once somebody has said another place", async () => {
+    expect(fold(await open(boot({ tftp_addr: ":1069" }))).open).toBe(true);
   });
 
   it("says that DHCP hears only relays at one address", async () => {

@@ -122,15 +122,6 @@ describe.each(Object.keys(FIELDS) as Kind[])("each field of the settings of %s",
       [`${kind}_group_roles`]: ["typed=admin", ...rest].join("\n"),
     });
   });
-
-  it("says which variable sets that one", async () => {
-    const fixed = Object.fromEntries(names.map((name) => [name, name.toUpperCase()]));
-    const page = await openWay(sent(kind, {}, { fixed }));
-    for (const [name, field] of all(page)) {
-      expect(line(field)).toBe(`Set by ${name.toUpperCase()} where this server starts.`);
-      expect(field.disabled, name).toBe(true);
-    }
-  });
 });
 
 describe("each tick of the settings of a directory", () => {
@@ -149,17 +140,10 @@ describe("each tick of the settings of a directory", () => {
 });
 
 describe("the switch", () => {
-  it.each(Object.keys(FIELDS) as Kind[])("of %s is that of its own way, unless a variable is", async (kind) => {
+  it.each(Object.keys(FIELDS) as Kind[])("of %s is that of its own way", async (kind) => {
     const page = await openWay(sent(kind));
     await page.app.get("[role=switch]").setValue(false);
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith(`PATCH ${pathOf(kind)}`, { [`${kind}_enabled`]: "false" });
-    page.app.unmount();
-    const name = `${kind}_enabled`;
-    const fixed = await openWay(sent(kind, {}, { fixed: { [name]: name.toUpperCase() } }));
-    expect(fixed.app.get<HTMLInputElement>("[role=switch]").element.disabled).toBe(true);
-    expect(words(fixed.app.get(".form-switch").text())).toBe(
-      `OnSet by ${name.toUpperCase()} where this server starts.`,
-    );
   });
 });

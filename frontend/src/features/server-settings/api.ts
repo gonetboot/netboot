@@ -14,9 +14,8 @@ export interface GeneralSettings {
 
 export interface General {
   settings: GeneralSettings;
-  fixed: Partial<Record<keyof GeneralSettings, string>>; // by which variable, for those that are set where it starts
   proxy: { address: string; for: string } | null; // one that this page came through, and that nobody trusts yet
-  metrics: { token: boolean; fixed: string; made_at: string | null };
+  metrics: { token: boolean; made_at: string | null };
   server: {
     version: string;
     started_at: string;

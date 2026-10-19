@@ -36,9 +36,6 @@ const answered = computed(() => {
   return state === "working" && asked_at ? ` It answered ${ago(new Date(asked_at), now.value, true)}.` : "";
 });
 
-// Which variable switches it on, where one does.
-const fixed = computed(() => (props.way.fixed as Partial<Record<string, string>>)[`${props.way.kind}_enabled`]);
-
 // It is there to be seen when something in it is not as it always is, or was refused.
 const open = ref(false);
 const worthALook = computed(() =>
@@ -60,7 +57,7 @@ watch(worthALook, (so) => (open.value ||= so), { immediate: true });
       </template>
       {{ WAYS[way.kind].about }}{{ answered }}
       <template v-if="way.set_up" #acts>
-        <BaseSwitch v-model="on" label="On" :fixed="fixed" />
+        <BaseSwitch v-model="on" label="On" />
       </template>
     </PageHero>
     <NotWorking v-if="way.health.state === 'failing'" :way="way" />

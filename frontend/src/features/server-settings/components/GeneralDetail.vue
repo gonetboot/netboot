@@ -63,7 +63,6 @@ const asked = ref<"make" | "drop" | null>(null);
               mono
               placeholder="http://10.20.0.5:8080"
               help="Empty: the address a machine reached this server on. Set it behind a proxy, or for a server on several networks. Machines with a BIOS need http://."
-              :fixed="general.fixed.public_url"
               :wrong="fields.public_url"
             />
             <BaseField
@@ -73,17 +72,12 @@ const asked = ref<"make" | "drop" | null>(null);
               mono
               placeholder="None"
               help="Empty trusts none. Sign-in, and who may boot, go by who a listed proxy says a request is for."
-              :fixed="general.fixed.trusted_proxies"
               :wrong="fields.trusted_proxies"
             />
             <BaseNote v-if="proxy" tone="warning">
               This page came through <b>{{ proxy.address }}</b>, which says it is for <b>{{ proxy.for }}</b>. If that is
-              your proxy,
-              <template v-if="general.fixed.trusted_proxies"
-                >name it in <code>{{ general.fixed.trusted_proxies }}</code>.</template
-              >
-              <template v-else>trust it.</template>
-              <template v-if="!general.fixed.trusted_proxies" #end>
+              your proxy, trust it.
+              <template #end>
                 <button type="button" class="btn btn-sm btn-tile" @click="trust(proxy.address)">
                   Trust {{ proxy.address }}
                 </button>
@@ -97,7 +91,6 @@ const asked = ref<"make" | "drop" | null>(null);
             label="How much it logs"
             :cards="LEVELS"
             short
-            :fixed="general.fixed.log_level"
             :wrong="fields.log_level"
           >
             <template #help>

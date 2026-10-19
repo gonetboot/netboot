@@ -6,12 +6,12 @@ import BaseLabelled from "@/components/BaseLabelled.vue";
 
 // A password that this server shows somebody else. Nobody is shown it again once it is saved, so the field is empty then,
 // and what is typed takes the place of what is saved. It is null while it is to stay, and empty when there is to be none.
-const props = defineProps<{ label: string; saved?: boolean; help: string; wrong?: string; fixed?: string }>();
+const props = defineProps<{ label: string; saved?: boolean; help: string; wrong?: string }>();
 const secret = defineModel<string | null>({ required: true });
 
 const goes = computed(() => secret.value === "");
 const hint = computed(() => {
-  if (!props.saved || props.fixed) return undefined;
+  if (!props.saved) return undefined;
   if (goes.value) return "It goes when you save";
   return props.wrong ? undefined : "Saved. Leave it empty to keep it"; // what is refused cannot be kept
 });
@@ -22,7 +22,7 @@ const turns = computed(() => (goes.value ? "Keep it" : "Take it away"));
 
 <template>
   <div>
-    <BaseLabelled :label="label" :wrong="wrong" :fixed="fixed">
+    <BaseLabelled :label="label" :wrong="wrong">
       <template #default="{ id, line }">
         <input
           :id="id"
@@ -32,7 +32,6 @@ const turns = computed(() => (goes.value ? "Keep it" : "Take it away"));
           :class="{ 'is-invalid': wrong }"
           autocomplete="new-password"
           :placeholder="hint"
-          :disabled="!!fixed"
           :aria-invalid="wrong ? true : undefined"
           :aria-describedby="line"
           @input="type(($event.target as HTMLInputElement).value)"
@@ -43,7 +42,7 @@ const turns = computed(() => (goes.value ? "Keep it" : "Take it away"));
         <button v-if="saved" type="button" class="nb-link" @click="turn">{{ turns }}</button>
       </template>
     </BaseLabelled>
-    <p v-if="wrong && saved && !fixed" class="form-text">
+    <p v-if="wrong && saved" class="form-text">
       <button type="button" class="nb-link" @click="turn">{{ turns }}</button>
     </p>
   </div>
