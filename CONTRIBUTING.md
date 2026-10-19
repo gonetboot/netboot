@@ -121,7 +121,7 @@ needs. There is no service anywhere that can be had without being handed it.
 | `migrations/` | The schema, and how a database gets to it |
 | `apierr/`, `middlewares/response/` | What can go wrong for a client, and every answer |
 | `testsupport/`, `app/apptest/` | A database, and the whole server, for a test |
-| `conformance/` | Real machines and real sign-in providers, for the server as it is shipped |
+| `conformance/` | Real machines and real sign-in providers, for the whole server |
 
 * A file for each endpoint, named for what it does: `post_machine.go`,
   `get_machines.go`. `handler.go` has the types, `routes.go` the addresses.
@@ -136,8 +136,11 @@ needs. There is no service anywhere that can be had without being handed it.
 * What somebody sets up is in the file of `netboot export` too. A test of
   `services/inventoryfile` fails until a new column is in it or on the list of what is
   left out.
-* A setting that cannot be read stops the server. A new one goes into
-  `.env.example` too, which a test compares with what is read.
+* What can be set is on a page and in the database, by `services/settings`. The
+  environment only has what the server needs before that, and a test compares it
+  with `.env.example`.
+* Machines on the network of whoever runs a test never hear from it. A test that takes
+  a program of its own uses `testsupport/server`, which answers only its own computer.
 * Tests use the standard library and the comparisons in `testsupport/check`. New
   code comes with its tests, and the coverage floor in the Makefile only goes up.
 * Every Go file has the licence header. Comments say why, in full sentences.

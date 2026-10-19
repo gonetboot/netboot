@@ -42,6 +42,15 @@ func save[T any](t testing.TB, gdb *gorm.DB, row *T, changes []func(*T)) *T {
 // IP is an address that is known to be one.
 func IP(text string) models.IP { return models.IP{Addr: netip.MustParseAddr(text)} }
 
+// Settings has this saved on the pages with the settings, by the names that it has there. A server
+// that is started before goes by it once it has looked again.
+func Settings(t testing.TB, gdb *gorm.DB, saved map[string]string) {
+	t.Helper()
+	for name, text := range saved {
+		save(t, gdb, &models.Setting{Name: name, Value: text}, nil)
+	}
+}
+
 // Network adds a network of these addresses.
 func Network(t testing.TB, gdb *gorm.DB, name, subnet string, changes ...func(*models.Network)) *models.Network {
 	t.Helper()

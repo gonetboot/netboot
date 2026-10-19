@@ -24,18 +24,17 @@ const props = defineProps<{
   large?: boolean;
   help?: string;
   wrong?: string;
-  fixed?: string;
 }>();
 const value = defineModel<T>({ required: true });
 
 const id = useId();
 const slots = useSlots();
-const line = computed(() => (props.wrong || props.fixed || props.help || slots.help ? `${id}-line` : undefined));
+const line = computed(() => (props.wrong || props.help || slots.help ? `${id}-line` : undefined));
 const each = computed(() => (props.rows ? "option" : props.large ? "poster" : "pick"));
 </script>
 
 <template>
-  <fieldset :aria-describedby="line" :disabled="!!fixed">
+  <fieldset :aria-describedby="line">
     <legend class="form-label" :class="{ 'visually-hidden': bare }">{{ label }}</legend>
     <div :class="[`nb-${each}s`, { 'nb-picks-short': short }]">
       <label v-for="choice in choices" :key="choice.value" :class="`nb-${each}`">
@@ -48,7 +47,7 @@ const each = computed(() => (props.rows ? "option" : props.large ? "poster" : "p
         <span class="nb-check" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
       </label>
     </div>
-    <FieldLine v-if="line" :id="line" :wrong="wrong" :fixed="fixed">
+    <FieldLine v-if="line" :id="line" :wrong="wrong">
       <slot name="help">{{ help }}</slot>
     </FieldLine>
   </fieldset>

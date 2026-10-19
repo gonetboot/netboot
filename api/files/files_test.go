@@ -117,7 +117,7 @@ func TestAFileThatCannotBeReadIsNoneThatIsMissing(t *testing.T) {
 func TestALargeFileTakesAsLongAsItTakes(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
-	store := check.Must[*media.Store](t)(media.OpenStore(data, ""))
+	store := check.Must[*media.Store](t)(media.OpenStore(data))
 	image := bytes.Repeat([]byte("an image "), 1_200_000) // which is more than two parts of it
 	put(t, data, "media/image.iso", string(image))
 

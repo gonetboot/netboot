@@ -230,23 +230,6 @@ describe("SAML", () => {
     expect(document.activeElement).toBe(page.field("Metadata"));
   });
 
-  it("offers no choice where a variable has made it", async () => {
-    const byAddress = await openWay(sent("saml", {}, { fixed: { saml_metadata_url: "SAML_METADATA_URL" } }));
-    expect(byAddress.app.find(".nb-choice").exists()).toBe(false);
-    expect(byAddress.field("Metadata address").disabled).toBe(true);
-    byAddress.app.unmount();
-    const pasted = await openWay(
-      sent(
-        "saml",
-        { saml_metadata_url: "", saml_metadata_xml: "<EntityDescriptor/>" },
-        { fixed: { saml_metadata_xml: "SAML_METADATA_XML" } },
-      ),
-    );
-    expect(pasted.app.find(".nb-choice").exists()).toBe(false);
-    expect(pasted.field("Metadata").disabled).toBe(true);
-    expect(words(pasted.app.get("main").text())).toContain("Set by SAML_METADATA_XML where this server starts.");
-  });
-
   it("warns of what is not encrypted", async () => {
     const page = await openWay(
       sent("saml", {

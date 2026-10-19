@@ -38,6 +38,7 @@ import (
 	"github.com/gonetboot/netboot/testsupport/ldapserver"
 	"github.com/gonetboot/netboot/testsupport/oidcissuer"
 	"github.com/gonetboot/netboot/testsupport/samlidp"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 type texts = map[string]string
@@ -71,15 +72,15 @@ type here struct {
 func start(t *testing.T) *here {
 	t.Helper()
 	t.Parallel()
-	return (&here{t: t, db: testsupport.OpenDB(t), folder: t.TempDir(), log: &logbook.Book{}}).again("", nil)
+	return (&here{t: t, db: testsupport.OpenDB(t), folder: t.TempDir(), log: &logbook.Book{}}).again("")
 }
 
-// again is the server after a restart, with what the environment says then. A key is another one
-// to seal with than the one in its folder.
-func (h *here) again(key string, environment texts) *here {
+// again is the server after a restart. A key is another one to seal with than the one in its
+// folder.
+func (h *here) again(key string) *here {
 	h.t.Helper()
 	log := slog.New(h.log.Keep(slog.NewTextHandler(io.Discard, nil)))
-	set := check.Must[*settings.Service](h.t)(settings.New(h.t.Context(), h.db, environment, log))
+	set := check.Must[*settings.Service](h.t)(settings.New(h.t.Context(), h.db, log))
 	box := check.Must[*secret.Box](h.t)(secret.New(key, h.folder, log))
 	return &here{Service: ways.New(set, box, log), t: h.t, db: h.db, set: set, folder: h.folder, log: h.log}
 }
@@ -331,8 +332,11 @@ func TestWhatWasAskedBeforeAChangeIsNoNews(t *testing.T) {
 	check.Equal(t, "how the new one does", h.Way(models.SourceSAML).State, ways.Waiting)
 }
 
+// Nobody can save one like that, but another version of this server may have taken it.
 func TestAWayThatCannotBeUsedAsItIsSetUpIsSaid(t *testing.T) {
-	h := start(t).again("", texts{"OIDC_ENABLED": "true", "OIDC_ISSUER": "https://id.example.net", "DIRECTORY_ENABLED": "true", "DIRECTORY_URL": "http://dc.example.net"})
+	h := start(t)
+	seed.Settings(t, h.db, texts{"oidc_enabled": "true", "oidc_issuer": "https://id.example.net", "directory_enabled": "true", "directory_url": "http://dc.example.net"})
+	h = h.again("")
 	is := h.Way(models.SourceOIDC)
 	check.Equal(t, "how it is", []any{is.State, is.Steps.Stopped().Title, is.Asking}, []any{ways.Failing, "It can’t be used as it is set up", false})
 	check.Contains(t, is.Steps.Stopped().Detail, "oidc_client_id: ")

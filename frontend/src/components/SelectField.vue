@@ -12,14 +12,13 @@ import { computed } from "vue";
 
 import BaseLabelled from "@/components/BaseLabelled.vue";
 
-// A field to choose one of several from. As for a BaseField, a variable can set it (fixed).
+// A field to choose one of several from.
 const props = defineProps<{
   label: string;
   options: Option<T>[];
   optional?: string;
   help?: string;
   wrong?: string;
-  fixed?: string;
 }>();
 const value = defineModel<T>({ required: true });
 
@@ -28,13 +27,12 @@ const others = computed(() => Map.groupBy(props.options, ({ under }) => under ??
 </script>
 
 <template>
-  <BaseLabelled v-slot="{ id, line }" :label="label" :optional="optional" :help="help" :wrong="wrong" :fixed="fixed">
+  <BaseLabelled v-slot="{ id, line }" :label="label" :optional="optional" :help="help" :wrong="wrong">
     <select
       :id="id"
       v-model="value"
       class="form-select"
       :class="{ 'is-invalid': wrong }"
-      :disabled="!!fixed"
       :aria-invalid="wrong ? true : undefined"
       :aria-describedby="line"
     >

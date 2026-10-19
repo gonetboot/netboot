@@ -118,7 +118,6 @@ export interface Sent {
   name: string;
   health: Health;
   settings: Record<string, string>;
-  fixed: Record<string, string>;
   secrets: Record<string, boolean>;
   address: string;
   certificate: { from: string; until: string; sha256: string; pem: string } | null;
@@ -134,7 +133,6 @@ export function sent(kind: Kind, settings: Record<string, string> = {}, more: Pa
     name,
     health,
     settings: { ...SETTINGS[kind], ...settings },
-    fixed: {},
     secrets: SECRETS[kind],
     address: "https://netboot.example.net",
     certificate:

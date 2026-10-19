@@ -792,28 +792,12 @@ func TestSetupClosesByItself(t *testing.T) {
 	_, err := h.MakeFirst(t.Context(), "alice", password, home)
 	check.Code(t, err, apierr.CodeForbidden)
 	check.Contains(t, err.Error(), "Start the server again")
-
-	// The environment can still say who is first: that takes starting it.
-	check.OK(t, h.FirstFromEnvironment(t.Context(), "alice", password, "alice@example.net"))
-	check.True(t, "alice chooses another password", h.in("alice").User.MustChangePassword)
-}
-
-func TestTheEnvironmentMakesOnlyTheFirst(t *testing.T) {
-	h := start(t)
-	check.OK(t, h.FirstFromEnvironment(t.Context(), "", "", ""))
-	err := h.FirstFromEnvironment(t.Context(), "alice", "short", "")
-	check.Fails(t, err, "BOOTSTRAP_ADMIN_PASSWORD", "It has 5 characters")
-	h.add("ben", models.RoleAdmin)
-	check.OK(t, h.FirstFromEnvironment(t.Context(), "alice", password, ""))
-	_, total, err := h.Users(t.Context(), 1, 0)
-	check.OK(t, err)
-	check.Equal(t, "how many there are", total, int64(1))
 }
 
 func TestADatabaseThatFailsIsSaidToHaveFailed(t *testing.T) {
 	h := start(t)
 	faults := testsupport.FaultsIn(t, h.db)
-	faults.Each(t, func() error { return h.FirstFromEnvironment(t.Context(), "alice", password, "") })
+	faults.Each(t, func() error { _, err := h.MakeFirst(t.Context(), "alice", password, home); return err })
 	faults.Each(t, func() error { return h.Prune(t.Context()) })
 	alice := h.in("alice")
 

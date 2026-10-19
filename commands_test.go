@@ -28,6 +28,7 @@ import (
 	"github.com/gonetboot/netboot/migrations"
 	"github.com/gonetboot/netboot/services/inventoryfile"
 	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 // These change the folder and the environment, so they run one after another.
@@ -61,13 +62,17 @@ func started(t *testing.T) (folder string) {
 	return folder
 }
 
-func database(t *testing.T, name string) {
+func database(t *testing.T, name string) { t.Helper(); databaseWith(t, name, nil) }
+
+// databaseWith is that of a server that somebody has set something on.
+func databaseWith(t *testing.T, name string, saved map[string]string) {
 	t.Helper()
 	log := slog.New(slog.DiscardHandler)
-	gdb, err := initializers.InitDatabase(t.Context(), config.Database{Engine: "sqlite", Name: name, MaxOpenConns: 2}, log)
+	gdb, err := initializers.InitDatabase(t.Context(), config.Database{Engine: "sqlite", Name: name}, log)
 	check.OK(t, err)
 	check.OK(t, migrations.Up(t.Context(), gdb, log))
-	closeDatabase(gdb)
+	seed.Settings(t, gdb, saved)
+	initializers.CloseDatabase(gdb)
 }
 
 // ran is what came of a command.

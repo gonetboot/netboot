@@ -43,6 +43,7 @@ import (
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 // Version is what the server under test says it is.
@@ -75,11 +76,19 @@ type Server struct {
 // Start starts one, with any change to what it is told.
 func Start(t testing.TB, change ...func(*config.Config)) *Server {
 	t.Helper()
+	return StartWith(t, nil, change...)
+}
+
+// StartWith starts one that somebody has set something on before, by the names that settings have
+// on a page. What is secret is not among it, because only a server can seal that.
+func StartWith(t testing.TB, saved map[string]string, change ...func(*config.Config)) *Server {
+	t.Helper()
 	cfg := config.Config{Addr: "127.0.0.1:0", DataDir: t.TempDir()}
 	for _, c := range change {
 		c(&cfg)
 	}
 	gdb, book, said := testsupport.OpenDB(t), &logbook.Book{}, &logbook.Book{}
+	seed.Settings(t, gdb, saved)
 	server, err := app.New(t.Context(), cfg, built, gdb, slog.New(said.Keep(slog.NewTextHandler(io.Discard, nil))), book)
 	check.OK(t, err)
 	refuseGinsContext(t, gdb)

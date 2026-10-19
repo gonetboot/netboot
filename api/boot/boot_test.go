@@ -50,9 +50,12 @@ type lab struct {
 	web01 *models.Machine
 }
 
-func open(t *testing.T, change ...func(*config.Config)) *lab {
+func open(t *testing.T) *lab { t.Helper(); return openWith(t, nil) }
+
+// openWith is one that somebody has set something on.
+func openWith(t *testing.T, saved map[string]string, change ...func(*config.Config)) *lab {
 	t.Helper()
-	l := &lab{Server: apptest.Start(t, change...), t: t}
+	l := &lab{Server: apptest.StartWith(t, saved, change...), t: t}
 	l.entry = seed.Entry(t, l.DB, "Debian 13", l.answers("debian-preseed", "d-i netcfg/get_hostname string {{ hostname }}\n"),
 		func(e *models.BootEntry) { e.Cmdline = "auto=true url={{ autoinstall_url }}" })
 	l.web01 = l.machine("web01", mac, l.entry)
@@ -316,7 +319,7 @@ func TestAnInstallThatCannotGoWellIsNotBegun(t *testing.T) {
 func TestAMachineIsToldToComeBackToWhereItHasBeen(t *testing.T) {
 	t.Parallel()
 	const link = "/media/debian-13/vmlinuz"
-	l := open(t, func(c *config.Config) { c.Settings = map[string]string{"TRUSTED_PROXIES": "10.0.0.1"} })
+	l := openWith(t, map[string]string{"trusted_proxies": "10.0.0.1"})
 	proxied := l.ipxe().From("10.0.0.1:5000").With("X-Forwarded-For", "10.20.0.21")
 	for name, c := range map[string]struct {
 		client *apptest.Client
@@ -333,7 +336,7 @@ func TestAMachineIsToldToComeBackToWhereItHasBeen(t *testing.T) {
 		check.True(t, name, strings.Contains(string(c.client.Get(ask).Body), "\nkernel "+c.want+link+" "))
 	}
 
-	set := open(t, func(c *config.Config) { c.Settings = map[string]string{"PUBLIC_URL": "http://10.20.0.5:8080/"} })
+	set := openWith(t, map[string]string{"public_url": "http://10.20.0.5:8080/"})
 	check.Contains(t, set.boots(ask), "\nkernel http://10.20.0.5:8080"+link+" ")
 	check.Contains(t, set.boots("/boot.ipxe"), "chain http://10.20.0.5:8080/boot.ipxe?")
 	check.Contains(t, set.boots(ask), " url=http://10.20.0.5:8080/autoinstall/")
@@ -422,7 +425,7 @@ func TestWindowsIsInstalled(t *testing.T) {
 func TestWindowsPEStartsWithoutTheDriversOfABrokenImage(t *testing.T) {
 	t.Parallel()
 	var sources string
-	l := open(t, func(cfg *config.Config) { sources = filepath.Join(cfg.DataDir, "media", "w", "sources") })
+	l := openWith(t, nil, func(cfg *config.Config) { sources = filepath.Join(cfg.DataDir, "media", "w", "sources") })
 	check.OK(t, os.MkdirAll(sources, 0o750))
 	for _, name := range []string{"boot.wim", "install.wim"} {
 		check.OK(t, os.WriteFile(filepath.Join(sources, name), []byte("broken"), 0o600))

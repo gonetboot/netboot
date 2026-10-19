@@ -14,9 +14,8 @@
 package config
 
 import (
-	"maps"
 	"os"
-	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -37,14 +36,11 @@ func TestNothingHasToBeSet(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "0.0.0.0:8080" || c.DataDir != "./data" || c.LogJSON || len(c.Settings) > 0 {
+	if c.Addr != "0.0.0.0:8080" || c.DataDir != "./data" || c.LogJSON || c.EncryptionKey != "" || c.FetchFromHere {
 		t.Errorf("%+v", c)
 	}
 	if want := (Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"}); c.Ports != want {
 		t.Errorf("%+v, want %+v", c.Ports, want)
-	}
-	if c.ImageDir != "" || c.FetchFromHere {
-		t.Errorf("%+v", c)
 	}
 	if c.Database.Engine != db.SQLite || c.Database.Name != "netboot.db" {
 		t.Errorf("%+v", c.Database)
@@ -54,57 +50,33 @@ func TestNothingHasToBeSet(t *testing.T) {
 func TestWhatIsSetIsRead(t *testing.T) {
 	t.Parallel()
 	c := from(map[string]string{
-		"ADDR": " [::1]:9000 ", "DATA_DIR": " /srv/netboot ", "TRUSTED_PROXIES": " ", "METRICS_TOKEN": " kept as it is ",
-		"LOG_FORMAT": "JSON", "DB_DRIVER": "MariaDB", "DB_USER": "netboot", "DB_MAX_OPEN_CONNS": "7",
-		"MEDIA_IMPORT_DIR": "/mnt/images", "MEDIA_ALLOW_LOOPBACK": "True", "AUTH_ENCRYPTION_KEY": " a key ",
+		"ADDR": " [::1]:9000 ", "DATA_DIR": " /srv/netboot ", "LOG_FORMAT": "JSON", "AUTH_ENCRYPTION_KEY": " a key ",
+		"DB_DRIVER": "MariaDB", "DB_HOST": " db ", "DB_PORT": " ", "DB_NAME": "boot", "DB_USER": "netboot", "DB_PASSWORD": " kept as it is ",
 	})
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || c.ImageDir != "/mnt/images" || !c.FetchFromHere || !c.LogJSON || c.EncryptionKey != "a key" {
+	if c.Addr != "[::1]:9000" || c.DataDir != "/srv/netboot" || !c.LogJSON || c.EncryptionKey != "a key" {
 		t.Errorf("%+v", c)
 	}
-	// What is on a page too is read elsewhere, and what says nothing is not set.
-	if want := map[string]string{"METRICS_TOKEN": " kept as it is "}; !maps.Equal(c.Settings, want) {
-		t.Errorf("%v, want %v", c.Settings, want)
-	}
-	if d := c.Database; d.Engine != db.MySQL || d.Brand != "MariaDB" || d.Port != "3306" || d.MaxOpenConns != 7 {
-		t.Errorf("%+v", d)
+	want := Database{Engine: db.MySQL, Brand: "MariaDB", Host: "db", Port: "3306", Name: "boot", User: "netboot", Password: " kept as it is ", SSLMode: "prefer"}
+	if c.Database != want {
+		t.Errorf("%+v, want %+v", c.Database, want)
 	}
 }
 
 func TestWhatCannotBeReadIsRefusedByNameAllAtOnce(t *testing.T) {
 	t.Parallel()
-	err := from(map[string]string{
-		"ADDR": "8080", "LOG_FORMAT": "xml", "MEDIA_ALLOW_LOOPBACK": "maybe",
-		"DB_DRIVER": "oracle", "DB_MAX_OPEN_CONNS": "many",
-	}).Validate()
+	err := from(map[string]string{"ADDR": "8080", "LOG_FORMAT": "xml", "DB_DRIVER": "oracle"}).Validate()
 	if err == nil {
 		t.Fatal("this should have been refused")
 	}
 	for _, want := range []string{
 		`ADDR is "8080", which is not a host and a port, such as 0.0.0.0:8080`,
-		`LOG_FORMAT is "xml", which is not text or json`, `MEDIA_ALLOW_LOOPBACK is "maybe", which is not false or true`,
-		`DB_DRIVER is "oracle"`, `DB_MAX_OPEN_CONNS is "many", which is not a number of at least 1`,
+		`LOG_FORMAT is "xml", which is not text or json`, `DB_DRIVER is "oracle"`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("this should say %s:\n%v", want, err)
-		}
-	}
-}
-
-func TestTheFirstAccountTakesANameAndAPassword(t *testing.T) {
-	t.Parallel()
-	c := from(map[string]string{"BOOTSTRAP_ADMIN_USERNAME": " alice ", "BOOTSTRAP_ADMIN_PASSWORD": " as it is ", "BOOTSTRAP_ADMIN_EMAIL": "alice@example.net"})
-	if err := c.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	if want := (FirstAdmin{Username: "alice", Password: " as it is ", Email: "alice@example.net"}); c.FirstAdmin != want {
-		t.Errorf("%+v, want %+v", c.FirstAdmin, want)
-	}
-	for _, half := range []string{"BOOTSTRAP_ADMIN_USERNAME", "BOOTSTRAP_ADMIN_PASSWORD"} {
-		if err := from(map[string]string{half: "alice"}).Validate(); err == nil || !strings.Contains(err.Error(), "only good together") {
-			t.Errorf("only %s should have been refused, and gave %v", half, err)
 		}
 	}
 }
@@ -117,54 +89,13 @@ func TestADatabaseThatCannotWorkIsRefused(t *testing.T) {
 	}{
 		"a file somewhere below here": {map[string]string{"DB_NAME": "data/netboot.db"}, "give the whole path"},
 		"nobody to sign in as":        {map[string]string{"DB_DRIVER": "postgres"}, "DB_USER has to be set"},
-		"one connection for a lock and the work under it": {
-			map[string]string{"DB_DRIVER": "mysql", "DB_USER": "u", "DB_MAX_OPEN_CONNS": "1"}, "DB_MAX_OPEN_CONNS has to be at least 2",
-		},
 	} {
 		if err := from(c.set).Validate(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %s", name, err, c.want)
 		}
 	}
-	if err := from(map[string]string{"DB_NAME": "/data/netboot.db", "DB_MAX_OPEN_CONNS": "1"}).Validate(); err != nil {
-		t.Errorf("a file by its whole path, on one connection: %v", err)
-	}
-}
-
-func TestImagesAreNotTakenFromWhereTheServerKeepsItsOwnFiles(t *testing.T) {
-	t.Parallel()
-	folder := t.TempDir()
-	link := filepath.Join(t.TempDir(), "images")
-	if err := os.Symlink(folder, link); err != nil {
-		t.Fatal(err)
-	}
-	database := map[string]string{"DATA_DIR": t.TempDir(), "DB_NAME": filepath.Join(folder, "netboot.db")}
-	for name, c := range map[string]struct {
-		set  map[string]string
-		from string
-	}{
-		"the folder with the key":                  {map[string]string{"DATA_DIR": folder}, folder},
-		"written another way":                      {map[string]string{"DATA_DIR": folder}, folder + "/iso/../"},
-		"behind a link":                            {map[string]string{"DATA_DIR": folder}, link},
-		"a folder that is still to be made":        {map[string]string{"DATA_DIR": "./still/to/come"}, "still/to/come/"},
-		"the folder of the database":               {database, folder},
-		"the folder of the database, by a link":    {database, link},
-		"the folder that the server is started in": {nil, "."},
-	} {
-		set := map[string]string{"MEDIA_IMPORT_DIR": c.from}
-		maps.Copy(set, c.set)
-		if err := from(set).Validate(); err == nil || !strings.Contains(err.Error(), "MEDIA_IMPORT_DIR is ") {
-			t.Errorf("%s should have been refused, and gave %v", name, err)
-		}
-	}
-	for name, set := range map[string]map[string]string{
-		"a folder in that":              {"DATA_DIR": folder, "MEDIA_IMPORT_DIR": filepath.Join(folder, "iso")},
-		"the folder around it":          {"DATA_DIR": folder, "MEDIA_IMPORT_DIR": filepath.Dir(folder)},
-		"where there is no such file":   {"DATA_DIR": folder, "MEDIA_IMPORT_DIR": ".", "DB_DRIVER": "postgres", "DB_USER": "netboot"},
-		"the usual one, said by nobody": {"DATA_DIR": folder},
-	} {
-		if err := from(set).Validate(); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
+	if err := from(map[string]string{"DB_NAME": "/data/netboot.db"}).Validate(); err != nil {
+		t.Errorf("a file by its whole path: %v", err)
 	}
 }
 
@@ -190,24 +121,24 @@ func TestDSN(t *testing.T) {
 	}
 }
 
-// The example file says of itself that everything is in it.
-func TestTheExampleFileHasEverySettingAndNoOther(t *testing.T) {
+// The example file goes into each release, and is what a server that is a service is set up with.
+func TestTheExampleFileHasEveryVariableAndNoOther(t *testing.T) {
 	t.Parallel()
 	file, err := os.ReadFile("../.env.example")
 	if err != nil {
 		t.Fatal(err)
 	}
-	written := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^#?([A-Z][A-Z0-9_]+)=`).FindAllStringSubmatch(string(file), -1) {
-		written[m[1]] = true
+	written := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?m)^([A-Z][A-Z0-9_]+)=(.*)$`).FindAllStringSubmatch(string(file), -1) {
+		written[m[1]] = m[2]
 	}
 	asked := map[string]bool{}
-	read(func(name string) (string, bool) {
+	without := read(func(name string) (string, bool) {
 		asked[name] = true
 		return "", false
 	})
 	for name := range asked {
-		if !written[name] {
+		if _, is := written[name]; !is {
 			t.Errorf("%s is read, and not in .env.example", name)
 		}
 	}
@@ -215,5 +146,8 @@ func TestTheExampleFileHasEverySettingAndNoOther(t *testing.T) {
 		if !asked[name] {
 			t.Errorf("%s is in .env.example, and nothing reads it", name)
 		}
+	}
+	if with := from(written); !reflect.DeepEqual(with, without) {
+		t.Errorf("a server with it is %+v, and without it %+v", with, without)
 	}
 }

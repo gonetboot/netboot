@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The server that the tests in a browser use: the one that make build has built, on a new database, in a folder that is
-// not there any more afterwards: node server.mjs 127.0.0.1:28082 [company=file] [NAME=value …]. Playwright starts one for
-// each browser (playwright.config.ts) and stops it, and so does a test that needs one of its own (ownServer in test.ts).
+// The server that the tests in a browser use, on a new database, in a folder that is not there any more afterwards:
+// node server.mjs 127.0.0.1:28082 [the file of a company]. Playwright starts one for each browser (playwright.config.ts)
+// and stops it, and so does a test that needs one of its own (ownServer in test.ts).
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -12,14 +12,14 @@ import { createInterface } from "node:readline";
 
 import { startMirror } from "./mirror.mjs";
 
-const binary = path.resolve(import.meta.dirname, "../../build/bin/netboot");
+// Machines on the network of this computer must never hear from a test, and this one never answers them.
+const binary = path.resolve(import.meta.dirname, "../../build/bin/netboot-for-tests");
 if (!fs.existsSync(binary)) {
-  console.error("There is no build/bin/netboot. make build makes it.");
+  console.error("There is no build/bin/netboot-for-tests. make build-for-tests makes it.");
   process.exit(1);
 }
 
-const [, , addr, ...given] = process.argv;
-const { company, ...settings } = Object.fromEntries(given.map((one) => one.split(/=(.*)/s, 2)));
+const [, , addr, company] = process.argv;
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "netboot-e2e-"));
 
 // Whichever of the two that this starts ends first, the other one ends as well. The folder goes after the last of them,
@@ -57,13 +57,4 @@ if (company) {
 fs.mkdirSync(path.join(folder, "data"));
 fs.writeFileSync(path.join(folder, "data", "catalogue.yaml"), await startMirror());
 const { PATH, HOME, TMPDIR } = process.env; // and nothing of what is set for a server of one's own
-// Machines on the network of this computer must never hear from a test. What is set here wins over whatever a page says.
-const nobody = "127.0.0.1:0"; // a port that is free, where only this computer can ask
-const env = {
-  ADDR: addr,
-  TFTP_ADDR: nobody,
-  DHCP_ADDR: nobody,
-  DHCP_PROXY_ADDR: nobody,
-  MEDIA_ALLOW_LOOPBACK: "true", // which is where the mirror is
-};
-run(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ...env, ...settings } });
+run(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ADDR: addr } });

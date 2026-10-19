@@ -27,17 +27,17 @@ import (
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
+	"github.com/gonetboot/netboot/testsupport/seed"
 )
 
 func TestNobodySignsInFromElsewhereUntilSomebodySaysSo(t *testing.T) {
 	t.Parallel()
-	s := start(t, testsupport.OpenDB(t), nil)
+	s := start(t, testsupport.OpenDB(t))
 	check.Equal(t, "the directory", s.Now().Directory, settings.DirectoryWay{})
 	check.Equal(t, "the OpenID Connect provider", s.Now().OIDC, settings.OIDCWay{})
 	check.Equal(t, "the SAML provider", s.Now().SAML, settings.SAMLWay{})
 	for _, section := range []settings.Section{settings.Directory, settings.OIDC, settings.SAML} {
-		said, _ := s.Texts(section)
-		for name, text := range said {
+		for name, text := range s.Texts(section) {
 			check.Equal(t, name, text, map[bool]string{true: "false"}[strings.HasSuffix(name, "_enabled") || name == "directory_start_tls" || name == "directory_insecure_skip_verify"])
 		}
 	}
@@ -46,14 +46,14 @@ func TestNobodySignsInFromElsewhereUntilSomebodySaysSo(t *testing.T) {
 func TestAWayToSignInIsKeptTheOneWayItIsWritten(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	s := start(t, gdb, nil)
+	s := start(t, gdb)
 	save := func(section settings.Section, changes texts) {
 		t.Helper()
 		check.OK(t, s.Save(t.Context(), section, changes))
 	}
 	save(settings.Directory, texts{
 		"directory_enabled": "1", "directory_url": " ldaps://dc.example.net ", "directory_start_tls": "True", "directory_insecure_skip_verify": "true",
-		"directory_ca_certificate": `-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----`, "directory_bind_dn": "cn=netboot,dc=example,dc=net",
+		"directory_ca_certificate": " -----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", "directory_bind_dn": "cn=netboot,dc=example,dc=net",
 		"directory_base_dn": "dc=example,dc=net", "directory_user_filter": "(uid=%s)", "directory_attr_username": "uid", "directory_attr_email": "mail",
 		"directory_attr_full_name": "cn", "directory_default_role": "Viewer", "directory_timeout": "15",
 		"directory_group_roles": " cn=admins, ou=groups,dc=example,dc=net = Admin ;; cn=ops,ou=groups,dc=example,dc=net=operator;",
@@ -66,8 +66,8 @@ func TestAWayToSignInIsKeptTheOneWayItIsWritten(t *testing.T) {
 		}},
 	}
 	check.Equal(t, "the directory", s.Now().Directory, want)
-	check.Equal(t, "the directory after a restart", start(t, gdb, nil).Now().Directory, want)
-	said, _ := s.Texts(settings.Directory)
+	check.Equal(t, "the directory after a restart", start(t, gdb).Now().Directory, want)
+	said := s.Texts(settings.Directory)
 	check.Equal(t, "the groups as they are written", said["directory_group_roles"], "cn=admins, ou=groups,dc=example,dc=net=admin\ncn=ops,ou=groups,dc=example,dc=net=operator")
 	check.Equal(t, "the time as it is written", said["directory_timeout"], "15s")
 
@@ -81,8 +81,7 @@ func TestAWayToSignInIsKeptTheOneWayItIsWritten(t *testing.T) {
 		Scopes: []string{"openid", "profile", "groups"}, Username: "upn", Groups: "roles",
 		Roles: settings.Roles{ByGroup: []settings.GroupRole{{Group: "a;b=c", Role: models.RoleViewer}, {Group: "boot", Role: models.RoleOperator}}},
 	})
-	said, _ = s.Texts(settings.OIDC)
-	check.Equal(t, "the scopes as they are written", said["oidc_scopes"], "openid profile groups")
+	check.Equal(t, "the scopes as they are written", s.Texts(settings.OIDC)["oidc_scopes"], "openid profile groups")
 
 	save(settings.SAML, texts{
 		"saml_enabled": "true", "saml_name": "SAML", "saml_metadata_url": "https://id.example.net/metadata", "saml_metadata_xml": "", "saml_root_url": "https://netboot.example.net",
@@ -98,7 +97,7 @@ func TestAWayToSignInIsKeptTheOneWayItIsWritten(t *testing.T) {
 
 func TestWhatNoWayToSignInCouldBeIsRefused(t *testing.T) {
 	t.Parallel()
-	s := start(t, testsupport.OpenDB(t), nil)
+	s := start(t, testsupport.OpenDB(t))
 	for _, one := range []struct {
 		section    settings.Section
 		name, text string
@@ -130,115 +129,50 @@ func TestWhatNoWayToSignInCouldBeIsRefused(t *testing.T) {
 
 func TestASecretIsAmongNoSettingsOfAPage(t *testing.T) {
 	t.Parallel()
-	const typed = "hunter2 and more"
-	environment := texts{
-		"DIRECTORY_BIND_PASSWORD": typed, "DIRECTORY_URL": "ldaps://dc.example.net", "DIRECTORY_BIND_DN": "cn=netboot",
-		"OIDC_CLIENT_SECRET": typed, "OIDC_ISSUER": "https://id.example.net",
-		"SAML_PRIVATE_KEY": `-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----`, "SAML_CERTIFICATE": "-----BEGIN CERTIFICATE-----",
-	}
-	s := start(t, testsupport.OpenDB(t), environment)
+	gdb := testsupport.OpenDB(t)
+	seed.Settings(t, gdb, texts{
+		"directory_bind_password": settings.Sealed("wxyz"), "oidc_client_secret": settings.Sealed("wxyz"),
+		"saml_private_key": settings.Sealed("wxyz"), "saml_certificate": "-----BEGIN CERTIFICATE-----",
+	})
+	s := start(t, gdb)
 	for _, section := range []settings.Section{settings.General, settings.NetworkBoot, settings.Directory, settings.OIDC, settings.SAML} {
-		said, _ := s.Texts(section)
-		check.Lacks(t, fmt.Sprint(said), typed)
-		check.Lacks(t, fmt.Sprint(said), "PRIVATE KEY")
+		check.Lacks(t, fmt.Sprint(s.Texts(section)), "wxyz")
 	}
 	now := s.Now()
 	for _, format := range []string{"%v", "%+v", "%s"} { // As somebody would who looks for a mistake.
-		check.Lacks(t, fmt.Sprintf(format, now), typed)
-		check.Lacks(t, fmt.Sprintf(format, now), "MIIE")
+		check.Lacks(t, fmt.Sprintf(format, now), "wxyz")
 	}
-	never := func(string) (string, error) { t.Error("nothing here is sealed"); return "", nil }
-	check.Equal(t, "the bind password", check.Must[string](t)(now.Directory.BindPassword.Open(never)), typed)
-	check.Equal(t, "the client secret", check.Must[string](t)(now.OIDC.ClientSecret.Open(never)), typed)
-	check.Equal(t, "the private key", check.Must[string](t)(now.SAML.Key.Open(never)), "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----")
-	check.Equal(t, "which variables say so", s.Fixed(settings.DirectoryPassword), texts{"directory_bind_password": "DIRECTORY_BIND_PASSWORD"})
-	check.Field(t, s.Save(t.Context(), settings.OIDCSecret, texts{"oidc_client_secret": ""}), "oidc_client_secret", "OIDC_CLIENT_SECRET says this")
+	check.Equal(t, "which there are", []bool{now.Directory.BindPassword.There(), now.OIDC.ClientSecret.There(), now.SAML.Key.There()}, []bool{true, true, true})
 }
 
 func TestASealedSecretIsOpenedByWhoeverHasTheKey(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	s := start(t, gdb, nil)
+	s := start(t, gdb)
 	check.OK(t, s.Save(t.Context(), settings.DirectoryPassword, texts{"directory_bind_password": settings.Sealed("wxyz")}))
-	is := start(t, gdb, nil).Now().Directory.BindPassword
+	is := start(t, gdb).Now().Directory.BindPassword
 	check.True(t, "there is one", is.There())
 	opened := check.Must[string](t)(is.Open(func(text string) (string, error) { return "opened " + text, nil }))
 	check.Equal(t, "what it is", opened, "opened wxyz")
 	check.OK(t, s.Save(t.Context(), settings.DirectoryPassword, texts{"directory_bind_password": ""}))
-	check.True(t, "there is none", !s.Now().Directory.BindPassword.There())
+	is = s.Now().Directory.BindPassword
+	check.True(t, "there is none", !is.There())
+	never := func(string) (string, error) { t.Error("there is nothing to open"); return "", nil }
+	check.Equal(t, "what it is then", check.Must[string](t)(is.Open(never)), "")
 
 	// One that is not sealed was not put there by this server.
 	book := &logbook.Book{}
-	check.OK(t, gdb.Create(&models.Setting{Name: "oidc_client_secret", Value: "hunter2"}).Error)
-	broken := check.Must[*settings.Service](t)(settings.New(t.Context(), gdb, nil, slog.New(book.Keep(slog.NewTextHandler(io.Discard, nil)))))
+	seed.Settings(t, gdb, texts{"oidc_client_secret": "hunter2"})
+	broken := check.Must[*settings.Service](t)(settings.New(t.Context(), gdb, slog.New(book.Keep(slog.NewTextHandler(io.Discard, nil)))))
 	check.True(t, "it is not taken", !broken.Now().OIDC.ClientSecret.There())
 	lines, _ := book.Lines(logbook.Look{Search: "cannot be read", Limit: 9})
 	check.Equal(t, "how often that is said", len(lines), 1)
 	check.Lacks(t, lines[0].Details, "hunter2")
 }
 
-// Whoever can change a page would have the secret sent to themself.
-func TestASecretOfTheEnvironmentGoesOnlyWhereTheEnvironmentSays(t *testing.T) {
-	t.Parallel()
-	s := start(t, testsupport.OpenDB(t), texts{
-		"DIRECTORY_BIND_PASSWORD": "hunter2", "DIRECTORY_URL": "ldaps://dc.example.net", "DIRECTORY_BIND_DN": "cn=netboot",
-		"OIDC_CLIENT_SECRET": "hunter2", "OIDC_ISSUER": "https://id.example.net",
-	})
-	fixed := texts{
-		"directory_url": "DIRECTORY_URL", "directory_bind_dn": "DIRECTORY_BIND_DN", "directory_start_tls": "DIRECTORY_BIND_PASSWORD",
-		"directory_insecure_skip_verify": "DIRECTORY_BIND_PASSWORD", "directory_ca_certificate": "DIRECTORY_BIND_PASSWORD",
-	}
-	attacks := texts{
-		"directory_url": "ldap://192.0.2.66", "directory_bind_dn": "cn=mallory", "directory_start_tls": "true",
-		"directory_insecure_skip_verify": "true", "directory_ca_certificate": "-----BEGIN CERTIFICATE-----",
-	}
-	for name, attack := range attacks {
-		check.Field(t, s.Save(t.Context(), settings.Directory, texts{name: attack}), name, fixed[name]+" says this where the server starts.")
-		_, err := s.With(settings.Directory, texts{name: attack})
-		check.Field(t, err, name, fixed[name]+" says this")
-	}
-	check.Field(t, s.Save(t.Context(), settings.OIDC, texts{"oidc_issuer": "https://192.0.2.66"}), "oidc_issuer", "OIDC_ISSUER says this")
-	check.OK(t, s.Save(t.Context(), settings.Directory, texts{"directory_base_dn": "dc=example,dc=net"}))
-	_, locked := s.Texts(settings.Directory)
-	check.Equal(t, "what the page shows locked", locked, fixed)
-
-	for _, one := range []struct {
-		environment texts
-		says        []string
-	}{
-		{texts{"DIRECTORY_BIND_PASSWORD": "hunter2"}, []string{"DIRECTORY_BIND_PASSWORD", "DIRECTORY_URL and DIRECTORY_BIND_DN"}},
-		{texts{"DIRECTORY_BIND_PASSWORD": "hunter2", "DIRECTORY_URL": "ldaps://dc.example.net"}, []string{"set DIRECTORY_BIND_DN as well"}},
-		{texts{"OIDC_CLIENT_SECRET": "hunter2"}, []string{"set OIDC_ISSUER as well"}},
-		{texts{"SAML_PRIVATE_KEY": "hunter2"}, []string{"set SAML_CERTIFICATE as well"}},
-		{texts{"SAML_CERTIFICATE": "hunter2"}, []string{"set SAML_PRIVATE_KEY as well"}},
-		{texts{"SAML_METADATA_URL": "a", "SAML_METADATA_XML": "b"}, []string{"set one of them"}},
-	} {
-		err := settings.Check(one.environment)
-		check.Fails(t, err, one.says...)
-		check.Lacks(t, err.Error(), "hunter2")
-	}
-}
-
-func TestMetadataOfTheEnvironmentIsNotMadeUpForByWhatWasSaved(t *testing.T) {
-	t.Parallel()
-	gdb := testsupport.OpenDB(t)
-	check.OK(t, start(t, gdb, nil).Save(t.Context(), settings.SAML, texts{"saml_metadata_url": "https://id.example.net/metadata"}))
-	s := start(t, gdb, texts{"SAML_METADATA_XML": "<EntityDescriptor/>"})
-	check.Equal(t, "where it is from", []string{s.Now().SAML.MetadataAddress, s.Now().SAML.Metadata}, []string{"", "<EntityDescriptor/>"})
-	check.Field(t, s.Save(t.Context(), settings.SAML, texts{"saml_metadata_url": "https://192.0.2.66"}), "saml_metadata_url", "SAML_METADATA_XML says this")
-}
-
-func TestWhatIsWrongWithAVariableIsSaidWithoutAllThatIsInIt(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("a", 60<<10+1)
-	err := settings.Check(texts{"SAML_METADATA_XML": long, "DIRECTORY_GROUP_ROLES": "admins=root", "OIDC_ENABLED": "of"})
-	check.Fails(t, err, "SAML_METADATA_XML is not to be read. This may have 60 KB at most.", `DIRECTORY_GROUP_ROLES is "admins=root"`, `OIDC_ENABLED is "of"`)
-	check.True(t, "it is for a person to read", len(err.Error()) < 1000)
-}
-
 func TestWhatAChangeWouldComeToIsSaidWithoutMakingIt(t *testing.T) {
 	t.Parallel()
-	s := start(t, testsupport.OpenDB(t), nil)
+	s := start(t, testsupport.OpenDB(t))
 	would := check.Must[settings.Values](t)(s.With(settings.OIDC, texts{"oidc_issuer": "https://id.example.net"}))
 	check.Equal(t, "what the issuer would be", would.OIDC.Issuer, "https://id.example.net")
 	check.Equal(t, "what it is", s.Now().OIDC.Issuer, "")
@@ -249,7 +183,7 @@ func TestWhatAChangeWouldComeToIsSaidWithoutMakingIt(t *testing.T) {
 func TestOnlyTheFirstOfTwoServersMakesAKey(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	here, there := start(t, gdb, nil), start(t, gdb, nil)
+	here, there := start(t, gdb), start(t, gdb)
 	mine := func(s *settings.Service, name string) error {
 		return s.SaveFirst(t.Context(), settings.SAMLKey, texts{"saml_private_key": settings.Sealed(name), "saml_certificate": name})
 	}
@@ -262,7 +196,4 @@ func TestOnlyTheFirstOfTwoServersMakesAKey(t *testing.T) {
 	check.OK(t, here.Save(t.Context(), settings.SAMLKey, texts{"saml_private_key": "", "saml_certificate": ""}))
 	faults.Each(t, func() error { return mine(there, "there") })
 	check.Equal(t, "whose it is then", there.Now().SAML.Certificate, "there")
-
-	fixed := start(t, gdb, texts{"SAML_PRIVATE_KEY": "a", "SAML_CERTIFICATE": "b"})
-	check.Field(t, mine(fixed, "here"), "saml_certificate", "SAML_CERTIFICATE says this")
 }

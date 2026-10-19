@@ -15,7 +15,6 @@ package accounts
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -114,25 +113,5 @@ func (s *Service) makeFirst(tx *gorm.DB, user *models.User) error {
 		return err
 	}
 	s.log.Info("the first account is made", "user", user.Username)
-	return nil
-}
-
-// FirstFromEnvironment makes the first account of a server that nobody is going to open a
-// page of. A password from there has been written down somewhere, so it is good for one time.
-func (s *Service) FirstFromEnvironment(ctx context.Context, username, password, email string) error {
-	if username == "" {
-		return nil
-	}
-	setup, err := s.Setup(ctx)
-	if err != nil || !setup.Needed {
-		return err
-	}
-	user, err := newUser(ctx, NewUser{Username: username, Password: password, Email: email, Role: models.RoleAdmin})
-	if err == nil {
-		err = db.InTx(ctx, s.db, func(tx *gorm.DB) error { return s.makeFirst(tx, user) })
-	}
-	if err != nil {
-		return fmt.Errorf("make the first account, from BOOTSTRAP_ADMIN_USERNAME and BOOTSTRAP_ADMIN_PASSWORD: %w", err)
-	}
 	return nil
 }

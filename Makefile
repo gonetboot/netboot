@@ -56,6 +56,10 @@ winpe: ## Build only what Windows PE fetches files with
 build-bin: ## Build only the server, with what goes into it as it was last built
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o build/bin/netboot .
 
+.PHONY: build-for-tests
+build-for-tests: ## Build only the server that the tests in a browser use, which answers only this computer
+	go build -o build/bin/netboot-for-tests ./testsupport/server
+
 .PHONY: run
 run: ui winpe ## Build what goes into the server and run it
 	go run -ldflags "$(LDFLAGS)" .
@@ -120,7 +124,7 @@ test-ui: frontend/node_modules/.package-lock.json ## Run the interface's checks 
 	cd frontend && npm run check
 
 .PHONY: e2e
-e2e: build ## Build everything and try it in Chromium, Firefox and WebKit
+e2e: ui winpe build-for-tests ## Build everything and try it in Chromium, Firefox and WebKit
 	cd frontend && npm run e2e
 
 # Each machine takes 2 to 10 GB of memory, and one with another processor than this computer as

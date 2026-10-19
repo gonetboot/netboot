@@ -35,6 +35,12 @@ const (
 	connectEvery = 2 * time.Second
 	// pingFor bounds one attempt, or a host that drops packets would hold it for minutes.
 	pingFor = 5 * time.Second
+
+	// connections is how many may be open at once, and idle how many of them are kept for the
+	// next one. It takes two at least: the lock that keeps two servers from migrating at once is
+	// held on one of its own, while the migrations run on another.
+	connections = 25
+	idle        = 5
 )
 
 // InitDatabase opens the database and waits for it to answer.
@@ -72,8 +78,8 @@ func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slo
 	if err != nil {
 		return nil, fmt.Errorf("open the database: %w", err)
 	}
-	pool.SetMaxOpenConns(cfg.MaxOpenConns)
-	pool.SetMaxIdleConns(min(cfg.MaxOpenConns, 5))
+	pool.SetMaxOpenConns(connections)
+	pool.SetMaxIdleConns(idle)
 	pool.SetConnMaxLifetime(time.Hour)
 	pool.SetConnMaxIdleTime(10 * time.Minute)
 
@@ -82,6 +88,13 @@ func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slo
 		return nil, err
 	}
 	return gdb, nil
+}
+
+// CloseDatabase lets go of one that InitDatabase or FindDatabase has opened.
+func CloseDatabase(gdb *gorm.DB) {
+	if pool, err := gdb.DB(); err == nil {
+		_ = pool.Close()
+	}
 }
 
 type pinger interface{ PingContext(context.Context) error }

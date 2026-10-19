@@ -62,14 +62,17 @@ func (p place) meets(other place) bool {
 // program has is not among that: it can be gone the next time.
 func (s *Service) wrong(ctx context.Context, now settings.Values) apierr.Fields {
 	var places []place
-	listens := func(on bool, setting, who, addr string) {
-		if on && addr != "" {
-			places = append(places, placeOf(setting, who, addr))
+	listens := func(on bool, setting, who, said, usual string) {
+		at := placeOf(setting, who, cmp.Or(said, usual))
+		// Port 0 is any that is free. No machine would find it, so nobody may say it on a page.
+		// Where a program for tests listens anyway, it is nobody else's.
+		if on && at.port != "" && (said != "" || at.port != "0") {
+			places = append(places, at)
 		}
 	}
-	listens(now.TFTP, "tftp_addr", "TFTP", s.tftpAt(now))
-	listens(now.DHCP != settings.DHCPOff, "dhcp_addr", "DHCP", s.dhcpAt(now))
-	listens(now.DHCP == settings.DHCPProxy, "dhcp_proxy_addr", "boot server requests", s.proxyAt(now))
+	listens(now.TFTP, "tftp_addr", "TFTP", now.TFTPAddr, s.o.TFTPAddr)
+	listens(now.DHCP != settings.DHCPOff, "dhcp_addr", "DHCP", now.DHCPAddr, s.o.DHCPAddr)
+	listens(now.DHCP == settings.DHCPProxy, "dhcp_proxy_addr", "boot server requests", now.DHCPProxyAddr, s.o.ProxyAddr)
 
 	wrong := apierr.Fields{}
 	own := s.o.Own()

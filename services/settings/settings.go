@@ -13,21 +13,17 @@
 
 // Package settings is what the server can be told while it runs: on its pages, by an admin.
 //
-// A setting is a line of text wherever it comes from, which is a page, the database or a
-// variable of the environment, and one function reads it from each of them. A variable that
-// is set wins over what was saved, one setting at a time, and is never written to the
-// database. So whoever starts the server has the last word, and what was saved is there
-// again once they leave it out.
+// A setting is a line of text wherever it comes from, which is a page or the database, and one
+// function reads it from both. What the server has to know before it has a database is not here:
+// that is in the environment, and config reads it.
 package settings
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -46,10 +42,9 @@ const pace = 15 * time.Second
 
 // Service keeps them.
 type Service struct {
-	db    *gorm.DB
-	log   *slog.Logger
-	fixed map[string]said // by the name of the setting
-	pace  time.Duration
+	db   *gorm.DB
+	log  *slog.Logger
+	pace time.Duration
 
 	values atomic.Pointer[Values]
 
@@ -60,77 +55,12 @@ type Service struct {
 	told  []func(Values)
 }
 
-// said is what the environment says of a setting, and the variable that does.
-type said struct{ text, variable string }
-
-// Check says what is wrong with the variables that were set, all of it at once.
-func Check(environment map[string]string) error {
-	var wrong []error
-	fixed := fixedBy(environment)
-	for _, s := range all {
-		if text, set := environment[s.variable]; set {
-			is := fmt.Sprintf("is %q", text)
-			if len(text) > longestLine { // or nobody would read what is wrong with it
-				is = "is not to be read"
-			}
-			if err := s.read(&Values{}, fixed[s.name].text); err != nil {
-				wrong = append(wrong, fmt.Errorf("%s %s. %w", s.variable, is, err))
-			}
-		}
-	}
-	for _, one := range together {
-		missing := slices.DeleteFunc(slices.Clone(one.needs), func(name string) bool { return environment[name] != "" })
-		if environment[one.variable] != "" && len(missing) > 0 {
-			wrong = append(wrong, fmt.Errorf("%s is only good together with what it is for: set %s as well", one.variable, strings.Join(missing, " and ")))
-		}
-	}
-	if environment["SAML_METADATA_URL"] != "" && environment["SAML_METADATA_XML"] != "" {
-		wrong = append(wrong, errors.New("SAML_METADATA_URL and SAML_METADATA_XML are two places for the same thing: set one of them"))
-	}
-	return errors.Join(wrong...)
-}
-
-// Before is what the server goes by until it has read what was saved.
-func Before(environment map[string]string) Values {
-	return valuesOf(fixedBy(environment), nil, func(string, error) {})
-}
-
-func fixedBy(environment map[string]string) map[string]said {
-	fixed := map[string]said{}
-	for _, s := range all {
-		if text, set := environment[s.variable]; set {
-			fixed[s.name] = said{text, s.variable}
-		}
-	}
-	for _, name := range []string{"directory_bind_password", "oidc_client_secret", "saml_private_key"} {
-		if one, set := fixed[name]; set {
-			fixed[name] = said{given + unfolded(one.text), one.variable}
-		}
-	}
-	for name, others := range settles {
-		one, set := fixed[name]
-		if !set {
-			continue
-		}
-		for _, other := range others {
-			if _, set := fixed[other]; !set {
-				fixed[other] = said{"", one.variable}
-			}
-		}
-	}
-	return fixed
-}
-
-// valuesOf puts what the environment says over what was saved. What was saved was checked, but
-// maybe by another version of this server: what this one cannot read counts as not set.
-func valuesOf(fixed map[string]said, saved map[string]models.Setting, unread func(name string, err error)) Values {
+// valuesOf reads what was saved. It was checked, but maybe by another version of this server:
+// what this one cannot read counts as not set.
+func valuesOf(saved map[string]models.Setting, unread func(name string, err error)) Values {
 	var values Values
 	for _, s := range all {
-		text := saved[s.name].Value
-		if one, set := fixed[s.name]; set {
-			text = one.text
-		}
-		if err := s.read(&values, text); err != nil {
+		if err := s.read(&values, saved[s.name].Value); err != nil {
 			unread(s.name, err)
 			_ = s.read(&values, "") // Nothing can always be read.
 		}
@@ -139,11 +69,8 @@ func valuesOf(fixed map[string]said, saved map[string]models.Setting, unread fun
 }
 
 // New reads what was saved.
-func New(ctx context.Context, gdb *gorm.DB, environment map[string]string, log *slog.Logger) (*Service, error) {
-	if err := Check(environment); err != nil {
-		return nil, err
-	}
-	s := &Service{db: gdb, log: log, fixed: fixedBy(environment), pace: pace}
+func New(ctx context.Context, gdb *gorm.DB, log *slog.Logger) (*Service, error) {
+	s := &Service{db: gdb, log: log, pace: pace}
 	return s, s.Refresh(ctx)
 }
 
@@ -190,7 +117,7 @@ func (s *Service) take(saved map[string]models.Setting) {
 		return
 	}
 	s.saved = saved
-	values := valuesOf(s.fixed, saved, func(name string, err error) {
+	values := valuesOf(saved, func(name string, err error) {
 		s.log.Warn("a setting that was saved cannot be read, and is left out", "setting", name, "error", err)
 	})
 	s.values.Store(&values)
@@ -213,28 +140,12 @@ func (s *Service) Follow(ctx context.Context) {
 	}
 }
 
-// Texts is what the settings of a section say, each as it would be written by hand, and by
-// which variable of the environment it is said where that is so.
-func (s *Service) Texts(section Section) (texts, fixed map[string]string) {
-	return section.Texts(s.Now()), s.Fixed(section)
-}
-
-// Fixed is by which variable of the environment the settings of a section are said, for those
-// that are.
-func (s *Service) Fixed(section Section) map[string]string {
-	fixed := map[string]string{}
-	for _, one := range section {
-		if by, set := s.fixed[one.name]; set {
-			fixed[one.name] = by.variable
-		}
-	}
-	return fixed
-}
+// Texts is what the settings of a section say, each as it would be written by hand.
+func (s *Service) Texts(section Section) map[string]string { return section.Texts(s.Now()) }
 
 // With is what the server would go by if settings of a section were changed, by their names, and
 // everything else stayed. Whoever goes by several of them together says in fits what would not
-// work of that. It is refused as well, but for what was no better before and for what cannot be
-// changed here.
+// work of that. It is refused as well, but for what was no better before.
 func (s *Service) With(section Section, changes map[string]string, fits ...func(Values) apierr.Fields) (Values, error) {
 	wrong := apierr.Fields{}
 	values := s.Now()
@@ -243,16 +154,14 @@ func (s *Service) With(section Section, changes map[string]string, fits ...func(
 		if i < 0 {
 			return Values{}, apierr.BadRequest("There is no setting called %s here.", name)
 		}
-		if by, set := s.fixed[name]; set {
-			wrong.Add(name, "%s says this where the server starts.", by.variable)
-		} else if err := section[i].read(&values, text); err != nil {
+		if err := section[i].read(&values, text); err != nil {
 			wrong.Add(name, "%s", err)
 		}
 	}
 	for _, fit := range fits {
 		before := fit(s.Now())
 		for name, says := range fit(values) {
-			if _, set := s.fixed[name]; !set && says != before[name] {
+			if says != before[name] {
 				wrong.Add(name, "%s", says)
 			}
 		}

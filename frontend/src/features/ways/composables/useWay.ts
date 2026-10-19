@@ -41,9 +41,7 @@ export function useWay<W extends AnyWay>(page: Page<W>): UseWay<W> {
   const form = useDraft<Settings>(
     () => page.way().settings,
     async (changes) => {
-      const { set_up, fixed } = page.way();
-      const isFixed = (fixed as Partial<Record<keyof Settings, string>>)[enabled];
-      const now = await changeWay(kind, set_up || isFixed ? changes : { ...changes, [enabled]: "true" });
+      const now = await changeWay(kind, page.way().set_up ? changes : { ...changes, [enabled]: "true" });
       last.value = null; // what is saved is asked about by the server
       page.changed();
       return now.settings as Settings;

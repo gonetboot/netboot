@@ -103,7 +103,6 @@ type whole struct {
 	way
 
 	Settings map[string]string `json:"settings"`
-	Fixed    map[string]string `json:"fixed"`   // by which variable of the environment, for those that are
 	Secrets  map[string]bool   `json:"secrets"` // whether there is one, which is all that is said of it
 
 	// Address is where whoever asks has reached this server, or where the settings say that
@@ -139,7 +138,7 @@ func (h *Handler) address(c *gin.Context) string {
 // send answers with all of a way.
 func (h *Handler) send(c *gin.Context, source models.Source) {
 	body := whole{way: newWay(h.ways.Way(source)), Address: h.address(c)}
-	body.Settings, body.Fixed, body.Secrets = h.ways.Settings(source)
+	body.Settings, body.Secrets = h.ways.Settings(source)
 	if source == models.SourceSAML {
 		// One that cannot be read is why the way does not work, which is said there.
 		if is, err := h.ways.Certificate(); err == nil && is != nil {

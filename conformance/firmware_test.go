@@ -271,16 +271,15 @@ var forRig = sync.OnceValues(func() (string, error) {
 // prepared is the folder of a server that has all that the machines need, and has stopped.
 var prepared = sync.OnceValues(func() (string, error) {
 	dir := filepath.Join(scratch, "prepared")
-	images := filepath.Join(dir, "images")
-	if err := os.MkdirAll(images, 0o750); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
-	s, err := start(dir, "MEDIA_IMPORT_DIR="+images)
+	s, err := start(dir)
 	if err != nil {
 		return "", err
 	}
 	defer s.stop()
-	if err := errors.Join(s.bootloaders(), makeDisc(dir, images)); err != nil {
+	if err := errors.Join(s.bootloaders(), makeDisc(dir, filepath.Join(dir, "data", "iso"))); err != nil {
 		return "", err
 	}
 	debian, err := s.fetched("debian", "13", "x86_64", "")

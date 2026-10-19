@@ -5,14 +5,12 @@ import { computed, useAttrs, useTemplateRef } from "vue";
 import BaseLabelled from "@/components/BaseLabelled.vue";
 
 // A field to write in. What else is said of it, such as autocomplete, goes to the field itself, and a class to the whole.
-// One that is set where the server starts (fixed: by which variable) can be read here and not changed.
 defineOptions({ inheritAttrs: false });
 defineProps<{
   label: string;
   optional?: string;
   help?: string;
   wrong?: string;
-  fixed?: string;
   mono?: boolean;
 }>();
 const value = defineModel<string>({ required: true });
@@ -31,7 +29,6 @@ defineExpose({ focus: () => field.value?.focus() });
     :optional="optional"
     :help="help"
     :wrong="wrong"
-    :fixed="fixed"
     :class="attrs.class"
   >
     <input
@@ -42,7 +39,6 @@ defineExpose({ focus: () => field.value?.focus() });
       autocomplete="off"
       autocapitalize="none"
       spellcheck="false"
-      :disabled="!!fixed"
       v-bind="ofTheField"
       class="form-control"
       :class="{ 'is-invalid': wrong, 'nb-mono': mono }"

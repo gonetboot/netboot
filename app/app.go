@@ -102,7 +102,7 @@ type Built struct {
 // New puts a server together, on a database that is up to date. The book is what keeps the
 // last lines of the log.
 func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log *slog.Logger, book *logbook.Book) (*App, error) {
-	set, err := settings.New(ctx, gdb, cfg.Settings, log)
+	set, err := settings.New(ctx, gdb, log)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	if err != nil {
 		return nil, fmt.Errorf("read what an answer file can say: %w", err)
 	}
-	store, err := media.OpenStore(cfg.DataDir, cfg.ImageDir)
+	store, err := media.OpenStore(cfg.DataDir)
 	if err != nil {
 		return nil, fmt.Errorf("open the folder for the files that machines fetch: %w", err)
 	}
@@ -263,10 +263,6 @@ const (
 
 // Run serves until ctx is done, and then finishes what it is in the middle of.
 func (a *App) Run(ctx context.Context) error {
-	first := a.cfg.FirstAdmin
-	if err := a.accounts.FirstFromEnvironment(ctx, first.Username, first.Password, first.Email); err != nil {
-		return err
-	}
 	if err := a.templates.Bring(ctx); err != nil {
 		return err
 	}

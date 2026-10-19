@@ -89,9 +89,21 @@ func TestSettingsThatCanWorkAreNot(t *testing.T) {
 	}
 }
 
-func TestWhatTheEnvironmentSaysIsNotHeldAgainstAChange(t *testing.T) {
+// That is how the server for tests listens where no machine asks.
+func TestAnyPortThatIsFreeIsForAProgramToSayAndNotForAPage(t *testing.T) {
 	t.Parallel()
-	h := start(t, texts{"DHCP_MODE": "server", "DHCP_ADDR": "10.20.0.9:69"}, whereMachinesAsk)
+	h := start(t, nil, func(o *networkboot.Options) {
+		o.TFTPAddr, o.DHCPAddr, o.ProxyAddr = "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"
+	})
+	check.OK(t, h.Save(t.Context(), texts{"dhcp_mode": "proxy"}))
+	check.Equal(t, "said on a page", apierr.FieldsOf(h.Save(t.Context(), texts{"dhcp_addr": "127.0.0.1:0"})),
+		texts{"dhcp_addr": "A port is a number from 1 to 65535."})
+}
+
+// The server may have had another address when somebody set it up.
+func TestWhatDidNotWorkBeforeIsNotHeldAgainstAChange(t *testing.T) {
+	t.Parallel()
+	h := start(t, texts{"dhcp_mode": "server", "dhcp_addr": "10.20.0.9:69"}, whereMachinesAsk)
 	h.Leaves(func() netip.Addr { return netip.Addr{} })
 	check.OK(t, h.Save(t.Context(), texts{"media_allowed_cidrs": "10.20.0.0/16"}))
 	check.Equal(t, "what is new is", apierr.FieldsOf(h.Save(t.Context(), texts{"tftp_addr": "10.20.0.9:69"})),

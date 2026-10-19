@@ -211,13 +211,13 @@ var addresses = map[string]access{
 
 // asked is a server that a test asks for everything, which has it go and get the boot files. Here
 // it gets them from itself, which it does not do, and has given up before its folder is deleted.
-func asked(t *testing.T, change ...func(*config.Config)) *apptest.Server {
+func asked(t *testing.T, saved map[string]string) *apptest.Server {
 	t.Helper()
 	data := t.TempDir()
 	check.OK(t, os.WriteFile(filepath.Join(data, "catalogue.yaml"), []byte(`
 families: [{id: ipxe, releases: [{version: current, arches: [x86_64], mirror_url: "http://127.0.0.1", sync_files: {ipxe.efi: ipxe.efi}}]}]
 `), 0o600))
-	server := apptest.Start(t, append(change, func(c *config.Config) { c.DataDir = data })...)
+	server := apptest.StartWith(t, saved, func(c *config.Config) { c.DataDir = data })
 	t.Cleanup(func() {
 		for coming := int64(1); coming > 0; time.Sleep(time.Millisecond) {
 			check.OK(t, server.DB.Model(&models.Media{}).Where("state = ?", models.MediaComing).Count(&coming).Error)
@@ -231,7 +231,7 @@ var beforeAPassword = []string{"GET /api/v1/auth/me", "POST /api/v1/auth/sign-ou
 
 func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
 	t.Parallel()
-	server := asked(t, func(c *config.Config) { c.Settings = map[string]string{"MEDIA_ALLOWED_CIDRS": "192.0.2.0/24"} })
+	server := asked(t, map[string]string{"media_allowed_cidrs": "192.0.2.0/24"})
 
 	served := map[string]bool{}
 	for _, route := range server.App.Routes() {
@@ -283,7 +283,7 @@ func TestEveryAddressIsForWhomItShouldBe(t *testing.T) {
 // the end of that. Whatever reads one has to ask about them again.
 func TestNothingIsDoneForWhoWasStoppedWhileTheySentIt(t *testing.T) {
 	t.Parallel()
-	server := asked(t)
+	server := asked(t, nil)
 	waited := 0
 	for name, who := range addresses {
 		method, path, _ := strings.Cut(name, " ")

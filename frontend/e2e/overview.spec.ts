@@ -91,7 +91,11 @@ test.describe("a server of one's own", () => {
     const other = createSocket("udp4").bind(0, "127.0.0.1");
     await once(other, "listening");
     const { address, port } = other.address();
-    await setUp(page, await ownServer({ TFTP_ADDR: `${address}:${port}` }));
+    const server = await ownServer();
+    await setUp(page, server);
+    await expect(title(page)).toHaveText("Welcome, alice");
+    const data = { tftp_addr: `${address}:${port}` };
+    await expect(await page.request.patch(`${server}/api/v1/settings/network-boot`, { data })).toBeOK();
 
     await page.getByRole("link", { name: "Networks", exact: true }).click();
     await page.getByRole("link", { name: "TFTP is not running" }).click();

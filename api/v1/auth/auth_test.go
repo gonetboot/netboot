@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	"github.com/gonetboot/netboot/app/apptest"
-	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -64,9 +63,7 @@ func TestTheFirstMinuteOfAServer(t *testing.T) {
 
 func TestSigningIn(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t, func(c *config.Config) {
-		c.Settings = map[string]string{"TRUSTED_PROXIES": "10.0.0.1"}
-	})
+	server := apptest.StartWith(t, map[string]string{"trusted_proxies": "10.0.0.1"})
 	admin := server.As(models.RoleAdmin)
 	admin.Post("/api/v1/users", body{"username": "frank", "role": "operator", "password": password}).Is(201)
 
@@ -132,9 +129,7 @@ func TestAPageOfAnotherSiteCanDoNothing(t *testing.T) {
 // those of another site for that.
 func TestAPageIsKnownAsOursBehindAProxy(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t, func(c *config.Config) {
-		c.Settings = map[string]string{"TRUSTED_PROXIES": "10.0.0.1"}
-	})
+	server := apptest.StartWith(t, map[string]string{"trusted_proxies": "10.0.0.1"})
 	direct := server.Client().With("X-Forwarded-Host", "boot.example.net")
 	proxied := direct.From("10.0.0.1:5000").With("X-Forwarded-For", "192.0.2.99")
 	twice := proxied.With("X-Forwarded-Proto", "https, http")

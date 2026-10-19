@@ -69,12 +69,11 @@ function encrypt(): void {
           label="Address"
           mono
           placeholder="ldaps://dc.example.com"
-          :fixed="way.fixed.directory_url"
           :wrong="fields.directory_url"
         />
         <BaseNote v-if="open" tone="warning">
           Passwords would cross the network unencrypted.
-          <template v-if="!way.fixed.directory_url" #end>
+          <template #end>
             <button type="button" class="btn btn-sm btn-tile" @click="encrypt">Encrypt it</button>
           </template>
         </BaseNote>
@@ -83,7 +82,6 @@ function encrypt(): void {
           label="Where to look for people"
           mono
           placeholder="dc=example,dc=com"
-          :fixed="way.fixed.directory_base_dn"
           :wrong="fields.directory_base_dn"
         />
       </div>
@@ -96,7 +94,6 @@ function encrypt(): void {
           mono
           placeholder="cn=netboot,ou=service,dc=example,dc=com"
           help="Empty for a directory that lets anybody look. Active Directory does not."
-          :fixed="way.fixed.directory_bind_dn"
           :wrong="fields.directory_bind_dn"
         />
         <SecretField
@@ -104,7 +101,6 @@ function encrypt(): void {
           label="Its password"
           :saved="way.secrets.directory_bind_password"
           help="Kept encrypted, and never shown again. A new address needs it typed again."
-          :fixed="way.fixed.directory_bind_password"
           :wrong="fields.directory_bind_password"
         />
       </div>
@@ -117,7 +113,6 @@ function encrypt(): void {
       long
       by="By the groups in a person’s memberOf."
       :fresh="!way.set_up"
-      :fixed="{ groups: way.fixed.directory_group_roles, others: way.fixed.directory_default_role }"
       :wrong="{ groups: fields.directory_group_roles, others: fields.directory_default_role }"
     />
 
@@ -131,7 +126,6 @@ function encrypt(): void {
         mono
         placeholder="(&(objectClass=person)(|(sAMAccountName=%s)(userPrincipalName=%s)(uid=%s)))"
         help="%s is what they typed."
-        :fixed="way.fixed.directory_user_filter"
         :wrong="fields.directory_user_filter"
       />
       <BaseField
@@ -140,7 +134,6 @@ function encrypt(): void {
         label="Username"
         mono
         placeholder="sAMAccountName"
-        :fixed="way.fixed.directory_attr_username"
         :wrong="fields.directory_attr_username"
       />
       <BaseField
@@ -149,7 +142,6 @@ function encrypt(): void {
         label="Email"
         mono
         placeholder="mail"
-        :fixed="way.fixed.directory_attr_email"
         :wrong="fields.directory_attr_email"
       />
       <BaseField
@@ -158,7 +150,6 @@ function encrypt(): void {
         label="Full name"
         mono
         placeholder="displayName"
-        :fixed="way.fixed.directory_attr_full_name"
         :wrong="fields.directory_attr_full_name"
       />
       <BaseField
@@ -167,7 +158,6 @@ function encrypt(): void {
         label="How long to wait"
         mono
         placeholder="10s"
-        :fixed="way.fixed.directory_timeout"
         :wrong="fields.directory_timeout"
       />
       <AreaField
@@ -179,21 +169,14 @@ function encrypt(): void {
         rows="3"
         placeholder="-----BEGIN CERTIFICATE-----"
         help="For a directory whose certificate comes from an authority of your own."
-        :fixed="way.fixed.directory_ca_certificate"
         :wrong="fields.directory_ca_certificate"
       />
-      <BaseTick
-        v-model="startTLS"
-        class="g-col-12"
-        label="StartTLS, for an address that begins with ldap://"
-        :fixed="way.fixed.directory_start_tls"
-      />
+      <BaseTick v-model="startTLS" class="g-col-12" label="StartTLS, for an address that begins with ldap://" />
       <BaseTick
         v-model="unchecked"
         class="g-col-12"
         label="Do not check its certificate"
         about="Anybody on the network could then pose as the directory and collect passwords. Give the authority above instead."
-        :fixed="way.fixed.directory_insecure_skip_verify"
       />
     </template>
   </WayPage>

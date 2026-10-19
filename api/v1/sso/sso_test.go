@@ -23,7 +23,6 @@ import (
 	"testing"
 
 	"github.com/gonetboot/netboot/app/apptest"
-	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/oidcissuer"
@@ -123,10 +122,10 @@ func (b *browser) refused(answer *apptest.Answer) (why, next string) {
 }
 
 // start is a server that an admin has set up.
-func start(t *testing.T, change ...func(*config.Config)) (*apptest.Server, *apptest.Client) {
+func start(t *testing.T) (*apptest.Server, *apptest.Client) {
 	t.Helper()
 	t.Parallel()
-	server := apptest.Start(t, change...)
+	server := apptest.Start(t)
 	return server, server.SignedIn(server.Somebody(models.RoleAdmin, func(u *models.User) { u.Username = "alice" }))
 }
 
@@ -278,7 +277,8 @@ func TestWhoeverComesByAnotherNameOfTheServerIsSentToTheOneItIsSetUpWith(t *test
 }
 
 func TestBehindAProxyWithHTTPSItIsTheAddressOfTheProxyThatCounts(t *testing.T) {
-	server, admin := start(t, func(c *config.Config) { c.Settings = body{"TRUSTED_PROXIES": "10.0.0.1"} })
+	server, admin := start(t)
+	admin.Patch("/api/v1/settings/general", body{"trusted_proxies": "10.0.0.1"}).Is(200)
 	issuer := withOIDC(t, admin, func(c *oidcissuer.Config) { c.Redirect = "https://boot.example.net" + oidcCallback })
 	admin.Patch(settings+"oidc", body{"oidc_redirect_url": "https://boot.example.net" + oidcCallback}).Is(200)
 	b := newBrowser(t, server)

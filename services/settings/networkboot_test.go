@@ -25,17 +25,15 @@ import (
 
 func TestMachinesFindTheServerWithoutAnythingSet(t *testing.T) {
 	t.Parallel()
-	said, fixed := start(t, testsupport.OpenDB(t), nil).Texts(settings.NetworkBoot)
-	check.Equal(t, "what the page says", said, texts{
+	check.Equal(t, "what the page says", start(t, testsupport.OpenDB(t)).Texts(settings.NetworkBoot), texts{
 		"tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
 	})
-	check.Equal(t, "what the environment says", fixed, texts{})
 }
 
 func TestEachIsKeptTheOneWayItIsWritten(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	s := start(t, gdb, nil)
+	s := start(t, gdb)
 	for typed, kept := range map[string]string{
 		"1069": ":1069", " :1069 ": ":1069", "0.0.0.0:0069": "0.0.0.0:69", " 10.20.0.5:69": "10.20.0.5:69", "[2001:db8::5]:69": "[2001:db8::5]:69", " ": "",
 	} {
@@ -61,13 +59,12 @@ func TestEachIsKeptTheOneWayItIsWritten(t *testing.T) {
 		"tftp_enabled": "false", "tftp_addr": "1069", "dhcp_mode": "proxy", "dhcp_addr": "10.20.0.5:1067", "dhcp_proxy_addr": "14011",
 		"dhcp_server_ip": " 10.20.0.5 ", "media_allowed_cidrs": "10.20.0.9/16 10.30.0.7",
 	}))
-	said, _ := start(t, gdb, nil).Texts(settings.NetworkBoot)
-	check.Equal(t, "what is there after a restart", said, want)
+	check.Equal(t, "what is there after a restart", start(t, gdb).Texts(settings.NetworkBoot), want)
 }
 
 func TestWhatNoMachineCouldAskAtIsRefused(t *testing.T) {
 	t.Parallel()
-	s := start(t, testsupport.OpenDB(t), nil)
+	s := start(t, testsupport.OpenDB(t))
 	for name, wrong := range map[string]map[string]string{
 		"tftp_enabled": {"of": "true or false"},
 		"tftp_addr": {
@@ -87,12 +84,12 @@ func TestWhatNoMachineCouldAskAtIsRefused(t *testing.T) {
 			check.Field(t, s.Save(t.Context(), settings.NetworkBoot, texts{name: text}), name, says)
 		}
 	}
-	check.Fails(t, settings.Check(texts{"TFTP_ENABLED": "of", "DHCP_MODE": "on"}), `TFTP_ENABLED is "of"`, `DHCP_MODE is "on"`)
 }
 
 func TestWhatDoesNotFitTogetherIsRefused(t *testing.T) {
 	t.Parallel()
-	s := start(t, testsupport.OpenDB(t), texts{"DHCP_ADDR": ":1067"})
+	s := start(t, testsupport.OpenDB(t))
+	check.OK(t, s.Save(t.Context(), settings.NetworkBoot, texts{"dhcp_addr": "1067"}))
 	same := func(now settings.Values) apierr.Fields {
 		wrong := apierr.Fields{}
 		if now.TFTPAddr == now.DHCPAddr {
@@ -102,7 +99,7 @@ func TestWhatDoesNotFitTogetherIsRefused(t *testing.T) {
 		return wrong
 	}
 	err := s.Save(t.Context(), settings.NetworkBoot, texts{"tftp_addr": "1067"}, same)
-	check.Equal(t, "what is wrong, but for what the environment says", apierr.FieldsOf(err), texts{"tftp_addr": "This is the port of DHCP."})
+	check.Equal(t, "what is wrong", apierr.FieldsOf(err), texts{"tftp_addr": "This is the port of DHCP.", "dhcp_addr": "This is the port of TFTP."})
 	check.Equal(t, "what came of it", s.Now().TFTPAddr, "")
 	check.OK(t, s.Save(t.Context(), settings.NetworkBoot, texts{"tftp_addr": "1067"}))
 	check.OK(t, s.Save(t.Context(), settings.NetworkBoot, texts{"dhcp_mode": "proxy"}, same))
@@ -111,7 +108,7 @@ func TestWhatDoesNotFitTogetherIsRefused(t *testing.T) {
 
 func TestWhoMayBoot(t *testing.T) {
 	t.Parallel()
-	s := start(t, testsupport.OpenDB(t), nil)
+	s := start(t, testsupport.OpenDB(t))
 	check.True(t, "anybody, when nobody has said who", s.Now().MayBoot(netip.MustParseAddr("203.0.113.9")))
 	check.OK(t, s.Save(t.Context(), settings.NetworkBoot, texts{"media_allowed_cidrs": "10.20.0.0/16, 10.30.0.7, fe80::/10"}))
 	for addr, may := range map[string]bool{

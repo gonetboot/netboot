@@ -113,7 +113,6 @@ export interface Certificate {
 // WayWith is a way with all that is set of it.
 export interface WayWith<T extends object> extends Way {
   settings: T;
-  fixed: Partial<Record<keyof T, string>>; // which variable sets it where the server starts
   secrets: Partial<Record<keyof T, boolean>>; // whether one is saved
   address: string; // of this server, as people reach it
   certificate: Certificate | null;

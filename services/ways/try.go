@@ -54,9 +54,7 @@ func trying[C client](s *Service, source models.Source, changes map[string]strin
 	}
 	wrong := apierr.Fields{}
 	maps.Copy(wrong, to.unread)
-	switch by := s.settings.Fixed(k.secret.section)[k.secret.name]; {
-	case to.typed != nil && by != "":
-		wrong.Add(k.secret.name, "%s says this where the server starts.", by)
+	switch {
 	case to.typed != nil:
 		to.known = *to.typed
 	case k.secret.goes(to.after) != "":

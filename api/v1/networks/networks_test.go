@@ -20,7 +20,6 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/app/apptest"
-	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -38,9 +37,7 @@ const (
 
 func TestAnOperatorKeepsTheNetworks(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t, func(cfg *config.Config) {
-		cfg.Settings = map[string]string{"PUBLIC_URL": "http://198.51.100.5:8080"}
-	})
+	server := apptest.StartWith(t, map[string]string{"public_url": "http://198.51.100.5:8080"})
 	operator, viewer := server.As(models.RoleOperator), server.As(models.RoleViewer)
 
 	made := apptest.Read[body](operator.Survive("POST", path, body{

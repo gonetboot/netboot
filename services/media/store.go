@@ -51,10 +51,8 @@ type Store struct {
 	flush func(folder string) error
 }
 
-// OpenStore makes the folders that are not there. byHand is where images are put by hand, if
-// that is not in the folder for the data. Somebody else looks after it then, and it may well
-// be missing at times.
-func OpenStore(data, byHand string) (*Store, error) {
+// OpenStore makes the folders that are not there.
+func OpenStore(data string) (*Store, error) {
 	data, err := filepath.Abs(data)
 	if err != nil {
 		return nil, err
@@ -64,14 +62,7 @@ func OpenStore(data, byHand string) (*Store, error) {
 		incoming: filepath.Join(data, "incoming"),
 		room:     room, flush: flush,
 	}
-	folders := []string{s.Media, s.incoming, s.ByHand}
-	if byHand != "" {
-		if s.ByHand, err = filepath.Abs(byHand); err != nil {
-			return nil, err
-		}
-		folders = folders[:2]
-	}
-	for _, folder := range folders {
+	for _, folder := range []string{s.Media, s.incoming, s.ByHand} {
 		if err := os.MkdirAll(folder, 0o750); err != nil {
 			return nil, err
 		}

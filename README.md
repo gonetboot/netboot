@@ -43,8 +43,8 @@ Linux with systemd, this makes a service of it, and puts a newer one in its plac
 sudo ./install.sh
 ```
 
-Its settings are in `/etc/netboot/netboot.env` then, and what it keeps is in
-`/var/lib/netboot`.
+What it is told [before it starts](#settings) is in `/etc/netboot/netboot.env` then, and what
+it keeps is in `/var/lib/netboot`.
 
 Machines ask on ports that not everybody may listen on. The service may. On Linux
 without it, and not as root, the file has to be allowed to once:
@@ -97,24 +97,28 @@ to know a release that is not in this list.
 
 ## Settings
 
-Nothing has to be set. Most of what can be is on its pages, under Settings, and is
-changed while it runs. What it needs before that is read from the environment, or from
-a file called `.env` in the folder it is started in. [`.env.example`](.env.example)
-has all of it, with what each is for. The few that matter:
+Nothing has to be set. What can be is on its pages, under Settings, and is changed while it
+runs. Only what it needs before it has its database is read from the environment, or from a file
+called `.env` in the folder it is started in. [`.env.example`](.env.example) has all of that:
 
 | Variable | When it is not set | |
 |---|---|---|
 | `ADDR` | `0.0.0.0:8080` | Where the interface and what machines fetch are served |
 | `DATA_DIR` | `./data` | The folder of what machines boot from. It can take tens of GB |
+| `LOG_FORMAT` | `text` | Or `json`, for something that collects logs |
 | `DB_DRIVER` | `sqlite` | Or `postgres`, `mysql`, `mariadb` |
 | `DB_NAME` | `netboot.db` | The file, or the name of the database |
-| `LOG_FORMAT` | `text` | Or `json`, for something that collects logs |
+| `DB_HOST`, `DB_PORT` | `127.0.0.1`, and the usual port | Where it is, unless it is SQLite |
+| `DB_USER`, `DB_PASSWORD` | | Who signs in there |
+| `DB_SSLMODE` | `prefer` | For PostgreSQL, whose words these are |
+| `AUTH_ENCRYPTION_KEY` | The server makes one | What the [secrets in the database](#how-people-sign-in) are encrypted with |
 
 Images that are put in the folder `iso` in `DATA_DIR` can be chosen on the Media page, so a
-large one need not go through a browser.
+large one need not go through a browser. Where Netboot reaches the internet only through a proxy,
+`HTTPS_PROXY` and `NO_PROXY` say so, as for other programs.
 
 A proxy in front of Netboot has to pass on who asks and what for, in `X-Forwarded-For`,
-`X-Forwarded-Proto` and `Host`, and `TRUSTED_PROXIES` has to name it. Otherwise everybody
+`X-Forwarded-Proto` and `Host`, and has to be named under Settings, General. Otherwise everybody
 seems to be where the proxy is, and shares the few tries at a password that one address has,
 and a browser may be told that a page of Netboot is one of another site. The proxy must not
 limit how large an image is, and has to pass it on as it comes. With nginx that is:
@@ -136,11 +140,11 @@ under Settings.
 Under Settings, Network boot. A machine that boots from the network asks its DHCP server
 where to go, and there are three ways to have it come here:
 
-| | | |
-|---|---|---|
-| Beside your DHCP server | `DHCP_MODE=proxy` | That goes on giving out the addresses, with nothing to set on it. Netboot tells machines that ask to boot what to boot |
-| Give out addresses too | `DHCP_MODE=server` | For a network without a DHCP server. A machine gets its own address, or one from the range of its network |
-| Off | `DHCP_MODE=off` | How it is at first. Your DHCP server sends machines here |
+| | |
+|---|---|
+| Beside your DHCP server | That goes on giving out the addresses, with nothing to set on it. Netboot tells machines that ask to boot what to boot |
+| Give out addresses too | For a network without a DHCP server. A machine gets its own address, or one from the range of its network |
+| Off | How it is at first. Your DHCP server sends machines here |
 
 The machines have to reach these ports:
 
@@ -244,11 +248,11 @@ With an account that is kept here, which works whatever else is on. Under Settin
 an admin lets in whoever has an account somewhere else already, and says which of their
 groups may do what:
 
-| | | |
-|---|---|---|
-| LDAP or Active Directory | `DIRECTORY_ENABLED` | They use their directory password on the ordinary form |
-| OpenID Connect | `OIDC_ENABLED` | A button sends them to their provider, which has to know the redirect URI that is on the page |
-| SAML | `SAML_ENABLED` | A button too. What the provider has to know can be downloaded on the page |
+| | |
+|---|---|
+| LDAP or Active Directory | They use their directory password on the ordinary form |
+| OpenID Connect | A button sends them to their provider, which has to know the redirect URI that is on the page |
+| SAML | A button too. What the provider has to know can be downloaded on the page |
 
 Passwords and keys that are saved there are encrypted with `auth-encryption.key` in
 `DATA_DIR`, or with `AUTH_ENCRYPTION_KEY`, which several servers on one database have to
@@ -351,8 +355,8 @@ database that a newer one has changed.
 
 ### Metrics
 
-Anybody can read them, until an admin has a token made for that under Settings, General, or
-`METRICS_TOKEN` is set. Beside what every such server says of itself, there is this:
+Anybody can read them, until an admin has a token made for that under Settings, General. Beside
+what every such server says of itself, there is this:
 
 | | |
 |---|---|
