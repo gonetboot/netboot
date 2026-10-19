@@ -15,7 +15,7 @@ npm run lint          # lint:fix mends what it can
 npm run format        # format:check only looks
 npm test              # test:watch goes on as you write
 npm run build
-npm run e2e           # in Chromium, Firefox and WebKit, with the server that make build built
+npm run e2e           # in Chromium, Firefox and WebKit, with what make build-for-tests built
 ```
 
 The browsers come with `npx playwright install chromium firefox webkit`. The last one is what
@@ -144,13 +144,13 @@ A page that shows what is going on reads it again every few seconds with `useKee
 `openApp` in `src/__tests__/app.ts` opens all of it at an address, with a server that
 gives the answers a test has for it. Most of what somebody can do is best tried like
 that. What takes a real browser or the real server is in `e2e/`. Each browser has a server
-of its own there. Its tests share that and begin signed in as alice, so one that ends
-sessions or changes a password becomes somebody else first (`people` in `e2e/test.ts`).
-A setting of the server is changed by one test only, and a test about everything on a
-server starts one for itself (`ownServer`). Each server gets its systems from a mirror that
-is started with it (`e2e/mirror.mjs`), and nothing from the internet. Whoever has no
-password of its own is vouched for by a directory and two providers that are started with
-it as well (`testsupport/providers`).
+of its own there, which no other computer can reach. Its tests share that and begin signed
+in as alice, so one that ends sessions or changes a password becomes somebody else first
+(`people` in `e2e/test.ts`). A setting of the server is changed by one test only, and a test
+about everything on a server starts one for itself (`ownServer`). Each server gets its
+systems from a mirror that is started with it (`e2e/mirror.mjs`), and nothing from the
+internet. Whoever has no password of its own is vouched for by a directory and two providers
+that are started with it as well (`testsupport/providers`).
 
 ## Held back
 

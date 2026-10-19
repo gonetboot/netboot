@@ -42,8 +42,8 @@ interface People {
 }
 
 // ownServer starts a server that only this test uses, and gives its address. Nobody has set it up. It is for what is about
-// everything on a server, which the other tests would not leave alone. What it is given is set besides the usual.
-type OwnServer = (settings?: Record<string, string>) => Promise<string>;
+// everything on a server, which the other tests would not leave alone.
+type OwnServer = () => Promise<string>;
 
 // tab is the key that goes on to whatever comes next. In Safari on a Mac that takes Option as well: Tab alone goes past
 // all buttons and links there, to the next field.
@@ -95,12 +95,12 @@ export const test = base.extend<{ people: People; ownServer: OwnServer; tab: Tab
 
   ownServer: async ({}, use) => {
     const servers: ChildProcess[] = [];
-    await use(async (settings = {}) => {
+    await use(async () => {
       const addr = `127.0.0.1:${await freePort()}`;
-      const more = Object.entries(settings).map(([name, value]) => `${name}=${value}`);
-      const stdio = ["ignore", "ignore", "inherit"] as const;
       servers.push(
-        spawn(process.execPath, [path.join(import.meta.dirname, "server.mjs"), addr, ...more], { stdio: [...stdio] }),
+        spawn(process.execPath, [path.join(import.meta.dirname, "server.mjs"), addr], {
+          stdio: ["ignore", "ignore", "inherit"],
+        }),
       );
       const answers = (): Promise<boolean> =>
         fetch(`http://${addr}/health`)

@@ -189,7 +189,7 @@ func withInventory(ctx context.Context, stderr io.Writer, do func(inventory *inv
 	if err != nil {
 		return err
 	}
-	defer closeDatabase(gdb)
+	defer initializers.CloseDatabase(gdb)
 	if err := migrations.Current(gdb); err != nil {
 		return fmt.Errorf("%s: %w", where, err)
 	}

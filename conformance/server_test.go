@@ -37,7 +37,7 @@ import (
 	"time"
 )
 
-// server is Netboot as somebody runs it: the program itself, in a folder of its own.
+// server is Netboot as somebody runs it: a program, in a folder of its own.
 type server struct {
 	url  string
 	port string
@@ -51,13 +51,12 @@ type server struct {
 	systems sync.Map // those that it gets, by what they are, each with a way to get it once
 }
 
-// program is the server that is tried.
+// program is the server on this computer, which answers TFTP and DHCP to nobody else: a virtual
+// machine comes over HTTP, through QEMU's own network, and no other machine is ever to boot from
+// a test. The server of a release is tried in the rig, where there is nobody else.
 var program = sync.OnceValues(func() (string, error) {
-	if given := os.Getenv("CONFORMANCE_SERVER"); given != "" {
-		return filepath.Abs(given)
-	}
 	file := filepath.Join(scratch, "netboot")
-	return file, build(file, runtime.GOOS, runtime.GOARCH, ".")
+	return file, build(file, runtime.GOOS, runtime.GOARCH, "./testsupport/server")
 })
 
 // forWindows is what Windows PE is given, which goes into the server when that is compiled.
@@ -113,7 +112,7 @@ func stopAll() {
 }
 
 // start runs a server in a folder, which is a new one or that of a server that has stopped.
-func start(dir string, settings ...string) (*server, error) {
+func start(dir string) (*server, error) {
 	file, err := program()
 	if err != nil {
 		return nil, err
@@ -132,15 +131,12 @@ func start(dir string, settings ...string) (*server, error) {
 	}
 
 	// All that it is told is here, so nothing in the environment of whoever runs this has a say.
-	// It answers only this computer: a virtual machine comes through QEMU's own network, and no
-	// other machine is ever to boot from a test.
 	s.process = exec.Command(file)
 	s.process.Dir = dir
-	s.process.Env = append([]string{
+	s.process.Env = []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + os.TempDir(),
 		"ADDR=127.0.0.1:" + port, "DATA_DIR=" + filepath.Join(dir, "data"), "DB_NAME=" + filepath.Join(dir, "netboot.db"),
-		"TFTP_ENABLED=false", "DHCP_MODE=off",
-	}, settings...)
+	}
 	s.process.Stdout, s.process.Stderr = &s.said, &s.said
 	if err := s.process.Start(); err != nil {
 		return nil, err

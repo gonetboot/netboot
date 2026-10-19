@@ -67,7 +67,7 @@ func database(t *testing.T, name string) {
 	gdb, err := initializers.InitDatabase(t.Context(), config.Database{Engine: "sqlite", Name: name, MaxOpenConns: 2}, log)
 	check.OK(t, err)
 	check.OK(t, migrations.Up(t.Context(), gdb, log))
-	closeDatabase(gdb)
+	initializers.CloseDatabase(gdb)
 }
 
 // ran is what came of a command.

@@ -2,8 +2,8 @@
 
 import { expect, test } from "./test";
 
-// The server of the tests listens where only its own computer can ask, whatever is chosen here (server.mjs). No other test
-// goes by what this one changes.
+// The server of the tests listens where only its own computer can ask, whatever is chosen here (testsupport/server). No
+// other test goes by what this one changes.
 test("DHCP is answered once somebody says so, and for as long as they want", async ({ page }) => {
   const window = page.getByRole("dialog");
   const state = page.locator(".card", { hasText: "Who tells a machine where to boot" }).locator("header");
@@ -15,9 +15,6 @@ test("DHCP is answered once somebody says so, and for as long as they want", asy
   await page.getByRole("link", { name: "Network boot" }).click();
   await expect(page).toHaveTitle("Network boot · Netboot");
   await expect(state).toContainText("Off now");
-  await expect(page.getByLabel("TFTP", { exact: true })).toHaveAccessibleDescription(
-    "Set by TFTP_ADDR where this server starts.",
-  );
 
   // It is chosen as any radio button is, and saved from a field, all without a mouse.
   await page.getByRole("radio", { name: "Off" }).focus();

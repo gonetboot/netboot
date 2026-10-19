@@ -84,6 +84,13 @@ func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slo
 	return gdb, nil
 }
 
+// CloseDatabase lets go of one that InitDatabase or FindDatabase has opened.
+func CloseDatabase(gdb *gorm.DB) {
+	if pool, err := gdb.DB(); err == nil {
+		_ = pool.Close()
+	}
+}
+
 type pinger interface{ PingContext(context.Context) error }
 
 // connect tries for a while until the database answers, and at least once.

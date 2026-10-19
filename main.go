@@ -29,13 +29,10 @@ import (
 	"time"
 	_ "time/tzdata" // An image with nothing in it but this program has no time zones.
 
-	"gorm.io/gorm"
-
 	"github.com/gonetboot/netboot/app"
 	"github.com/gonetboot/netboot/build"
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/initializers"
-	"github.com/gonetboot/netboot/migrations"
 	"github.com/gonetboot/netboot/services/settings"
 )
 
@@ -125,31 +122,7 @@ func serve(ctx context.Context, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	log, book := initializers.NewLogger(cfg.LogJSON, stdout)
-	book.Level.Set(settings.Before(cfg.Settings).LogLevel)
-	log.Info("starting", "version", Version, "go", runtime.Version())
-
-	gdb, err := initializers.InitDatabase(ctx, cfg.Database, log)
-	if err != nil {
-		return err
-	}
-	defer closeDatabase(gdb)
-	if err := migrations.Up(ctx, gdb, log); err != nil {
-		return err
-	}
-
-	built := app.Built{Version: Version, Interface: build.Interface(), WindowsPE: build.WindowsPE()}
-	server, err := app.New(ctx, cfg, built, gdb, log, book)
-	if err != nil {
-		return err
-	}
-	return server.Run(ctx)
-}
-
-func closeDatabase(gdb *gorm.DB) {
-	if pool, err := gdb.DB(); err == nil {
-		_ = pool.Close()
-	}
+	return app.Serve(ctx, cfg, app.Built{Version: Version, Interface: build.Interface(), WindowsPE: build.WindowsPE()}, stdout)
 }
 
 // healthcheck asks the server running here whether it is well. It is for the container image,

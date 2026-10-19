@@ -82,13 +82,20 @@ TCPDUMP=$!
 
 cp -r /given /tmp/netboot
 cd /tmp/netboot
-ip netns exec netboot env ADDR=0.0.0.0:8080 DATA_DIR=/tmp/netboot/data DB_NAME=/tmp/netboot/netboot.db DHCP_MODE="$MODE" \
+ip netns exec netboot env ADDR=0.0.0.0:8080 DATA_DIR=/tmp/netboot/data DB_NAME=/tmp/netboot/netboot.db \
   /netboot > /out/server.txt 2>&1 &
 for _ in $(seq 100); do
   ip netns exec netboot curl -fs http://127.0.0.1:8080/health > /dev/null && break
   sleep 0.2
 done
 NETBOOT=$(pidof netboot)
+
+# set_up <method> <path> <what>: has it do something, as the admin that it was given with.
+set_up() {
+  ip netns exec netboot curl -fsS -o /dev/null -b /tmp/cookies -c /tmp/cookies -X "$1" -d "$3" "http://127.0.0.1:8080/api/v1$2"
+}
+set_up POST /auth/sign-in '{"username":"conformance","password":"correct horse battery"}'
+set_up PATCH /settings/network-boot "{\"dhcp_mode\":\"$MODE\"}"
 
 ACCELERATED=tcg
 [ -e /dev/kvm ] && [ "$(uname -m)" = x86_64 ] && ACCELERATED=kvm

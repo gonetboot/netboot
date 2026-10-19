@@ -44,7 +44,6 @@
 //	CONFORMANCE_CMDLINE   more for the kernel of every installer, to see why one stops: with
 //	                      log_host=10.0.2.2 log_port=5514 that of Debian says all it does to
 //	                      whoever listens for syslog at that port of this computer
-//	CONFORMANCE_SERVER    a server that is built already, to try that one
 package conformance
 
 import (

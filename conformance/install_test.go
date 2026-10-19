@@ -576,19 +576,10 @@ func TestInstallsOnGitHub(t *testing.T) {
 // who makes it or out of an image, and one server does not have it both ways. Nor does the network
 // of one lead both somewhere and nowhere.
 var (
-	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors", true) })
-	withImages  = sync.OnceValues(func() (*server, error) { return forInstalls("images", false, givenImages()) })
-	withBoth    = sync.OnceValues(func() (*server, error) { return forInstalls("both", true, givenImages()) })
+	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors", true, false) })
+	withImages  = sync.OnceValues(func() (*server, error) { return forInstalls("images", false, true) })
+	withBoth    = sync.OnceValues(func() (*server, error) { return forInstalls("both", true, true) })
 )
-
-// givenImages is the folder that images are in, as a server is told of it.
-func givenImages() string {
-	dir, err := filepath.Abs(imagesIn())
-	if err != nil {
-		panic(err) // The folder that this runs in is gone.
-	}
-	return "MEDIA_IMPORT_DIR=" + dir
-}
 
 // ofTheirOwn is a catalogue beside that of Netboot, as somebody writes one who has a system that
 // Netboot does not know, or knows in another way.
@@ -609,7 +600,7 @@ const ofTheirOwn = `families:
           repo_url: "{mirror}"
 `
 
-func forInstalls(name string, leadsOut bool, settings ...string) (*server, error) {
+func forInstalls(name string, leadsOut, hasImages bool) (*server, error) {
 	dir := filepath.Join(scratch, name)
 	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
 		return nil, err
@@ -617,7 +608,14 @@ func forInstalls(name string, leadsOut bool, settings ...string) (*server, error
 	if err := os.WriteFile(filepath.Join(dir, "data", "catalogue.yaml"), fmt.Appendf(nil, ofTheirOwn, eitherArch(), map[string]string{"x86_64": "loader/"}[eitherArch()]), 0o600); err != nil {
 		return nil, err
 	}
-	s, err := start(dir, settings...)
+	if hasImages {
+		// They have many gigabytes, and stay where they are.
+		images, err := filepath.Abs(imagesIn())
+		if err = errors.Join(err, os.Symlink(images, filepath.Join(dir, "data", "iso"))); err != nil {
+			return nil, err
+		}
+	}
+	s, err := start(dir)
 	if err != nil {
 		return nil, err
 	}
