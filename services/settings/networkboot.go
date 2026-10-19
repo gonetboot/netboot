@@ -41,37 +41,37 @@ const NoPort = "A port is a number from 1 to 65535."
 // NetworkBoot is how a machine finds this server when it asks to boot.
 var NetworkBoot = Section{
 	{
-		"tftp_enabled", "TFTP_ENABLED",
+		"tftp_enabled",
 		func(v *Values, text string) (err error) { v.TFTP, err = readSwitch(text, true); return err },
 		func(v Values) string { return strconv.FormatBool(v.TFTP) },
 	},
 	{
-		"tftp_addr", "TFTP_ADDR",
+		"tftp_addr",
 		func(v *Values, text string) (err error) { v.TFTPAddr, err = readListen(text); return err },
 		func(v Values) string { return v.TFTPAddr },
 	},
 	{
-		"dhcp_mode", "DHCP_MODE",
+		"dhcp_mode",
 		func(v *Values, text string) (err error) { v.DHCP, err = readMode(text); return err },
 		func(v Values) string { return string(v.DHCP) },
 	},
 	{
-		"dhcp_addr", "DHCP_ADDR",
+		"dhcp_addr",
 		func(v *Values, text string) (err error) { v.DHCPAddr, err = readListen4(text); return err },
 		func(v Values) string { return v.DHCPAddr },
 	},
 	{
-		"dhcp_proxy_addr", "DHCP_PROXY_ADDR",
+		"dhcp_proxy_addr",
 		func(v *Values, text string) (err error) { v.DHCPProxyAddr, err = readListen4(text); return err },
 		func(v Values) string { return v.DHCPProxyAddr },
 	},
 	{
-		"dhcp_server_ip", "DHCP_SERVER_IP",
+		"dhcp_server_ip",
 		func(v *Values, text string) (err error) { v.ServerIP, err = readOwn(text); return err },
 		func(v Values) string { return models.IP{Addr: v.ServerIP}.String() },
 	},
 	{
-		"media_allowed_cidrs", "MEDIA_ALLOWED_CIDRS",
+		"media_allowed_cidrs",
 		func(v *Values, text string) (err error) { v.BootFrom, err = readNetworks(text); return err },
 		func(v Values) string { return writeNetworks(v.BootFrom) },
 	},

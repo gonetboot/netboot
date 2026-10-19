@@ -36,6 +36,7 @@ import (
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/credential"
 	"github.com/gonetboot/netboot/services/history"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport"
@@ -79,7 +80,7 @@ func TestMetrics(t *testing.T) {
 		check.Contains(t, got, want)
 	}
 
-	closed := apptest.Start(t, func(c *config.Config) { c.Settings = map[string]string{"METRICS_TOKEN": "a token"} }).Client()
+	closed := apptest.StartWith(t, map[string]string{"metrics_token": "sha256:" + credential.Digest("a token")}).Client()
 	closed.Get("/metrics").Is(http.StatusUnauthorized)
 	closed.With("Authorization", "Bearer another").Get("/metrics").Is(http.StatusUnauthorized)
 	closed.With("Authorization", "Bearer a token").Get("/metrics").Is(http.StatusOK)
@@ -103,9 +104,8 @@ func TestMethodsThatThereAreNotAreCountedAsOne(t *testing.T) {
 
 func TestTheMetricsSayHowTheMachinesAreDoing(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t, func(c *config.Config) {
-		c.DataDir = t.TempDir()
-		c.Settings = map[string]string{"TFTP_ADDR": "127.0.0.1:0", "DHCP_MODE": "server", "DHCP_ADDR": "192.0.2.1:0", "DHCP_SERVER_IP": "10.20.0.5"}
+	server := apptest.StartWith(t, map[string]string{
+		"tftp_addr": "127.0.0.1:0", "dhcp_mode": "server", "dhcp_addr": "192.0.2.1:0", "dhcp_server_ip": "10.20.0.5",
 	})
 	client := server.Client()
 	read := func() string { return string(client.Get("/metrics").Is(http.StatusOK).Body) }
@@ -157,7 +157,7 @@ func TestEveryAnswerSaysWhatABrowserMayDoWithIt(t *testing.T) {
 // other is where machines are told that it is, which no computer has to have itself.
 func TestNoMachineIsOfferedAnAddressOfTheServer(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t, func(c *config.Config) { c.Settings = map[string]string{"DHCP_SERVER_IP": "198.51.100.5"} })
+	server := apptest.StartWith(t, map[string]string{"dhcp_server_ip": "198.51.100.5"})
 	viewer := server.As(models.RoleViewer)
 	for subnet, own := range map[string]string{"127.0.0.0/24": "127.0.0.1", "198.51.100.0/24": "198.51.100.5"} {
 		network := seed.Network(t, server.DB, subnet, subnet)
@@ -241,8 +241,9 @@ func TestALongRequestIsAShortLineInTheLog(t *testing.T) {
 func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
 	t.Parallel()
 	var log bytes.Buffer
-	cfg := config.Config{DataDir: t.TempDir(), Settings: map[string]string{"TRUSTED_PROXIES": "10.0.0.0/8"}}
-	server, err := app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{})
+	gdb := testsupport.OpenDB(t)
+	seed.Settings(t, gdb, map[string]string{"trusted_proxies": "10.0.0.0/8"})
+	server, err := app.New(t.Context(), config.Config{DataDir: t.TempDir()}, bare, gdb, slog.New(slog.NewTextHandler(&log, nil)), &logbook.Book{})
 	check.OK(t, err)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/nothing.txt", http.NoBody)
 	request.RemoteAddr = "10.0.0.1:5000"
@@ -300,31 +301,6 @@ func TestAMachineThatStillFetchesDoesNotKeepItFromStopping(t *testing.T) {
 	check.Equal(t, "how large it is", answer.ContentLength, int64(1<<30)) // which nobody reads on here
 	stop()
 	check.OK(t, <-done)
-}
-
-func TestTheEnvironmentCanMakeTheFirstAccount(t *testing.T) {
-	t.Parallel()
-	addr := freeAddress(t)
-	cfg := config.Config{Addr: addr, DataDir: t.TempDir(), FirstAdmin: config.FirstAdmin{Username: "alice", Password: "correct horse battery"}}
-	server, err := app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
-	check.OK(t, err)
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- server.Run(ctx) }()
-	check.OK(t, answers(t, addr))
-
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/sign-in",
-		strings.NewReader(`{"username":"alice","password":"correct horse battery"}`))
-	answer := httptest.NewRecorder()
-	server.ServeHTTP(answer, request)
-	check.Contains(t, answer.Body.String(), `"must_change_password":true`)
-	stop()
-	check.OK(t, <-done)
-
-	cfg.FirstAdmin.Password = "short"
-	server, err = app.New(t.Context(), cfg, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
-	check.OK(t, err)
-	check.Fails(t, server.Run(t.Context()), "BOOTSTRAP_ADMIN_PASSWORD", "It has 5 characters")
 }
 
 func TestANewServerHasWhatItCanInstallWith(t *testing.T) {

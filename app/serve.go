@@ -21,14 +21,12 @@ import (
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/initializers"
 	"github.com/gonetboot/netboot/migrations"
-	"github.com/gonetboot/netboot/services/settings"
 )
 
 // Serve opens the database, brings it up to date, and runs a server on it until ctx is done. What
 // it logs goes to out.
 func Serve(ctx context.Context, cfg config.Config, built Built, out io.Writer) error {
 	log, book := initializers.NewLogger(cfg.LogJSON, out)
-	book.Level.Set(settings.Before(cfg.Settings).LogLevel)
 	log.Info("starting", "version", built.Version, "go", runtime.Version())
 
 	gdb, err := initializers.InitDatabase(ctx, cfg.Database, log)

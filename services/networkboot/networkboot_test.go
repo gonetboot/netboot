@@ -63,16 +63,17 @@ type here struct {
 	dir      string
 }
 
-func start(t *testing.T, environment texts, change ...func(*networkboot.Options)) *here {
+func start(t *testing.T, saved texts, change ...func(*networkboot.Options)) *here {
 	t.Helper()
 	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
+	seed.Settings(t, gdb, saved)
 	log := slog.New(book.Keep(slog.NewTextHandler(io.Discard, nil)))
 	own := func() []netip.Addr {
 		return []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("10.20.0.5"), netip.MustParseAddr("192.168.7.1"), netip.MustParseAddr("fe80::5")}
 	}
 	h := &here{
 		t: t, db: gdb, log: book, dir: filepath.Join(t.TempDir(), "data", "media"),
-		settings: check.Must[*settings.Service](t)(settings.New(t.Context(), gdb, environment, log)),
+		settings: check.Must[*settings.Service](t)(settings.New(t.Context(), gdb, log)),
 	}
 	o := networkboot.Options{
 		DB: gdb, Log: log, Settings: h.settings, Addresses: leases.New(gdb, log, own),
@@ -411,7 +412,7 @@ func TestItIsWrittenDownWhoAskedToBoot(t *testing.T) {
 func TestMachinesComeBackToWhereTheyAreTold(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		environment texts
+		saved       texts
 		addr        string
 		change      texts
 		server, url string
@@ -419,14 +420,14 @@ func TestMachinesComeBackToWhereTheyAreTold(t *testing.T) {
 		"where the default route leaves from": {nil, "0.0.0.0:8080", nil, "10.20.0.5", "http://10.20.0.5:8080/boot.ipxe"},
 		"where somebody says":                 {nil, ":80", texts{"dhcp_server_ip": "10.20.0.7"}, "10.20.0.7", "http://10.20.0.7:80/boot.ipxe"},
 		"the public address": {
-			texts{"PUBLIC_URL": "https://boot.example.net"}, ":8080", nil, "10.20.0.5", "https://boot.example.net/boot.ipxe",
+			texts{"public_url": "https://boot.example.net"}, ":8080", nil, "10.20.0.5", "https://boot.example.net/boot.ipxe",
 		},
 		"the only address that serves HTTP": {nil, "192.168.7.1:8080", nil, "192.168.7.1", "http://192.168.7.1:8080/boot.ipxe"},
 		"not where nobody else gets to":     {nil, "127.0.0.1:8080", nil, "10.20.0.5", "http://10.20.0.5:8080/boot.ipxe"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			h := start(t, c.environment, func(o *networkboot.Options) { o.Addr = c.addr })
+			h := start(t, c.saved, func(o *networkboot.Options) { o.Addr = c.addr })
 			change := texts{"dhcp_mode": "proxy", "tftp_enabled": "false"}
 			maps.Copy(change, c.change)
 			h.run(change)

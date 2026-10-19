@@ -425,8 +425,7 @@ PATCH /api/v1/settings/install
 { "variables": { "timezone": "Europe/Berlin", "ntp_server": "time.example.net", "keymap": null } }
 ```
 
-The values of the other settings are always text, `"true"` and `"false"` too. What the environment sets
-cannot be changed here, and is in `fixed`.
+The values of the other settings are always text, `"true"` and `"false"` too.
 
 ```http
 PATCH /api/v1/settings/general
@@ -439,3 +438,10 @@ PATCH /api/v1/settings/general
 Accounts, passwords, sessions, tokens and the settings of Sign-in are for people who are signed in.
 A token that got into the wrong hands could otherwise be made to last. For a whole inventory at
 once, [`netboot apply`](../README.md#the-inventory-as-a-file) is made, and takes a file.
+
+Only the first account of a new server is there for a script to make. It is an admin, and whoever
+asks first has it, for 30 minutes after each start:
+
+```bash
+curl --json '{ "username": "alice", "password": "maple-harbor-lantern" }' http://10.20.0.5:8080/api/v1/auth/setup
+```

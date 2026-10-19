@@ -67,22 +67,20 @@ func (s *Service) reveal(k secretKind, v settings.Values) (string, error) {
 func (s *Service) EncryptedWith() (where string, used bool) {
 	v := s.settings.Now()
 	for _, k := range kinds {
-		used = used || k.secret.is(v).Saved()
+		used = used || k.secret.is(v).There()
 	}
 	return s.box.Where(), used
 }
 
-// Settings is what a way is set up with, each by its name, and by which variable of the
-// environment it is said where that is so. Of a secret it only says whether there is one.
-func (s *Service) Settings(source models.Source) (texts, fixed map[string]string, secrets map[string]bool) {
+// Settings is what a way is set up with, each by its name. Of a secret it only says whether there
+// is one.
+func (s *Service) Settings(source models.Source) (texts map[string]string, secrets map[string]bool) {
 	k := kindOf(source)
-	texts, fixed = s.settings.Texts(k.section)
-	maps.Copy(fixed, s.settings.Fixed(k.secret.section))
 	secrets = map[string]bool{}
 	if len(k.secret.section) > 0 {
 		secrets[k.secret.name] = k.secret.is(s.settings.Now()).There()
 	}
-	return texts, fixed, secrets
+	return s.settings.Texts(k.section), secrets
 }
 
 // Reached adds to some changes where a provider sends people back to, when nobody has said so
@@ -90,7 +88,7 @@ func (s *Service) Settings(source models.Source) (texts, fixed map[string]string
 // provider is given then, so it has to stay the same from there on.
 func (s *Service) Reached(source models.Source, changes map[string]string, address string) map[string]string {
 	k := kindOf(source)
-	if k.back.name == "" || s.settings.Fixed(k.section)[k.back.name] != "" {
+	if k.back.name == "" {
 		return changes
 	}
 	is, typed := changes[k.back.name]

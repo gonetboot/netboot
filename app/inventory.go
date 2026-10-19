@@ -31,7 +31,7 @@ import (
 
 // Inventory is the inventory of a server as a file, for a command that works beside that server.
 func Inventory(ctx context.Context, cfg config.Config, gdb *gorm.DB, log *slog.Logger) (*inventoryfile.Service, error) {
-	set, err := settings.New(ctx, gdb, cfg.Settings, log)
+	set, err := settings.New(ctx, gdb, log)
 	if err != nil {
 		return nil, err
 	}

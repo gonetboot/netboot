@@ -68,8 +68,7 @@ func TestASecretIsKeptSealedAndShownToNobody(t *testing.T) {
 		check.OK(t, json.NewEncoder(&shown).Encode(one))
 	}
 	for _, section := range []settings.Section{settings.Directory, settings.OIDC, settings.SAML} {
-		said, _ := h.set.Texts(section)
-		check.OK(t, json.NewEncoder(&shown).Encode(said))
+		check.OK(t, json.NewEncoder(&shown).Encode(h.set.Texts(section)))
 	}
 	fmt.Fprintf(&shown, "%+v %s", h.set.Now(), h.said())
 	for _, secret := range []string{bindPW, clientSecret, "PRIVATE KEY"} {
@@ -77,7 +76,7 @@ func TestASecretIsKeptSealedAndShownToNobody(t *testing.T) {
 		check.Lacks(t, shown.String(), secret)
 	}
 	// It is still good for what it is there for, also after a restart.
-	for _, h := range []*here{h, h.again("", nil)} {
+	for _, h := range []*here{h, h.again("")} {
 		h.AskAll(t.Context())
 		check.Equal(t, "the directory", h.Way(models.SourceDirectory).State, ways.Working)
 		check.OK(t, second(h.Directory().SignIn(t.Context(), "farah", farahPW)))
@@ -149,6 +148,7 @@ func TestASecretOpensInNoOtherPlaceAndWithNoOtherKey(t *testing.T) {
 	theirs := ldapserver.Start(t, company())
 	h.save(models.SourceDirectory, directoryAt("ldaps://dc.example.net"))
 	h.save(models.SourceOIDC, issuerAt("https://id.example.net"))
+	h.save(models.SourceSAML, providerAt("https://id.example.net/metadata"))
 	put := func(name, value string) {
 		check.OK(t, h.db.Model(&models.Setting{}).Where("name = ?", name).Update("value", value).Error)
 		check.OK(t, h.set.Refresh(t.Context()))
@@ -165,10 +165,12 @@ func TestASecretOpensInNoOtherPlaceAndWithNoOtherKey(t *testing.T) {
 	check.Equal(t, "what came to a server of their own", len(theirs.Asked()), 0)
 	put("directory_bind_password", was["directory_bind_password"])
 
-	elsewhere := h.again("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", nil)
-	for _, source := range []models.Source{models.SourceDirectory, models.SourceOIDC} {
+	elsewhere := h.again("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	for _, source := range []models.Source{models.SourceDirectory, models.SourceOIDC, models.SourceSAML} {
 		check.Equal(t, "how it is with another key", elsewhere.Way(source).State, ways.Failing)
 	}
+	check.Code(t, second(elsewhere.Metadata()), apierr.CodeUnavailable)
+	check.Code(t, second(elsewhere.BeginSAML(t.Context(), browser, home, wanted)), apierr.CodeUnavailable)
 	// What is no worse for a change does not keep anybody from making it.
 	elsewhere.save(models.SourceDirectory, texts{"directory_attr_email": "mail"})
 	elsewhere.save(models.SourceDirectory, texts{"directory_url": theirs.Address(), "directory_bind_password": bindPW})
@@ -179,7 +181,7 @@ func TestASecretOpensInNoOtherPlaceAndWithNoOtherKey(t *testing.T) {
 func TestWithoutAKeyToSealWithNothingIsSaved(t *testing.T) {
 	h := start(t)
 	check.OK(t, os.WriteFile(h.folder+"/auth-encryption.key", []byte("this is no key"), 0o600))
-	h = h.again("", nil)
+	h = h.again("")
 	err := h.Save(t.Context(), models.SourceDirectory, directoryAt("ldaps://dc.example.net"))
 	check.Code(t, err, apierr.CodeUnavailable)
 	check.Contains(t, err.Error(), h.folder+"/auth-encryption.key")
@@ -234,23 +236,6 @@ func TestWhatWouldNotWorkIsRefusedAndWhatIsUnfinishedIsNotWhileItIsOff(t *testin
 	}
 }
 
-func TestWhatTheEnvironmentSaysWinsAndIsNeverSaved(t *testing.T) {
-	h := start(t)
-	at := issuer(t)
-	h.save(models.SourceOIDC, issuerAt("https://id.example.net"))
-	saved := h.rows()
-	set := h.again("", texts{"OIDC_ISSUER": at.URL, "OIDC_CLIENT_SECRET": clientSecret, "OIDC_ENABLED": "true"})
-	check.Equal(t, "who signs in", signIn(set, at).Username, "farah")
-	check.Field(t, set.Save(t.Context(), models.SourceOIDC, texts{"oidc_client_secret": "typed"}), "oidc_client_secret", "OIDC_CLIENT_SECRET says this")
-	_, err := set.TryOIDC(t.Context(), texts{"oidc_client_secret": "typed"})
-	check.Field(t, err, "oidc_client_secret", "OIDC_CLIENT_SECRET says this")
-	tried := check.Must[*ways.Tried](t)(set.TryOIDC(t.Context(), texts{"oidc_name": "Work"}))
-	check.True(t, "it can be tried: "+tried.Says, tried.Good)
-	set.save(models.SourceOIDC, texts{"oidc_name": "Work"})
-	check.Equal(t, "what is saved", h.again("", nil).rows(), with(saved, "oidc_name", "Work"))
-	check.Equal(t, "what counts without it", h.again("", nil).set.Now().OIDC.Issuer, "https://id.example.net")
-}
-
 func TestWhoeverSetsAWayUpIsToldWhatIsThereAndNoSecret(t *testing.T) {
 	h := start(t)
 	where, used := h.EncryptedWith()
@@ -259,23 +244,20 @@ func TestWhoeverSetsAWayUpIsToldWhatIsThereAndNoSecret(t *testing.T) {
 	_, used = h.EncryptedWith()
 	check.True(t, "there is a password", used)
 
-	texts, fixed, secrets := h.Settings(models.SourceDirectory)
+	texts, secrets := h.Settings(models.SourceDirectory)
 	check.Equal(t, "the address", texts["directory_url"], "ldaps://dc.example.net")
-	check.Equal(t, "what the environment says", len(fixed), 0)
 	check.Equal(t, "the secrets", secrets, map[string]bool{"directory_bind_password": true})
 	for name := range secrets {
 		_, there := texts[name]
 		check.True(t, "it is not among the settings", !there)
 	}
-	_, _, secrets = h.Settings(models.SourceSAML)
+	_, secrets = h.Settings(models.SourceOIDC)
+	check.Equal(t, "a secret that nobody has typed", secrets, map[string]bool{"oidc_client_secret": false})
+	_, secrets = h.Settings(models.SourceSAML)
 	check.Equal(t, "the secrets that somebody types for SAML", len(secrets), 0)
 
-	set := h.again("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", map[string]string{"OIDC_ISSUER": "https://id.example.net", "OIDC_CLIENT_SECRET": clientSecret})
-	_, fixed, secrets = set.Settings(models.SourceOIDC)
-	check.Equal(t, "what the environment says then", fixed, map[string]string{"oidc_issuer": "OIDC_ISSUER", "oidc_client_secret": "OIDC_CLIENT_SECRET"})
-	check.True(t, "there is a secret", secrets["oidc_client_secret"])
-	where, _ = set.EncryptedWith()
-	check.Equal(t, "where the key is then", where, "AUTH_ENCRYPTION_KEY")
+	where, _ = h.again("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").EncryptedWith()
+	check.Equal(t, "where the key is when the environment has it", where, "AUTH_ENCRYPTION_KEY")
 }
 
 func TestAProviderSendsPeopleBackToWhereItWasSetUpFrom(t *testing.T) {
@@ -297,27 +279,24 @@ func TestAProviderSendsPeopleBackToWhereItWasSetUpFrom(t *testing.T) {
 	h.save(models.SourceSAML, texts{"saml_root_url": before})
 	check.Equal(t, "once somebody has said it", h.Reached(models.SourceSAML, texts{"saml_name": "Work"}, at), texts{"saml_name": "Work"})
 	check.Equal(t, "until they take it back", h.Reached(models.SourceSAML, texts{"saml_root_url": ""}, at), texts{"saml_root_url": at})
-	set := h.again("", texts{"OIDC_REDIRECT_URL": before + "/api/v1/sso/oidc/callback", "SAML_ROOT_URL": before + "/"})
-	check.Equal(t, "or the environment does", set.Reached(models.SourceOIDC, texts{}, at), texts{})
 
 	for _, one := range []struct {
-		h        *here
 		source   models.Source
 		saved    texts
 		sentBack string
 	}{
-		{set, models.SourceOIDC, nil, before},
-		{set, models.SourceSAML, nil, before},
-		{h, models.SourceOIDC, nil, ""},
-		{h, models.SourceDirectory, nil, ""},
-		{h, models.SourceOIDC, texts{"oidc_redirect_url": at + "/api/v1/sso/oidc/callback/"}, at},
-		{h, models.SourceOIDC, texts{"oidc_redirect_url": before + "/netboot/api/v1/sso/oidc/callback"}, ""}, // Which this server cannot send anybody to.
-		{h, models.SourceSAML, texts{"saml_root_url": before + "/netboot"}, ""},
+		{models.SourceOIDC, nil, ""},
+		{models.SourceDirectory, nil, ""},
+		{models.SourceOIDC, texts{"oidc_redirect_url": before + "/api/v1/sso/oidc/callback"}, before},
+		{models.SourceOIDC, texts{"oidc_redirect_url": at + "/api/v1/sso/oidc/callback/"}, at},
+		{models.SourceOIDC, texts{"oidc_redirect_url": before + "/netboot/api/v1/sso/oidc/callback"}, ""}, // Which this server cannot send anybody to.
+		{models.SourceSAML, texts{"saml_root_url": before + "/"}, before},
+		{models.SourceSAML, texts{"saml_root_url": before + "/netboot"}, ""},
 	} {
 		if one.saved != nil {
-			one.h.save(one.source, one.saved)
+			h.save(one.source, one.saved)
 		}
-		check.Equal(t, "where people come back to", one.h.SentBackTo(one.source), one.sentBack)
+		check.Equal(t, "where people come back to", h.SentBackTo(one.source), one.sentBack)
 	}
 }
 

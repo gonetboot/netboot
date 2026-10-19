@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"net"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -45,19 +44,6 @@ func (r *reader) word(name, otherwise string) string {
 	return cmp.Or(strings.TrimSpace(r.text(name)), otherwise)
 }
 
-func (r *reader) number(name string, otherwise, least int) int {
-	value := r.word(name, "")
-	if value == "" {
-		return otherwise
-	}
-	n, err := strconv.Atoi(value)
-	if err != nil || n < least {
-		r.refuse(name, value, fmt.Sprintf("a number of at least %d", least))
-		return otherwise
-	}
-	return n
-}
-
 // oneOf takes one of the choices in any case, the first when nothing is said.
 func (r *reader) oneOf(name string, choices ...string) string {
 	value := strings.ToLower(r.word(name, choices[0]))
@@ -66,17 +52,6 @@ func (r *reader) oneOf(name string, choices ...string) string {
 		return choices[0]
 	}
 	return value
-}
-
-// those is what these variables say, without the ones that say nothing.
-func (r *reader) those(names []string) map[string]string {
-	set := map[string]string{}
-	for _, name := range names {
-		if value := r.text(name); strings.TrimSpace(value) != "" {
-			set[name] = value
-		}
-	}
-	return set
 }
 
 // address takes a host and a port. An empty host is every address this machine has.

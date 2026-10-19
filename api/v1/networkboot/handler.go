@@ -40,7 +40,6 @@ func NewHandler(set *settings.Service, boot *service.Service) *Handler {
 
 type networkBoot struct {
 	Settings map[string]string `json:"settings"`
-	Fixed    map[string]string `json:"fixed"` // by which variable of the environment, for those that are
 
 	Address  string `json:"address"`   // that machines are told where the settings say none
 	GivesOut bool   `json:"gives_out"` // a network has addresses for machines without one
@@ -74,10 +73,9 @@ func (h *Handler) send(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	body := networkBoot{
-		Address: models.IP{Addr: state.Address}.String(), GivesOut: state.GivesOut,
+	response.OK(c, networkBoot{
+		Settings: h.settings.Texts(settings.NetworkBoot),
+		Address:  models.IP{Addr: state.Address}.String(), GivesOut: state.GivesOut,
 		TFTP: newListener(state.TFTP), DHCP: newListener(state.DHCP),
-	}
-	body.Settings, body.Fixed = h.settings.Texts(settings.NetworkBoot)
-	response.OK(c, body)
+	})
 }

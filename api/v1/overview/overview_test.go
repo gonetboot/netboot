@@ -145,11 +145,8 @@ func TestTheStatusSaysWhoAsks(t *testing.T) {
 // They listen where only this computer can ask, on whatever ports are free.
 func TestTheStatusSaysWhatRuns(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t, func(c *config.Config) {
-		c.DataDir = t.TempDir()
-		c.Settings = map[string]string{
-			"TFTP_ADDR": "192.0.2.1:0", "DHCP_MODE": "server", "DHCP_ADDR": "127.0.0.1:0", "DHCP_SERVER_IP": "10.20.0.5",
-		}
+	server := apptest.StartWith(t, map[string]string{
+		"tftp_addr": "192.0.2.1:0", "dhcp_mode": "server", "dhcp_addr": "127.0.0.1:0", "dhcp_server_ip": "10.20.0.5",
 	})
 	network := seed.Network(t, server.DB, "Servers", "10.20.0.0/24", func(n *models.Network) { n.RangeFrom, n.RangeTo = seed.IP("10.20.0.150"), seed.IP("10.20.0.199") })
 	seed.Lease(t, server.DB, network, "10.20.0.151", "9c:6b:00:1e:42:a7")

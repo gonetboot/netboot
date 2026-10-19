@@ -260,7 +260,7 @@ func (h *here) reload() {
 	machines := states.New(h.db)
 	h.Service = media.New(media.Deps{
 		DB: h.db, Log: log, Machines: machines, Fetch: fetch.New(true),
-		Store:     check.Must[*media.Store](h.t)(media.OpenStore(h.data, "")),
+		Store:     check.Must[*media.Store](h.t)(media.OpenStore(h.data)),
 		Catalogue: check.Must[*catalogue.Catalogue](h.t)(catalogue.Load(over)),
 		Entries:   entries.New(h.db, log, machines),
 		Templates: templates.New(h.db, log, &library.Library{}),

@@ -124,11 +124,6 @@ var errOff = errors.New("nobody signs in with it here")
 // Run asks each way that is on whether it works: once it has been set up, when somebody could
 // not sign in with it, and every minute for as long as it does not. It ends with ctx.
 func (s *Service) Run(ctx context.Context) {
-	if values := s.settings.Now(); values.SAML.On && !values.SAML.Key.There() {
-		if err := s.MakeKey(ctx, values.SAML.Address, ""); err != nil && ctx.Err() == nil {
-			s.log.Error("could not make the key that this server signs with for SAML", "error", err)
-		}
-	}
 	var all sync.WaitGroup
 	for _, w := range s.ways {
 		all.Go(func() { w.follow(ctx) })

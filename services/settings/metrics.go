@@ -19,26 +19,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/credential"
 )
 
-// digested is before what is kept of the metrics token. Without it, a text is the token
-// itself, which is how it is given in the environment.
+// digested is before what is kept of the metrics token, which is not the token itself.
 const digested = "sha256:"
 
 // metricsToken is on a page, but not among what is saved there: the server makes it, and it is
 // shown once.
 var metricsToken = setting{
-	"metrics_token", "METRICS_TOKEN",
+	"metrics_token",
 	func(v *Values, text string) error {
-		digest, already := strings.CutPrefix(text, digested)
-		if text != "" && !already {
-			digest = credential.Digest(text)
-		}
-		v.metrics = digest
+		v.metrics = strings.TrimPrefix(text, digested)
 		return nil
 	},
 	func(v Values) string { return digested + v.metrics },
@@ -47,17 +41,12 @@ var metricsToken = setting{
 // Metrics is who can read what this server counts.
 type Metrics struct {
 	Token bool       // whoever has the token, and otherwise anybody
-	Fixed string     // by which variable of the environment, if one says so
-	Made  *time.Time // when the token was, if it was made here
+	Made  *time.Time // when the token was
 }
 
 // Metrics says who can.
 func (s *Service) Metrics() Metrics {
 	m := Metrics{Token: s.Now().metrics != ""}
-	if _, set := s.fixed[metricsToken.name]; set {
-		m.Fixed = metricsToken.variable
-		return m
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if row, made := s.saved[metricsToken.name]; made {
@@ -83,9 +72,6 @@ func (s *Service) MakeMetricsToken(ctx context.Context) (string, error) {
 func (s *Service) DropMetricsToken(ctx context.Context) error { return s.keepMetricsToken(ctx, "") }
 
 func (s *Service) keepMetricsToken(ctx context.Context, text string) error {
-	if _, set := s.fixed[metricsToken.name]; set {
-		return apierr.Conflict("%s says what the token is where the server starts.", metricsToken.variable)
-	}
 	if err := s.keep(ctx, models.Setting{Name: metricsToken.name, Value: text, UpdatedAt: db.Now()}); err != nil {
 		return err
 	}

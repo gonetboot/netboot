@@ -100,9 +100,10 @@ func TestAnyPortThatIsFreeIsForAProgramToSayAndNotForAPage(t *testing.T) {
 		texts{"dhcp_addr": "A port is a number from 1 to 65535."})
 }
 
-func TestWhatTheEnvironmentSaysIsNotHeldAgainstAChange(t *testing.T) {
+// The server may have had another address when somebody set it up.
+func TestWhatDidNotWorkBeforeIsNotHeldAgainstAChange(t *testing.T) {
 	t.Parallel()
-	h := start(t, texts{"DHCP_MODE": "server", "DHCP_ADDR": "10.20.0.9:69"}, whereMachinesAsk)
+	h := start(t, texts{"dhcp_mode": "server", "dhcp_addr": "10.20.0.9:69"}, whereMachinesAsk)
 	h.Leaves(func() netip.Addr { return netip.Addr{} })
 	check.OK(t, h.Save(t.Context(), texts{"media_allowed_cidrs": "10.20.0.0/16"}))
 	check.Equal(t, "what is new is", apierr.FieldsOf(h.Save(t.Context(), texts{"tftp_addr": "10.20.0.9:69"})),

@@ -155,7 +155,7 @@ func TestAnotherServerWithTheSameKeyFinishesASignIn(t *testing.T) {
 	h := start(t)
 	at := issuer(t)
 	h.save(models.SourceOIDC, issuerAt(at.URL))
-	other := h.again("", nil)
+	other := h.again("")
 	address, keeps, err := h.BeginOIDC(t.Context(), wanted)
 	check.OK(t, err)
 	who, _, err := other.FinishOIDC(t.Context(), keeps, home, at.Visit(t, address))

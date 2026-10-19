@@ -15,15 +15,12 @@ package ways_test
 
 import (
 	"net/url"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/signin/saml"
-	"github.com/gonetboot/netboot/services/ways"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 	"github.com/gonetboot/netboot/testsupport/samlidp"
@@ -147,7 +144,7 @@ func TestThisServerHasAKeyWithoutAnybodyDealingWithOne(t *testing.T) {
 	h.save(models.SourceSAML, texts{"saml_name": "Work"})
 	check.OK(t, h.MakeKey(t.Context(), server, ""))
 	check.Equal(t, "it stays the same", certificate(h), first)
-	check.Equal(t, "after a restart as well", certificate(h.again("", nil)), first)
+	check.Equal(t, "after a restart as well", certificate(h.again("")), first)
 
 	check.Code(t, h.MakeKey(t.Context(), server, "7C:41"), apierr.CodeConflict)
 	check.OK(t, h.MakeKey(t.Context(), "no address", first.SHA256))
@@ -162,29 +159,6 @@ func TestThisServerHasAKeyWithoutAnybodyDealingWithOne(t *testing.T) {
 	check.True(t, "both of it have changed", certificate(h).SHA256 != then.SHA256 && second(h.Metadata()) == nil)
 }
 
-func TestAServerThatIsSetUpInItsEnvironmentMakesItsKeyWhenItStarts(t *testing.T) {
-	environment := texts{"SAML_ENABLED": "true", "SAML_METADATA_URL": "http://127.0.0.1:1/metadata", "SAML_ROOT_URL": server}
-	h := start(t).again("", environment)
-	check.Equal(t, "without one", h.Way(models.SourceSAML).State, ways.Failing)
-	check.Lacks(t, h.said(), "cannot be used")
-	h.run()
-	for h.set.Now().SAML.Certificate == "" {
-		time.Sleep(time.Millisecond)
-	}
-	first := certificate(h)
-	next := h.again("", environment)
-	next.run()
-	next.becomes(models.SourceSAML, ways.Failing) // Nobody answers there.
-	check.Equal(t, "what it signs with after a restart", certificate(next), first)
-
-	key := check.Must[saml.Key](t)(saml.NewKey("ours"))
-	environment["SAML_PRIVATE_KEY"], environment["SAML_CERTIFICATE"] = key.Private, strings.ReplaceAll(key.Certificate, "\n", `\n`)
-	given := h.again("", environment)
-	check.Equal(t, "or what the environment has", certificate(given).For, "ours")
-	check.Field(t, given.MakeKey(t.Context(), server, certificate(given).SHA256), "saml_private_key", "SAML_PRIVATE_KEY says this")
-	check.OK(t, second(given.Metadata()))
-}
-
 func TestWhatThisServerIsCanBeToldBeforeAnythingIsKnownOfTheProvider(t *testing.T) {
 	h := start(t)
 	check.Code(t, second(h.Metadata()), apierr.CodeNotFound)
@@ -195,17 +169,5 @@ func TestWhatThisServerIsCanBeToldBeforeAnythingIsKnownOfTheProvider(t *testing.
 	check.Contains(t, is, `Location="https://boot.example.net/api/v1/sso/saml/callback"`)
 	check.Code(t, second(h.Metadata()), apierr.CodeNotFound) // That is for when people sign in with it.
 	check.Field(t, second(h.MetadataFor("boot.example.net", "")), "saml_root_url", "https://")
-	check.Code(t, second(h.again("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", nil).MetadataFor(server, "")), apierr.CodeUnavailable)
-}
-
-func TestAServerThatCannotKeepAKeySaysSoAndStarts(t *testing.T) {
-	h := start(t)
-	check.OK(t, os.WriteFile(h.folder+"/auth-encryption.key", []byte("this is no key"), 0o600))
-	h = h.again("", texts{"SAML_ENABLED": "true", "SAML_METADATA_URL": "http://127.0.0.1:1/metadata", "SAML_ROOT_URL": server})
-	h.run()
-	for !strings.Contains(h.said(), "could not make the key that this server signs with for SAML") {
-		time.Sleep(time.Millisecond)
-	}
-	check.Code(t, second(h.Metadata()), apierr.CodeUnavailable)
-	check.Code(t, second(h.BeginSAML(t.Context(), browser, home, wanted)), apierr.CodeUnavailable)
+	check.Code(t, second(h.again("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").MetadataFor(server, "")), apierr.CodeUnavailable)
 }

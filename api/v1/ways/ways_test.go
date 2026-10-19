@@ -65,10 +65,10 @@ type way struct {
 		tried
 	}
 
-	Settings, Fixed body
-	Secrets         map[string]bool
-	Address         string
-	Certificate     *struct {
+	Settings    body
+	Secrets     map[string]bool
+	Address     string
+	Certificate *struct {
 		From, Until time.Time
 		SHA256, PEM string
 	}
@@ -99,8 +99,14 @@ func (is tried) how() string {
 
 func start(t *testing.T, change ...func(*config.Config)) (*apptest.Server, *apptest.Client) {
 	t.Helper()
+	return startWith(t, nil, change...)
+}
+
+// startWith starts one that somebody has set something on before.
+func startWith(t *testing.T, saved body, change ...func(*config.Config)) (*apptest.Server, *apptest.Client) {
+	t.Helper()
 	t.Parallel()
-	server := apptest.Start(t, change...)
+	server := apptest.StartWith(t, saved, change...)
 	return server, server.SignedIn(server.Somebody(models.RoleAdmin, func(u *models.User) { u.Username = "alice" }))
 }
 
@@ -156,8 +162,8 @@ func TestAnAdminSetsADirectoryUp(t *testing.T) {
 	server, admin := start(t)
 	there := company(t)
 	got := apptest.Read[way](admin.Survive("PATCH", all+"/directory", directoryAt(there.Address())).Is(200))
-	check.Equal(t, "what is said", []any{got.Kind, got.On, got.Settings["directory_url"], got.Secrets, len(got.Fixed)},
-		[]any{"directory", true, there.Address(), map[string]bool{"directory_bind_password": true}, 0})
+	check.Equal(t, "what is said", []any{got.Kind, got.On, got.Settings["directory_url"], got.Secrets},
+		[]any{"directory", true, there.Address(), map[string]bool{"directory_bind_password": true}})
 	check.True(t, "whether it works is being asked", got.Health.State == "waiting" && got.Health.Asking)
 
 	// Whoever is there is in, with the password that they have.
@@ -183,11 +189,11 @@ func TestAnAdminSetsADirectoryUp(t *testing.T) {
 }
 
 func TestNoAnswerEverHasASecretInIt(t *testing.T) {
-	server, admin := start(t, func(c *config.Config) {
-		c.Settings = body{"OIDC_ISSUER": "https://id.example.net", "OIDC_CLIENT_ID": "netboot", "OIDC_CLIENT_SECRET": secret}
-	})
+	server, admin := start(t)
 	there := company(t)
 	answers := []*apptest.Answer{
+		admin.Patch(all+"/oidc", body{"oidc_issuer": "https://id.example.net", "oidc_client_id": "netboot", "oidc_client_secret": secret}).Is(200),
+		admin.Patch(all+"/oidc", body{"oidc_issuer": "https://192.0.2.66"}).Is(422),
 		admin.Patch(all+"/directory", directoryAt(there.Address())).Is(200),
 		admin.Patch(all+"/directory", body{"directory_url": "ldaps://dc", "directory_bind_password": bindPW, "directory_timeout": "no"}).Is(422),
 		admin.Post(all+"/directory/try", map[string]any{"username": "farah", "password": farahPW}).Is(200),
@@ -203,13 +209,12 @@ func TestNoAnswerEverHasASecretInIt(t *testing.T) {
 	for _, one := range answers {
 		said += string(one.Body)
 	}
-	for _, hidden := range []string{bindPW, farahPW, secret, "PRIVATE KEY", "sealed:sealed", "given:"} {
+	for _, hidden := range []string{bindPW, farahPW, secret, "PRIVATE KEY", "sealed:sealed"} {
 		check.Lacks(t, said, hidden)
 	}
-	is := apptest.Read[way](admin.Get(all + "/oidc").Is(200))
-	check.Equal(t, "what is said of it", []any{is.Secrets["oidc_client_secret"], is.Fixed["oidc_client_secret"], is.Fixed["oidc_issuer"]}, []any{true, "OIDC_CLIENT_SECRET", "OIDC_ISSUER"})
-	is = apptest.Read[way](admin.Get(all + "/directory").Is(200))
-	for name := range is.Secrets {
+	for path, name := range map[string]string{"/directory": "directory_bind_password", "/oidc": "oidc_client_secret"} {
+		is := apptest.Read[way](admin.Get(all + path).Is(200))
+		check.Equal(t, "what is said of it", is.Secrets, map[string]bool{name: true})
 		check.Lacks(t, fmt.Sprint(is.Settings), name)
 	}
 }
@@ -321,8 +326,9 @@ func TestAnAdminSetsSAMLUp(t *testing.T) {
 
 // A certificate that cannot be read is no reason not to show the page that says so.
 func TestACertificateThatCannotBeReadIsSaid(t *testing.T) {
-	_, admin := start(t, func(c *config.Config) {
-		c.Settings = body{"SAML_ENABLED": "true", "SAML_PRIVATE_KEY": "none", "SAML_CERTIFICATE": "none", "SAML_METADATA_URL": "https://id.example.net", "SAML_ROOT_URL": "https://boot.example.net"}
+	_, admin := startWith(t, body{
+		"saml_enabled": "true", "saml_metadata_url": "https://id.example.net", "saml_root_url": "https://boot.example.net",
+		"saml_private_key": "sealed:none", "saml_certificate": "none",
 	})
 	is := apptest.Read[way](admin.Get(all + "/saml").Is(200))
 	check.Equal(t, "how it is", []any{is.Health.State, is.Health.Steps[0].Title, is.Health.how(), is.Certificate == nil}, []any{"failing", "It can’t be used as it is set up", "settings failed", true})
@@ -371,10 +377,8 @@ func TestAWayThatDoesNotWorkIsSeenWithoutAnybodyAsking(t *testing.T) {
 		}
 		return !up.Load()
 	}})
-	server, admin := start(t, func(c *config.Config) {
-		c.Settings = body{
-			"TFTP_ENABLED": "false", "OIDC_ENABLED": "true", "OIDC_ISSUER": issuer.URL, "OIDC_CLIENT_ID": "netboot", "OIDC_REDIRECT_URL": "http://example.com/api/v1/sso/oidc/callback",
-		}
+	server, admin := startWith(t, body{
+		"oidc_enabled": "true", "oidc_issuer": issuer.URL, "oidc_client_id": "netboot", "oidc_redirect_url": "http://example.com/api/v1/sso/oidc/callback",
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)

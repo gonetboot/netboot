@@ -65,8 +65,7 @@ type Values struct {
 
 // setting is one of them.
 type setting struct {
-	name     string // in the database and in the API
-	variable string // in the environment
+	name string // in the database and in the API
 
 	// read puts a text where it belongs, or says why it cannot be that, in a sentence for the
 	// page. Nothing is what it is when nobody has said anything, and can always be read.
@@ -91,17 +90,17 @@ func (s Section) Texts(v Values) map[string]string {
 // General is how the server is reached and what it writes down.
 var General = Section{
 	{
-		"public_url", "PUBLIC_URL",
+		"public_url",
 		func(v *Values, text string) (err error) { v.PublicURL, err = readAddress(text); return err },
 		func(v Values) string { return v.PublicURL },
 	},
 	{
-		"trusted_proxies", "TRUSTED_PROXIES",
+		"trusted_proxies",
 		func(v *Values, text string) (err error) { v.TrustedProxies, err = readNetworks(text); return err },
 		func(v Values) string { return writeNetworks(v.TrustedProxies) },
 	},
 	{
-		"log_level", "LOG_LEVEL",
+		"log_level",
 		func(v *Values, text string) (err error) { v.LogLevel, err = readLevel(text); return err },
 		func(v Values) string { return logbook.LevelName(v.LogLevel) },
 	},

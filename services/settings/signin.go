@@ -103,7 +103,7 @@ var (
 		byGroup("directory_group_roles", func(v *Values) *Roles { return &v.Directory.Roles }),
 		otherwise("directory_default_role", func(v *Values) *Roles { return &v.Directory.Roles }),
 		{
-			"directory_timeout", "DIRECTORY_TIMEOUT",
+			"directory_timeout",
 			func(v *Values, text string) (err error) { v.Directory.Wait, err = readWait(text); return err },
 			func(v Values) string { return writeWait(v.Directory.Wait) },
 		},
@@ -117,7 +117,7 @@ var (
 		line("oidc_client_id", func(v *Values) *string { return &v.OIDC.ClientID }),
 		line("oidc_redirect_url", func(v *Values) *string { return &v.OIDC.Redirect }),
 		{
-			"oidc_scopes", "OIDC_SCOPES",
+			"oidc_scopes",
 			func(v *Values, text string) (err error) { v.OIDC.Scopes, err = readScopes(text); return err },
 			func(v Values) string { return strings.Join(v.OIDC.Scopes, " ") },
 		},
@@ -149,14 +149,12 @@ var (
 	}
 )
 
-// Secret is what this server has to know and shows nobody.
+// Secret is what this server has to know and shows nobody. Nobody can read it in the database
+// either, where it is sealed.
 type Secret struct{ text string }
 
-// What a secret begins with says where it is from, so that neither is taken for the other.
-const (
-	given  = "given:"  // the environment, as it is
-	sealed = "sealed:" // the database, where nobody can read it
-)
+// sealed is what each begins with that is saved.
+const sealed = "sealed:"
 
 // Sealed is what is saved of a secret that services/signin/secret has sealed.
 func Sealed(text string) string { return sealed + text }
@@ -164,15 +162,12 @@ func Sealed(text string) string { return sealed + text }
 // There reports whether there is one.
 func (s Secret) There() bool { return s.text != "" }
 
-// Saved reports whether there is one that was sealed and saved.
-func (s Secret) Saved() bool { return strings.HasPrefix(s.text, sealed) }
-
-// Open is the secret itself. One that was saved is opened by whoever has the key.
+// Open is the secret itself, with open by whoever has the key. Of none there is nothing to open.
 func (s Secret) Open(open func(sealed string) (string, error)) (string, error) {
-	if text, is := strings.CutPrefix(s.text, sealed); is {
-		return open(text)
+	if !s.There() {
+		return "", nil
 	}
-	return strings.TrimPrefix(s.text, given), nil
+	return open(strings.TrimPrefix(s.text, sealed))
 }
 
 // String is for whoever prints settings to look for a mistake.
@@ -183,32 +178,11 @@ func (s Secret) String() string {
 	return "none"
 }
 
-// settles is what the environment settles by something else that it says. Where it has a secret,
-// that is where the secret is sent: otherwise whoever can change a page could have it sent to
-// themself. Where it has a provider's metadata, that is the other place to have it from.
-var settles = map[string][]string{
-	"directory_bind_password": {"directory_url", "directory_bind_dn", "directory_start_tls", "directory_insecure_skip_verify", "directory_ca_certificate"},
-	"oidc_client_secret":      {"oidc_issuer"},
-	"saml_metadata_url":       {"saml_metadata_xml"},
-	"saml_metadata_xml":       {"saml_metadata_url"},
-}
-
-// together is which variables are of no use without which others.
-var together = []struct {
-	variable string
-	needs    []string
-}{
-	{"DIRECTORY_BIND_PASSWORD", []string{"DIRECTORY_URL", "DIRECTORY_BIND_DN"}},
-	{"OIDC_CLIENT_SECRET", []string{"OIDC_ISSUER"}},
-	{"SAML_PRIVATE_KEY", []string{"SAML_CERTIFICATE"}},
-	{"SAML_CERTIFICATE", []string{"SAML_PRIVATE_KEY"}},
-}
-
 func secretly(name string, where func(*Values) *Secret) setting {
 	return setting{
-		name, strings.ToUpper(name),
+		name,
 		func(v *Values, text string) error {
-			if text != "" && !strings.HasPrefix(text, given) && !strings.HasPrefix(text, sealed) {
+			if text != "" && !strings.HasPrefix(text, sealed) {
 				return apierr.Invalid("This is nothing that was sealed.")
 			}
 			*where(v) = Secret{text}
@@ -240,9 +214,9 @@ func block(name string, where func(*Values) *string) setting {
 
 func written(name string, where func(*Values) *string, check func(string) error) setting {
 	return setting{
-		name, strings.ToUpper(name),
+		name,
 		func(v *Values, text string) error {
-			text = unfolded(strings.TrimSpace(text))
+			text = strings.TrimSpace(text)
 			if err := check(text); err != nil {
 				return err
 			}
@@ -251,15 +225,6 @@ func written(name string, where func(*Values) *string, check func(string) error)
 		},
 		func(v Values) string { return *where(&v) },
 	}
-}
-
-// unfolded is PEM with the line breaks that it needs. Not every place that sets a variable can
-// hold one.
-func unfolded(text string) string {
-	if !strings.HasPrefix(text, "-----BEGIN ") {
-		return text
-	}
-	return strings.ReplaceAll(text, `\n`, "\n")
 }
 
 func checkLine(text string, longest int) error {
@@ -284,7 +249,7 @@ func checkBlock(text string) error {
 
 func turned(name string, where func(*Values) *bool) setting {
 	return setting{
-		name, strings.ToUpper(name),
+		name,
 		func(v *Values, text string) (err error) { *where(v), err = readSwitch(text, false); return err },
 		func(v Values) string { return strconv.FormatBool(*where(&v)) },
 	}
@@ -292,7 +257,7 @@ func turned(name string, where func(*Values) *bool) setting {
 
 func byGroup(name string, where func(*Values) *Roles) setting {
 	return setting{
-		name, strings.ToUpper(name),
+		name,
 		func(v *Values, text string) (err error) { where(v).ByGroup, err = readGroups(text); return err },
 		func(v Values) string { return writeGroups(where(&v).ByGroup) },
 	}
@@ -300,7 +265,7 @@ func byGroup(name string, where func(*Values) *Roles) setting {
 
 func otherwise(name string, where func(*Values) *Roles) setting {
 	return setting{
-		name, strings.ToUpper(name),
+		name,
 		func(v *Values, text string) error {
 			role := readRole(text)
 			if strings.TrimSpace(text) != "" && !role.Valid() {

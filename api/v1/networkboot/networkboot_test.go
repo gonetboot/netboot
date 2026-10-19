@@ -34,10 +34,10 @@ const at = "/api/v1/settings/network-boot"
 type body = map[string]string
 
 type networkBoot struct {
-	Settings, Fixed map[string]string
-	Address         string
-	GivesOut        bool `json:"gives_out"`
-	TFTP, DHCP      struct {
+	Settings   map[string]string
+	Address    string
+	GivesOut   bool `json:"gives_out"`
+	TFTP, DHCP struct {
 		Status    string
 		Since     *time.Time
 		Addresses []string
@@ -47,16 +47,13 @@ type networkBoot struct {
 
 func TestAnAdminSetsHowMachinesFindTheServer(t *testing.T) {
 	t.Parallel()
-	server := apptest.Start(t, func(c *config.Config) {
-		c.Addr, c.Settings = "10.20.0.5:8080", body{"DHCP_ADDR": "127.0.0.1:0"}
-	})
+	server := apptest.StartWith(t, body{"dhcp_addr": "127.0.0.1:1067"}, func(c *config.Config) { c.Addr = "10.20.0.5:8080" })
 	admin := server.As(models.RoleAdmin)
 	got := apptest.Read[networkBoot](admin.Survive("GET", at, nil).Is(200))
 	want := body{
-		"tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "127.0.0.1:0", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
+		"tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "127.0.0.1:1067", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
 	}
 	check.Equal(t, "what the settings say", got.Settings, want)
-	check.Equal(t, "what the environment says", got.Fixed, body{"dhcp_addr": "DHCP_ADDR"})
 	check.Equal(t, "where machines find it", got.Address, "10.20.0.5")
 	check.True(t, "no network gives any addresses out", !got.GivesOut)
 	check.Equal(t, "how TFTP is, which nobody has started", []any{got.TFTP.Status, got.TFTP.Since, got.TFTP.Addresses, got.TFTP.Why},
@@ -68,8 +65,8 @@ func TestAnAdminSetsHowMachinesFindTheServer(t *testing.T) {
 	check.Equal(t, "what they say then", got.Settings, want)
 	check.True(t, "a network gives some out", got.GivesOut)
 
-	wrong := apptest.Read[response.ErrorBody](admin.Patch(at, body{"dhcp_addr": "67", "tftp_addr": "0"}).Is(422))
-	check.Contains(t, wrong.Fields["dhcp_addr"], "DHCP_ADDR says this")
+	wrong := apptest.Read[response.ErrorBody](admin.Patch(at, body{"dhcp_addr": "[::]:67", "tftp_addr": "0"}).Is(422))
+	check.Contains(t, wrong.Fields["dhcp_addr"], "IPv4 only")
 	check.Contains(t, wrong.Fields["tftp_addr"], "from 1 to 65535")
 	got = apptest.Read[networkBoot](admin.Survive("POST", at, nil).Is(200))
 	check.Equal(t, "how TFTP is, which there is nothing to try again of", got.TFTP.Status, "off")
@@ -96,13 +93,10 @@ func TestItSaysWhatRunsAndWhatDoesNot(t *testing.T) {
 	check.OK(t, err)
 	defer func() { _ = other.Close() }()
 	folder := t.TempDir()
-	server := apptest.Start(t, func(c *config.Config) {
-		c.DataDir = folder
-		c.Settings = body{
-			"TFTP_ADDR": other.LocalAddr().String(), "DHCP_MODE": "proxy", "DHCP_ADDR": "127.0.0.1:0", "DHCP_PROXY_ADDR": "127.0.0.1:0",
-			"DHCP_SERVER_IP": "10.20.0.5",
-		}
-	})
+	server := apptest.StartWith(t, body{
+		"tftp_addr": other.LocalAddr().String(), "dhcp_mode": "proxy", "dhcp_addr": "127.0.0.1:0", "dhcp_proxy_addr": "127.0.0.1:0",
+		"dhcp_server_ip": "10.20.0.5",
+	}, func(c *config.Config) { c.DataDir = folder })
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- server.App.Run(ctx) }()

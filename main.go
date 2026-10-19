@@ -33,7 +33,6 @@ import (
 	"github.com/gonetboot/netboot/build"
 	"github.com/gonetboot/netboot/config"
 	"github.com/gonetboot/netboot/initializers"
-	"github.com/gonetboot/netboot/services/settings"
 )
 
 // Version is put here when a release is built, with -ldflags "-X main.Version=...".
@@ -55,8 +54,8 @@ Usage:
   netboot --version       say which version this is
   netboot --help          say this
 
-What can be set is set in the environment, or in a file called .env in the folder it is
-started in. .env.example has all of it.
+What it has to know before it has its database is in the environment, or in a file called .env
+in the folder it is started in, and .env.example has all of that. The rest is set on its pages.
 `
 
 // What a command that did not work exits with.
@@ -113,7 +112,7 @@ func configuration() (config.Config, error) {
 		return config.Config{}, err
 	}
 	cfg := config.Load()
-	return cfg, errors.Join(cfg.Validate(), settings.Check(cfg.Settings))
+	return cfg, cfg.Validate()
 }
 
 // serve runs the server until ctx is done.

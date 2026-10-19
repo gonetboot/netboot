@@ -50,7 +50,6 @@ func NewHandler(service *settings.Service, systems *media.Service, server Server
 
 type general struct {
 	Settings map[string]string `json:"settings"`
-	Fixed    map[string]string `json:"fixed"` // by which variable of the environment, for those that are
 	Proxy    *proxy            `json:"proxy"`
 	Metrics  metrics           `json:"metrics"`
 	Server   Server            `json:"server"`
@@ -72,15 +71,15 @@ type proxy struct {
 
 type metrics struct {
 	Token  bool       `json:"token"` // it takes one to read them
-	Fixed  string     `json:"fixed"`
 	MadeAt *time.Time `json:"made_at"`
 }
 
 // send answers with all of it.
 func (h *Handler) send(c *gin.Context) {
 	who := h.settings.Metrics()
-	body := general{Server: h.server, Metrics: metrics{Token: who.Token, Fixed: who.Fixed, MadeAt: who.Made}}
-	body.Settings, body.Fixed = h.settings.Texts(settings.General)
+	body := general{
+		Settings: h.settings.Texts(settings.General), Server: h.server, Metrics: metrics{Token: who.Token, MadeAt: who.Made},
+	}
 	if address, client, ok := middlewares.Unheeded(c); ok {
 		body.Proxy = &proxy{Address: address.String(), For: client.String()}
 	}

@@ -17,11 +17,3 @@ import "time"
 
 // Hurry has a service look for changes all the time.
 func (s *Service) Hurry() { s.pace = time.Millisecond }
-
-// Variables is every variable that a setting can be said by.
-func Variables() (names []string) {
-	for _, s := range all {
-		names = append(names, s.variable)
-	}
-	return names
-}

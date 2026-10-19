@@ -69,7 +69,7 @@ body:
     id: configuration
     attributes:
       label: Configuration
-      description: The environment variables you set, with secrets removed. Never include passwords or tokens.
+      description: The environment variables you set, and what you changed under Settings, with secrets removed. Never include passwords or tokens.
       render: dotenv
     validations:
       required: true
@@ -77,7 +77,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Relevant log output. `LOG_LEVEL=debug` usually produces something more useful.
+      description: Relevant log output. “Everything” under Settings, General usually produces something more useful.
       render: json
     validations:
       required: true

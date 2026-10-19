@@ -58,7 +58,7 @@ func below(t *testing.T, folder string) map[string]string {
 func newStore(t *testing.T) (store *media.Store, folder string) {
 	t.Helper()
 	folder = t.TempDir()
-	return check.Must[*media.Store](t)(media.OpenStore(folder, "")), folder
+	return check.Must[*media.Store](t)(media.OpenStore(folder)), folder
 }
 
 func TestOnlyWhatIsInTheFolderIsFetched(t *testing.T) {
@@ -155,17 +155,17 @@ func TestTheImagesThatSomebodyHasPutHere(t *testing.T) {
 func TestTheFoldersAreMadeWhenTheyAreNotThere(t *testing.T) {
 	t.Parallel()
 	folder := t.TempDir()
-	data, elsewhere := filepath.Join(folder, "new", "data"), filepath.Join(folder, "images")
-	store := check.Must[*media.Store](t)(media.OpenStore(data, elsewhere))
-	check.Equal(t, "where images are put by hand", []string{store.Data, store.ByHand}, []string{data, elsewhere})
-	_, err := os.Stat(elsewhere)
-	check.True(t, "that is for somebody else to make", errors.Is(err, fs.ErrNotExist))
-	_, err = os.Stat(filepath.Join(data, "iso"))
-	check.True(t, "and the usual one is not made then", errors.Is(err, fs.ErrNotExist))
+	data, file := filepath.Join(folder, "new", "data"), filepath.Join(folder, "file")
+	store := check.Must[*media.Store](t)(media.OpenStore(data))
+	check.Equal(t, "where they are", []string{store.Data, store.ByHand}, []string{data, filepath.Join(data, "iso")})
+	for _, name := range []string{"media", "iso"} {
+		info := check.Must[os.FileInfo](t)(os.Stat(filepath.Join(data, name)))
+		check.True(t, name+" is there", info.IsDir())
+	}
 
-	check.OK(t, os.WriteFile(elsewhere, nil, 0o600))
-	_, err = media.OpenStore(elsewhere, "")
-	check.Fails(t, err, "images")
+	check.OK(t, os.WriteFile(file, nil, 0o600))
+	_, err := media.OpenStore(file)
+	check.Fails(t, err, "file")
 }
 
 func TestWhichBootloadersAreMissing(t *testing.T) {

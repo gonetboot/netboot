@@ -139,7 +139,7 @@ func TestValuesStayOutOfTheLog(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	gdb, err := InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "deep", "er", "n.db"), MaxOpenConns: 1}, log)
+	gdb, err := InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "deep", "er", "n.db")}, log)
 	check.OK(t, err)
 	check.OK(t, gdb.Exec("SELECT ?", "a password").Error)
 	check.Contains(t, out.String(), "SELECT ?")
@@ -168,7 +168,7 @@ func TestOnlyWhoeverRunsItCanReadTheDatabase(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "made", "netboot.db")
 	open := func() *gorm.DB {
-		gdb, err := InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: file, MaxOpenConns: 2}, slog.New(slog.DiscardHandler))
+		gdb, err := InitDatabase(t.Context(), config.Database{Engine: db.SQLite, Name: file}, slog.New(slog.DiscardHandler))
 		check.OK(t, err)
 		pool, err := gdb.DB()
 		check.OK(t, err)
@@ -213,7 +213,7 @@ func TestConnectWaitsForAServer(t *testing.T) {
 
 func TestFindDatabaseMakesNoneAndDoesNotWait(t *testing.T) {
 	t.Parallel()
-	cfg := config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "deep", "n.db"), MaxOpenConns: 1}
+	cfg := config.Database{Engine: db.SQLite, Name: filepath.Join(t.TempDir(), "deep", "n.db")}
 	_, err := FindDatabase(t.Context(), cfg)
 	check.True(t, "it is not there", errors.Is(err, os.ErrNotExist))
 	_, err = os.Stat(filepath.Dir(cfg.Name))
@@ -230,7 +230,7 @@ func TestFindDatabaseMakesNoneAndDoesNotWait(t *testing.T) {
 	}
 
 	began := time.Now()
-	_, err = FindDatabase(t.Context(), config.Database{Engine: db.Postgres, Host: "127.0.0.1", Port: "1", User: "n", Name: "n", MaxOpenConns: 2})
+	_, err = FindDatabase(t.Context(), config.Database{Engine: db.Postgres, Host: "127.0.0.1", Port: "1", User: "n", Name: "n"})
 	check.Fails(t, err, "the database at 127.0.0.1:1 does not answer")
 	check.True(t, "it does not try again", time.Since(began) < connectEvery)
 }

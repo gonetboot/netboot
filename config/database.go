@@ -33,9 +33,6 @@ type Database struct {
 	User     string
 	Password string
 	SSLMode  string // PostgreSQL's
-
-	// MaxOpenConns is how many connections may be open at once.
-	MaxOpenConns int
 }
 
 // engines is what people call them, and which each one is.
@@ -53,15 +50,14 @@ func readDatabase(env *reader) Database {
 		chosen = engines["sqlite"]
 	}
 	return Database{
-		Engine:       chosen.engine,
-		Brand:        chosen.brand,
-		Host:         env.word("DB_HOST", "127.0.0.1"),
-		Port:         env.word("DB_PORT", map[string]string{db.MySQL: "3306", db.Postgres: "5432"}[chosen.engine]),
-		Name:         env.word("DB_NAME", "netboot.db"),
-		User:         env.word("DB_USER", ""),
-		Password:     env.text("DB_PASSWORD"),
-		SSLMode:      env.word("DB_SSLMODE", "prefer"),
-		MaxOpenConns: env.number("DB_MAX_OPEN_CONNS", 25, 1),
+		Engine:   chosen.engine,
+		Brand:    chosen.brand,
+		Host:     env.word("DB_HOST", "127.0.0.1"),
+		Port:     env.word("DB_PORT", map[string]string{db.MySQL: "3306", db.Postgres: "5432"}[chosen.engine]),
+		Name:     env.word("DB_NAME", "netboot.db"),
+		User:     env.word("DB_USER", ""),
+		Password: env.text("DB_PASSWORD"),
+		SSLMode:  env.word("DB_SSLMODE", "prefer"),
 	}
 }
 
@@ -73,17 +69,10 @@ func (d Database) problems() []string {
 		}
 		return nil
 	}
-
-	var out []string
 	if d.User == "" {
-		out = append(out, "DB_USER has to be set")
+		return []string{"DB_USER has to be set"}
 	}
-	// The lock that keeps two servers from migrating at once is held on a connection of its
-	// own, while the migrations run on another. With one, the server waits for itself.
-	if d.MaxOpenConns < 2 {
-		out = append(out, "DB_MAX_OPEN_CONNS has to be at least 2")
-	}
-	return out
+	return nil
 }
 
 // DSN is how the engine's driver is told where to connect.
