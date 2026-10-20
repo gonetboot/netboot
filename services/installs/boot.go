@@ -125,10 +125,28 @@ func (s *Service) boot(ctx context.Context, r Request, script func() (string, er
 			return one.start(tx, r, now, why)
 		}
 	})
-	if err == nil && holds && what == stop {
-		s.log.WarnContext(ctx, "a machine was sent to its own disk", "machine", one.Name, "reason", why)
+	if err == nil && holds {
+		s.wasTold(ctx, one, what, why)
 	}
 	return told, holds, err
+}
+
+// wasTold has the log say what a machine was told, which is the first thing to look at when it
+// does something else.
+func (s *Service) wasTold(ctx context.Context, one *subject, what order, why string) {
+	log := s.log.With("machine", one.Name)
+	switch {
+	case what == stop:
+		log.WarnContext(ctx, "a machine was sent to its own disk", "reason", why)
+	case what == ownDisk && why == "":
+		log.InfoContext(ctx, "a machine was sent to its own disk")
+	case what == ownDisk:
+		log.InfoContext(ctx, "a machine was sent to its own disk", "reason", why)
+	case one.file.Installs():
+		log.InfoContext(ctx, "a machine was told to install", "system", one.entry.Name)
+	default:
+		log.InfoContext(ctx, "a machine was told to start something", "system", one.entry.Name)
+	}
 }
 
 const (

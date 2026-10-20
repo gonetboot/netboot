@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/gonetboot/netboot/apierr"
+	"github.com/gonetboot/netboot/services/logbook"
 )
 
 // Options is what there is to say about a server.
@@ -195,7 +196,11 @@ func (s *Server) answer(ctx context.Context, socket *socket, p *packet, at arriv
 	ctx, cancel := context.WithTimeout(ctx, answerFor)
 	defer cancel()
 
-	log := s.log.With("mac", p.mac.String(), known("relay", p.relay))
+	log := s.log
+	if p.wantsToBoot() {
+		log = logbook.Boots(log)
+	}
+	log = log.With("mac", p.mac.String(), known("relay", p.relay))
 	var r *reply
 	if s.o.Addresses == nil {
 		r = s.asProxy(log, p)

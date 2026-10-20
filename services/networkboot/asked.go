@@ -28,7 +28,7 @@ func (s *Service) asked(ctx context.Context, card net.HardwareAddr, _ string) {
 // noAddress says what to do about a machine that cannot boot because there is no address for it.
 // One that nobody has added can be given one where those are that asked to boot.
 func (s *Service) noAddress(ctx context.Context, card net.HardwareAddr) {
-	s.o.Log.WarnContext(ctx, "a machine cannot boot without an address: give it one, or its network a range that has some left",
+	s.boots.WarnContext(ctx, "a machine cannot boot without an address: give it one, or its network a range that has some left",
 		"mac", card.String())
 	s.note(ctx, card, false)
 }
@@ -51,6 +51,6 @@ func (s *Service) note(ctx context.Context, card net.HardwareAddr, sent bool) {
 		err = s.o.Installs.Bootloader(ctx, machines[0])
 	}
 	if err != nil {
-		s.o.Log.WarnContext(ctx, "could not write down that a machine asked to boot", "mac", mac, "error", err)
+		s.boots.WarnContext(ctx, "could not write down that a machine asked to boot", "mac", mac, "error", err)
 	}
 }

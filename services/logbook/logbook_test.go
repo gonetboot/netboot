@@ -15,8 +15,10 @@ package logbook_test
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -87,6 +89,36 @@ func TestLinesAreLookedForByWhatTheySay(t *testing.T) {
 	}
 }
 
+func TestWhatMachinesDoWhileTheyBootIsAlwaysWrittenDown(t *testing.T) {
+	t.Parallel()
+	book, log, out := open()
+	book.Level.Set(slog.LevelError)
+	boots := logbook.Boots(log).With("part", "tftp")
+	boots.Debug("a flood")
+	boots.WithGroup("file").Info("served", "name", "ipxe.efi")
+	boots.Warn("not served", "file", "pxe.efi")
+	log.Info("settings were changed")
+	log.Error("the disk is full")
+
+	lines, bad := book.Lines(logbook.Look{Level: slog.LevelDebug, Limit: 9})
+	check.Equal(t, "what was said", says(lines), []string{
+		"error: the disk is full", "warn: not served part=tftp file=pxe.efi", "info: served part=tftp file.name=ipxe.efi",
+	})
+	check.Equal(t, "how much of it is bad", bad, 2)
+	check.Equal(t, "what went on to the log", strings.Count(out.String(), "\n"), 3)
+
+	lines, bad = book.Lines(logbook.Look{Level: slog.LevelDebug, Limit: 9, Boots: true})
+	check.Equal(t, "what of it is about machines that boot", says(lines), []string{
+		"warn: not served part=tftp file=pxe.efi", "info: served part=tftp file.name=ipxe.efi",
+	})
+	check.Equal(t, "how much of all of it is bad", bad, 2)
+
+	book.Level.Set(slog.LevelDebug)
+	boots.Debug("a flood")
+	lines, _ = book.Lines(logbook.Look{Level: slog.LevelDebug, Limit: 1})
+	check.Equal(t, "what is only for somebody who wants to know more", says(lines), []string{"debug: a flood part=tftp"})
+}
+
 func TestOnlyTheLastThousandsAreKept(t *testing.T) {
 	t.Parallel()
 	book, log, _ := open()
@@ -96,6 +128,23 @@ func TestOnlyTheLastThousandsAreKept(t *testing.T) {
 	lines, _ := book.Lines(logbook.Look{Limit: 10000})
 	check.Equal(t, "how many there are", len(lines), 5000)
 	check.Equal(t, "the newest and the oldest", []string{lines[0].Details, lines[4999].Details}, []string{"i=5002", "i=3"})
+}
+
+func TestAFloodOfRequestsLeavesWhatMachinesDid(t *testing.T) {
+	t.Parallel()
+	book, log, _ := open()
+	boots := logbook.Boots(log)
+	boots.Info("a machine was told to install")
+	log.Info("settings were changed")
+	for range 5000 {
+		log.Info("request")
+	}
+	boots.Info("a machine finished installing")
+	lines, _ := book.Lines(logbook.Look{Limit: 9, Without: "request"})
+	check.Equal(t, "what else there is", says(lines), []string{"info: a machine finished installing", "info: a machine was told to install"})
+	lines, _ = book.Lines(logbook.Look{Limit: 10000})
+	check.Equal(t, "how many there are of both", len(lines), 5002)
+	check.True(t, "the newest is first", slices.IsSortedFunc(lines, func(a, b logbook.Line) int { return cmp.Compare(b.Number, a.Number) }))
 }
 
 func TestALongLineIsCut(t *testing.T) {

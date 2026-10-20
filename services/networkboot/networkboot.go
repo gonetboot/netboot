@@ -31,6 +31,7 @@ import (
 	"github.com/gonetboot/netboot/services/dhcp"
 	"github.com/gonetboot/netboot/services/installs"
 	"github.com/gonetboot/netboot/services/listeners"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/strangers"
 	"github.com/gonetboot/netboot/services/tftp"
@@ -70,6 +71,7 @@ type Options struct {
 // Service does.
 type Service struct {
 	o         Options
+	boots     *slog.Logger // for what machines do, and not this server
 	listeners *listeners.Listeners
 	pace      time.Duration
 	wayOut    func(context.Context) netip.Addr
@@ -81,7 +83,7 @@ type Service struct {
 
 // New makes one, which does nothing until it runs.
 func New(o Options) *Service {
-	return &Service{o: o, listeners: listeners.New(o.Log), pace: pace, wayOut: wayOut}
+	return &Service{o: o, boots: logbook.Boots(o.Log), listeners: listeners.New(o.Log), pace: pace, wayOut: wayOut}
 }
 
 // Run has TFTP and DHCP listen as the settings say, until ctx is done. It returns once nothing
@@ -165,7 +167,7 @@ func (p tftpPlan) open(ctx context.Context, s *Service) (listeners.Service, erro
 	if err := os.MkdirAll(s.o.Dir, 0o750); err != nil {
 		return nil, err
 	}
-	return tftp.Listen(ctx, tftp.Options{Addr: p.addr, Dir: s.o.Dir, MayAsk: s.mayBoot}, s.o.Log)
+	return tftp.Listen(ctx, tftp.Options{Addr: p.addr, Dir: s.o.Dir, MayAsk: s.mayBoot}, s.boots)
 }
 
 func (s *Service) mayBoot(from netip.Addr) bool { return s.o.Settings.Now().MayBoot(from) }
