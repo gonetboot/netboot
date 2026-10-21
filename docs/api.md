@@ -400,7 +400,7 @@ nothing is written over what somebody else has saved meanwhile: that is a `confl
 | `GET /search` | viewer | What has `?q=` in its name, and machines that have it in a MAC or an address: how many, and the first five of each |
 | `GET /events` | viewer | What happened, the newest first: to `?machine_id=`, to those in `?group_id=`, or of a `?kind=`. There are 50 at a time, or `?limit=` up to 500, and `next` is the `?before=` that goes on from there |
 | `GET /installs/days` | viewer | How many installs ended on each of the last 30 days, with `?time_zone=Europe/Berlin` |
-| `GET /logs` | admin | The newest 300 lines of the log: only warnings and errors with `?level=warn`, those that have `?search=`, and web requests too with `?requests=true` |
+| `GET /logs` | admin | The newest 300 lines of the log: only warnings and errors with `?level=warn`, only machines that boot with `?boots=true`, those that have `?search=`, and web requests too with `?requests=true` |
 
 An event is `added`, `to_install`, `to_start`, `booted`, `started`, `finished`, `stopped`, `own_disk` or
 `stranger`. They are kept for 90 days.
@@ -412,7 +412,7 @@ An event is `added`, `to_install`, `to_start`, `booted`, `started`, `finished`, 
 | `GET /settings/install` | operator | The install defaults, which every answer file is told |
 | `PATCH /settings/install` | operator | Change some of them, and leave the others. `null` takes one away |
 | `GET /settings/general` | admin | How the server is reached, what it writes down, and what it was started with |
-| `PATCH /settings/general` | admin | Change `public_url`, `trusted_proxies` or `log_level` |
+| `PATCH /settings/general` | admin | Change `public_url`, `trusted_proxies`, `log_level` or `log_requests` |
 | `POST /settings/metrics-token` | admin | Have the metrics take a token, which is only in this answer |
 | `DELETE /settings/metrics-token` | admin | Let anybody read them again |
 | `GET /settings/network-boot` | admin | How machines find this server, and whether TFTP and DHCP run |

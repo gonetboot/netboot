@@ -49,7 +49,7 @@ func RegisterRoutes(r *gin.Engine, d Deps) {
 	r.GET("/metrics", d.Metrics.Serve(d.V1.Settings.MayReadMetrics))
 
 	// What machines ask for. None of them can sign in, so it goes by where they are.
-	machines := r.Group("", middlewares.MayBoot(func(from netip.Addr) bool { return d.V1.Settings.Now().MayBoot(from) }))
+	machines := r.Group("", middlewares.ForMachines(), middlewares.MayBoot(func(from netip.Addr) bool { return d.V1.Settings.Now().MayBoot(from) }))
 	boot.RegisterRoutes(machines, d.Boot)
 	files.RegisterRoutes(machines, files.NewHandler(d.V1.Media.Store))
 

@@ -133,7 +133,8 @@ func (f *fetcher) ask(method, address string, header http.Header, read func(answ
 		return err
 	}
 	request.Header = header
-	answer, err := f.client.Do(request) //nolint:gosec // as above
+	request.Header.Set("User-Agent", "netboot-fetch") // The log of the server goes by it.
+	answer, err := f.client.Do(request)               //nolint:gosec // as above
 	if err == nil {
 		err = read(answer, func() { watch.Reset(f.silence) })
 		_ = answer.Body.Close()

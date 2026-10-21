@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -122,7 +123,7 @@ func TestRequestsAreLoggedByHowTheyWent(t *testing.T) {
 	} {
 		var log bytes.Buffer
 		through(t, nil, func(c2 *gin.Context) { c2.Status(c.status) },
-			middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log(c.quiet...))
+			middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log(yes, c.quiet...))
 		if c.want == "" {
 			check.Equal(t, name, log.String(), "")
 			continue
@@ -133,14 +134,67 @@ func TestRequestsAreLoggedByHowTheyWent(t *testing.T) {
 
 	var refused bytes.Buffer
 	through(t, nil, func(c *gin.Context) { response.Fail(c, apierr.NotFound("There is no such machine.")) },
-		middlewares.Begin(slog.New(slog.NewTextHandler(&refused, nil))), middlewares.Log())
+		middlewares.Begin(slog.New(slog.NewTextHandler(&refused, nil))), middlewares.Log(yes))
 	check.Contains(t, refused.String(), `error="There is no such machine."`)
 
 	var log bytes.Buffer
 	through(t, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "198.51.100.7") }, func(*gin.Context) {},
 		middlewares.TrustProxies(func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")} }),
-		middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log())
+		middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log(yes))
 	check.Contains(t, log.String(), "client=198.51.100.7 proxy=192.0.2.1")
+}
+
+func yes() bool { return true }
+func no() bool  { return false }
+
+// Whoever wants no requests in their log has none, whatever became of them, and still sees how each
+// machine booted.
+func TestWhatMachinesAskForWhileTheyBootIsAlwaysLogged(t *testing.T) {
+	t.Parallel()
+	const ipxe = "iPXE/2.0.0+ (gab2c3)"
+	for name, c := range map[string]struct {
+		path, program string
+		status        int
+		wanted        func() bool
+		want          string // and nothing for no line at all
+	}{
+		"a page":                            {"/here", "Firefox", 200, yes, ""}, // for only errors are logged here
+		"a page that failed":                {"/here", "Firefox", 500, yes, "level=ERROR msg=request"},
+		"that, when nobody wants to know":   {"/here", "Firefox", 500, no, ""},
+		"a boot script":                     {"/boot.ipxe", ipxe, 200, no, "level=INFO msg=served"},
+		"an answer file":                    {"/autoinstall/T/user-data", "Cloud-Init/25", 200, no, "level=INFO msg=served"},
+		"one that there is not":             {"/autoinstall/T/user-data", "Cloud-Init/25", 404, no, `level=WARN msg="not served"`},
+		"a kernel, for iPXE":                {"/media/debian/linux", ipxe, 200, yes, "level=INFO msg=served"},
+		"a bootloader, for the firmware":    {"/media/ipxe/snponly.efi", "UefiHttpBoot/1.0", 200, no, "level=INFO msg=served"},
+		"an image, for Windows PE":          {"/media/windows/install.wim", "netboot-fetch", 500, no, `level=ERROR msg="not served"`},
+		"a part of a disc, for iPXE":        {"/media/tool.iso?range", ipxe, 206, yes, ""},
+		"a package, for an installer":       {"/media/rocky/a.rpm", "libdnf", 200, yes, ""},
+		"one that there is not, for it too": {"/media/rocky/b.rpm", "libdnf", 404, no, ""},
+	} {
+		var log bytes.Buffer
+		gin.SetMode(gin.TestMode)
+		engine := gin.New()
+		onlyErrors := slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelError}))
+		engine.Use(middlewares.Begin(onlyErrors), middlewares.Log(c.wanted))
+		answer := func(to *gin.Context) { to.Status(c.status) }
+		engine.GET("/here", answer)
+		machines := engine.Group("", middlewares.ForMachines())
+		machines.GET("/boot.ipxe", answer)
+		machines.GET("/autoinstall/:token/user-data", answer)
+		machines.GET("/media/*path", answer)
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, c.path, http.NoBody)
+		request.Header.Set("User-Agent", c.program)
+		if request.URL.RawQuery == "range" {
+			request.Header.Set("Range", "bytes=32768-34815")
+		}
+		engine.ServeHTTP(httptest.NewRecorder(), request)
+		if c.want == "" {
+			check.Equal(t, name, log.String(), "")
+			continue
+		}
+		check.Contains(t, log.String(), c.want)
+		check.Equal(t, name+", which part of the server it is from", strings.Contains(log.String(), " part=http "), c.path != "/here")
+	}
 }
 
 // What is asked about one thing or another is one of those too, by the name of its route.
@@ -149,7 +203,7 @@ func TestWhatIsAskedOverAndOverIsNamedByItsRoute(t *testing.T) {
 	var log bytes.Buffer
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	engine.Use(middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log("/things/:id/read"))
+	engine.Use(middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log(yes, "/things/:id/read"))
 	engine.POST("/things/:id/read", func(*gin.Context) {})
 	engine.POST("/things/:id/write", func(*gin.Context) {})
 	for _, path := range []string{"/things/7/read", "/things/8/write"} {

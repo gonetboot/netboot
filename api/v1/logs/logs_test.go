@@ -20,6 +20,7 @@ import (
 
 	"github.com/gonetboot/netboot/app/apptest"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
@@ -32,7 +33,7 @@ func TestTheLogCanBeRead(t *testing.T) {
 	t.Parallel()
 	server := apptest.Start(t)
 	log := slog.New(server.Log.Keep(slog.NewTextHandler(io.Discard, nil)))
-	log.Info("a machine asked to boot", "machine", "web-01")
+	logbook.Boots(log).Info("a machine asked to boot", "machine", "web-01")
 	log.Warn("a machine has no address", "machine", "web-02")
 	log.Info("request", "path", "/")
 	admin := server.As(models.RoleAdmin)
@@ -41,6 +42,7 @@ func TestTheLogCanBeRead(t *testing.T) {
 		"":                              {"a machine has no address", "a machine asked to boot"},
 		"?level=warn":                   {"a machine has no address"},
 		"?search=WEB-01":                {"a machine asked to boot"},
+		"?boots=true":                   {"a machine asked to boot"},
 		"?requests=true":                {"request", "a machine has no address", "a machine asked to boot"},
 		"?search=nothing&level=warn":    {},
 		"?search=web&requests=nonsense": {"a machine has no address", "a machine asked to boot"},

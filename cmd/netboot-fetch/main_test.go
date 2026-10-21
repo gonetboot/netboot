@@ -155,6 +155,15 @@ func TestWhatIsNotThereIsSaidAtOnce(t *testing.T) {
 	}
 }
 
+func TestItSaysWhoItIs(t *testing.T) {
+	t.Parallel()
+	url, _ := server(t, func(w http.ResponseWriter, r *http.Request) {
+		check.Equal(t, "what the server knows it by", r.Header.Get("User-Agent"), "netboot-fetch")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	check.Equal(t, "how it ends", quick(io.Discard).run([]string{"post", url}), done)
+}
+
 func TestTheServerIsToldSomething(t *testing.T) {
 	t.Parallel()
 	url, asked := server(t, status(500), status(204))

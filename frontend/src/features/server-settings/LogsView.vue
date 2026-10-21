@@ -20,6 +20,7 @@ import { capital } from "@/utils/words";
 const now = useNow();
 
 const level = useAsked("level");
+const boots = useAsked("boots");
 const search = useAsked("search");
 const requests = useAsked("requests");
 const withRequests = computed({
@@ -27,21 +28,25 @@ const withRequests = computed({
   set: (on) => (requests.value = on ? "true" : ""),
 });
 const bad = computed(() => level.value === "warn");
+const booting = computed(() => boots.value === "true");
 
-const log = useLoad(() => getLog({ bad: bad.value, search: search.value, requests: withRequests.value }));
+const log = useLoad(() =>
+  getLog({ bad: bad.value, boots: booting.value, search: search.value, requests: withRequests.value }),
+);
 onMounted(log.load);
-watch([bad, search, withRequests], log.load);
+watch([bad, booting, search, withRequests], log.load);
 
 const keepsUp = ref(true);
 useKeepUp(log.load, 3, () => keepsUp.value);
 
 const pills = computed((): Pill[] => {
-  const to = (asked?: string): Pill["to"] => ({
-    query: { level: asked, search: search.value || undefined, requests: requests.value || undefined },
+  const to = (asked: { level?: string; boots?: string }): Pill["to"] => ({
+    query: { ...asked, search: search.value || undefined, requests: requests.value || undefined },
   });
   return [
-    { to: to(), name: "Everything", on: !bad.value },
-    { to: to("warn"), name: "Warnings and errors", count: log.data.value?.bad, on: bad.value },
+    { to: to({}), name: "Everything", on: !bad.value && !booting.value },
+    { to: to({ boots: "true" }), name: "Machines that boot", on: booting.value },
+    { to: to({ level: "warn" }), name: "Warnings and errors", count: log.data.value?.bad, on: bad.value },
   ];
 });
 
@@ -63,6 +68,11 @@ const nothing = computed(() => {
       title: "No warnings and no errors",
       more: "It keeps the last few thousand lines, and there are none in them.",
     };
+  if (booting.value)
+    return {
+      title: "No machine has booted lately",
+      more: "Each step of one that boots over the network is here, however little it logs otherwise.",
+    };
   return { title: "It has said nothing yet", more: "How much it logs is under General." };
 });
 </script>
@@ -71,7 +81,7 @@ const nothing = computed(() => {
   <PageHeader title="Logs" lead="What this server has said lately, newest first." />
   <div class="nb-over-list">
     <BasePills label="How much to show" :pills="pills" />
-    <BaseSwitch v-model="withRequests" label="Web requests" />
+    <BaseSwitch v-if="!booting" v-model="withRequests" label="Web requests" />
     <BaseSwitch v-model="keepsUp" label="Keep up" />
   </div>
   <BaseLoaded v-slot="{ data }" :of="log" what="the log">

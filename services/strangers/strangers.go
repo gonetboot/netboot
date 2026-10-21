@@ -31,6 +31,7 @@ import (
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/history"
+	"github.com/gonetboot/netboot/services/logbook"
 )
 
 const (
@@ -51,7 +52,9 @@ type Service struct {
 }
 
 // New makes one.
-func New(gdb *gorm.DB, log *slog.Logger) *Service { return &Service{db: gdb, log: log} }
+func New(gdb *gorm.DB, log *slog.Logger) *Service {
+	return &Service{db: gdb, log: logbook.Boots(log)}
+}
 
 // All is those that are kept, the last to ask first.
 func (s *Service) All(ctx context.Context) ([]models.Stranger, error) {
@@ -62,7 +65,8 @@ func (s *Service) All(ctx context.Context) ([]models.Stranger, error) {
 
 // Note writes down that one asked, from an address if it has one by then.
 func (s *Service) Note(ctx context.Context, mac models.MAC, from models.IP) error {
-	return db.InTx(ctx, s.db, func(tx *gorm.DB) error {
+	begins := true // and does not go on with what it began a moment ago
+	err := db.InTx(ctx, s.db, func(tx *gorm.DB) error {
 		now := db.Now()
 		var known []models.Stranger
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("mac = ?", mac).Find(&known).Error; err != nil {
@@ -74,11 +78,11 @@ func (s *Service) Note(ctx context.Context, mac models.MAC, from models.IP) erro
 
 		one := known[0]
 		since := now.Sub(one.LastAt)
-		one.LastAt = now
+		begins, one.LastAt = since > oneBoot, now
 		if from.IsValid() {
 			one.Address = from
 		}
-		if since > oneBoot {
+		if begins {
 			one.Times++
 		}
 		if err := tx.Save(&one).Error; err != nil || since <= quiet {
@@ -86,6 +90,10 @@ func (s *Service) Note(ctx context.Context, mac models.MAC, from models.IP) erro
 		}
 		return tell(tx, one)
 	})
+	if err == nil && begins {
+		s.log.InfoContext(ctx, "a machine that nobody has added asked to boot", "mac", mac)
+	}
+	return err
 }
 
 func (s *Service) add(tx *gorm.DB, one models.Stranger) error {

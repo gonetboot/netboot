@@ -123,7 +123,7 @@ func TestALargeFileTakesAsLongAsItTakes(t *testing.T) {
 
 	var log bytes.Buffer
 	engine := gin.New()
-	engine.Use(middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log())
+	engine.Use(middlewares.Begin(slog.New(slog.NewTextHandler(&log, nil))), middlewares.Log(func() bool { return true }))
 	files.RegisterRoutes(engine.Group(""), files.NewHandler(store))
 	server := httptest.NewUnstartedServer(engine)
 	server.Config.WriteTimeout = time.Nanosecond

@@ -5,6 +5,7 @@ import { computed, ref, useTemplateRef } from "vue";
 import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import BasePicture from "@/components/BasePicture.vue";
+import BaseSwitch from "@/components/BaseSwitch.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import CardChoice, { type Card } from "@/components/CardChoice.vue";
 import DraftForm from "@/components/DraftForm.vue";
@@ -35,6 +36,11 @@ const LEVELS: Card<Level>[] = [
   { value: "warn", name: "Warnings", says: "And errors" },
   { value: "error", name: "Errors", says: "Only" },
 ];
+
+const requests = computed({
+  get: () => draft.value.log_requests === "true",
+  set: (on) => (draft.value.log_requests = on ? "true" : "false"),
+});
 
 // A proxy nobody has listed is pointed out until it is in the field.
 const proxies = useTemplateRef("proxies");
@@ -86,17 +92,25 @@ const asked = ref<"make" | "drop" | null>(null);
           </div>
         </BaseTile>
         <BaseTile title="What it writes down">
-          <CardChoice
-            v-model="draft.log_level"
-            label="How much it logs"
-            :cards="LEVELS"
-            short
-            :wrong="fields.log_level"
-          >
-            <template #help>
-              What it has said is under <RouterLink class="nb-link" :to="{ name: 'settings-logs' }">Logs</RouterLink>.
-            </template>
-          </CardChoice>
+          <div class="nb-form">
+            <CardChoice
+              v-model="draft.log_level"
+              label="How much it logs"
+              :cards="LEVELS"
+              short
+              :wrong="fields.log_level"
+            >
+              <template #help>
+                Machines that boot are always in it. What it has said is under
+                <RouterLink class="nb-link" :to="{ name: 'settings-logs' }">Logs</RouterLink>.
+              </template>
+            </CardChoice>
+            <BaseSwitch
+              v-model="requests"
+              label="Log web requests"
+              about="A line for each page and each call of the API. One that is refused is a warning, and one that fails an error."
+            />
+          </div>
         </BaseTile>
       </div>
       <div class="nb-stack g-col-12 g-col-lg-5">

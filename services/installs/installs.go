@@ -36,6 +36,7 @@ import (
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/answers"
 	"github.com/gonetboot/netboot/services/history"
+	"github.com/gonetboot/netboot/services/logbook"
 )
 
 // Service follows them.
@@ -45,7 +46,9 @@ type Service struct {
 }
 
 // New makes one.
-func New(gdb *gorm.DB, log *slog.Logger) *Service { return &Service{db: gdb, log: log} }
+func New(gdb *gorm.DB, log *slog.Logger) *Service {
+	return &Service{db: gdb, log: logbook.Boots(log)}
+}
 
 // subject is a machine with all that decides what becomes of it.
 type subject struct {

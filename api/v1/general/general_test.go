@@ -57,7 +57,7 @@ func TestAnAdminSetsHowTheServerIsReached(t *testing.T) {
 	check.True(t, "no proxy is in front of it", got.Proxy == nil)
 
 	got = apptest.Read[general](admin.Survive("PATCH", at, body{"public_url": "http://10.20.0.5:8080/"}).Is(200))
-	check.Equal(t, "what the page says then", got.Settings, map[string]string{"public_url": "http://10.20.0.5:8080", "trusted_proxies": "", "log_level": "info"})
+	check.Equal(t, "what the page says then", got.Settings, map[string]string{"public_url": "http://10.20.0.5:8080", "trusted_proxies": "", "log_level": "info", "log_requests": "true"})
 	wrong := apptest.Read[response.ErrorBody](admin.Patch(at, body{"log_level": "loud"}).Is(422))
 	check.Contains(t, wrong.Fields["log_level"], "debug, info, warn")
 	admin.Patch(at, body{"port": "80"}).Is(400)

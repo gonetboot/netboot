@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -31,6 +32,7 @@ import (
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/actor"
 	"github.com/gonetboot/netboot/services/installs"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -44,6 +46,7 @@ type lab struct {
 	*installs.Service
 	t       *testing.T
 	db      *gorm.DB
+	log     *logbook.Book
 	debian  *models.BootEntry
 	memtest *models.BootEntry
 	group   *models.Group
@@ -53,8 +56,8 @@ type lab struct {
 
 func open(t *testing.T) *lab {
 	t.Helper()
-	gdb := testsupport.OpenDB(t)
-	l := &lab{Service: installs.New(gdb, testsupport.Logger()), t: t, db: gdb}
+	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
+	l := &lab{Service: installs.New(gdb, slog.New(book.Keep(slog.DiscardHandler))), t: t, db: gdb, log: book}
 	answers := seed.Template(t, gdb, "debian-preseed")
 	l.debian = seed.Entry(t, gdb, "Debian 13", func(e *models.BootEntry) { e.TemplateID = &answers.ID })
 	l.memtest = seed.Entry(t, gdb, "Memtest86+ 7")
@@ -141,6 +144,17 @@ func (l *lab) history(m *models.Machine) []string {
 	return words
 }
 
+// logged is what the log says of it.
+func (l *lab) logged(m *models.Machine) []string {
+	l.t.Helper()
+	lines, _ := l.log.Lines(logbook.Look{Search: "machine=" + m.Name, Boots: true, Limit: 100})
+	words := make([]string, len(lines))
+	for i, line := range lines {
+		words[len(lines)-1-i] = logbook.LevelName(line.Level) + ": " + line.Message + strings.TrimPrefix(line.Details, "machine="+m.Name)
+	}
+	return words
+}
+
 // afterReading does something once, in the moment after a table was next read.
 func (l *lab) afterReading(table string, do func()) {
 	l.t.Helper()
@@ -194,6 +208,12 @@ func TestAMachineIsFollowedThroughAnInstall(t *testing.T) {
 	var finished models.Event
 	check.OK(t, l.db.Take(&finished, "kind = ?", models.EventFinished).Error)
 	check.True(t, "about how long it took", finished.Seconds >= 420 && finished.Seconds < 430)
+	check.Equal(t, "what is in the log", l.logged(l.web01), []string{
+		`info: a machine was told to install system="Debian 13"`,
+		`info: a machine began to install system="Debian 13"`,
+		fmt.Sprintf(`info: a machine finished installing system="Debian 13" seconds=%d`, finished.Seconds),
+		"info: a machine was sent to its own disk",
+	})
 
 	restarted := *one.RestartedAt
 	l.boots(l.web01)
@@ -227,6 +247,7 @@ func TestAnInstallThatNothingWasHeardOfIsNotBegunAgainByItself(t *testing.T) {
 	check.Equal(t, "why", l.state(l.web01).Reason, why)
 	check.Equal(t, "what it is told from then on", l.boots(l.web01), installs.Told{})
 	check.Equal(t, "what happened", l.history(l.web01), []string{"booted Debian 13", "started Debian 13", "stopped Debian 13 " + why, "own_disk"})
+	check.Equal(t, "what is in the log", l.logged(l.web01)[2], `warn: a machine was sent to its own disk reason="`+why+`"`)
 	_, err := l.Installing(t.Context(), l.web01.ID)
 	check.Code(t, err, apierr.CodeNotFound)
 }
@@ -306,6 +327,7 @@ func TestWhatDoesNotInstallIsStartedOnce(t *testing.T) {
 	check.Equal(t, "the next time", l.boots(l.bench01), installs.Told{})
 	check.Equal(t, "how many installs", len(l.installs(l.bench01)), 0)
 	check.Equal(t, "what happened", l.history(l.bench01), []string{"booted Memtest86+ 7", "own_disk"})
+	check.Equal(t, "what is in the log", l.logged(l.bench01)[0], `info: a machine was told to start something system="Memtest86+ 7"`)
 	_, err := l.Answer(t.Context(), l.by(l.bench01), func(*models.BootEntry) (string, error) { return "", nil })
 	check.Code(t, err, apierr.CodeNotFound)
 }
@@ -403,6 +425,7 @@ func TestAMachineIsSentToItsOwnDiskWhenThereIsNothingToBoot(t *testing.T) {
 	check.OK(t, l.db.Model(l.group).UpdateColumn("paused", true).Error)
 	check.Equal(t, "in a group that is off", l.boots(l.web01), installs.Told{Why: "Network boot is off for Web servers."})
 	check.Equal(t, "what happened", l.history(l.web01), []string{"own_disk Network boot is off for Web servers."})
+	check.Equal(t, "what is in the log", l.logged(l.web01), []string{`info: a machine was sent to its own disk reason="Network boot is off for Web servers."`})
 	check.OK(t, l.db.Model(l.group).UpdateColumn("paused", false).Error)
 	check.Equal(t, "and once it is on", l.boots(l.web01).Script, script)
 }

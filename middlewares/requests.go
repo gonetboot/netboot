@@ -28,6 +28,7 @@ import (
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/middlewares/response"
+	"github.com/gonetboot/netboot/services/logbook"
 )
 
 // requestIDHeader is where a request's number is read from and sent back in.
@@ -70,20 +71,25 @@ func plainWord(s string) bool {
 	return !slices.ContainsFunc([]byte(s), func(b byte) bool { return b <= ' ' || b > '~' })
 }
 
-// LineOfRequest is the message of the line that every request gets.
+// LineOfRequest is the message of the line that a request gets.
 const LineOfRequest = "request"
 
-// Log writes a line for every request, at the level of how it went. What is asked over and
-// over while a page is open is left out unless it failed, or it would be most of the log. That
-// is named by its route, as in /things/:id.
-func Log(quiet ...string) gin.HandlerFunc {
+// Log writes a line for every request, at the level of how it went, for as long as the settings
+// want any. What is asked over and over while a page is open is left out unless it failed, or it
+// would be most of the log. That is named by its route, as in /things/:id.
+//
+// What machines ask for while they boot is no such request: see boots. It has a line in any case,
+// in the words that there are for what they fetch over TFTP.
+func Log(wanted func() bool, quiet ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		began := time.Now()
 		c.Next()
 
-		status := c.Writer.Status()
+		status, boots := c.Writer.Status(), boots(c)
 		level := slog.LevelInfo
 		switch {
+		case !boots && !wanted():
+			return
 		case status >= http.StatusInternalServerError:
 			level = slog.LevelError
 		case status >= http.StatusBadRequest:
@@ -91,7 +97,14 @@ func Log(quiet ...string) gin.HandlerFunc {
 		case slices.Contains(quiet, c.FullPath()):
 			return
 		}
-		log := response.Logger(c).With(
+		log, message := response.Logger(c), LineOfRequest
+		if boots {
+			log, message = logbook.Boots(log).With("part", "http"), "served"
+			if level > slog.LevelInfo {
+				message = "not served"
+			}
+		}
+		log = log.With(
 			"status", status,
 			"duration_ms", time.Since(began).Milliseconds(),
 			"bytes", max(c.Writer.Size(), 0),
@@ -100,7 +113,7 @@ func Log(quiet ...string) gin.HandlerFunc {
 		if ViaProxy(c) {
 			log = log.With("proxy", Peer(c))
 		}
-		log.Log(c.Request.Context(), level, LineOfRequest)
+		log.Log(c.Request.Context(), level, message)
 	}
 }
 

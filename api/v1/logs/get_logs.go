@@ -26,10 +26,13 @@ import (
 // most is how many lines are sent at once. Somebody who wants an older one looks for it.
 const most = 300
 
-// GetLogs sends the newest lines, newest first: only warnings and errors with ?level=warn,
-// those that say something with ?search=, and web requests too with ?requests=true.
+// GetLogs sends the newest lines, newest first: only warnings and errors with ?level=warn, only
+// what machines do while they boot with ?boots=true, those that say something with ?search=, and
+// other requests too with ?requests=true.
 func (h *Handler) GetLogs(c *gin.Context) {
-	look := logbook.Look{Level: slog.LevelDebug, Search: c.Query("search"), Without: middlewares.LineOfRequest, Limit: most}
+	look := logbook.Look{
+		Level: slog.LevelDebug, Search: c.Query("search"), Without: middlewares.LineOfRequest, Boots: c.Query("boots") == "true", Limit: most,
+	}
 	if c.Query("level") == "warn" {
 		look.Level = slog.LevelWarn
 	}

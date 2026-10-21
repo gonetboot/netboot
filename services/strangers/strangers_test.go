@@ -15,6 +15,7 @@ package strangers_test
 
 import (
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/strangers"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -33,8 +35,14 @@ const mac = models.MAC("9c:6b:00:1e:42:a7")
 
 func open(t *testing.T) (*strangers.Service, *gorm.DB) {
 	t.Helper()
-	gdb := testsupport.OpenDB(t)
-	return strangers.New(gdb, testsupport.Logger()), gdb
+	s, gdb, _ := openWithLog(t)
+	return s, gdb
+}
+
+func openWithLog(t *testing.T) (*strangers.Service, *gorm.DB, *logbook.Book) {
+	t.Helper()
+	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
+	return strangers.New(gdb, slog.New(book.Keep(slog.DiscardHandler))), gdb, book
 }
 
 func count(t *testing.T, gdb *gorm.DB, of any) int64 {
@@ -53,7 +61,7 @@ func ago(t *testing.T, gdb *gorm.DB, since time.Duration) {
 
 func TestAMachineThatNobodyAddedIsRemembered(t *testing.T) {
 	t.Parallel()
-	s, gdb := open(t)
+	s, gdb, book := openWithLog(t)
 
 	check.OK(t, s.Note(t.Context(), mac, models.IP{}))            // it asks for an address
 	check.OK(t, s.Note(t.Context(), mac, seed.IP("10.20.0.151"))) // and has one when it asks what to boot
@@ -73,6 +81,8 @@ func TestAMachineThatNobodyAddedIsRemembered(t *testing.T) {
 	check.Equal(t, "it started again", all[0].Times, 2)
 	check.True(t, "since when is not forgotten", all[0].FirstAt.Equal(first))
 	check.Equal(t, "the history says it once of each", count(t, gdb, &models.Event{}), int64(2))
+	said, _ := book.Lines(logbook.Look{Search: "a machine that nobody has added asked to boot mac=" + string(mac), Boots: true, Limit: 9})
+	check.Equal(t, "the log says it each time that one starts", len(said), 2)
 
 	ago(t, gdb, 2*time.Hour)
 	check.OK(t, s.Note(t.Context(), mac, models.IP{}))

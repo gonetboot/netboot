@@ -55,12 +55,16 @@ describe("the log", () => {
       "Dec 22, 2:31:47 PM Warning: An address is in use ip=10.20.0.158",
       "2:31:47 PM Starting",
     ]);
-    expect(page.app.findAll(".nb-pills a").map((one) => one.text())).toEqual(["Everything", "2Warnings and errors"]);
+    expect(page.app.findAll(".nb-pills a").map((one) => one.text())).toEqual([
+      "Everything",
+      "Machines that boot",
+      "2Warnings and errors",
+    ]);
   });
 
   it("shows only what is bad, at an address of its own", async () => {
     const page = await open("/settings/logs", { "GET /logs?level=warn": { items: [FAILED, WARNED], bad: 2 } });
-    await page.app.findAll(".nb-pills a")[1]!.trigger("click");
+    await page.app.findAll(".nb-pills a")[2]!.trigger("click");
     await settled();
     expect(page.at()).toBe("/settings/logs?level=warn");
     expect(page.app.get("[aria-current=true]").text()).toBe("2Warnings and errors");
@@ -68,6 +72,20 @@ describe("the log", () => {
     page.router.back();
     await settled();
     expect(lines(page)).toHaveLength(4);
+  });
+
+  it("shows only what machines do while they boot, which no web request is", async () => {
+    const page = await open("/settings/logs?search=web", {
+      "GET /logs?search=web": LOG,
+      "GET /logs?boots=true&search=web": { items: [BOOTED], bad: 2 },
+    });
+    expect(page.app.findAll("[role=switch]")).toHaveLength(2);
+    await page.app.findAll(".nb-pills a")[1]!.trigger("click");
+    await settled();
+    expect(page.at()).toBe("/settings/logs?boots=true&search=web");
+    expect(page.app.get("[aria-current=true]").text()).toBe("Machines that boot");
+    expect(lines(page)).toEqual(["2:31:47 PM A machine asked to boot machine=web-01"]);
+    expect(page.app.findAll("[role=switch]")).toHaveLength(1);
   });
 
   it("is looked through for what somebody writes, once they pause", async () => {
@@ -110,6 +128,7 @@ describe("the log", () => {
   it.each([
     ["/settings/logs", "GET /logs", "It has said nothing yet"],
     ["/settings/logs?level=warn", "GET /logs?level=warn", "No warnings and no errors"],
+    ["/settings/logs?boots=true", "GET /logs?boots=true", "No machine has booted lately"],
   ])("says so when there is nothing at %s", async (address, request, words) => {
     const page = await open(address, { [request]: { items: [], bad: 0 } });
     expect(page.app.get(".nb-nothing h2").text()).toBe(words);

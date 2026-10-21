@@ -44,8 +44,8 @@ func start(t *testing.T, gdb *gorm.DB) *settings.Service {
 func TestNothingHasToBeSet(t *testing.T) {
 	t.Parallel()
 	s := start(t, testsupport.OpenDB(t))
-	check.Equal(t, "what the page says", s.Texts(settings.General), texts{"public_url": "", "trusted_proxies": "", "log_level": "info"})
-	check.Equal(t, "what the server goes by", s.Now(), settings.Values{TFTP: true, DHCP: settings.DHCPOff})
+	check.Equal(t, "what the page says", s.Texts(settings.General), texts{"public_url": "", "trusted_proxies": "", "log_level": "info", "log_requests": "true"})
+	check.Equal(t, "what the server goes by", s.Now(), settings.Values{LogRequests: true, TFTP: true, DHCP: settings.DHCPOff})
 	check.True(t, "anybody can read the metrics", s.MayReadMetrics(""))
 }
 
@@ -57,12 +57,12 @@ func TestWhatIsSavedIsGoneByAtOnceAndAfterwards(t *testing.T) {
 	s.Tell(func(v settings.Values) { told = append(told, v.LogLevel) })
 
 	check.OK(t, s.Save(t.Context(), settings.General, texts{
-		"public_url": " HTTP://Boot.example.net:8080/ ", "trusted_proxies": "10.20.0.2,, ::ffff:10.20.0.3  10.1.2.3/8", "log_level": "DEBUG",
+		"public_url": " HTTP://Boot.example.net:8080/ ", "trusted_proxies": "10.20.0.2,, ::ffff:10.20.0.3  10.1.2.3/8", "log_level": "DEBUG", "log_requests": " False ",
 	}))
 	check.Equal(t, "who it believes", s.Now().TrustedProxies, []netip.Prefix{
 		netip.MustParsePrefix("10.20.0.2/32"), netip.MustParsePrefix("10.20.0.3/32"), netip.MustParsePrefix("10.0.0.0/8"),
 	})
-	want := texts{"public_url": "http://Boot.example.net:8080", "trusted_proxies": "10.20.0.2, 10.20.0.3, 10.0.0.0/8", "log_level": "debug"}
+	want := texts{"public_url": "http://Boot.example.net:8080", "trusted_proxies": "10.20.0.2, 10.20.0.3, 10.0.0.0/8", "log_level": "debug", "log_requests": "false"}
 	check.Equal(t, "what the page says", s.Texts(settings.General), want)
 
 	check.OK(t, s.Save(t.Context(), settings.General, texts{"public_url": ""}))
@@ -78,6 +78,7 @@ func TestWhatCannotBeReadIsRefused(t *testing.T) {
 		"public_url":      {"10.20.0.5:8080", "ftp://10.20.0.5", "http://", "http://10.20.0.5/netboot", "http://me@10.20.0.5", "http://10.20.0.5?a", "http://a b"},
 		"trusted_proxies": {"a proxy", "10.0.0.0/99", "10.0.0.1, 10.0.0"},
 		"log_level":       {"loud", "info+1"},
+		"log_requests":    {"never"},
 	} {
 		for _, text := range wrong {
 			err := s.Save(t.Context(), settings.General, texts{name: text})

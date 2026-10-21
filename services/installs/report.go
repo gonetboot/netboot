@@ -87,6 +87,7 @@ func (s *Service) Answer(ctx context.Context, r Request, write func(*models.Boot
 		}
 		now := db.Now()
 		install.AnsweredAt = &now
+		s.log.InfoContext(ctx, "a machine began to install", "machine", one.Name, "system", install.System)
 		return one.write(tx, install, models.Event{Kind: models.EventStarted, Address: r.From, System: install.System})
 	})
 	return text, err

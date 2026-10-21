@@ -53,6 +53,13 @@ test("the server is told how it is reached, what to log, and who can read its me
   await page.getByRole("switch", { name: "Web requests" }).check();
   await expect(lines.filter({ hasText: "The metrics need their token." })).toContainText("path=/metrics");
 
+  // What machines ask for while they boot is no web request, and there by itself.
+  await script.get("/boot.ipxe?mac=52:54:00:ab:cd:ef");
+  await page.getByRole("link", { name: "Machines that boot" }).click();
+  await search.fill("52:54:00:ab:cd:ef");
+  await expect(lines.first()).toContainText("path=/boot.ipxe");
+  await page.getByRole("link", { name: "Everything" }).click();
+
   // It goes on by itself while somebody looks.
   await search.fill("mallory");
   await expect(nothing).toBeVisible();

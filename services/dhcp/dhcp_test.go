@@ -15,6 +15,7 @@ package dhcp_test
 
 import (
 	"context"
+	"log/slog"
 	"net/netip"
 	"testing"
 	"time"
@@ -68,6 +69,17 @@ func TestAMachineThatDoesNotSayWhatItIsIsWorthALine(t *testing.T) {
 
 	r.ask(message{kind: discover, options: map[byte]string{60: "PXEClient"}})
 	check.Contains(t, <-said, "mac="+web01+" sent=ipxe/undionly.kpxe")
+}
+
+// Everything on a network can ask for an address, and again every few hours.
+func TestAMachineThatBootsIsAlwaysInTheLog(t *testing.T) {
+	t.Parallel()
+	said := make(lines, 100)
+	r := startWith(t, slog.New(slog.NewTextHandler(said, &slog.HandlerOptions{Level: slog.LevelError})), with(here))
+	r.ask(message{kind: discover, mac: "52:54:00:00:00:01"})
+	r.ask(message{kind: discover, options: map[byte]string{60: pxe}})
+	check.Contains(t, <-said, "msg=offered part=dhcp mac="+web01+" address=127.0.0.21")
+	check.Equal(t, "how many more lines there are", len(said), 0)
 }
 
 func TestSoManyAreAnsweredAtOnceAndNoMore(t *testing.T) {
