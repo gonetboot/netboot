@@ -19,8 +19,6 @@
 package boot
 
 import (
-	"cmp"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/middlewares"
@@ -28,8 +26,8 @@ import (
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/boot"
 	"github.com/gonetboot/netboot/services/installs"
+	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/plan"
-	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/strangers"
 )
 
@@ -38,12 +36,12 @@ type Handler struct {
 	installs  *installs.Service
 	strangers *strangers.Service
 	writer    *boot.Writer
-	settings  *settings.Service
+	network   *networkboot.Service
 }
 
 // NewHandler makes one.
-func NewHandler(i *installs.Service, s *strangers.Service, w *boot.Writer, set *settings.Service) *Handler {
-	return &Handler{installs: i, strangers: s, writer: w, settings: set}
+func NewHandler(i *installs.Service, s *strangers.Service, w *boot.Writer, n *networkboot.Service) *Handler {
+	return &Handler{installs: i, strangers: s, writer: w, network: n}
 }
 
 // machine is the one that an address was given to. When there is none, it says so and answers
@@ -60,7 +58,7 @@ func (h *Handler) machine(c *gin.Context) (*models.Machine, bool) {
 
 // base is where a machine finds this server, without the slash that a path begins with.
 func (h *Handler) base(c *gin.Context) string {
-	return cmp.Or(h.settings.Now().PublicURL, middlewares.Address(c))
+	return h.network.Base(c.Request.Context(), middlewares.Address(c))
 }
 
 // sent is what a machine is sent to boot something, or without that what it is set to.

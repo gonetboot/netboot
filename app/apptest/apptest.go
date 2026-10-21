@@ -65,6 +65,9 @@ type Server struct {
 	DB  *gorm.DB
 	Log *logbook.Book // which has nothing in it but what a test puts there
 
+	// Data is its folder.
+	Data string
+
 	// Faults has its database fail. See also Client.Survive.
 	Faults *testsupport.Faults
 
@@ -92,7 +95,7 @@ func StartWith(t testing.TB, saved map[string]string, change ...func(*config.Con
 	server, err := app.New(t.Context(), cfg, built, gdb, slog.New(said.Keep(slog.NewTextHandler(io.Discard, nil))), book)
 	check.OK(t, err)
 	refuseGinsContext(t, gdb)
-	return &Server{App: server, DB: gdb, Log: book, said: said, t: t, Faults: testsupport.FaultsIn(t, gdb)}
+	return &Server{App: server, DB: gdb, Log: book, Data: cfg.DataDir, said: said, t: t, Faults: testsupport.FaultsIn(t, gdb)}
 }
 
 // Said is what the server has written in its log, with all that is on each line.

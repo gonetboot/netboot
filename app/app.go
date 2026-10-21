@@ -153,6 +153,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	addresses := leases.New(gdb, log, own)
 	renderer := render.New(answers.Snippet)
 	writer := boot.New(plans, renderer, store.Editions, store.NetworkDrivers, built.WindowsPE)
+	machinesOnly := newEngine(set, log, counted, web)
 	a := &App{
 		cfg:       cfg,
 		log:       log,
@@ -167,18 +168,18 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		networkBoot: networkboot.New(networkboot.Options{
 			DB: gdb, Log: log, Settings: set, Addresses: addresses, Installs: installing, Strangers: unknown,
 			TFTPAddr: cfg.Ports.TFTP, DHCPAddr: cfg.Ports.DHCP, ProxyAddr: cfg.Ports.DHCPProxy,
-			Dir: store.Media, Addr: cfg.Addr,
+			Dir: store.Media, Addr: cfg.Addr, HTTP: func() *http.Server { return newServer(machinesOnly, log) },
 			Own: func() []netip.Addr { return computerAddresses(log) },
 		}),
 		stopFor: stopFor,
 	}
 	counted.Follow(everything, a.networkBoot)
-	api.RegisterRoutes(a.engine, api.Deps{
+	deps := api.Deps{
 		Version: built.Version,
 		DB:      gdb,
 		Metrics: counted,
 		UI:      web,
-		Boot:    bootapi.NewHandler(installing, unknown, writer, set),
+		Boot:    bootapi.NewHandler(installing, unknown, writer, a.networkBoot),
 		V1: v1.Deps{
 			Accounts:    a.accounts,
 			Ways:        others,
@@ -193,7 +194,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Media:       a.media,
 			Networks:    on,
 			Overview:    everything,
-			Preview:     preview.New(writer, set),
+			Preview:     preview.New(writer, a.networkBoot),
 			Search:      search.New(gdb, doing, answers),
 			States:      doing,
 			Strangers:   unknown,
@@ -206,7 +207,9 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 				Files: store.Data, Images: store.ByHand,
 			},
 		},
-	})
+	}
+	api.RegisterRoutes(a.engine, deps)
+	api.RegisterForMachines(machinesOnly, deps)
 	return a, nil
 }
 
@@ -261,20 +264,24 @@ const (
 	idleFor   = 2 * time.Minute
 )
 
+func newServer(handler http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: headerFor,
+		ReadTimeout:       readFor,
+		WriteTimeout:      writeFor,
+		IdleTimeout:       idleFor,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+	}
+}
+
 // Run serves until ctx is done, and then finishes what it is in the middle of.
 func (a *App) Run(ctx context.Context) error {
 	if err := a.templates.Bring(ctx); err != nil {
 		return err
 	}
-	server := &http.Server{
-		Addr:              a.cfg.Addr,
-		Handler:           a,
-		ReadHeaderTimeout: headerFor,
-		ReadTimeout:       readFor,
-		WriteTimeout:      writeFor,
-		IdleTimeout:       idleFor,
-		ErrorLog:          slog.NewLogLogger(a.log.Handler(), slog.LevelDebug),
-	}
+	server := newServer(a, a.log)
+	server.Addr = a.cfg.Addr
 
 	group, stopping := errgroup.WithContext(ctx)
 	group.Go(func() error {

@@ -14,9 +14,11 @@
 package networkboot
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"net/netip"
+	"strings"
 
 	"github.com/gonetboot/netboot/services/settings"
 )
@@ -27,14 +29,14 @@ func (s *Service) address(ctx context.Context, now settings.Values) netip.Addr {
 	if now.ServerIP.IsValid() {
 		return now.ServerIP
 	}
-	return s.found(ctx)
+	return s.found(ctx, now)
 }
 
-// found is the only address that this server serves HTTP at, if it was told one. Otherwise it is
-// the one that its default route leaves from, or the only one that it has. While there is
-// neither, such as when somebody pulls its cable, it is still the last that was found.
-func (s *Service) found(ctx context.Context) netip.Addr {
-	if at, err := netip.ParseAddrPort(s.o.Addr); err == nil && reachable(at.Addr()) {
+// found is the only address that machines have HTTP at, if it was told one. Otherwise it is the
+// one that its default route leaves from, or the only one that it has. While there is neither,
+// such as when somebody pulls its cable, it is still the last that was found.
+func (s *Service) found(ctx context.Context, now settings.Values) netip.Addr {
+	if at, err := netip.ParseAddrPort(s.httpAt(now)); err == nil && reachable(at.Addr()) {
 		return at.Addr()
 	}
 	addr := s.wayOut(ctx)
@@ -79,10 +81,26 @@ func wayOut(ctx context.Context) netip.Addr {
 
 // script is where iPXE is sent, which fills in the MAC of the card that it came over.
 func (s *Service) script(now settings.Values, at netip.Addr) string {
-	base := now.PublicURL
-	if base == "" {
-		_, port, _ := net.SplitHostPort(s.o.Addr)
-		base = "http://" + net.JoinHostPort(at.String(), port)
+	return s.base(now, at) + "/boot.ipxe?mac=${netX/mac}"
+}
+
+// base is what the address of anything begins with that machines fetch over HTTP, when they find
+// this server at an address. It is where somebody has said, and nothing if nobody knows.
+func (s *Service) base(now settings.Values, at netip.Addr) string {
+	if now.PublicURL != "" || !at.IsValid() {
+		return now.PublicURL
 	}
-	return base + "/boot.ipxe?mac=${netX/mac}"
+	_, port, _ := net.SplitHostPort(s.httpAt(now))
+	return "http://" + strings.TrimSuffix(net.JoinHostPort(at.String(), port), ":80")
+}
+
+// Base is the same for a machine that has reached this server already, at the address that is
+// given. It can go on there, unless that is where the web interface is and machines have a port
+// for themselves: whoever set that up can have HTTPS in front of the other one.
+func (s *Service) Base(ctx context.Context, reached string) string {
+	now := s.o.Settings.Now()
+	if own, _ := ctx.Value(atOwnPort{}).(bool); own || now.HTTPAddr == "" {
+		return cmp.Or(now.PublicURL, reached)
+	}
+	return cmp.Or(s.base(now, s.address(ctx, now)), reached)
 }

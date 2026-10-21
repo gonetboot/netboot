@@ -24,7 +24,9 @@ import (
 	"github.com/gonetboot/netboot/services/settings"
 )
 
-// Where each of them listens: where somebody has said, or else where machines ask.
+// Where each of them listens: where somebody has said, or else where machines ask. For HTTP that
+// is where the web interface is.
+func (s *Service) httpAt(now settings.Values) string { return cmp.Or(now.HTTPAddr, s.o.Addr) }
 func (s *Service) tftpAt(now settings.Values) string { return cmp.Or(now.TFTPAddr, s.o.TFTPAddr) }
 func (s *Service) dhcpAt(now settings.Values) string { return cmp.Or(now.DHCPAddr, s.o.DHCPAddr) }
 func (s *Service) proxyAt(now settings.Values) string {
@@ -43,6 +45,7 @@ type place struct {
 	who     string
 	host    netip.Addr // which there is none of for all that this computer has
 	port    string
+	tcp     bool // whose ports are others than those of UDP
 }
 
 func placeOf(setting, who, addr string) place {
@@ -51,11 +54,11 @@ func placeOf(setting, who, addr string) place {
 	if at.IsUnspecified() {
 		at = netip.Addr{}
 	}
-	return place{setting, who, at, port}
+	return place{setting: setting, who: who, host: at, port: port, tcp: setting == "http_addr"}
 }
 
 func (p place) meets(other place) bool {
-	return p.port == other.port && (p.host == other.host || !p.host.IsValid() || !other.host.IsValid())
+	return p.tcp == other.tcp && p.port == other.port && (p.host == other.host || !p.host.IsValid() || !other.host.IsValid())
 }
 
 // wrong is what cannot work of the settings, by the setting that says it. A port that another
@@ -70,11 +73,15 @@ func (s *Service) wrong(ctx context.Context, now settings.Values) apierr.Fields 
 			places = append(places, at)
 		}
 	}
+	listens(now.HTTPAddr != "", "http_addr", "HTTP", now.HTTPAddr, "")
 	listens(now.TFTP, "tftp_addr", "TFTP", now.TFTPAddr, s.o.TFTPAddr)
 	listens(now.DHCP != settings.DHCPOff, "dhcp_addr", "DHCP", now.DHCPAddr, s.o.DHCPAddr)
 	listens(now.DHCP == settings.DHCPProxy, "dhcp_proxy_addr", "boot server requests", now.DHCPProxyAddr, s.o.ProxyAddr)
 
 	wrong := apierr.Fields{}
+	if own := placeOf("http_addr", "", now.HTTPAddr); own.port != "" && own.meets(placeOf("http_addr", "", s.o.Addr)) {
+		wrong.Add("http_addr", "This is the port of the web interface, where machines are served without it.")
+	}
 	own := s.o.Own()
 	for i, one := range places {
 		if one.port == "0" {

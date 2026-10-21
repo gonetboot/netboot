@@ -26,7 +26,8 @@ import (
 func TestMachinesFindTheServerWithoutAnythingSet(t *testing.T) {
 	t.Parallel()
 	check.Equal(t, "what the page says", start(t, testsupport.OpenDB(t)).Texts(settings.NetworkBoot), texts{
-		"tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
+		"http_addr": "", "tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "", "dhcp_proxy_addr": "", "dhcp_server_ip": "",
+		"media_allowed_cidrs": "",
 	})
 }
 
@@ -53,11 +54,11 @@ func TestEachIsKeptTheOneWayItIsWritten(t *testing.T) {
 
 	want := texts{
 		"tftp_enabled": "false", "tftp_addr": ":1069", "dhcp_mode": "proxy", "dhcp_addr": "10.20.0.5:1067", "dhcp_proxy_addr": ":14011",
-		"dhcp_server_ip": "10.20.0.5", "media_allowed_cidrs": "10.20.0.0/16, 10.30.0.7",
+		"dhcp_server_ip": "10.20.0.5", "media_allowed_cidrs": "10.20.0.0/16, 10.30.0.7", "http_addr": ":80",
 	}
 	check.OK(t, s.Save(t.Context(), settings.NetworkBoot, texts{
 		"tftp_enabled": "false", "tftp_addr": "1069", "dhcp_mode": "proxy", "dhcp_addr": "10.20.0.5:1067", "dhcp_proxy_addr": "14011",
-		"dhcp_server_ip": " 10.20.0.5 ", "media_allowed_cidrs": "10.20.0.9/16 10.30.0.7",
+		"dhcp_server_ip": " 10.20.0.5 ", "media_allowed_cidrs": "10.20.0.9/16 10.30.0.7", "http_addr": "80",
 	}))
 	check.Equal(t, "what is there after a restart", start(t, gdb).Texts(settings.NetworkBoot), want)
 }
@@ -71,6 +72,7 @@ func TestWhatNoMachineCouldAskAtIsRefused(t *testing.T) {
 			"10.20.0.5": "Write a port, or an address and a port", "10.20.0.5:": "Write a port", "tftp": "Write a port", "2001:db8::5": "Write a port",
 			"boot.example.net:69": "Write a port", "65536": "from 1 to 65535", ":100000": "from 1 to 65535",
 		},
+		"http_addr":       {"http://10.20.0.5": "Write a port", "80443": "from 1 to 65535"},
 		"dhcp_mode":       {"on": "off, proxy and server"},
 		"dhcp_addr":       {"[::]:67": "IPv4 only", "10.20.0.5": "Write a port"},
 		"dhcp_proxy_addr": {"[2001:db8::5]:4011": "IPv4 only"},

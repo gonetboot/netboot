@@ -106,7 +106,7 @@ func TestMethodsThatThereAreNotAreCountedAsOne(t *testing.T) {
 func TestTheMetricsSayHowTheMachinesAreDoing(t *testing.T) {
 	t.Parallel()
 	server := apptest.StartWith(t, map[string]string{
-		"tftp_addr": "127.0.0.1:0", "dhcp_mode": "server", "dhcp_addr": "192.0.2.1:0", "dhcp_server_ip": "10.20.0.5",
+		"tftp_addr": "127.0.0.1:0", "dhcp_mode": "server", "dhcp_addr": "192.0.2.1:0", "dhcp_server_ip": "10.20.0.5", "http_addr": "192.0.2.1:0",
 	})
 	client := server.Client()
 	read := func() string { return string(client.Get("/metrics").Is(http.StatusOK).Body) }
@@ -125,7 +125,9 @@ func TestTheMetricsSayHowTheMachinesAreDoing(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- server.App.Run(ctx) }()
-	for began := time.Now(); !strings.Contains(got, `netboot_service_up{service="tftp"} 1`) || !strings.Contains(got, `netboot_service_up{service="dhcp"} 0`); got = read() {
+	up := []string{`netboot_service_up{service="tftp"} 1`, `netboot_service_up{service="dhcp"} 0`, `netboot_service_up{service="http"} 0`}
+	missing := func(one string) bool { return !strings.Contains(got, one) }
+	for began := time.Now(); slices.ContainsFunc(up, missing); got = read() {
 		check.True(t, "it runs", time.Since(began) < 10*time.Second)
 		time.Sleep(time.Millisecond)
 	}
@@ -306,6 +308,49 @@ func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	case <-time.After(time.Minute):
 		t.Fatal("it did not stop")
 	}
+}
+
+// It can be open to a whole network, where the pages are only to be reached some other way.
+func TestAPortForMachinesHasNothingElse(t *testing.T) {
+	t.Parallel()
+	at := freeAddress(t)
+	server := apptest.StartWith(t, map[string]string{"http_addr": at, "tftp_enabled": "false"})
+	check.OK(t, os.WriteFile(filepath.Join(server.Data, "media", "linux"), []byte("a kernel"), 0o600))
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.App.Run(ctx) }()
+	viewer := server.As(models.RoleViewer)
+	ports := func() string {
+		status := apptest.Read[struct{ HTTP struct{ Ports []int } }](viewer.Get("/api/v1/status").Is(http.StatusOK))
+		return fmt.Sprint(status.HTTP.Ports)
+	}
+	_, port, _ := net.SplitHostPort(at)
+	for began := time.Now(); ports() != "["+port+"]"; time.Sleep(time.Millisecond) {
+		check.True(t, "it runs, and the menu can say where", time.Since(began) < 10*time.Second)
+	}
+
+	ask := func(method, path string) (status int, body string) {
+		t.Helper()
+		request := check.Must[*http.Request](t)(http.NewRequestWithContext(t.Context(), method, "http://"+at+path, http.NoBody))
+		answer, err := http.DefaultClient.Do(request)
+		check.OK(t, err)
+		defer func() { _ = answer.Body.Close() }()
+		return answer.StatusCode, string(check.Must[[]byte](t)(io.ReadAll(answer.Body)))
+	}
+	status, script := ask(http.MethodGet, "/boot.ipxe?mac=52:54:00:4a:10:0b")
+	check.Equal(t, "how a machine is answered", status, http.StatusOK)
+	check.Contains(t, script, "#!ipxe")
+	_, file := ask(http.MethodGet, "/media/linux")
+	check.Equal(t, "what it fetches", file, "a kernel")
+	for _, path := range []string{"/", "/machines", "/sign-in", "/health", "/metrics", "/api/v1/auth", "/api/v1/machines", "/api/v1/status"} {
+		status, body := ask(http.MethodGet, path)
+		check.Equal(t, "how anybody is who wants "+path, status, http.StatusNotFound)
+		check.Contains(t, body, "none of the pages of Netboot")
+	}
+	status, _ = ask(http.MethodPost, "/api/v1/auth/setup")
+	check.Equal(t, "how somebody is who wants to make the first account", status, http.StatusNotFound)
+	stop()
+	check.OK(t, <-done)
 }
 
 func TestAMachineThatStillFetchesDoesNotKeepItFromStopping(t *testing.T) {

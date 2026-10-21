@@ -12,13 +12,14 @@
 // limitations under the License.
 
 // Package networkboot is how a machine finds this server when it asks to boot. It runs TFTP and
-// DHCP the way that the settings say, and keeps those settings from being such that they cannot
-// work.
+// DHCP the way that the settings say, and HTTP where machines have that for themselves, and keeps
+// those settings from being such that they cannot work.
 package networkboot
 
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"os"
 	"sync"
@@ -39,6 +40,7 @@ import (
 
 // What it runs, by the names that the log has for them.
 const (
+	httpName = "HTTP"
 	tftpName = "TFTP"
 	dhcpName = "DHCP"
 )
@@ -62,8 +64,11 @@ type Options struct {
 
 	// Dir is the folder whose files are sent over TFTP. It is made if it is not there.
 	Dir string
-	// Addr is the host and the port that HTTP is served at, which is where a machine goes next.
+	// Addr is the host and the port of the web interface. That is where a machine goes next as
+	// well, unless a setting says a place for machines alone. HTTP makes the server for that one,
+	// of what they fetch and nothing else.
 	Addr string
+	HTTP func() *http.Server
 	// Own is the addresses that this computer has.
 	Own func() []netip.Addr
 }
@@ -131,7 +136,7 @@ func (s *Service) follow(ctx context.Context) {
 			s.listeners.Stop(name)
 		}
 	}
-	for _, name := range []string{tftpName, dhcpName} {
+	for _, name := range []string{httpName, tftpName, dhcpName} {
 		if plan := want[name]; plan != nil && plan != s.plans[name] {
 			s.listeners.Start(ctx, name, func(ctx context.Context) (listeners.Service, error) { return plan.open(ctx, s) })
 		}
@@ -147,6 +152,9 @@ type plan interface {
 // plan is what is meant to run.
 func (s *Service) plan(ctx context.Context, now settings.Values) map[string]plan {
 	want := map[string]plan{}
+	if now.HTTPAddr != "" {
+		want[httpName] = httpPlan{addr: now.HTTPAddr}
+	}
 	if addr := s.tftpAt(now); now.TFTP && addr != "" {
 		want[tftpName] = tftpPlan{addr: addr}
 	}
@@ -194,10 +202,14 @@ type State struct {
 	Address netip.Addr
 	// GivesOut is whether there is a network with addresses for machines that have none.
 	GivesOut bool
+	// URL is where machines are sent over HTTP. There is none either when it cannot tell.
+	URL string
 
-	TFTP listeners.State
-	DHCP listeners.State
+	Running
 }
+
+// Running is how each of them is. HTTP is off where machines have none for themselves.
+type Running struct{ HTTP, TFTP, DHCP listeners.State }
 
 // State tells it.
 func (s *Service) State(ctx context.Context) (*State, error) {
@@ -205,12 +217,11 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 	if err := s.o.DB.WithContext(ctx).Model(&models.Network{}).Where("range_from IS NOT NULL").Count(&ranges).Error; err != nil {
 		return nil, err
 	}
-	state := &State{Address: s.found(ctx), GivesOut: ranges > 0}
-	state.TFTP, state.DHCP = s.Running()
-	return state, nil
+	now := s.o.Settings.Now()
+	return &State{Address: s.found(ctx, now), GivesOut: ranges > 0, URL: s.base(now, s.address(ctx, now)), Running: s.Running()}, nil
 }
 
-// Running is whether each of them runs, which is known at once and also without the database.
-func (s *Service) Running() (tftp, dhcp listeners.State) {
-	return s.listeners.State(tftpName), s.listeners.State(dhcpName)
+// Running is known at once, and also without the database.
+func (s *Service) Running() Running {
+	return Running{HTTP: s.listeners.State(httpName), TFTP: s.listeners.State(tftpName), DHCP: s.listeners.State(dhcpName)}
 }

@@ -29,7 +29,9 @@ import (
 	"github.com/gonetboot/netboot/api/metrics"
 	"github.com/gonetboot/netboot/api/ui"
 	v1 "github.com/gonetboot/netboot/api/v1"
+	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/middlewares"
+	"github.com/gonetboot/netboot/middlewares/response"
 )
 
 // Deps is what the handlers need.
@@ -48,11 +50,7 @@ func RegisterRoutes(r *gin.Engine, d Deps) {
 	r.GET("/health", getHealth(d.Version, d.DB, d.UI.Built()))
 	r.GET("/metrics", d.Metrics.Serve(d.V1.Settings.MayReadMetrics))
 
-	// What machines ask for. None of them can sign in, so it goes by where they are.
-	machines := r.Group("", middlewares.ForMachines(), middlewares.MayBoot(func(from netip.Addr) bool { return d.V1.Settings.Now().MayBoot(from) }))
-	boot.RegisterRoutes(machines, d.Boot)
-	files.RegisterRoutes(machines, files.NewHandler(d.V1.Media.Store))
-
+	forMachines(r, d)
 	v1.RegisterRoutes(r.Group("/api/v1"), d.V1)
 
 	// Every address that is not above, which are the interface's. Its page about what machines
@@ -60,4 +58,19 @@ func RegisterRoutes(r *gin.Engine, d Deps) {
 	r.GET("/media", d.UI.Handle)
 	r.HEAD("/media", d.UI.Handle)
 	r.NoRoute(d.UI.Handle)
+}
+
+// RegisterForMachines adds only what machines ask for, for a port that they have for themselves.
+func RegisterForMachines(r *gin.Engine, d Deps) {
+	forMachines(r, d)
+	r.NoRoute(func(c *gin.Context) {
+		response.Fail(c, apierr.NotFound("There is only what machines fetch at this port, and none of the pages of Netboot."))
+	})
+}
+
+// forMachines is what machines ask for. None of them can sign in, so it goes by where they are.
+func forMachines(r *gin.Engine, d Deps) {
+	machines := r.Group("", middlewares.ForMachines(), middlewares.MayBoot(func(from netip.Addr) bool { return d.V1.Settings.Now().MayBoot(from) }))
+	boot.RegisterRoutes(machines, d.Boot)
+	files.RegisterRoutes(machines, files.NewHandler(d.V1.Media.Store))
 }

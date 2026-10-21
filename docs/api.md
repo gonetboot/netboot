@@ -415,8 +415,8 @@ An event is `added`, `to_install`, `to_start`, `booted`, `started`, `finished`, 
 | `PATCH /settings/general` | admin | Change `public_url`, `trusted_proxies`, `log_level` or `log_requests` |
 | `POST /settings/metrics-token` | admin | Have the metrics take a token, which is only in this answer |
 | `DELETE /settings/metrics-token` | admin | Let anybody read them again |
-| `GET /settings/network-boot` | admin | How machines find this server, and whether TFTP and DHCP run |
-| `PATCH /settings/network-boot` | admin | Change that: `dhcp_mode` is `off`, `proxy` or `server` |
+| `GET /settings/network-boot` | admin | How machines find this server, and whether TFTP and DHCP run, and HTTP where machines have that for themselves |
+| `PATCH /settings/network-boot` | admin | Change that: `dhcp_mode` is `off`, `proxy` or `server`, and `http_addr` a port with only what machines fetch |
 | `POST /settings/network-boot` | admin | Try again to start what does not run |
 
 ```http
