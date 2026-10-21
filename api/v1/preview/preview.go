@@ -16,7 +16,6 @@
 package preview
 
 import (
-	"cmp"
 	"errors"
 
 	"github.com/gin-gonic/gin"
@@ -25,20 +24,20 @@ import (
 	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/boot"
+	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/render"
-	"github.com/gonetboot/netboot/services/settings"
 )
 
 // Preview shows it.
 type Preview struct {
-	writer   *boot.Writer
-	settings *settings.Service
+	writer  *boot.Writer
+	network *networkboot.Service
 }
 
 // New makes one.
-func New(writer *boot.Writer, set *settings.Service) *Preview {
-	return &Preview{writer: writer, settings: set}
+func New(writer *boot.Writer, network *networkboot.Service) *Preview {
+	return &Preview{writer: writer, network: network}
 }
 
 // sent is what a machine would be sent.
@@ -92,7 +91,8 @@ func (p *Preview) ShowAnswerFile(c *gin.Context, what plan.For) {
 }
 
 func (p *Preview) sent(c *gin.Context, what plan.For) (*boot.Sent, error) {
-	return p.writer.For(c.Request.Context(), what, cmp.Or(p.settings.Now().PublicURL, middlewares.Address(c)))
+	ctx := c.Request.Context()
+	return p.writer.For(ctx, what, p.network.Base(ctx, middlewares.Address(c)))
 }
 
 func (p *Preview) read(c *gin.Context, what plan.For) (*sent, error) {

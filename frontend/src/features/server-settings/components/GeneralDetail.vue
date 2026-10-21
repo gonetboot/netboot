@@ -68,9 +68,14 @@ const asked = ref<"make" | "drop" | null>(null);
               label="Address machines are told"
               mono
               placeholder="http://10.20.0.5:8080"
-              help="Empty: the address a machine reached this server on. Set it behind a proxy, or for a server on several networks. Machines with a BIOS need http://."
               :wrong="fields.public_url"
-            />
+            >
+              <template #help>
+                Empty: the address a machine reached this server on. Set it behind a proxy, or for a server on several
+                networks. Behind HTTPS, give machines
+                <RouterLink class="nb-link" :to="{ name: 'settings-network-boot' }">a port of their own</RouterLink>.
+              </template>
+            </BaseField>
             <BaseField
               ref="proxies"
               v-model="draft.trusted_proxies"

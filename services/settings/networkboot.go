@@ -41,6 +41,11 @@ const NoPort = "A port is a number from 1 to 65535."
 // NetworkBoot is how a machine finds this server when it asks to boot.
 var NetworkBoot = Section{
 	{
+		"http_addr",
+		func(v *Values, text string) (err error) { v.HTTPAddr, err = readListen(text); return err },
+		func(v Values) string { return v.HTTPAddr },
+	},
+	{
 		"tftp_enabled",
 		func(v *Values, text string) (err error) { v.TFTP, err = readSwitch(text, true); return err },
 		func(v Values) string { return strconv.FormatBool(v.TFTP) },

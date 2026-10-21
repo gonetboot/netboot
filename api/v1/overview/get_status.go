@@ -23,7 +23,8 @@ import (
 )
 
 // GetStatus is how many there are of everything, whether what machines need of this server
-// runs, and who asks. HTTP does, or nobody would have this answer.
+// runs, and who asks. HTTP does, or nobody would have this answer, unless machines have a port
+// for themselves.
 func (h *Handler) GetStatus(c *gin.Context) {
 	ctx := c.Request.Context()
 	n, err := h.overview.Counts(ctx)
@@ -32,13 +33,16 @@ func (h *Handler) GetStatus(c *gin.Context) {
 		return
 	}
 	who := middlewares.Caller(c)
-	tftp, dhcpd := h.boot.Running()
+	runs := h.boot.Running()
 	body := status{
 		Me:     me{ID: who.User.ID, Role: who.Role},
 		Counts: counts(*n),
 		HTTP:   service{Status: listeners.Listening, Ports: []int{h.port}},
-		TFTP:   newService(tftp),
-		DHCP:   dhcp{service: newService(dhcpd), Mode: h.settings.Now().DHCP},
+		TFTP:   newService(runs.TFTP),
+		DHCP:   dhcp{service: newService(runs.DHCP), Mode: h.settings.Now().DHCP},
+	}
+	if runs.HTTP.Status != listeners.Off {
+		body.HTTP = newService(runs.HTTP)
 	}
 	body.Bootloaders.All, body.Bootloaders.Missing = h.overview.Bootloaders()
 	if body.DHCP.Mode == settings.DHCPServer {

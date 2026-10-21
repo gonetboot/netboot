@@ -6,8 +6,9 @@ import type { DhcpMode, Service } from "@/api/types";
 // How a machine finds this server when it asks to boot. It is for admins.
 
 export interface NetworkBootSettings {
+  http_addr: string; // nothing for the port of these pages
   tftp_enabled: "true" | "false";
-  tftp_addr: string; // nothing for the port that machines ask on, as for the other two
+  tftp_addr: string; // nothing for the port that machines ask on, as for the two of DHCP
   dhcp_mode: DhcpMode;
   dhcp_addr: string;
   dhcp_proxy_addr: string;
@@ -15,7 +16,7 @@ export interface NetworkBootSettings {
   media_allowed_cidrs: string; // with commas between them, and nothing for everybody
 }
 
-// Listener is TFTP or DHCP.
+// Listener is TFTP or DHCP, or HTTP where machines have that for themselves.
 export interface Listener extends Service {
   since: string | null;
   addresses: string[]; // that it listens at
@@ -24,7 +25,9 @@ export interface Listener extends Service {
 export interface NetworkBoot {
   settings: NetworkBootSettings;
   address: string; // that it finds by itself, or nothing where it cannot tell
+  url: string; // where machines are sent, by all of the settings
   gives_out: boolean; // there is a network with addresses for machines that have none
+  http: Listener;
   tftp: Listener;
   dhcp: Listener;
 }

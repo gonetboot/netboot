@@ -39,6 +39,10 @@ type Values struct {
 	LogLevel    slog.Level
 	LogRequests bool
 
+	// HTTPAddr is a place that machines have for themselves to fetch things over HTTP. Without
+	// one they do where the web interface is.
+	HTTPAddr string
+
 	// TFTP is whether that is answered, which the firmware of a machine fetches its first
 	// program by. TFTPAddr is where, and nothing is the port that firmware asks on.
 	TFTP     bool

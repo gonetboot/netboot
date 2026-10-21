@@ -89,6 +89,8 @@ describe("the general settings", () => {
     });
     expect(requests.element.checked).toBe(false);
     expect(page.field("Address machines are told").value).toBe("http://10.20.0.5:8080");
+    expect(page.app.get("form .form-text a").text(), "where to go with HTTPS in front").toBe("a port of their own");
+    expect(page.app.get("form .form-text a").attributes("href")).toBe("/settings/network-boot");
     expect(said()).toEqual(["Saved."]);
   });
 

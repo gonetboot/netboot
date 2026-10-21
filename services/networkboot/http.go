@@ -1,0 +1,58 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package networkboot
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/netip"
+
+	"github.com/gonetboot/netboot/services/listeners"
+)
+
+// httpPlan is a port at which machines have HTTP for themselves. The pages can be such then that
+// nobody reaches them but over HTTPS, which the iPXE for a BIOS does not have.
+type httpPlan struct{ addr string }
+
+func (p httpPlan) open(ctx context.Context, s *Service) (listeners.Service, error) {
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", p.addr)
+	if err != nil {
+		return nil, err
+	}
+	server := s.o.HTTP()
+	server.BaseContext = func(net.Listener) context.Context { return context.WithValue(context.Background(), atOwnPort{}, true) }
+	go func() { _ = server.Serve(listener) }() // It ends with the listener.
+	return &httpService{server: server, listener: listener}, nil
+}
+
+// atOwnPort is there in the context of a request that came to that port.
+type atOwnPort struct{}
+
+type httpService struct {
+	server   *http.Server
+	listener net.Listener
+}
+
+func (h *httpService) Addrs() []netip.AddrPort {
+	return []netip.AddrPort{h.listener.Addr().(*net.TCPAddr).AddrPort()} //nolint:forcetypeassert // it was asked for one
+}
+
+func (h *httpService) Close() { _ = h.listener.Close() }
+
+func (h *httpService) Wait(ctx context.Context) {
+	if h.server.Shutdown(ctx) != nil {
+		_ = h.server.Close()
+	}
+}

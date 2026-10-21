@@ -117,11 +117,32 @@ Images that are put in the folder `iso` in `DATA_DIR` can be chosen on the Media
 large one need not go through a browser. Where Netboot reaches the internet only through a proxy,
 `HTTPS_PROXY` and `NO_PROXY` say so, as for other programs.
 
-A proxy in front of Netboot has to pass on who asks and what for, in `X-Forwarded-For`,
-`X-Forwarded-Proto` and `Host`, and has to be named under Settings, General. Otherwise everybody
-seems to be where the proxy is, and shares the few tries at a password that one address has,
-and a browser may be told that a page of Netboot is one of another site. The proxy must not
-limit how large an image is, and has to pass it on as it comes. With nginx that is:
+### Its pages over HTTPS
+
+That is for a proxy in front of Netboot. It has to pass on who asks and what for, in
+`X-Forwarded-For`, `X-Forwarded-Proto` and `Host`, and has to be named under Settings, General.
+Otherwise everybody seems to be where the proxy is, and shares the few tries at a password that
+one address has, and a browser may be told that a page of Netboot is one of another site. The
+proxy must not limit how large an image is, and has to pass it on as it comes.
+
+With HAProxy on the same computer that is:
+
+```haproxy
+frontend https
+    mode http
+    bind :80
+    bind :443 ssl crt /etc/haproxy/certs/netboot.pem
+    http-request redirect scheme https unless { ssl_fc }
+    default_backend netboot
+
+backend netboot
+    mode http
+    option forwardfor
+    http-request set-header X-Forwarded-Proto https
+    server netboot 127.0.0.1:8080
+```
+
+With nginx:
 
 ```nginx
 proxy_set_header Host $http_host;
@@ -131,9 +152,10 @@ client_max_body_size 0;
 proxy_request_buffering off;
 ```
 
-Machines need an address that begins with `http://`, because the iPXE for a BIOS has no HTTPS.
-If the proxy takes nothing else, have them go past it, and enter where they reach Netboot then
-under Settings.
+Machines cannot come that way, because the iPXE for a BIOS has no HTTPS. Give them a port for
+themselves, such as 8081: under Settings, Network boot, open “Where they listen”. They have plain
+HTTP there, with all that they fetch and none of the pages. When `ADDR` is `127.0.0.1:8080` then,
+nobody reaches the pages but through the proxy.
 
 ## How machines find it
 
@@ -150,7 +172,7 @@ The machines have to reach these ports:
 
 | | |
 |---|---|
-| 8080 TCP | HTTP, for everything after the first program |
+| 8080 TCP | HTTP, for everything after the first program. It is another one if [they have that for themselves](#its-pages-over-https) |
 | 69 UDP | TFTP, for the first program |
 | 67 UDP | DHCP, unless that is off |
 | 4011 UDP | DHCP once more, beside your DHCP server |
@@ -366,7 +388,7 @@ what every such server says of itself, there is this:
 | `netboot_machines{state}` | How many machines are `installing`, `installed`, `stopped` and so on |
 | `netboot_strangers` | How many asked to boot that nobody has added |
 | `netboot_installs_total{outcome}` | Installs that `finished`, and those that `stopped` |
-| `netboot_service_up{service}` | 1 while `tftp` or `dhcp` runs, 0 while it is meant to and does not |
+| `netboot_service_up{service}` | 1 while `tftp` or `dhcp` runs, or `http` for machines alone, 0 while it is meant to and does not |
 
 An install that gave no sign for two hours is `silent`. So this finds a machine that needs
 somebody: `netboot_machines{state=~"stopped|silent|cannot_boot"} > 0`.

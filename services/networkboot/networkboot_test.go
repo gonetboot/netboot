@@ -21,6 +21,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -79,6 +80,12 @@ func start(t *testing.T, saved texts, change ...func(*networkboot.Options)) *her
 		DB: gdb, Log: log, Settings: h.settings, Addresses: leases.New(gdb, log, own),
 		Installs: installs.New(gdb, log), Strangers: strangers.New(gdb, log), Dir: h.dir, Addr: "0.0.0.0:8080", Own: own,
 	}
+	// What is served there is for others to test. This says where machines are sent from there.
+	o.HTTP = func() *http.Server {
+		return &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, h.Base(r.Context(), "http://"+r.Host))
+		})}
+	}
 	for _, change := range change {
 		change(&o)
 	}
@@ -125,7 +132,9 @@ func taken(t *testing.T, addr string) net.PacketConn {
 func (h *here) save(changes texts) {
 	h.t.Helper()
 	for name, text := range changes {
-		if strings.HasSuffix(name, "_addr") && !strings.HasPrefix(text, "127.0.0.1:") {
+		// Without a place of its own there is no HTTP. The others listen where machines ask then.
+		nowhere := name == "http_addr" && text == ""
+		if strings.HasSuffix(name, "_addr") && !nowhere && !strings.HasPrefix(text, "127.0.0.1:") {
 			h.t.Fatalf("a test must not listen at %s, which %s says", text, name)
 		}
 	}
@@ -144,7 +153,7 @@ func (h *here) run(changes texts) (stop func()) {
 	now := h.settings.Now()
 	h.waitFor("it runs", func() bool {
 		state := h.state()
-		return now.TFTP != notYet(state.TFTP) && (now.DHCP != settings.DHCPOff) != notYet(state.DHCP)
+		return now.TFTP != notYet(state.TFTP) && (now.DHCP != settings.DHCPOff) != notYet(state.DHCP) && (now.HTTPAddr != "") != notYet(state.HTTP)
 	})
 	return stop
 }
@@ -241,6 +250,97 @@ func TestMachinesAreAnsweredTheWayTheSettingsSay(t *testing.T) {
 	check.Equal(t, "how both are then", []listeners.Status{state.TFTP.Status, state.DHCP.Status}, []listeners.Status{listeners.Off, listeners.Off})
 }
 
+// The pages can be at an address with HTTPS then, which not every machine could go to.
+func TestMachinesCanHaveAPortForThemselves(t *testing.T) {
+	t.Parallel()
+	h := start(t, nil)
+	h.run(texts{"dhcp_mode": "proxy"})
+	const pages = "https://netboot.example.net"
+	check.Equal(t, "how it is at first", h.state().HTTP.Status, listeners.Off)
+	check.Equal(t, "where machines are sent", h.state().URL, "http://10.20.0.5:8080")
+	check.Equal(t, "where one goes on that has come to the pages", h.Base(t.Context(), pages), pages)
+
+	at := free(t)
+	_, port, _ := net.SplitHostPort(at)
+	h.save(texts{"http_addr": at})
+	was := h.state()
+	check.Equal(t, "where it listens", fmt.Sprint(was.HTTP.Addrs), "["+at+"]")
+	check.Equal(t, "where machines are sent then", was.URL, "http://10.20.0.5:"+port)
+	check.Contains(t, h.ask(was.DHCP, looksForABoot(web01, true)), "http://10.20.0.5:"+port+"/boot.ipxe?mac=${netX/mac}")
+	check.Equal(t, "where one goes on that has come to the pages", h.Base(t.Context(), pages), "http://10.20.0.5:"+port)
+	fetch := func() (string, error) {
+		request := check.Must[*http.Request](t)(http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+at, http.NoBody))
+		request.Close = true
+		answer, err := http.DefaultClient.Do(request)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = answer.Body.Close() }()
+		return string(check.Must[[]byte](t)(io.ReadAll(answer.Body))), nil
+	}
+	check.Equal(t, "where one goes on that has come here", check.Must[string](t)(fetch()), "http://"+at)
+
+	// What somebody has said counts more, and is for those that come here too.
+	check.OK(t, h.settings.Save(t.Context(), settings.General, texts{"public_url": "http://boot.example.net"}))
+	check.Equal(t, "where machines are sent", h.state().URL, "http://boot.example.net")
+	check.Equal(t, "where one goes on that has come here", check.Must[string](t)(fetch()), "http://boot.example.net")
+	check.Equal(t, "since when it listens", h.state().HTTP.Since, was.HTTP.Since)
+
+	h.save(texts{"http_addr": ""})
+	check.Equal(t, "how it is without one", h.state().HTTP.Status, listeners.Off)
+	_, err := fetch()
+	check.True(t, "nobody answers there any more", err != nil)
+}
+
+// Firmware and iPXE leave that port out, and so does what they are told.
+func TestThePortThatGoesWithoutSayingIsLeftOut(t *testing.T) {
+	t.Parallel()
+	h := start(t, texts{"http_addr": "80"})
+	check.Equal(t, "where machines are sent", h.state().URL, "http://10.20.0.5")
+	h = start(t, texts{"http_addr": "192.168.7.1:8081"})
+	check.Equal(t, "where they are, if that is at one address only", h.state().URL, "http://192.168.7.1:8081")
+	check.Equal(t, "which one that is", h.state().Address.String(), "192.168.7.1")
+
+	h = start(t, texts{"http_addr": "80"}, func(o *networkboot.Options) { o.Own = func() []netip.Addr { return nil } })
+	h.Leaves(func() netip.Addr { return netip.Addr{} })
+	check.Equal(t, "where they are sent while nobody knows", h.state().URL, "")
+	check.Equal(t, "where one goes on", h.Base(t.Context(), "http://10.20.0.5:8080"), "http://10.20.0.5:8080")
+}
+
+func TestAMachineGetsTheRestOfAFileWhenItsPortIsAnother(t *testing.T) {
+	t.Parallel()
+	began, goOn := make(chan struct{}), make(chan struct{})
+	h := start(t, nil, func(o *networkboot.Options) {
+		o.HTTP = func() *http.Server {
+			return &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, "the first half, ")
+				_ = http.NewResponseController(w).Flush()
+				close(began)
+				<-goOn
+				_, _ = io.WriteString(w, "and the other")
+			})}
+		}
+	})
+	at := free(t)
+	stop := h.run(texts{"http_addr": at})
+	got := make(chan string, 1)
+	go func() {
+		answer, err := http.Get("http://" + at) //nolint:noctx // it is this test that ends it
+		if err != nil {
+			got <- err.Error()
+			return
+		}
+		defer func() { _ = answer.Body.Close() }()
+		all, _ := io.ReadAll(answer.Body)
+		got <- string(all)
+	}()
+	<-began
+	h.save(texts{"http_addr": free(t)})
+	close(goOn)
+	check.Equal(t, "what it gets", <-got, "the first half, and the other")
+	stop()
+}
+
 func TestOnlyWhoMayBootIsSentFiles(t *testing.T) {
 	t.Parallel()
 	h := start(t, nil)
@@ -265,6 +365,7 @@ func TestOnlyWhatAChangeConcernsStartsAnew(t *testing.T) {
 		{texts{"tftp_addr": free(t)}, true, false},
 		{texts{"dhcp_proxy_addr": free(t)}, false, true},
 		{texts{"dhcp_server_ip": "10.20.0.6"}, false, true},
+		{texts{"http_addr": free(t)}, false, true}, // which tells machines where that is
 		{texts{"dhcp_mode": "server"}, false, true},
 		{texts{"dhcp_proxy_addr": free(t)}, false, false}, // which nobody asks a server at
 		{texts{"tftp_addr": free(t), "dhcp_addr": free(t)}, true, true},
@@ -418,7 +519,7 @@ func TestMachinesComeBackToWhereTheyAreTold(t *testing.T) {
 		server, url string
 	}{
 		"where the default route leaves from": {nil, "0.0.0.0:8080", nil, "10.20.0.5", "http://10.20.0.5:8080/boot.ipxe"},
-		"where somebody says":                 {nil, ":80", texts{"dhcp_server_ip": "10.20.0.7"}, "10.20.0.7", "http://10.20.0.7:80/boot.ipxe"},
+		"where somebody says":                 {nil, ":80", texts{"dhcp_server_ip": "10.20.0.7"}, "10.20.0.7", "http://10.20.0.7/boot.ipxe"},
 		"the public address": {
 			texts{"public_url": "https://boot.example.net"}, ":8080", nil, "10.20.0.5", "https://boot.example.net/boot.ipxe",
 		},

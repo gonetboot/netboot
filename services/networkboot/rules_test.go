@@ -38,10 +38,17 @@ func TestSettingsThatCannotWorkAreRefused(t *testing.T) {
 	for name, c := range map[string]struct {
 		change, wrong texts
 	}{
-		"port 0": {texts{"tftp_addr": "0"}, texts{"tftp_addr": noPort}},
+		"port 0": {texts{"tftp_addr": "0", "http_addr": "0"}, texts{"tftp_addr": noPort, "http_addr": noPort}},
+		"the port of the web interface": {
+			texts{"http_addr": "10.20.0.5:8080"}, texts{"http_addr": "This is the port of the web interface, where machines are served without it."},
+		},
 		"an address of somebody else": {
-			texts{"tftp_addr": "10.20.0.6:69", "dhcp_mode": "server", "dhcp_addr": "10.20.0.7:67"},
-			texts{"tftp_addr": "This server does not have the address 10.20.0.6.", "dhcp_addr": "This server does not have the address 10.20.0.7."},
+			texts{"tftp_addr": "10.20.0.6:69", "dhcp_mode": "server", "dhcp_addr": "10.20.0.7:67", "http_addr": "10.20.0.8:80"},
+			texts{
+				"tftp_addr": "This server does not have the address 10.20.0.6.",
+				"dhcp_addr": "This server does not have the address 10.20.0.7.",
+				"http_addr": "This server does not have the address 10.20.0.8.",
+			},
 		},
 		"the port that DHCP has already": {
 			texts{"tftp_addr": "67", "dhcp_mode": "server"},
@@ -79,6 +86,7 @@ func TestSettingsThatCanWorkAreNot(t *testing.T) {
 		"one of IPv6":                           {"tftp_addr": "[fe80::5%eth0]:69"},
 		"one port at two addresses":             {"tftp_addr": "10.20.0.5:1067", "dhcp_mode": "server", "dhcp_addr": "192.168.7.1:1067"},
 		"the port of what is off":               {"tftp_addr": "67"},
+		"one port of TCP and of UDP":            {"tftp_addr": "1069", "http_addr": "1069"},
 		"the port of what nobody asks a server": {"tftp_addr": "4011", "dhcp_mode": "server"},
 		"whatever, while it is off":             {"tftp_enabled": "false", "tftp_addr": "10.20.0.6:0"},
 	} {

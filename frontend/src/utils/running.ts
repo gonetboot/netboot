@@ -12,6 +12,11 @@ export interface Failed {
   still: string; // what goes on all the same, or does not
 }
 
+const HTTP = {
+  name: "HTTP for machines",
+  means: "Machines cannot fetch what they boot",
+  still: "Until it runs, no machine gets further than its bootloader. These pages have a port of their own.",
+};
 const TFTP = {
   name: "TFTP",
   means: "Machines cannot fetch their bootloader",
@@ -23,8 +28,9 @@ const DHCP = {
   still: "Until it runs, this server tells no machine where to boot.",
 };
 
-export function notRunning({ tftp, dhcp }: { tftp: Service; dhcp: Service }): Failed[] {
+export function notRunning({ http, tftp, dhcp }: Record<"http" | "tftp" | "dhcp", Service>): Failed[] {
   const all: [Service, Omit<Failed, "why">][] = [
+    [http, HTTP],
     [tftp, TFTP],
     [dhcp, DHCP],
   ];

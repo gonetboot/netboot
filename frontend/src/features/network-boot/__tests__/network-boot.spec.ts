@@ -13,6 +13,7 @@ const at = (...addresses: string[]): Listener => ({ ...OFF, status: "listening",
 const failed = (why: string): Listener => ({ ...OFF, status: "failed", why });
 
 const SETTINGS: NetworkBootSettings = {
+  http_addr: "",
   tftp_enabled: "true",
   tftp_addr: "",
   dhcp_mode: "off",
@@ -24,7 +25,8 @@ const SETTINGS: NetworkBootSettings = {
 function boot(settings: Partial<NetworkBootSettings> = {}, more: Partial<NetworkBoot> = {}): NetworkBoot {
   const all = { ...SETTINGS, ...settings };
   const dhcp = all.dhcp_mode === "off" ? OFF : at("0.0.0.0:67");
-  return { settings: all, address: "10.20.0.5", gives_out: true, tftp: at("[::]:69"), dhcp, ...more };
+  const url = "http://10.20.0.5:8080";
+  return { settings: all, address: "10.20.0.5", url, gives_out: true, http: OFF, tftp: at("[::]:69"), dhcp, ...more };
 }
 
 const ASK = "GET /settings/network-boot";
@@ -38,6 +40,8 @@ const said = (): string[] => useToastsStore().items.map(({ words, more }) => (mo
 const note = (page: Opened): string => page.app.get(".nb-tile-head > span").text();
 const pick = (page: Opened, mode: string): Promise<void> => page.app.get(`input[value=${mode}]`).setValue();
 const fold = (page: Opened): HTMLDetailsElement => page.app.get<HTMLDetailsElement>("details").element;
+const help = (page: Opened, field: string): string =>
+  plain(page.field(field).parentElement!.querySelector(".form-text")!.textContent);
 const need = (page: Opened): string[] => page.app.findAll(".nb-need :is(h2, p)").map((line) => plain(line.text()));
 
 // save presses Save with the server saving it, and the page reading that again.
@@ -63,6 +67,7 @@ describe("how machines find the server", () => {
       new Set([icons.router, icons["hdd-network"], icons["hdd-stack"]]),
     );
     expect(page.field("Its address").placeholder, "which it finds by itself").toBe("10.20.0.5");
+    expect(help(page, "Its address")).toContain("Machines come back to http://10.20.0.5:8080 now.");
     expect(fold(page).open).toBe(false);
   });
 
@@ -211,11 +216,14 @@ describe("what does not run", () => {
     expect(page.app.find(".nb-need").exists()).toBe(false);
   });
 
-  it("can be both of them", async () => {
+  it("can be all of them", async () => {
     const may = (port: number): Listener => failed(`Netboot is not allowed to listen on port ${port}.`);
-    const page = await open(boot({ dhcp_mode: "proxy" }, { tftp: may(69), dhcp: may(67) }));
+    const page = await open(
+      boot({ dhcp_mode: "proxy", http_addr: ":80" }, { http: may(80), tftp: may(69), dhcp: may(67) }),
+    );
     expect(need(page)).toEqual([
-      "TFTP and DHCP are not running",
+      "HTTP for machines, TFTP and DHCP are not running",
+      "HTTP for machines: Netboot is not allowed to listen on port 80. Until it runs, no machine gets further than its bootloader. These pages have a port of their own.",
       `TFTP: Netboot is not allowed to listen on port 69. ${STILL}`,
       "DHCP: Netboot is not allowed to listen on port 67. Until it runs, this server tells no machine where to boot.",
     ]);
@@ -254,15 +262,30 @@ describe("where they listen", () => {
     expect(fold(await open(boot({ tftp_addr: ":1069" }))).open).toBe(true);
   });
 
+  it("can be a port that machines have for themselves", async () => {
+    const page = await open();
+    await page.fill("HTTP for machines", "8081");
+    await save(page, boot({ http_addr: ":8081" }, { http: at("[::]:8081"), url: "http://10.20.0.5:8081" }));
+    expect(page.server.asked).toHaveBeenCalledWith(CHANGE, { http_addr: "8081" });
+    expect(page.field("HTTP for machines").value).toBe(":8081");
+    expect(help(page, "Its address")).toContain("Machines come back to http://10.20.0.5:8081 now.");
+  });
+
+  it("does not name an address when this server cannot tell its own", async () => {
+    expect(help(await open(boot({}, { address: "", url: "" })), "Its address")).toBe(
+      "What machines are told to come back to. Empty: the one its default route leaves from.",
+    );
+  });
+
   it("says that DHCP hears only relays at one address", async () => {
     const page = await open();
-    const help = (): string => page.field("DHCP").parentElement!.querySelector(".form-text")!.textContent.trim();
+    const says = (): string => help(page, "DHCP");
     for (const everywhere of ["", "1067", ":1067", "0.0.0.0:1067"]) {
       await page.fill("DHCP", everywhere);
-      expect(help(), everywhere).toBe("Machines ask on port 67.");
+      expect(says(), everywhere).toBe("Machines ask on port 67.");
     }
     await page.fill("DHCP", " 10.20.0.5:67");
-    expect(help()).toBe(
+    expect(says()).toBe(
       "With an address in front it hears only what a relay sends there. Machines ask everybody, on port 67.",
     );
   });

@@ -34,10 +34,12 @@ const at = "/api/v1/settings/network-boot"
 type body = map[string]string
 
 type networkBoot struct {
-	Settings   map[string]string
-	Address    string
-	GivesOut   bool `json:"gives_out"`
-	TFTP, DHCP struct {
+	Settings map[string]string
+	Address  string
+	URL      string
+	GivesOut bool `json:"gives_out"`
+
+	HTTP, TFTP, DHCP struct {
 		Status    string
 		Since     *time.Time
 		Addresses []string
@@ -51,10 +53,12 @@ func TestAnAdminSetsHowMachinesFindTheServer(t *testing.T) {
 	admin := server.As(models.RoleAdmin)
 	got := apptest.Read[networkBoot](admin.Survive("GET", at, nil).Is(200))
 	want := body{
-		"tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "127.0.0.1:1067", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
+		"http_addr": "", "tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "127.0.0.1:1067", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
 	}
 	check.Equal(t, "what the settings say", got.Settings, want)
 	check.Equal(t, "where machines find it", got.Address, "10.20.0.5")
+	check.Equal(t, "where they are sent", got.URL, "http://10.20.0.5:8080")
+	check.Equal(t, "how HTTP is, which they do not have for themselves", got.HTTP.Status, "off")
 	check.True(t, "no network gives any addresses out", !got.GivesOut)
 	check.Equal(t, "how TFTP is, which nobody has started", []any{got.TFTP.Status, got.TFTP.Since, got.TFTP.Addresses, got.TFTP.Why},
 		[]any{"off", (*time.Time)(nil), []string{}, ""})
@@ -64,6 +68,10 @@ func TestAnAdminSetsHowMachinesFindTheServer(t *testing.T) {
 	want["dhcp_mode"], want["media_allowed_cidrs"] = "server", "10.40.0.0/24"
 	check.Equal(t, "what they say then", got.Settings, want)
 	check.True(t, "a network gives some out", got.GivesOut)
+
+	got = apptest.Read[networkBoot](admin.Patch(at, body{"http_addr": "80", "dhcp_server_ip": "10.20.0.5"}).Is(200))
+	check.Equal(t, "a port of their own", got.Settings["http_addr"], ":80")
+	check.Equal(t, "where machines are sent then", got.URL, "http://10.20.0.5")
 
 	wrong := apptest.Read[response.ErrorBody](admin.Patch(at, body{"dhcp_addr": "[::]:67", "tftp_addr": "0"}).Is(422))
 	check.Contains(t, wrong.Fields["dhcp_addr"], "IPv4 only")
