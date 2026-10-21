@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -203,6 +204,34 @@ func TestTheTokenOfAMachineIsNotInTheLog(t *testing.T) {
 	check.Contains(t, log.String(), "machine=web01")
 }
 
+// Somebody who wants to know why a machine did not boot has the log, and not what it would have
+// said with other settings.
+func TestAMachineThatBootsIsInTheLogOfAServerThatLogsNearlyNothing(t *testing.T) {
+	t.Parallel()
+	gdb, book := testsupport.OpenDB(t), &logbook.Book{}
+	seed.Settings(t, gdb, map[string]string{"log_level": "error", "log_requests": "false"})
+	log := slog.New(book.Keep(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: &book.Level})))
+	server := check.Must[*app.App](t)(app.New(t.Context(), config.Config{DataDir: t.TempDir()}, bare, gdb, log, book))
+	ask := func(path string) {
+		t.Helper()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+		request.Header.Set("User-Agent", "iPXE/2.0.0")
+		server.ServeHTTP(httptest.NewRecorder(), request)
+	}
+	for _, path := range []string{"/machines", "/api/v1/machines", "/api/nothing", "/health", "/boot.ipxe?mac=52:54:00:4a:10:0b", "/media/debian/linux"} {
+		ask(path)
+	}
+	lines, bad := book.Lines(logbook.Look{Level: slog.LevelDebug, Limit: 9})
+	said := make([]string, len(lines))
+	for i, line := range lines {
+		said[i] = line.Message
+	}
+	check.Equal(t, "what it says, the last thing first", said, []string{"not served", "served", "a machine that nobody has added asked to boot"})
+	lines, _ = book.Lines(logbook.Look{Level: slog.LevelDebug, Search: "52:54:00:4a:10:0b", Limit: 9})
+	check.Equal(t, "how much of it there is by the MAC of the machine", len(lines), 2)
+	check.Equal(t, "how much of that is bad", bad, 1)
+}
+
 // Whoever sends a request can make any part of it as long as they like, before anybody has asked
 // who they are.
 func TestALongRequestIsAShortLineInTheLog(t *testing.T) {
@@ -233,7 +262,7 @@ func TestALongRequestIsAShortLineInTheLog(t *testing.T) {
 		answer := httptest.NewRecorder()
 		server.ServeHTTP(answer, c.request)
 		check.Equal(t, what+": how it is answered", answer.Code, c.status)
-		check.True(t, what+": it has a line", strings.Contains(log.String(), "msg=request"))
+		check.True(t, what+": it has a line", strings.Contains(log.String(), "msg=request") || strings.Contains(log.String(), "msg=served"))
 		check.True(t, fmt.Sprintf("%s: that is short, and not of %d letters", what, log.Len()), log.Len() < 2000)
 	}
 }

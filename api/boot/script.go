@@ -82,6 +82,7 @@ func (h *Handler) script(c *gin.Context) (string, error) {
 	if err != nil {
 		return "", apierr.BadRequest("The address of this script ends in ?mac=${netX/mac}, where iPXE fills in a MAC. It came without one.")
 	}
+	response.Note(c, "mac", string(mac))
 	ctx := c.Request.Context()
 	machine, err := h.installs.ByMAC(ctx, mac)
 	switch {

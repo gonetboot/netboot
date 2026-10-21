@@ -10,7 +10,7 @@ import type { Me } from "@/stores/session";
 import { useToastsStore } from "@/stores/toasts";
 
 const GENERAL: General = {
-  settings: { public_url: "", trusted_proxies: "", log_level: "info" },
+  settings: { public_url: "", trusted_proxies: "", log_level: "info", log_requests: "true" },
   proxy: null,
   metrics: { token: false, made_at: null },
   server: {

@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gonetboot/netboot/apierr"
@@ -33,8 +34,10 @@ type Values struct {
 	// TrustedProxies are believed about who they pass a request on for.
 	TrustedProxies []netip.Prefix
 
-	// LogLevel is how bad something has to be to be logged.
-	LogLevel slog.Level
+	// LogLevel is how bad something has to be to be logged, and LogRequests whether requests
+	// are at all. What machines do while they boot is logged in any case.
+	LogLevel    slog.Level
+	LogRequests bool
 
 	// TFTP is whether that is answered, which the firmware of a machine fetches its first
 	// program by. TFTPAddr is where, and nothing is the port that firmware asks on.
@@ -103,6 +106,11 @@ var General = Section{
 		"log_level",
 		func(v *Values, text string) (err error) { v.LogLevel, err = readLevel(text); return err },
 		func(v Values) string { return logbook.LevelName(v.LogLevel) },
+	},
+	{
+		"log_requests",
+		func(v *Values, text string) (err error) { v.LogRequests, err = readSwitch(text, true); return err },
+		func(v Values) string { return strconv.FormatBool(v.LogRequests) },
 	},
 }
 

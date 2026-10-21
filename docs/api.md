@@ -412,7 +412,7 @@ An event is `added`, `to_install`, `to_start`, `booted`, `started`, `finished`, 
 | `GET /settings/install` | operator | The install defaults, which every answer file is told |
 | `PATCH /settings/install` | operator | Change some of them, and leave the others. `null` takes one away |
 | `GET /settings/general` | admin | How the server is reached, what it writes down, and what it was started with |
-| `PATCH /settings/general` | admin | Change `public_url`, `trusted_proxies` or `log_level` |
+| `PATCH /settings/general` | admin | Change `public_url`, `trusted_proxies`, `log_level` or `log_requests` |
 | `POST /settings/metrics-token` | admin | Have the metrics take a token, which is only in this answer |
 | `DELETE /settings/metrics-token` | admin | Let anybody read them again |
 | `GET /settings/network-boot` | admin | How machines find this server, and whether TFTP and DHCP run |

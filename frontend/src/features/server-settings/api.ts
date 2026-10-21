@@ -10,6 +10,7 @@ export interface GeneralSettings {
   public_url: string; // what machines are told to come back to, or nothing for the address each of them came to
   trusted_proxies: string; // with commas between them
   log_level: Level; // and worse
+  log_requests: "true" | "false"; // whether the log has web requests in it
 }
 
 export interface General {

@@ -11,7 +11,7 @@ beforeEach(() => void vi.useFakeTimers({ now: new Date(2000, 11, 23, 14, 31), to
 afterEach(() => vi.useRealTimers());
 
 const GENERAL: General = {
-  settings: { public_url: "", trusted_proxies: "", log_level: "info" },
+  settings: { public_url: "", trusted_proxies: "", log_level: "info", log_requests: "true" },
   proxy: null,
   metrics: { token: false, made_at: null },
   server: {
@@ -68,16 +68,26 @@ describe("the general settings", () => {
   });
 
   it("are saved together, as the server writes them", async () => {
-    const settings = { public_url: "http://10.20.0.5:8080", trusted_proxies: "", log_level: "debug" };
+    const settings = {
+      public_url: "http://10.20.0.5:8080",
+      trusted_proxies: "",
+      log_level: "debug",
+      log_requests: "false",
+    };
     const page = await open({}, { "PATCH /settings/general": { ...GENERAL, settings } });
     await page.fill("Address machines are told", "http://10.20.0.5:8080/");
     await page.app.get("input[value=debug]").setValue();
+    const requests = page.app.get<HTMLInputElement>("[role=switch]");
+    expect(requests.element.checked).toBe(true);
+    await requests.setValue(false);
     page.server.answers[ASK] = { ...GENERAL, settings };
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith("PATCH /settings/general", {
       public_url: "http://10.20.0.5:8080/",
       log_level: "debug",
+      log_requests: "false",
     });
+    expect(requests.element.checked).toBe(false);
     expect(page.field("Address machines are told").value).toBe("http://10.20.0.5:8080");
     expect(said()).toEqual(["Saved."]);
   });
