@@ -400,7 +400,7 @@ nothing is written over what somebody else has saved meanwhile: that is a `confl
 | `GET /search` | viewer | What has `?q=` in its name, and machines that have it in a MAC or an address: how many, and the first five of each |
 | `GET /events` | viewer | What happened, the newest first: to `?machine_id=`, to those in `?group_id=`, or of a `?kind=`. There are 50 at a time, or `?limit=` up to 500, and `next` is the `?before=` that goes on from there |
 | `GET /installs/days` | viewer | How many installs ended on each of the last 30 days, with `?time_zone=Europe/Berlin` |
-| `GET /logs` | admin | The newest 300 lines of the log: only warnings and errors with `?level=warn`, those that have `?search=`, and web requests too with `?requests=true` |
+| `GET /logs` | admin | The newest 300 lines of the log: only warnings and errors with `?level=warn`, only machines that boot with `?boots=true`, those that have `?search=`, and web requests too with `?requests=true` |
 
 An event is `added`, `to_install`, `to_start`, `booted`, `started`, `finished`, `stopped`, `own_disk` or
 `stranger`. They are kept for 90 days.

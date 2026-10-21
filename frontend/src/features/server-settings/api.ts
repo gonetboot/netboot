@@ -57,9 +57,10 @@ export interface Log {
   bad: number; // how many warnings and errors there are
 }
 
-export function getLog(look: { bad: boolean; search: string; requests: boolean }): Promise<Log> {
+export function getLog(look: { bad: boolean; boots: boolean; search: string; requests: boolean }): Promise<Log> {
   const asked = new URLSearchParams();
   if (look.bad) asked.set("level", "warn");
+  if (look.boots) asked.set("boots", "true");
   if (look.search) asked.set("search", look.search);
   if (look.requests) asked.set("requests", "true");
   return call("GET", `/logs${asked.size ? `?${asked}` : ""}`);

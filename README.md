@@ -158,6 +158,9 @@ The machines have to reach these ports:
 Have a machine try the network before its own disk. Whenever there is nothing to install, it is
 sent on to that.
 
+What a machine asked for and was sent while it booted is always in the log, however little else
+that is set to have in it. Settings, Logs shows it by itself.
+
 A BIOS starts from the disk that comes first in its setup, and from no other. When a system goes
 onto another disk, put that one first there. With UEFI most systems put themselves first when
 they are installed. Such a machine has to be started from the network once, out of the boot menu

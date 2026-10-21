@@ -77,7 +77,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Relevant log output. “Everything” under Settings, General usually produces something more useful.
+      description: Relevant log output. What machines do while they boot is always in it. For anything else, “Everything” under Settings, General usually produces something more useful.
       render: json
     validations:
       required: true
