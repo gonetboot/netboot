@@ -36,6 +36,9 @@ const form = useDraft(
 );
 const { draft, fields } = form;
 
+const sent = computed(() =>
+  props.boot.url ? `Machines come back to ${props.boot.url} now.` : "What machines are told to come back to.",
+);
 const tftp = computed({
   get: () => draft.value.tftp_enabled === "true",
   set: (on) => (draft.value.tftp_enabled = on ? "true" : "false"),
@@ -106,7 +109,7 @@ function answer(starts: boolean): void {
             label="Its address"
             mono
             :placeholder="boot.address"
-            help="What machines are told to come back to. Empty: the one its default route leaves from."
+            :help="`${sent} Empty: the one its default route leaves from.`"
             :wrong="fields.dhcp_server_ip"
           />
         </div>

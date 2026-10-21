@@ -49,7 +49,7 @@ type OwnServer = () => Promise<string>;
 // all buttons and links there, to the next field.
 type Tab = string;
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = net.createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;

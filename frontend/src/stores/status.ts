@@ -68,7 +68,7 @@ export const useStatusStore = defineStore("status", () => {
 
   // tryAgain has whatever is meant to run and does not begin once more, and says what still does not. It is for admins.
   async function tryAgain(): Promise<Failed[]> {
-    return notRunning(await call<{ tftp: Service; dhcp: Service }>("POST", "/settings/network-boot"));
+    return notRunning(await call<Record<"http" | "tftp" | "dhcp", Service>>("POST", "/settings/network-boot"));
   }
 
   return { status, failed, missing, alarms, read, tryAgain };

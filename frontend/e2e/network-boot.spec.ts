@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "./test";
+import { ALICE } from "./alice";
+import { expect, freePort, NOBODY, test } from "./test";
 
 // The server of the tests listens where only its own computer can ask, whatever is chosen here (testsupport/server). No
 // other test goes by what this one changes.
@@ -57,4 +58,24 @@ test("DHCP is answered once somebody says so, and for as long as they want", asy
   await page.getByRole("button", { name: "Save" }).click();
   await expect(saved).toBeVisible();
   await expect(page.getByRole("heading", { name: "not running" })).toBeHidden();
+});
+
+test.describe("a server of one's own", () => {
+  test.use({ storageState: NOBODY });
+
+  test("has a port for machines alone once somebody says which", async ({ page, ownServer }) => {
+    const server = await ownServer();
+    const machines = `127.0.0.1:${await freePort()}`;
+    await expect(await page.request.post(`${server}/api/v1/auth/setup`, { data: ALICE })).toBeOK();
+    await page.goto(`${server}/settings/general`);
+    await page.getByRole("link", { name: "a port of their own" }).click();
+    await page.getByText("Where they listen").click();
+    await page.getByLabel("HTTP for machines").fill(machines);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+
+    const script = await page.request.get(`http://${machines}/boot.ipxe?mac=52:54:00:4a:10:0b`);
+    expect(await script.text()).toContain("#!ipxe");
+    expect((await page.request.get(`http://${machines}/`)).status(), "there are no pages").toBe(404);
+  });
 });
