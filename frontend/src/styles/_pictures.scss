@@ -443,28 +443,24 @@
   }
 }
 
-// The logo.
-.nb-key {
-  --k: #{px(36)};
+// The logo, and the name beside it. At these sizes every straight edge of the logo is on a whole pixel.
+.nb-logo {
   flex: none;
-  display: grid;
-  width: var(--k);
-  height: var(--k);
-  padding: calc(var(--k) * 0.055) calc(var(--k) * 0.08) calc(var(--k) * 0.19);
-  border-radius: calc(var(--k) * 0.25);
-  background: var(--nb-key);
-  > span {
-    display: grid;
-    place-items: center;
-    border-radius: calc(var(--k) * 0.195);
-    background: var(--nb-key-cap);
-    color: var(--nb-key-t);
-    font-size: calc(var(--k) * 0.33);
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    line-height: 1;
-  }
+  display: block;
+  width: px(30);
+  height: px(28);
+  fill: currentcolor;
 }
-.nb-key-lg {
-  --k: #{px(92)};
+.nb-logo-lg {
+  width: px(90);
+  height: px(84);
+}
+.nb-logo-lights {
+  fill: var(--nb-lights);
+}
+.nb-name {
+  flex: none;
+  width: px(88);
+  height: px(20);
+  fill: currentcolor;
 }

@@ -79,14 +79,11 @@
 .nb-brand {
   display: flex;
   align-items: center;
-  gap: px(11);
-  padding: 0 px(8) px(18);
-  font-size: px(21);
-  font-weight: 750;
-  letter-spacing: -0.025em;
+  gap: px(9); // which puts the name over the names of the entries, as the logo is over their icons
+  padding: px(4) px(8) px(22);
   @include media-breakpoint-down(lg) {
-    padding: 0 0 px(14);
-    > span:last-child {
+    padding: px(4) 0 px(18);
+    > .nb-name {
       @include only-heard;
     }
   }

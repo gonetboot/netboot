@@ -3,10 +3,10 @@
 import AppAlarm from "@/components/AppAlarm.vue";
 import AppLogo from "@/components/AppLogo.vue";
 import AppMenuEntry from "@/components/AppMenuEntry.vue";
+import AppName from "@/components/AppName.vue";
 import AppPerson from "@/components/AppPerson.vue";
 import BaseSquare from "@/components/BaseSquare.vue";
 import { useMenu } from "@/composables/useMenu";
-import { APP_NAME } from "@/content/app";
 import { TO_SETTINGS } from "@/content/menu";
 import { useStatusStore } from "@/stores/status";
 import { useThemeStore } from "@/stores/theme";
@@ -21,7 +21,7 @@ const { here, inSettings, menu, settings } = useMenu();
   <nav class="nb-side" :aria-label="inSettings ? 'Settings' : 'Main'">
     <RouterLink class="nb-brand" :to="{ name: 'overview' }">
       <AppLogo />
-      <span>{{ APP_NAME }}</span>
+      <AppName />
     </RouterLink>
     <RouterLink v-if="inSettings" class="nb-entry" :to="{ name: 'overview' }" title="Back from the settings">
       <BaseSquare icon="chevron-left" class="nb-square-back" />
