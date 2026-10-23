@@ -1,6 +1,11 @@
 <div align="center">
 
-# Netboot
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gonetboot/netboot/develop/.github/readme-banner-dark.svg">
+    <img alt="Netboot" src="https://raw.githubusercontent.com/gonetboot/netboot/develop/.github/readme-banner-light.svg" width="356">
+  </picture>
+</p>
 
 [![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/gonetboot/netboot/test.yml?style=for-the-badge&color=22C55E)](https://github.com/gonetboot/netboot/actions/workflows/test.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/gonetboot/netboot?style=for-the-badge&color=22C55E)](https://github.com/gonetboot/netboot/releases/latest)
