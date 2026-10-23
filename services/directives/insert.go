@@ -106,6 +106,12 @@ func (r *reading) beside(in *node, what saying, key, block string) change {
 		at = r.above(r.outside(next.start, in, false), r.f.lines() && !apart)
 	}
 
+	return r.lay(at, block, in, apart)
+}
+
+// lay puts a block at a place, with an empty line on either side of it if it is to be apart, and where
+// one line would take the next with it.
+func (r *reading) lay(at int, block string, in *node, apart bool) change {
 	over, end := r.line(at), at
 	if at == 0 || r.source[at-1] == '\n' {
 		over, end = over-1, max(at-1, 0)

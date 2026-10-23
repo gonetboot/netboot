@@ -32,13 +32,13 @@ func TestReadingSaysWhatIsThereAndOnWhichLine(t *testing.T) {
 	for id, start := range map[string]string{
 		"lang": "lang ", "keyboard": "keyboard ", "timezone": "timezone ", "rootpw": "rootpw --iscrypted",
 	} {
-		check.Equal(t, id, found.Lines[id], []int{lineOf(t, text, start)})
+		check.Equal(t, id, linesIn(found)[id], []int{lineOf(t, text, start)})
 	}
 	var parts [][2]int
 	for _, s := range f.Sections {
 		there := 0
 		for _, d := range s.Directives {
-			if len(found.Lines[d.ID]) > 0 {
+			if len(linesIn(found)[d.ID]) > 0 {
 				there++
 			}
 		}
@@ -55,8 +55,8 @@ func TestWhatIsNeededAndWhatIsThereTwice(t *testing.T) {
 	first := lineOf(t, strings.Join(lines, "\n"), "selinux ")
 	lines = slices.Insert(lines, first, "", "selinux --permissive")
 	check.Equal(t, "the problems", read(t, f, strings.Join(lines, "\n")).Problems, []directives.Problem{
-		{Title: "Time zone is not set", More: "The zone, and whether the hardware clock is UTC.", Mend: "timezone"},
-		{Title: "SELinux is set more than once", More: fmt.Sprintf("Also on line %d.", first), Line: first + 2, Also: first},
+		{Title: "“Time zone” is missing", More: "The installer stops without it, or stops to ask.", Mend: "timezone"},
+		{Title: "“SELinux” is set more than once", More: fmt.Sprintf("Also on line %d.", first), Line: first + 2, Also: first},
 	})
 }
 
@@ -78,11 +78,11 @@ func TestTheAlternativeIsAsGood(t *testing.T) {
 	check.Equal(t, "with the others", missing(t, f, "graphical\nhalt\nlang C\nkeyboard us\ntimezone UTC\nnetwork --bootproto=dhcp\nfirstboot --disable\nclearpart --all\nautopart\nbootloader\n"),
 		[]string{"packages"})
 	check.Equal(t, "both of them", wrong(t, f, "autopart\nrootpw --lock\npart / --size=1\nrootpw x\n"), []string{
-		"3: Partition layout is set in two ways. “Let anaconda decide instead” is on line 1, and a machine can only have one of them.",
-		"4: Root password is set in two ways. “Lock the root password” is on line 2, and a machine can only have one of them.",
+		"3: “Partitions” is set in two ways. “As the installer likes” is on line 1, and a machine can only have one of them.",
+		"4: “Root signs in” is set in two ways. “Only by key” is on line 2, and a machine can only have one of them.",
 	})
 	check.Equal(t, "the other way round", wrong(t, f, "rootpw x\nrootpw --lock\n"), []string{
-		"2: Root password is set in two ways. “Root password” is on line 1, and a machine can only have one of them.",
+		"2: “Root signs in” is set in two ways. “By password” is on line 1, and a machine can only have one of them.",
 	})
 	var also []int
 	for _, p := range read(t, f, "rootpw x\nrootpw --lock\n").Problems {
@@ -106,7 +106,7 @@ func TestWhatAFileMayHaveSeveralOfIsNotThereTwice(t *testing.T) {
 		check.Equal(t, text, wrong(t, f, text), []string(nil))
 	}
 	check.Equal(t, "one that is there twice", wrong(t, f, "{% if a %}\nlang C\n{% endif %}\nlang D\n# Once more\nlang E\n"),
-		[]string{"6: Language and locale is set more than once. Also on line 4."})
+		[]string{"6: “Language” is set more than once. Also on line 4."})
 }
 
 func TestSectionsOfAKickstart(t *testing.T) {
@@ -165,7 +165,7 @@ func TestAWindowsSettingHasToBeInItsPass(t *testing.T) {
 	}
 	check.Equal(t, "a name where it is not read", slices.DeleteFunc(read(t, f, file("", "<ComputerName>a</ComputerName>")).Problems, func(p directives.Problem) bool { return p.Line == 0 }),
 		[]directives.Problem{{
-			Title: "Computer name is not where it is read",
+			Title: "“Computer name” is not where it is read",
 			More:  `It is in <settings pass="oobeSystem">, and belongs in <settings pass="specialize">.`,
 			Line:  6, Mend: "computer-name",
 		}})

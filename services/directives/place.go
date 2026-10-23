@@ -43,11 +43,15 @@ func (e Edit) Apply(text string) string {
 // replaced, unless a file can have several. Without any values it has its defaults, and says
 // where the directive would go.
 func (f *Format) Place(source, id string, values map[string]string) (Edit, error) {
-	i := slices.IndexFunc(f.directives, func(d *Directive) bool { return d.ID == id })
-	if i < 0 {
-		return Edit{}, apierr.NotFound("There is no directive called %s for a file in this format.", id)
+	i, err := f.index(id)
+	if err != nil {
+		return Edit{}, err
 	}
 	if err := checkSize(source); err != nil {
+		return Edit{}, err
+	}
+	after := unix(source)
+	if values, err = f.read(after).inCommon(i, values); err != nil {
 		return Edit{}, err
 	}
 	given, err := answers(f.directives[i].Fields, values)
@@ -55,26 +59,32 @@ func (f *Format) Place(source, id string, values map[string]string) (Edit, error
 		return Edit{}, err
 	}
 
-	before := unix(source)
-	after := before
 	if strings.TrimSpace(after) == "" {
 		after = f.empty()
 	}
 	for k := range f.directives[i].places() {
-		if after, err = f.put(after, saying{i, k}, given); err != nil {
+		r := f.read(after)
+		var old *node
+		if !f.directives[i].Repeatable {
+			old = r.standing(saying{i, k})
+		}
+		if after, err = r.put(saying{i, k}, old, given); err != nil {
 			return Edit{}, err
 		}
 	}
+	if after, err = f.share(after, i, given); err != nil {
+		return Edit{}, err
+	}
 
+	edit, err := f.edited(source, after)
 	r := f.read(after)
 	there := r.standing(saying{i, 0})
-	if there == nil || r.malformed() != nil && f.read(before).malformed() == nil {
-		return Edit{}, apierr.Invalid("With this in it, nothing could read the file any more. Look for a character that means something to the format, such as a quote.")
+	if err != nil {
+		return Edit{}, err
 	}
-	if before != source {
-		after = strings.ReplaceAll(after, "\n", "\r\n")
+	if there == nil {
+		return Edit{}, errUnreadable
 	}
-	edit := difference(source, after)
 	for _, n := range r.said(saying{i, 0}) {
 		// Of several, it is the one that was not there before.
 		if f.directives[i].Repeatable && r.line(n.start) < edit.Line+len(edit.Lines) && r.line(n.end) >= edit.Line {
@@ -85,6 +95,29 @@ func (f *Format) Place(source, id string, values map[string]string) (Edit, error
 	edit.Found = r.line(there.start)
 	edit.settle(source)
 	return edit, nil
+}
+
+// index is which of the directives has an ID.
+func (f *Format) index(id string) (int, error) {
+	i := slices.IndexFunc(f.directives, func(d *Directive) bool { return d.ID == id })
+	if i < 0 {
+		return 0, apierr.NotFound("There is no directive called %s for a file in this format.", id)
+	}
+	return i, nil
+}
+
+var errUnreadable = apierr.Invalid("With this in it, nothing could read the file any more. Look for a character that means something to the format, such as a quote.")
+
+// edited is what makes one text of another, if that can still be read.
+func (f *Format) edited(source, after string) (Edit, error) {
+	before := unix(source)
+	if f.read(after).malformed() != nil && f.read(before).malformed() == nil {
+		return Edit{}, errUnreadable
+	}
+	if before != source {
+		after = strings.ReplaceAll(after, "\n", "\r\n")
+	}
+	return difference(source, after), nil
 }
 
 // lines is whether a file of the format is a list of lines, in which nothing holds another.
@@ -150,33 +183,25 @@ func (t *text) apply(changes []change) string {
 	return out.String()
 }
 
-// put has a text say what a directive says in one of its places.
-func (f *Format) put(source string, what saying, given map[string]any) (string, error) {
-	r := f.read(source)
-	d := f.directives[what.directive]
+// put is a text that says what a directive says in one of its places, instead of what is there if
+// anything is.
+func (r *reading) put(what saying, old *node, given map[string]any) (string, error) {
+	d := r.f.directives[what.directive]
 	p := d.places()[what.place]
-	var old *node
-	if !d.Repeatable {
-		old = r.standing(what)
-	}
-
 	given = maps.Clone(given)
 	given["next"] = r.next(p, old)
 	block, err := fillIn(p.Insert, given)
 	if err != nil {
 		return "", err
 	}
-	block = strings.Trim(block, "\n")
-	if strings.TrimSpace(block) == "" {
-		block = ""
-	}
+	block = trimmed(block)
 
 	var changes []change
 	switch {
 	case block == "" && old == nil:
 	case block == "":
-		changes = []change{r.without(old)}
-	case f.lines():
+		changes = r.out([]span{r.whole(old)})
+	case r.f.lines():
 		changes = r.answer(what, block, old)
 	case old != nil:
 		changes = []change{r.replace(old, block)}
@@ -187,7 +212,7 @@ func (f *Format) put(source string, what saying, given map[string]any) (string, 
 		}
 		changes = []change{c}
 	}
-	if !d.Repeatable && f.Syntax != "json" {
+	if !d.Repeatable && r.f.Syntax != "json" {
 		for _, n := range append(r.rivals(what, old), r.astray(p)...) {
 			changes = append(changes, r.without(n))
 		}
@@ -312,8 +337,9 @@ func (r *reading) replace(n *node, block string) change {
 }
 
 // without takes something out, with its lines when there is nothing else on them.
-func (r *reading) without(n *node) change {
-	all := r.whole(n)
+func (r *reading) without(n *node) change { return r.cut(r.whole(n)) }
+
+func (r *reading) cut(all span) change {
 	_, alone := r.margin(all.start)
 	rest := len(r.source[all.end:]) - len(strings.TrimLeft(r.source[all.end:], " \t"))
 	if next := all.end + rest; alone && (next == len(r.source) || r.source[next] == '\n') {

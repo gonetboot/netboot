@@ -16,7 +16,6 @@ package directives
 import (
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/nikolalohinski/gonja/v2/builtins"
 	"github.com/nikolalohinski/gonja/v2/config"
@@ -27,14 +26,17 @@ import (
 )
 
 // answers are the values of some fields as a template has them, with the default of each that
-// was left empty.
+// was left empty but for those that can be. Of a list there is one name on a line.
 func answers(fields []Field, values map[string]string) (map[string]any, error) {
 	wrong := apierr.Fields{}
 	given := map[string]any{}
 	for _, field := range fields {
-		value := values[field.Name]
-		if strings.TrimSpace(value) == "" {
+		value, any := values[field.Name]
+		if strings.TrimSpace(value) == "" && (!any || !field.CanBeEmpty()) {
 			value = field.Default
+		}
+		if field.listed() {
+			value = strings.Join(field.list(value), "\n")
 		}
 		given[field.Name] = value
 		switch {
@@ -45,7 +47,7 @@ func answers(fields []Field, values map[string]string) (map[string]any, error) {
 			}
 		case field.Type == "choice" && !slices.Contains(field.Options, value):
 			wrong.Add(field.Name, "This is one of %s.", strings.Join(field.Options, ", "))
-		case strings.ContainsAny(value, "\r\n") && !strings.Contains(field.Default, "\n"):
+		case field.Type == "text" && strings.ContainsAny(value, "\r\n"):
 			// The next line would be something else to the installer.
 			wrong.Add(field.Name, "This has to fit on one line.")
 		}
@@ -58,20 +60,23 @@ func answers(fields []Field, values map[string]string) (map[string]any, error) {
 	return given, wrong.Err()
 }
 
-// ours are the filters that an insert has besides those of the engine: for names that somebody
-// gave with blanks or commas between them, and that the file has to have in its own way.
-var ours = map[string]string{"words": " ", "commas": ",", "lines": "\n"}
-
+// filters are those of the engine, and ours: for the names of a list, which each installer wants in
+// its own way. What a machine is to fill in later is left as it is by all of them.
 func filters() *exec.FilterSet {
 	all := exec.NewFilterSet(map[string]exec.FilterFunction{}).Update(builtins.Filters)
-	for name, between := range ours {
-		filter := func(_ *exec.Evaluator, in *exec.Value, _ *exec.VarArgs) *exec.Value {
-			names := strings.FieldsFunc(in.String(), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
-			return exec.AsSafeValue(strings.Join(names, between))
-		}
-		if err := all.Register(name, filter); err != nil {
-			panic(err) // The engine has one by that name now.
-		}
+	for name, with := range map[string]func(source string) any{
+		"words":  func(source string) any { return joined(split(source, false), " ") },
+		"commas": func(source string) any { return joined(split(source, false), ",") },
+		"flow":   func(source string) any { return joined(split(source, false), ", ") },
+		"lines":  func(source string) any { return joined(split(source, false), "\n") },
+		"each":   func(source string) any { return split(source, false) },
+		"e":      func(source string) any { return escaped(source) },
+	} {
+		all.Update(exec.NewFilterSet(map[string]exec.FilterFunction{
+			name: func(_ *exec.Evaluator, in *exec.Value, _ *exec.VarArgs) *exec.Value {
+				return exec.AsSafeValue(with(in.String()))
+			},
+		}))
 	}
 	return all
 }

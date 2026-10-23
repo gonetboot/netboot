@@ -41,7 +41,7 @@ sections:
   - { id: software, label: Software }
   - { id: accounts, label: Accounts }
   - { id: network,  label: Network and services }
-  - { id: scripts,  label: Scripts }
+  - { id: scripts,  label: After the install }
 
 directives:
   # -- The installer ------------------------------------------------------
@@ -50,8 +50,7 @@ directives:
     section: install
     required: true
     description: >-
-      Starts installing without showing what it is about to do and waiting to be told to
-      go on.
+      Otherwise YaST shows what it is about to do, and waits to be told to go on.
     path: profile/general
     insert: |
       <mode>
@@ -62,30 +61,28 @@ directives:
   - id: language
     label: Language
     section: system
-    description: The installed system's language, without the encoding that a locale ends with.
+    description: The language of the installed system, without the encoding that a locale ends with.
     path: profile
     fields:
       - name: language
         label: Language
         type: text
         default: '{{ locale.split(".")[0] if locale else "en_US" }}'
-        help: As set for the machine, and otherwise en_US.
     insert: |
       <language>
         <language><< language >></language>
       </language>
 
   - id: keyboard
-    label: Keyboard layout
+    label: Keyboard
     section: system
     description: The keyboard, by the name of its layout, such as us or de.
     path: profile
     fields:
       - name: keymap
-        label: Layout
+        label: Keyboard layout
         type: text
         default: '{{ keymap | default("us") }}'
-        help: As set for the machine, and otherwise us.
     insert: |
       <keyboard>
         <keymap><< keymap >></keymap>
@@ -94,14 +91,13 @@ directives:
   - id: timezone
     label: Time zone
     section: system
-    description: The zone, such as Europe/Berlin, with the hardware clock kept in UTC.
+    description: The zone, such as Europe/Berlin. The machine's own clock is kept in UTC.
     path: profile
     fields:
       - name: zone
-        label: Zone
+        label: Time zone
         type: text
         default: '{{ timezone | default("UTC") }}'
-        help: As set for the machine, and otherwise UTC.
     insert: |
       <timezone>
         <hwclock>UTC</hwclock>
@@ -110,12 +106,13 @@ directives:
 
   # -- Disk ---------------------------------------------------------------
   - id: partitioning
-    label: The whole of one disk
+    label: Which disk
+    hint: It finds it by itself
     section: storage
     description: >-
-      Clears the disk and lays it out the way YaST would suggest for it. A script finds the
-      disk first, and stops rather than guess if there is more than one it could mean. The
-      disk variable says which.
+      It finds the disk by itself on any machine, clears it, and lays it out as YaST would suggest.
+      With more than one that it could be, it stops and says which there are. A machine can say it
+      with `disk` or disk_type.
     path: profile
     # YaST takes the first disk there is when it is told none. So the profile names one that
     # there cannot be until the script has found the right one, whatever happens to the script.
@@ -142,20 +139,22 @@ directives:
 
   # -- Software -----------------------------------------------------------
   - id: software
-    label: Patterns and packages
+    label: What it installs
     section: software
     description: >-
-      What to install: patterns, which are YaST's sets of packages, and packages on top of
-      them. Without recommended packages, which keeps a server to what was asked for.
+      Patterns, which are YaST's sets of packages, and packages on top of them, without those that
+      are only recommended. The `packages` variable adds more for a group or a machine that needs
+      them.
     path: profile
     fields:
+      - { name: patterns, label: Patterns, type: words, default: base enhanced_base, optional: true }
+      - { name: packages, label: Packages, type: words, default: openssh curl chrony firewalld, optional: true }
       - name: product
         label: Product
         type: text
         default: ''
-        help: SUSE Linux Enterprise has to be told, such as SLES. openSUSE Leap needs nothing here.
-      - { name: patterns, label: Patterns, type: text, default: base enhanced_base, help: Separated by spaces }
-      - { name: packages, label: Packages, type: text, default: openssh curl chrony firewalld, help: Separated by spaces. The packages variable adds more. }
+        empty: None
+        help: Only SUSE Linux Enterprise has to be told, such as SLES.
     insert: |
       <software>
       <% if product %>
@@ -165,17 +164,13 @@ directives:
       <% endif %>
         <install_recommended config:type="boolean">false</install_recommended>
         <patterns config:type="list">
-      <% for pattern in patterns.split(" ") %>
-      <% if pattern %>
+      <% for pattern in patterns | each %>
           <pattern><< pattern >></pattern>
-      <% endif %>
       <% endfor %>
         </patterns>
         <packages config:type="list">
-      <% for package in packages.split(" ") %>
-      <% if package %>
+      <% for package in packages | each %>
           <package><< package >></package>
-      <% endif %>
       <% endfor %>
       {% if packages %}
       {% for package in packages.split(" ") %}
@@ -192,9 +187,9 @@ directives:
     label: Root's password and keys
     section: accounts
     description: >-
-      Root, with the crypt(3) hash in root_password_crypted, from openssl passwd -6, and
-      the SSH keys in root_authorized_keys, one per line. Without a hash the password is
-      locked, and a key is the way in.
+      The password is only ever here as its hash, in root_password_crypted, made with openssl
+      passwd -6. The keys are in root_authorized_keys, one a line. Without a hash, only a key gets
+      in.
     match: '<username>root</username>'
     path: profile/users
     insert: |
@@ -214,12 +209,12 @@ directives:
       </user>
 
   - id: user
-    label: An account
+    label: Another account
     section: accounts
     repeatable: true
     description: >-
-      An account of its own, with the crypt(3) hash in user_password_crypted, from
-      openssl passwd -6. Without one its password is locked.
+      An account beside root. Its password is in user_password_crypted, and without one it has
+      none.
     path: profile/users
     fields:
       - { name: name, label: Username, type: text, default: ops }
@@ -234,11 +229,11 @@ directives:
 
   # -- Network and services -----------------------------------------------
   - id: keep-network
-    label: Keep the install's network
+    label: Keep the network of the install
     section: network
     description: >-
-      Gives the installed system the network the installer had, which for a machine
-      booted from here is the one it was given by DHCP or on its command line.
+      The installed system gets the network that the installer had: the one it was given by DHCP or
+      on its command line.
     path: profile/networking
     insert: '<keep_install_network config:type="boolean">true</keep_install_network>'
 
@@ -256,20 +251,18 @@ directives:
       </dns>
 
   - id: services
-    label: Services to start
+    label: Services
     section: network
-    description: What starts when the machine does, over and above what the packages start themselves.
+    description: What starts with the machine, besides what the packages start themselves.
     path: profile
     fields:
-      - { name: services, label: Services, type: text, default: sshd chronyd, help: Separated by spaces }
+      - { name: services, label: Services that start, type: words, default: sshd chronyd }
     insert: |
       <services-manager>
         <services>
           <enable config:type="list">
-      <% for service in services.split(" ") %>
-      <% if service %>
+      <% for service in services | each %>
             <service><< service >></service>
-      <% endif %>
       <% endfor %>
           </enable>
         </services>
@@ -279,12 +272,12 @@ directives:
     label: Kernel dumps
     section: network
     description: >-
-      What was in memory when the kernel crashed, written to /var/crash for whoever looks for
-      the reason. For that, 384 MB of memory are kept from everything else, and 512 MB on a
-      machine with more than 64 GB.
+      What was in memory when the kernel crashed, written to /var/crash for whoever looks for the
+      reason. 384 MB of memory are kept free for that, and 512 MB on a machine with more than
+      64 GB.
     path: profile
     fields:
-      - { name: dumps, label: Write them, type: boolean, default: 'false' }
+      - { name: dumps, label: Kernel dumps, type: boolean, default: 'false' }
     # A profile that says nothing about it has YaST switch the service on for any PC. How much
     # memory it takes YaST asks a tool that its installer does not have, so it sets none aside
     # unless it is told, and the service fails at every start.
@@ -297,7 +290,7 @@ directives:
   - id: firewall
     label: Firewall
     section: network
-    description: firewalld, on, with SSH let in on the public zone and nothing else.
+    description: It is on, and lets in SSH and nothing else.
     path: profile
     insert: |
       <firewall>
@@ -319,6 +312,7 @@ directives:
       - path: profile/software/packages
         match: '^<package>firewalld</package>$'
         insert: <package>firewalld</package>
+        stays: true
 
   # -- Scripts ------------------------------------------------------------
   - id: post-script
@@ -342,26 +336,30 @@ directives:
       </script>
 
   - id: finish
-    label: Finish, and tell Netboot
+    label: What runs then
     section: scripts
     description: >-
-      Once the system is on its disk: sets the I/O scheduler of each disk and the time
-      server, and tells Netboot the install has finished, so the machine boots from its
-      disk from now on. Without that the install is marked as failed when the machine
-      comes back.
-    match: 'include "install-report"'
+      Snippets that run on the new system before it starts for the first time, from the top to
+      the bottom.
+    match: '<filename>netboot-finish\.sh</filename>|include "install-report"'
     # The last thing before the first restart. YaST goes on with its settings after that, in
     # the system that starts from the disk, and to get there it must not be installed again.
     path: profile/scripts/chroot-scripts
     also_in:
       - profile/scripts/init-scripts
+    fields:
+      - name: snippets
+        label: Snippets
+        type: snippets
+        default: |-
+          {% include "disk-tuning" %}
+          {% include "time-server" %}
+          {% include "install-report" %}
     insert: |
       <script>
         <filename>netboot-finish.sh</filename>
         <chrooted config:type="boolean">true</chrooted>
         <source><![CDATA[
-      {% include "disk-tuning" %}
-      {% include "time-server" %}
-      {% include "install-report" %}
+      << snippets >>
       ]]></source>
       </script>

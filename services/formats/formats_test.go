@@ -106,9 +106,11 @@ func TestAFormatThatThereIsNot(t *testing.T) {
 	service, _, _ := start(t)
 	_, err := service.Read(t.Context(), "yaml", "")
 	check.Code(t, err, apierr.CodeNotFound)
-	_, err = service.Place("yaml", "", "text", nil)
+	_, err = service.Place(t.Context(), "yaml", "", "text", 0, nil)
 	check.Code(t, err, apierr.CodeNotFound)
-	_, err = service.Place("other", "", "text", nil)
+	_, err = service.Place(t.Context(), "other", "", "text", 0, nil)
+	check.Code(t, err, apierr.CodeNotFound)
+	_, err = service.TakeOut(t.Context(), "other", "text", "text", 1)
 	check.Code(t, err, apierr.CodeNotFound)
 	_, err = service.Read(t.Context(), "kickstart", strings.Repeat("a", models.BodySize+1))
 	check.Code(t, err, apierr.CodeTooLarge)
@@ -131,12 +133,18 @@ func TestAFileFullOfNonsenseIsReadInTime(t *testing.T) {
 	seed.Snippet(t, gdb, "find-disk")
 	try := func(format models.Format, text string) {
 		began := time.Now()
-		if _, err := service.Read(t.Context(), format, text); err != nil {
+		found, err := service.Read(t.Context(), format, text)
+		if err != nil {
 			t.Errorf("a %s of %.20q: %v", format, text, err)
 		}
+		// Whether there is a place in it for anything does not matter here.
 		if f := check.Must[*directives.Format](t)(service.Format(format)); len(f.Sections) > 0 {
-			// Whether there is a place in it for anything does not matter here.
-			_, _ = service.Place(format, text, f.Sections[0].Directives[0].ID, nil)
+			_, _ = service.Place(t.Context(), format, text, f.Sections[0].Directives[0].ID, 0, nil)
+		}
+		if len(found.Settings) > 0 {
+			s := found.Settings[len(found.Settings)-1]
+			_, _ = service.Place(t.Context(), format, text, s.ID, s.Lines[0].From, map[string]string{})
+			_, _ = service.TakeOut(t.Context(), format, text, s.ID, s.Lines[0].From)
 		}
 		if took := time.Since(began); took > time.Minute {
 			t.Errorf("a %s of %.20q took %s", format, text, took)
@@ -152,4 +160,32 @@ func TestAFileFullOfNonsenseIsReadInTime(t *testing.T) {
 	}
 	try(models.FormatIgnition, strings.Repeat("\"\\", models.BodySize/2))
 	try(models.FormatKickstart, strings.Repeat("%pre\n{% if a %}\n", models.BodySize/16))
+}
+
+// What the pages write for a value that each machine has its own of is something that can be filled
+// in, for a machine that has one and for one that has none.
+func TestAMachineGetsItsOwnOrWhatTheOthersGet(t *testing.T) {
+	service, _, _ := start(t)
+	renderer := render.New(nil)
+	for _, id := range models.Formats {
+		for _, s := range check.Must[*directives.Format](t)(service.Format(id)).Sections {
+			for _, d := range s.Directives {
+				for _, field := range d.Fields {
+					by := field.ByMachine()
+					if by == nil {
+						continue
+					}
+					name := fmt.Sprintf("%s of %s in a %s", field.Name, d.ID, id)
+					text := by.Before + "others" + by.After
+					if by.Alone {
+						text = by.Before
+					}
+					own := check.Must[string](t)(renderer.Render(t.Context(), text, map[string]any{by.Variable: "own"}))
+					check.Equal(t, name+" for one with its own", own, "own")
+					others := check.Must[string](t)(renderer.Render(t.Context(), text, nil))
+					check.Equal(t, name+" for the others", others == "others", !by.Alone)
+				}
+			}
+		}
+	}
 }

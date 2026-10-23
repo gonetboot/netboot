@@ -57,7 +57,7 @@ func FuzzReading(f *testing.F) {
 				t.Skip(err)
 			}
 			last := strings.Count(text, "\n") + 1
-			for id, lines := range found.Lines {
+			for id, lines := range linesIn(found) {
 				if !slices.IsSorted(lines) || lines[0] < 1 || lines[len(lines)-1] > last {
 					t.Errorf("%s of a %s is on lines %v of %d", id, format.ID, lines, last)
 				}
@@ -67,6 +67,36 @@ func FuzzReading(f *testing.F) {
 					t.Errorf("a %s of %d lines has %+v", format.ID, last, p)
 				}
 			}
+		}
+	})
+}
+
+// A setting that is answered as it was says the same as before, and one that is taken out is gone.
+func FuzzChanging(f *testing.F) {
+	all, _ := load(f)
+	addSeeds(f, func(text string) {
+		for i := range all.Formats {
+			f.Add(text, uint8(i), uint8(len(text)))
+		}
+	})
+	f.Fuzz(func(t *testing.T, text string, kind, which uint8) {
+		format := all.Formats[int(kind)%len(all.Formats)]
+		found, err := format.Read(text)
+		if err != nil || len(found.Settings) == 0 {
+			t.Skip(err)
+		}
+		s := found.Settings[int(which)%len(found.Settings)]
+		if s.Values != nil {
+			if edit, err := format.Change(text, s.ID, s.Lines[0].From, nil); err != nil || edit.Apply(text) != text {
+				t.Errorf("%s of a %s, with nothing changed: %v\n%q\n%q", s.ID, format.ID, err, text, edit.Apply(text))
+			}
+		}
+		edit, err := format.TakeOut(text, s.ID, s.Lines[0].From)
+		if err != nil {
+			t.Skip(err)
+		}
+		if after, err := format.Read(edit.Apply(text)); err == nil && !found.Unreadable && len(after.Settings) >= len(found.Settings) {
+			t.Errorf("%s of a %s was taken out, and is there:\n%q\n%q", s.ID, format.ID, text, edit.Apply(text))
 		}
 	})
 }
@@ -97,17 +127,19 @@ func FuzzPlacing(f *testing.F) {
 		if err != nil {
 			t.Skip(err)
 		}
-		if !slices.Contains(found.Lines[d.ID], edit.Found) {
-			t.Errorf("%s of a %s is on lines %v, and not on %d:\n%q\n%q", d.ID, format.ID, found.Lines[d.ID], edit.Found, text, after)
+		is := linesIn(found)
+		if !known(found, d.ID, edit.Found) {
+			t.Errorf("%s of a %s is on lines %v, and not on %d:\n%q\n%q", d.ID, format.ID, is[d.ID], edit.Found, text, after)
 		}
 		before, _ := format.Read(text)
 		if len(before.Problems) > 0 && before.Problems[0].Stops {
 			return // Where anything is in such a text is anybody's guess.
 		}
+		was := linesIn(before)
 		for _, other := range list {
 			same := other.ID == d.ID || other.InsteadOf == d.ID || d.InsteadOf == other.ID
-			if was, is := len(before.Lines[other.ID]), len(found.Lines[other.ID]); was != is && !same {
-				t.Errorf("%s in a %s has %s there %d times, and not %d:\n%q\n%q", d.ID, format.ID, other.ID, is, was, text, after)
+			if len(was[other.ID]) != len(is[other.ID]) && !same {
+				t.Errorf("%s in a %s has %s there %d times, and not %d:\n%q\n%q", d.ID, format.ID, other.ID, len(is[other.ID]), len(was[other.ID]), text, after)
 			}
 		}
 	})

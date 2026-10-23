@@ -195,11 +195,13 @@ func (t *text) blank(line int) bool {
 	if line < 1 || line > len(t.starts) {
 		return true
 	}
-	rest := t.source[t.starts[line-1]:]
-	if end := strings.IndexByte(rest, '\n'); end >= 0 {
-		rest = rest[:end]
-	}
-	return strings.TrimSpace(rest) == ""
+	return strings.TrimSpace(t.on(line)) == ""
+}
+
+// on is what is on a line.
+func (t *text) on(line int) string {
+	rest, _, _ := strings.Cut(t.source[t.starts[line-1]:], "\n")
+	return rest
 }
 
 // joins is whether the line that ends here takes the next one with it. A tag at the end of a
@@ -229,12 +231,13 @@ func (t *text) tag(b *block) string {
 	return t.source[t.tags[i].start:t.tags[i].end]
 }
 
-// held is the names of the lines in a block.
+// held is the names of what is in a block, but not of what that holds.
 func (t *text) held(b *block) []string {
-	kids := t.root.kids
 	var names []string
-	for i := sort.Search(len(kids), func(i int) bool { return kids[i].start >= b.start }); i < len(kids) && kids[i].start < b.end; i++ {
-		names = append(names, kids[i].key)
+	for i := sort.Search(len(t.all), func(i int) bool { return t.all[i].start >= b.start }); i < len(t.all) && t.all[i].start < b.end; i++ {
+		if n := t.all[i]; n.up == t.root || n.up.start < b.start {
+			names = append(names, n.key)
+		}
 	}
 	return names
 }

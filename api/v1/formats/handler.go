@@ -45,25 +45,45 @@ type section struct {
 type directive struct {
 	ID          string  `json:"id"`
 	Label       string  `json:"label"`
+	Question    string  `json:"question"` // what it and its alternative are two answers to
+	Hint        string  `json:"hint"`
 	Description string  `json:"description"`
 	Required    bool    `json:"required"`
 	Repeatable  bool    `json:"repeatable"`
 	InsteadOf   string  `json:"instead_of"`
+	Offered     bool    `json:"offered"` // or else it is only known where a file has it
 	Fields      []field `json:"fields"`
 }
 
 type field struct {
-	Name    string   `json:"name"`
-	Label   string   `json:"label"`
-	Help    string   `json:"help"`
-	Type    string   `json:"type"`
-	Default string   `json:"default"`
-	Options []option `json:"options"`
+	Name     string            `json:"name"`
+	Label    string            `json:"label"`
+	Help     string            `json:"help"`
+	Empty    string            `json:"empty"` // what it means to leave it empty
+	Unit     string            `json:"unit"`
+	Type     string            `json:"type"`
+	Default  string            `json:"default"`
+	Optional bool              `json:"optional"`
+	Options  []option          `json:"options"`
+	When     map[string]string `json:"when"` // the answers to others with which it is asked
+	Own      *own              `json:"own"`  // or null, where a machine cannot have its own
+	Shared   bool              `json:"shared"`
 }
 
 type option struct {
 	Value string `json:"value"`
 	Name  string `json:"name"`
+	Says  string `json:"says"`
+}
+
+// own is what a value is with which each machine has its own: what is before and after that which
+// the others have. Alone is one that says nothing for the others.
+type own struct {
+	Variable  string `json:"variable"`
+	Before    string `json:"before"`
+	Otherwise string `json:"otherwise"`
+	After     string `json:"after"`
+	Alone     bool   `json:"alone"`
 }
 
 func toFormat(f *directives.Format) format {
@@ -72,8 +92,8 @@ func toFormat(f *directives.Format) format {
 		all := make([]directive, len(s.Directives))
 		for k, d := range s.Directives {
 			all[k] = directive{
-				ID: d.ID, Label: d.Label, Description: d.Description, Required: d.Required, Repeatable: d.Repeatable,
-				InsteadOf: d.InsteadOf, Fields: toFields(d.Fields),
+				ID: d.ID, Label: d.Label, Question: d.Question, Hint: d.Hint, Description: d.Description,
+				Required: d.Required, Repeatable: d.Repeatable, InsteadOf: d.InsteadOf, Offered: d.Insert != "", Fields: toFields(d.Fields),
 			}
 		}
 		body.Sections[i] = section{ID: s.ID, Label: s.Label, Directives: all}
@@ -86,9 +106,16 @@ func toFields(fields []directives.Field) []field {
 	for i, f := range fields {
 		options := make([]option, len(f.Options))
 		for k, value := range f.Options {
-			options[k] = option{Value: value, Name: cmp.Or(f.Names[value], value)}
+			options[k] = option{Value: value, Name: cmp.Or(f.Names[value], value), Says: f.Says[value]}
 		}
-		all[i] = field{Name: f.Name, Label: f.Label, Help: f.Help, Type: f.Type, Default: f.Default, Options: options}
+		all[i] = field{
+			Name: f.Name, Label: f.Label, Help: f.Help, Empty: f.Empty, Unit: f.Unit, Type: f.Type, Default: f.Default,
+			Optional: f.CanBeEmpty(), Options: options, When: f.When, Shared: f.Shared,
+		}
+		if by := f.ByMachine(); by != nil {
+			mine := own(*by)
+			all[i].Own = &mine
+		}
 	}
 	return all
 }

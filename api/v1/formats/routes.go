@@ -20,4 +20,5 @@ func RegisterRoutes(viewer, operator *gin.RouterGroup, h *Handler) {
 	viewer.GET("/formats/:format", h.GetFormat)
 	viewer.POST("/formats/:format/read", h.PostRead)
 	operator.POST("/formats/:format/place", h.PostPlace)
+	operator.POST("/formats/:format/take-out", h.PostTakeOut)
 }

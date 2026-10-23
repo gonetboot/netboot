@@ -24,6 +24,7 @@ type reading struct {
 	f    *Format
 	says map[*node]saying
 	ours map[*block]bool // the conditions and loops that a directive puts its lines in with
+	with map[string]bool // the names of lines that go with a directive which is there
 }
 
 // saying is which directive something belongs to, and which of its places, both from 0.
@@ -32,7 +33,7 @@ type saying struct{ directive, place int }
 // read finds the directives of a text. What two of them could have said belongs to one: the
 // later in the list, which is the more particular, and before any that is repeatable.
 func (f *Format) read(source string) *reading {
-	r := &reading{text: read(f.Syntax, source), f: f, says: map[*node]saying{}, ours: map[*block]bool{}}
+	r := &reading{text: read(f.Syntax, source), f: f, says: map[*node]saying{}, ours: map[*block]bool{}, with: map[string]bool{}}
 	for _, b := range r.blocks {
 		if names := f.tags[r.tag(b)]; names != nil {
 			r.ours[b] = b.other == 0 && !slices.ContainsFunc(r.held(b), func(name string) bool { return !slices.Contains(names, name) })

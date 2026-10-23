@@ -372,7 +372,8 @@ curl --header "Authorization: Bearer $TOKEN" --upload-file debian-13-netinst.iso
 | `POST /starters` | operator | Put back those that were deleted, `{"names": ["debian-preseed"]}` |
 | `GET /formats/:format` | viewer | What a file in a format can say |
 | `POST /formats/:format/read` | viewer | What a file says already, and what is wrong with it: `{"body": "…"}` |
-| `POST /formats/:format/place` | operator | How a file has to change to say something: `{"body": "…", "directive": "…", "values": {}}`. It changes nothing |
+| `POST /formats/:format/place` | operator | How a file has to change to say something: `{"body": "…", "directive": "…", "values": {}}`, with a `line` for what it says there already. It changes nothing |
+| `POST /formats/:format/take-out` | operator | How a file has to change to say it no more: `{"body": "…", "directive": "…", "line": 1}`. It changes nothing |
 
 ```http
 POST /api/v1/templates

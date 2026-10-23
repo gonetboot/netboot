@@ -68,24 +68,49 @@ func (s *Service) Start(id models.Format, choices map[string]string) (string, er
 	return f.Start(choices)
 }
 
-// Place says where a directive goes in a text, and what is to stand there: see
-// directives.Format.
-func (s *Service) Place(id models.Format, text, directive string, values map[string]string) (directives.Edit, error) {
-	f, err := s.Format(id)
-	if err != nil {
-		return directives.Edit{}, err
-	}
-	return f.Place(text, directive, values)
+// Edited is a change to a text, and what the text says once it is made.
+type Edited struct {
+	directives.Edit
+	Reading directives.Reading
 }
 
-// Read says which directives a text has, and all that is wrong with it: as a file of its
+// Place says how a text has to change to say what a directive does. One that is on a line of it
+// already is changed there, and otherwise it is put in: see directives.Format.
+func (s *Service) Place(ctx context.Context, id models.Format, text, directive string, line int, values map[string]string) (Edited, error) {
+	return s.edit(ctx, id, text, func(f *directives.Format) (directives.Edit, error) {
+		if line == 0 {
+			return f.Place(text, directive, values)
+		}
+		return f.Change(text, directive, line, values)
+	})
+}
+
+// TakeOut says how a text has to change to say nothing of what a directive says on a line of it.
+func (s *Service) TakeOut(ctx context.Context, id models.Format, text, directive string, line int) (Edited, error) {
+	return s.edit(ctx, id, text, func(f *directives.Format) (directives.Edit, error) { return f.TakeOut(text, directive, line) })
+}
+
+func (s *Service) edit(ctx context.Context, id models.Format, text string, how func(*directives.Format) (directives.Edit, error)) (Edited, error) {
+	f, err := s.Format(id)
+	if err != nil {
+		return Edited{}, err
+	}
+	edit, err := how(f)
+	if err != nil {
+		return Edited{}, err
+	}
+	found, err := s.Read(ctx, id, edit.Apply(text))
+	return Edited{edit, found}, err
+}
+
+// Read says what a text has of each directive, and all that is wrong with it: as a file of its
 // format, as a template, and with the snippets that it includes.
 func (s *Service) Read(ctx context.Context, id models.Format, text string) (directives.Reading, error) {
 	f, err := s.Format(id)
 	if err != nil {
 		return directives.Reading{}, err
 	}
-	found := directives.Reading{Lines: map[string][]int{}}
+	var found directives.Reading
 	if f.Sections != nil {
 		if found, err = f.Read(text); err != nil {
 			return found, err
@@ -125,6 +150,7 @@ func (s *Service) missing(ctx context.Context, text string) ([]directives.Proble
 	if err != nil {
 		return nil, err
 	}
+	lines := strings.Split(text, "\n")
 	var found []directives.Problem
 	for _, include := range includes {
 		if _, any := here.Find(include.Name); any || include.Optional {
@@ -133,6 +159,8 @@ func (s *Service) missing(ctx context.Context, text string) ([]directives.Proble
 		flaw := directives.Problem{Title: fmt.Sprintf("There is no snippet called “%s”", include.Name), Line: include.Line, Stops: true}
 		if nearest := directives.Nearest(include.Name, here.Names); nearest != "" {
 			flaw.More = "The nearest is " + nearest + "."
+			with := strings.Replace(lines[include.Line-1], include.Name, nearest, 1)
+			flaw.Fix = &directives.Edit{Line: include.Line, Remove: 1, Lines: []string{with}, Found: include.Line}
 		}
 		if found = append(found, flaw); len(found) == most {
 			break

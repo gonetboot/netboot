@@ -162,9 +162,10 @@ var addresses = map[string]access{
 	"POST /api/v1/starters":      operator,
 	"GET /api/v1/starters/:name": known,
 
-	"GET /api/v1/formats/:format":        known,
-	"POST /api/v1/formats/:format/read":  known,
-	"POST /api/v1/formats/:format/place": operator,
+	"GET /api/v1/formats/:format":           known,
+	"POST /api/v1/formats/:format/read":     known,
+	"POST /api/v1/formats/:format/place":    operator,
+	"POST /api/v1/formats/:format/take-out": operator,
 
 	"GET /api/v1/media":              known,
 	"POST /api/v1/media":             operator,
