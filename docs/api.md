@@ -362,6 +362,7 @@ curl --header "Authorization: Bearer $TOKEN" --upload-file debian-13-netinst.iso
 | `PATCH /templates/:id` | operator | Change one |
 | `DELETE /templates/:id` | operator | Delete one that nothing uses |
 | `POST /templates/:id/preview` | operator | Fill one in for a machine: `{"machine_id": 1}`, and in `changes` what is to be different |
+| `GET /templates/:id/variables` | viewer | What each machine has that gets it, by the names of the variables, and who says so |
 | `GET /snippets` | viewer | All pieces that answer files include |
 | `POST /snippets` | operator | Add one |
 | `GET /snippets/:id` | viewer | One of them, whole |

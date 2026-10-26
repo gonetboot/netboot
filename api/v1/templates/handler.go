@@ -20,6 +20,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/preview"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/formats"
+	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/states"
 	"github.com/gonetboot/netboot/services/templates"
 )
@@ -29,12 +30,13 @@ type Handler struct {
 	templates *templates.Service
 	formats   *formats.Service
 	machines  *states.Service
+	plans     *plan.Service
 	preview   *preview.Preview
 }
 
 // NewHandler makes one.
-func NewHandler(service *templates.Service, f *formats.Service, machines *states.Service, p *preview.Preview) *Handler {
-	return &Handler{templates: service, formats: f, machines: machines, preview: p}
+func NewHandler(service *templates.Service, f *formats.Service, machines *states.Service, plans *plan.Service, p *preview.Preview) *Handler {
+	return &Handler{templates: service, formats: f, machines: machines, plans: plans, preview: p}
 }
 
 // about is what there is to say of a template besides what is in it.

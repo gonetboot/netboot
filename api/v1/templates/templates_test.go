@@ -203,3 +203,27 @@ func TestTheDayAFileWasSavedIsSaid(t *testing.T) {
 	got := apptest.Read[body](server.As(models.RoleViewer).Get(fmt.Sprint("/api/v1/templates/", row.ID)).Is(200))
 	check.Equal(t, "when that was", got["updated_at"], any(row.UpdatedAt.Format(time.RFC3339Nano)))
 }
+
+func TestWhatEachMachineHasForAFileIsTold(t *testing.T) {
+	t.Parallel()
+	server := apptest.Start(t)
+	row := seed.Template(t, server.DB, "debian")
+	entry := seed.Entry(t, server.DB, "Debian 13", func(e *models.BootEntry) { e.TemplateID = &row.ID })
+	seed.Machine(t, server.DB, "web01", func(m *models.Machine) {
+		m.BootEntryID, m.Variables = &entry.ID, map[string]string{"timezone": "Europe/Berlin", "root_password_crypted": "$6$a$b"}
+	})
+	at := fmt.Sprint("/api/v1/templates/", row.ID, "/variables")
+	operator := server.As(models.RoleOperator)
+	got := apptest.Read[body](operator.Survive("GET", at, nil).Is(200))
+	one := func(value string, hidden bool, from string) any {
+		return list{body{"value": value, "hidden": hidden, "from": from, "of": "", "machines": list{"web01"}}}
+	}
+	check.Equal(t, "what somebody has set", got["timezone"], one("Europe/Berlin", false, "machine"))
+	check.Equal(t, "what Netboot knows", got["hostname"], one("web01", false, "netboot"))
+	check.Equal(t, "a secret", got["root_password_crypted"], one("$6$a$b", false, "machine"))
+	viewer := server.As(models.RoleViewer)
+	check.Equal(t, "a secret, for whoever may only look", apptest.Read[body](viewer.Get(at).Is(200))["root_password_crypted"], one("", true, "machine"))
+
+	viewer.Get("/api/v1/templates/4040404/variables").Is(404)
+	viewer.Get("/api/v1/templates/x/variables").Is(400)
+}
