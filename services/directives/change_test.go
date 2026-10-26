@@ -178,6 +178,7 @@ func TestEverySettingOfOursCanBeRead(t *testing.T) {
 		for i, text := range ours {
 			found := read(t, f, text)
 			name := fmt.Sprintf("%s %d", f.ID, i)
+			check.Equal(t, "what nobody knows in "+name, found.ByHand, []directives.Lines(nil))
 			for _, s := range found.Settings {
 				check.True(t, fmt.Sprintf("%s has %s, which can be read", name, s.ID), s.Values != nil)
 				edit := check.Must[directives.Edit](t)(f.Change(text, s.ID, s.Lines[0].From, nil))

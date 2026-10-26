@@ -28,6 +28,9 @@ type readRequest struct {
 // reading is what a text says already, and what is wrong with it.
 type reading struct {
 	Settings []setting `json:"settings"`
+	Parts    []part    `json:"parts"`
+	Notes    []lines   `json:"notes"`   // which are only there for people
+	ByHand   []lines   `json:"by_hand"` // which no directive knows
 	Problems []problem `json:"problems"`
 
 	// Unreadable is whether nothing can be made of it. All else is a guess then.
@@ -54,6 +57,14 @@ type within struct {
 type lines struct {
 	From int `json:"from"`
 	To   int `json:"to"`
+}
+
+type part struct {
+	lines
+	Title   string   `json:"title"`
+	Heading int      `json:"heading"` // how many lines its heading is on
+	Section string   `json:"section"`
+	Offers  []string `json:"offers"` // the sections that there is more of for it
 }
 
 type problem struct {
@@ -83,7 +94,8 @@ func (h *Handler) PostRead(c *gin.Context) {
 
 func toReading(found directives.Reading) reading {
 	body := reading{
-		Settings: make([]setting, len(found.Settings)),
+		Settings: make([]setting, len(found.Settings)), Parts: make([]part, len(found.Parts)),
+		Notes: toLines(found.Notes), ByHand: toLines(found.ByHand),
 		Problems: make([]problem, len(found.Problems)), Unreadable: found.Unreadable, Where: map[string][]int{},
 	}
 	for i, s := range found.Settings {
@@ -93,6 +105,9 @@ func toReading(found directives.Reading) reading {
 			body.Settings[i].Within = &in
 		}
 		body.Where[s.ID] = append(body.Where[s.ID], s.Lines[0].From)
+	}
+	for i, p := range found.Parts {
+		body.Parts[i] = part{lines: lines(p.Lines), Title: p.Title, Heading: p.Heading, Section: p.Section, Offers: append([]string{}, p.Offers...)}
 	}
 	for i, p := range found.Problems {
 		body.Problems[i] = problem{Title: p.Title, More: p.More, Line: p.Line, Also: p.Also, Stops: p.Stops, Mend: p.Mend}

@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/gonetboot/netboot/services/directives"
 )
 
 // seeds are texts that tags, quotes and ends are missing from, or are where nobody would
@@ -65,6 +67,20 @@ func FuzzReading(f *testing.F) {
 			for _, p := range found.Problems {
 				if p.Title == "" || p.More == "" || p.Line < 0 || p.Line > last {
 					t.Errorf("a %s of %d lines has %+v", format.ID, last, p)
+				}
+			}
+			next := 1
+			for _, p := range found.Parts {
+				if p.From != next || p.To < p.From || p.Title == "" || p.Heading > p.To-p.From+1 {
+					t.Errorf("a %s has a part %+v, and line %d comes next:\n%q", format.ID, p, next, text)
+				}
+				next = p.To + 1
+			}
+			for _, some := range [][]directives.Lines{found.Notes, found.ByHand} {
+				for _, l := range some {
+					if l.From < 1 || l.To < l.From || l.To > last {
+						t.Errorf("a %s of %d lines has %+v:\n%q", format.ID, last, l, text)
+					}
 				}
 			}
 		}

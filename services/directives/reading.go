@@ -22,15 +22,15 @@ import (
 // Reading is what a text says, and what is wrong with it.
 type Reading struct {
 	Settings []Setting // in the order of the text
+	Parts    []Part    // which are all of it
+	Notes    []Lines   // that are only there for people
+	ByHand   []Lines   // that say something which no directive knows
 	Problems []Problem // those with the whole of it first, and then by line
 
 	// Unreadable is whether no installer can make anything of it. Why that is so is the only
 	// problem then, and where anything is in it is a guess.
 	Unreadable bool
 }
-
-// Lines are some lines of a text, from the one to the other, both from 1.
-type Lines struct{ From, To int }
 
 // Setting is a directive as a text has it.
 type Setting struct {
@@ -61,11 +61,11 @@ func (f *Format) Read(source string) (Reading, error) {
 		return Reading{}, err
 	}
 	r := f.read(unix(source))
-	all, _, err := r.settings()
+	all, taken, err := r.settings()
 	if err != nil {
 		return Reading{}, err
 	}
-	found := Reading{Settings: make([]Setting, len(all))}
+	found := Reading{Settings: make([]Setting, len(all)), Parts: r.parts(all), Notes: r.notes()}
 	for i, s := range all {
 		found.Settings[i] = Setting{ID: f.directives[s.directive].ID, Lines: s.lines(r), Values: s.values, Within: r.branch(s.at)}
 	}
@@ -73,7 +73,7 @@ func (f *Format) Read(source string) (Reading, error) {
 		found.Problems, found.Unreadable = []Problem{*flaw}, true
 		return found, nil
 	}
-	found.Problems = r.problems()
+	found.ByHand, found.Problems = r.byHand(all, taken), r.problems()
 	return found, nil
 }
 

@@ -99,6 +99,15 @@ func TestATextIsReadWhileItIsWritten(t *testing.T) {
 		body{"id": "lang", "lines": list{lines(10, 10)}, "values": nil, "within": nil},
 		body{"id": "post", "lines": list{lines(12, 14)}, "values": body{"snippets": "{% include 'find-disks' %}"}, "within": nil},
 	}))
+	check.Equal(t, "its parts", got["parts"], any(list{
+		body{"from": 1.0, "to": 3.0, "title": "About this file", "heading": 0.0, "section": "", "offers": list{}},
+		body{"from": 4.0, "to": 4.0, "title": "How it installs", "heading": 0.0, "section": "mode", "offers": list{"mode"}},
+		body{"from": 5.0, "to": 9.0, "title": "Security and services", "heading": 0.0, "section": "security", "offers": list{"security"}},
+		body{"from": 10.0, "to": 11.0, "title": "Language and keyboard", "heading": 0.0, "section": "localisation", "offers": list{"localisation"}},
+		body{"from": 12.0, "to": 14.0, "title": "After the install", "heading": 0.0, "section": "scripts", "offers": list{"scripts"}},
+	}))
+	check.Equal(t, "what is for people", got["notes"], any(list{lines(1, 2), lines(6, 6)}))
+	check.Equal(t, "what nobody knows", got["by_hand"], any(list{lines(9, 9), lines(11, 11)}))
 	check.Equal(t, "whether it can be read", got["unreadable"], any(false))
 
 	problems := map[any]any{}
@@ -113,7 +122,7 @@ func TestATextIsReadWhileItIsWritten(t *testing.T) {
 		"title": "“Keyboard” is missing", "more": "The installer stops without it, or stops to ask.", "line": 0.0, "also": 0.0, "stops": false, "mend": "keyboard", "fix": nil,
 	}))
 
-	nothing := body{"settings": list{}, "problems": list{}, "unreadable": false, "lines": body{}}
+	nothing := body{"settings": list{}, "parts": list{}, "notes": list{}, "by_hand": list{}, "problems": list{}, "unreadable": false, "lines": body{}}
 	check.Equal(t, "what there is of nothing", read("other", ""), nothing)
 	check.Equal(t, "what nobody can read", read("cloud-init", "a: [\n")["unreadable"], any(true))
 	viewer.Post("/api/v1/formats/yaml/read", body{}).Is(404)

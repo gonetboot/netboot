@@ -25,6 +25,9 @@ type reading struct {
 	says map[*node]saying
 	ours map[*block]bool // the conditions and loops that a directive puts its lines in with
 	with map[string]bool // the names of lines that go with a directive which is there
+
+	heads   []heading    // where its parts begin
+	remarks map[int]bool // the lines with nothing but a comment on them, or a part of one
 }
 
 // saying is which directive something belongs to, and which of its places, both from 0.
@@ -52,6 +55,8 @@ func (f *Format) read(source string) *reading {
 			}
 		}
 	}
+	r.remarks = r.remarked()
+	r.heads = r.headings()
 	return r
 }
 
