@@ -133,6 +133,7 @@ type filled struct {
 	Error   string `json:"error"`
 	Line    int    `json:"line"`
 	Snippet string `json:"snippet"`
+	Filled  list   `json:"filled"`
 }
 
 func TestAnAnswerFileIsFilledInBeforeItIsSaved(t *testing.T) {
@@ -149,7 +150,7 @@ func TestAnAnswerFileIsFilledInBeforeItIsSaved(t *testing.T) {
 	read := func(what body) filled { return apptest.Read[filled](operator.Post(at, what).Is(200)) }
 	draft := func(text string) body { return body{"changes": body{"body": text}} }
 
-	check.Equal(t, "what is saved", apptest.Read[filled](operator.Survive("POST", at, body{}).Is(200)), filled{Text: "saved\n"})
+	check.Equal(t, "what is saved", apptest.Read[filled](operator.Survive("POST", at, body{}).Is(200)), filled{Text: "saved\n", Filled: list{}})
 	const text = "{{ hostname }} {{ filesystem }}\n"
 	check.Equal(t, "for a machine that is made up", read(draft(text)).Text, "example btrfs\n")
 	check.Equal(t, "for one that there is", read(body{"machine_id": web01.ID, "changes": body{"body": text}}).Text, "web01 btrfs\n")
@@ -157,9 +158,19 @@ func TestAnAnswerFileIsFilledInBeforeItIsSaved(t *testing.T) {
 
 	check.Equal(t, "what is wrong with it", read(draft("a\nb\n{% if %}\n")).Line, 3)
 	check.Equal(t, "what is wrong with a snippet", read(draft("a\n{% include 'greeting' %}\n")), filled{
-		Error: "There is no function called “nope”.", Line: 2, Snippet: "greeting",
+		Error: "There is no function called “nope”.", Line: 2, Snippet: "greeting", Filled: list{},
 	})
-	check.Equal(t, "a snippet that is not there", read(draft("{% include 'greetings' %}")), filled{Error: "There is no snippet called “greetings”.", Line: 1})
+	check.Equal(t, "a snippet that is not there", read(draft("{% include 'greetings' %}")), filled{Error: "There is no snippet called “greetings”.", Line: 1, Filled: list{}})
+
+	// A page marks what was filled in, and counts letters as a browser does: this face is two.
+	seed.Snippet(t, server.DB, "end", func(s *models.Snippet) { s.Body = "done\n" })
+	check.Equal(t, "what was filled in", read(body{"machine_id": web01.ID, "changes": body{"body": "# é 🙂 {{ hostname }}\n{% if 1 %}{{ \"a\" }}{% endif %};\n{% include 'end' %}\n"}}), filled{
+		Text: "# é 🙂 web01\na;\ndone\n", Filled: list{
+			body{"from": 7.0, "to": 12.0, "line": 1.0, "names": list{"hostname"}, "snippet": ""},
+			body{"from": 13.0, "to": 14.0, "line": 2.0, "names": list{}, "snippet": ""},
+			body{"from": 16.0, "to": 21.0, "line": 3.0, "names": list{}, "snippet": "end"},
+		},
+	})
 
 	operator.Post(at, body{"machine_id": 4040404}).Is(404)
 	fields := apptest.Read[response.ErrorBody](operator.Post(at, draft("\x00")).Is(422)).Fields
@@ -181,6 +192,7 @@ func TestEveryStarterFileIsFilledInForAMachineThatIsMadeUp(t *testing.T) {
 		got := apptest.Read[filled](operator.Post(fmt.Sprint("/api/v1/templates/", one["id"], "/preview"), body{}).Is(200))
 		check.Equal(t, "what is wrong with "+one["name"].(string), got.Error, "")
 		check.True(t, one["name"].(string)+" says something", len(got.Text) > 200)
+		check.True(t, "what was filled in is known in "+one["name"].(string), len(got.Filled) > 5)
 	}
 }
 

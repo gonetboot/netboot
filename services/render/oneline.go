@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // oneline puts a shell script on one line.
@@ -29,26 +30,53 @@ import (
 //	d-i preseed/late_command string in-target sh -c '{% filter oneline %}
 //	{% include "tune-disks" %}
 //	{% endfilter %}'
+//
+// What is marked in it still is afterwards: see Trace.
 func oneline(script string) string {
 	var out strings.Builder
-	last := ""
+	last, begun := "", false
 	joined := true // the last line goes on in the next one, or there is none
 	for line := range strings.Lines(script) {
-		line = strings.TrimSpace(line)
-		if line == "" || line[0] == '#' { // Behind a remark all the rest would be one.
+		before, line, after := apart(line)
+		plain := marks.ReplaceAllString(line, "")
+		if plain == "" || plain[0] == '#' { // Behind a remark all the rest would be one.
+			out.WriteString(before + strings.Join(marks.FindAllString(line, -1), "") + after)
 			continue
 		}
-		if out.Len() > 0 {
-			if !joined && !goesOn(last, line) {
+		for strings.HasPrefix(before, string(ends)) { // of what is on the lines before this one
+			out.WriteRune(ends)
+			before = before[len(string(ends)):]
+		}
+		if begun {
+			if !joined && !goesOn(last, plain) {
 				out.WriteString(" ;")
 			}
 			out.WriteByte(' ')
 		}
-		last, joined = strings.CutSuffix(line, `\`)
-		last = strings.TrimSpace(last)
-		out.WriteString(last)
+		_, joined = strings.CutSuffix(plain, `\`)
+		last = strings.TrimSpace(strings.TrimSuffix(plain, `\`))
+		begun = begun || last != ""
+		out.WriteString(before + strings.TrimSpace(strings.TrimSuffix(line, `\`)) + after)
 	}
 	return out.String()
+}
+
+// apart is a line without the blanks at both ends, and with the marks there by themselves.
+func apart(line string) (before, rest, after string) {
+	for rest = strings.TrimSpace(line); ; rest = strings.TrimSpace(rest) {
+		first, size := utf8.DecodeRuneInString(rest)
+		if !isMark(first) {
+			break
+		}
+		before, rest = before+rest[:size], rest[size:]
+	}
+	for ; ; rest = strings.TrimSpace(rest) {
+		last, size := utf8.DecodeLastRuneInString(rest)
+		if !isMark(last) {
+			return before, rest, after
+		}
+		after, rest = rest[len(rest)-size:]+after, rest[:len(rest)-size]
+	}
 }
 
 var (
