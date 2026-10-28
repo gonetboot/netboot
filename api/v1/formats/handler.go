@@ -34,6 +34,7 @@ type format struct {
 	ID       models.Format `json:"id"`
 	Choices  []field       `json:"choices"` // what a new file is made from
 	Sections []section     `json:"sections"`
+	Placed   []string      `json:"placed"` // the snippets that a directive puts in as a part of itself
 }
 
 type section struct {
@@ -87,7 +88,7 @@ type own struct {
 }
 
 func toFormat(f *directives.Format) format {
-	body := format{ID: f.ID, Choices: toFields(f.Choices), Sections: make([]section, len(f.Sections))}
+	body := format{ID: f.ID, Choices: toFields(f.Choices), Sections: make([]section, len(f.Sections)), Placed: append([]string{}, f.Placed...)}
 	for i, s := range f.Sections {
 		all := make([]directive, len(s.Directives))
 		for k, d := range s.Directives {

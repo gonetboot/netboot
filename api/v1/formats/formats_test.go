@@ -75,9 +75,10 @@ func TestWhatAFileOfAFormatCanSay(t *testing.T) {
 		"variable": "repo_url", "before": "{{ repo_url }}", "otherwise": "", "after": "", "alone": true,
 	}))
 	check.Equal(t, "what is only asked with some answer", all["reboot"]["fields"].(list)[1].(body)["when"], any(body{"action": "reboot"}))
+	check.Equal(t, "the snippets that have their place", got["placed"], any(list{"find-disk", "wipe-disk"}))
 
 	for _, id := range []string{"other", "any"} {
-		check.Equal(t, "of one that nothing is known of", string(viewer.Get("/api/v1/formats/"+id).Is(200).Body), `{"id":"`+id+`","choices":[],"sections":[]}`)
+		check.Equal(t, "of one that nothing is known of", string(viewer.Get("/api/v1/formats/"+id).Is(200).Body), `{"id":"`+id+`","choices":[],"sections":[],"placed":[]}`)
 	}
 	viewer.Get("/api/v1/formats/yaml").Is(404)
 }

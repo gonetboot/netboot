@@ -55,6 +55,10 @@ type Format struct {
 	Choices []Field `yaml:"-"`
 	Starter string  `yaml:"-"`
 
+	// Placed are the snippets that a directive puts in as a part of itself, whatever the format, such
+	// as the one that finds the disk. Each has its place there, and is not to be offered for another.
+	Placed []string `yaml:"-"`
+
 	rules      `yaml:",inline"`
 	directives []*Directive
 	skeleton   string // the template of a new file
@@ -190,7 +194,28 @@ func Load(files *library.Library) (*Catalogue, error) {
 		}
 		all.Formats = append(all.Formats, f)
 	}
+	placed := all.placed()
+	for _, f := range all.Formats {
+		f.Placed = placed
+	}
 	return all, nil
+}
+
+var includes = regexp.MustCompile(`\{%[-+]?\s*include\s+"([^"]+)"`)
+
+func (c *Catalogue) placed() []string {
+	var names []string
+	for _, f := range c.Formats {
+		for _, d := range f.directives {
+			for _, p := range d.places() {
+				for _, found := range includes.FindAllStringSubmatch(p.Insert, -1) {
+					names = append(names, found[1])
+				}
+			}
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 func parse(source []byte) (*Format, error) {
