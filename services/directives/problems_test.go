@@ -55,7 +55,7 @@ func TestWhatIsNeededAndWhatIsThereTwice(t *testing.T) {
 	first := lineOf(t, strings.Join(lines, "\n"), "selinux ")
 	lines = slices.Insert(lines, first, "", "selinux --permissive")
 	check.Equal(t, "the problems", read(t, f, strings.Join(lines, "\n")).Problems, []directives.Problem{
-		{Title: "“Time zone” is missing", More: "The installer stops without it, or stops to ask.", Mend: "timezone"},
+		{Title: "“Time zone” is missing", More: "The installer stops without it, or stops to ask.", Stops: true, Mend: "timezone"},
 		{Title: "“SELinux” is set more than once", More: fmt.Sprintf("Also on line %d.", first), Line: first + 2, Also: first},
 	})
 }
@@ -74,8 +74,8 @@ func missing(t *testing.T, f *directives.Format, text string) []string {
 func TestTheAlternativeIsAsGood(t *testing.T) {
 	f := format(t, "kickstart")
 	check.Equal(t, "with nothing in it", missing(t, f, ""),
-		[]string{"text", "reboot", "lang", "keyboard", "timezone", "network-static", "firstboot", "disk", "disk-layout", "bootloader", "packages"})
-	check.Equal(t, "with the others", missing(t, f, "graphical\nhalt\nlang C\nkeyboard us\ntimezone UTC\nnetwork --bootproto=dhcp\nfirstboot --disable\nclearpart --all\nautopart\nbootloader\n"),
+		[]string{"text", "reboot", "lang", "keyboard", "timezone", "network-static", "rootpw", "firstboot", "disk", "disk-layout", "bootloader", "packages"})
+	check.Equal(t, "with the others", missing(t, f, "graphical\nhalt\nlang C\nkeyboard us\ntimezone UTC\nnetwork --bootproto=dhcp\nrootpw --lock\nfirstboot --disable\nclearpart --all\nautopart\nbootloader\n"),
 		[]string{"packages"})
 	check.Equal(t, "both of them", wrong(t, f, "autopart\nrootpw --lock\npart / --size=1\nrootpw x\n"), []string{
 		"3: “Partitions” is set in two ways. “As the installer likes” is on line 1, and a machine can only have one of them.",
@@ -91,6 +91,42 @@ func TestTheAlternativeIsAsGood(t *testing.T) {
 		}
 	}
 	check.Equal(t, "the line of the other one", also, []int{1})
+}
+
+// Somebody has to be able to sign in, and there are several ways to see to that.
+func TestAnInstallerThatIsToldWhoSignsInAsksNobody(t *testing.T) {
+	t.Parallel()
+	all, _ := load(t)
+	for _, c := range []struct {
+		format         models.Format
+		missing        string
+		text           string
+		enough, tooFew []string
+	}{
+		{
+			format: models.FormatPreseed, missing: "root-password", text: "%s\n",
+			enough: []string{"d-i passwd/root-login boolean false", "d-i passwd/root-password-crypted password *", "d-i passwd/root-password password {{ a }}"},
+			tooFew: []string{"", "d-i passwd/root-login boolean true", "d-i passwd/make-user boolean false", "#d-i passwd/root-login boolean false"},
+		},
+		{
+			format: models.FormatKickstart, missing: "rootpw", text: "%s\n",
+			enough: []string{"rootpw --lock", "user --name=ops --groups=adm,wheel", "user --groups wheel --name ops", "sshkey --username=root 'ssh-ed25519 AAAA'"},
+			tooFew: []string{"", "user --name=ops", "user --name=wheel --groups=adm", "sshkey --username=ops 'ssh-ed25519 AAAA'"},
+		},
+		{
+			format: models.FormatCloudInit, missing: "identity", text: "#cloud-config\nautoinstall:\n  version: 1\n%s\n",
+			enough: []string{"  identity:\n    username: ops", "  user-data:\n    users: []", "  interactive-sections:\n    - identity"},
+			tooFew: []string{"", "  ssh:\n    install-server: true"},
+		},
+	} {
+		f := check.Must[*directives.Format](t)(all.Format(c.format))
+		for _, line := range c.enough {
+			check.Equal(t, line, slices.Contains(missing(t, f, fmt.Sprintf(c.text, line)), c.missing), false)
+		}
+		for _, line := range c.tooFew {
+			check.Equal(t, "only "+line, slices.Contains(missing(t, f, fmt.Sprintf(c.text, line)), c.missing), true)
+		}
+	}
 }
 
 func TestWhatAFileMayHaveSeveralOfIsNotThereTwice(t *testing.T) {

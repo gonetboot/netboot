@@ -354,6 +354,8 @@ directives:
   - id: identity
     label: An account
     section: accounts
+    required: true
+    unless: '^(user-data|interactive-sections):'
     description: >-
       The account that the installer makes, which may use sudo. Its password is only ever here as
       its hash, in user_password_crypted, made with openssl passwd -6, and without one it has

@@ -120,7 +120,7 @@ func TestATextIsReadWhileItIsWritten(t *testing.T) {
 		"fix": body{"line": 13.0, "remove": 1.0, "lines": list{"{% include 'find-disk' %}"}, "found": 13.0},
 	}))
 	check.Equal(t, "what the installer needs", problems["“Keyboard” is missing"], any(body{
-		"title": "“Keyboard” is missing", "more": "The installer stops without it, or stops to ask.", "line": 0.0, "also": 0.0, "stops": false, "mend": "keyboard", "fix": nil,
+		"title": "“Keyboard” is missing", "more": "The installer stops without it, or stops to ask.", "line": 0.0, "also": 0.0, "stops": true, "mend": "keyboard", "fix": nil,
 	}))
 
 	nothing := body{"settings": list{}, "parts": list{}, "notes": list{}, "by_hand": list{}, "problems": list{}, "unreadable": false, "lines": body{}}

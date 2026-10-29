@@ -94,7 +94,7 @@ func toFormat(f *directives.Format) format {
 		for k, d := range s.Directives {
 			all[k] = directive{
 				ID: d.ID, Label: d.Label, Question: d.Question, Hint: d.Hint, Description: d.Description,
-				Required: d.Required, Repeatable: d.Repeatable, InsteadOf: d.InsteadOf, Offered: d.Insert != "", Fields: toFields(d.Fields),
+				Required: d.Required && d.Unless == nil, Repeatable: d.Repeatable, InsteadOf: d.InsteadOf, Offered: d.Insert != "", Fields: toFields(d.Fields),
 			}
 		}
 		body.Sections[i] = section{ID: s.ID, Label: s.Label, Directives: all}

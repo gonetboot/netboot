@@ -85,8 +85,10 @@ type Directive struct {
 
 	Section string // the ID of the part it belongs to
 
-	// Required is one that an installer stops without, or stops to ask about.
+	// Required is one that an installer stops without, or stops to ask about, unless the file says
+	// something else that makes up for it.
 	Required bool
+	Unless   *regexp.Regexp
 
 	// Repeatable is one that a file can have several of. Each time, another one is added.
 	Repeatable bool

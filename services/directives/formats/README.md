@@ -39,7 +39,9 @@ where it goes into one: after the nearest that is listed before it.
 - **instead_of** is the one that it is the alternative to. A file has one or the other, and the
   pages ask for both with one **question**, which stands with the first of them.
 - **repeatable** is one that is added each time, and never replaced.
-- **required** is one that the installer stops without, or stops to ask about.
+- **required** is one that the installer stops without, or stops to ask about. **unless** is a regular
+  expression for what else a file can say that makes up for it: nobody is asked for the password of
+  a root who may not sign in.
 
 A file is read back with the same inserts. What a directive says is compared with what a file has,
 and where a field stands in the insert, the file has its answer. Blanks, comments and empty lines do

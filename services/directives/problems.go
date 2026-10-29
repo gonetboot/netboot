@@ -76,15 +76,23 @@ func (r *reading) missing() []Problem {
 		for _, other := range r.f.instead(d) {
 			there += len(r.said(saying{other, 0}))
 		}
-		if d.Required && there == 0 {
+		if d.Required && there == 0 && !r.any(d.Unless) {
 			found = append(found, Problem{
 				Title: "“" + r.f.name(d) + "” is missing",
 				More:  "The installer stops without it, or stops to ask.",
+				Stops: true,
 				Mend:  d.ID,
 			})
 		}
 	}
 	return found
+}
+
+// any is whether something in the file is said like this.
+func (r *reading) any(like *regexp.Regexp) bool {
+	return like != nil && slices.ContainsFunc(r.all, func(n *node) bool {
+		return like.MatchString(r.source[n.start:n.end])
+	})
 }
 
 // twice is what a file says again, or as well as its alternative. What is in a condition does

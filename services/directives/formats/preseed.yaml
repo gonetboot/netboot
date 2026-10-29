@@ -228,6 +228,8 @@ directives:
     question: Root signs in
     hint: The machine's own. Without one, only by key.
     section: accounts
+    required: true
+    unless: '^d-i\s+passwd/root-login\s+boolean\s+false'
     description: >-
       A password is only ever here as its hash, because the file goes over the network:
       root_password_crypted, made with mkpasswd -m sha-512. Keys are in root_authorized_keys.
