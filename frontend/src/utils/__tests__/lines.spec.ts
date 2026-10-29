@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { changedLines } from "@/utils/lines";
+import { changedLines, hunks, moved } from "@/utils/lines";
 
 const text = (...lines: string[]): string => lines.join("\n");
 
@@ -68,5 +68,48 @@ describe("the lines that somebody has changed", () => {
         kept.length,
       ]);
     }
+  });
+});
+
+describe("the places where two texts are not the same", () => {
+  it("are told with what went and what came there", () => {
+    expect(hunks(text("a", "b"), text("a", "b"))).toEqual([]);
+    expect(hunks(text("a", "b", "c", "d"), text("a", "x", "y", "c", "d", "e"))).toEqual([
+      { before: 2, after: 2, gone: ["b"], come: ["x", "y"] },
+      { before: 5, after: 6, gone: [], come: ["e"] },
+    ]);
+    expect(hunks(text("a", "b", "c"), text("c")), "where the others came before").toEqual([
+      { before: 1, after: 1, gone: ["a", "b"], come: [] },
+    ]);
+  });
+
+  it("make the one of the other", () => {
+    let seed = 3;
+    const next = (below: number): number => (seed = (seed * 48_271) % 2_147_483_647) % below;
+    const some = (): string => text(...Array.from({ length: 1 + next(9) }, () => "abc"[next(3)]!));
+    for (let i = 0; i < 200; i++) {
+      const [old, now] = [some(), some()];
+      const lines = old.split("\n");
+      for (const { before, gone, come } of hunks(old, now).reverse()) {
+        expect(lines.slice(before - 1, before - 1 + gone.length)).toEqual(gone);
+        lines.splice(before - 1, gone.length, ...come);
+      }
+      expect(text(...lines), `${old} to ${now}`).toBe(now);
+    }
+  });
+
+  it("have the lines after them move along", () => {
+    const old = text("a", "b", "c", "d");
+    const part = { title: "It", from: 2, to: 3 };
+    const at = (now: string): number[] => {
+      const { from, to } = moved(part, hunks(old, now));
+      return [from, to];
+    };
+    expect(at(text("new", "a", "b", "c", "d"))).toEqual([3, 4]);
+    expect(at(text("b", "c", "d"))).toEqual([1, 2]);
+    expect(at(text("a", "b", "new", "c", "d")), "what is new in it is its own").toEqual([2, 4]);
+    expect(at(text("a", "b", "c", "new", "d")), "and not what comes after").toEqual([2, 3]);
+    expect(at(text("a", "x", "c", "d"))).toEqual([2, 3]);
+    expect(moved(part, []), "with all else that is known of it").toEqual(part);
   });
 });

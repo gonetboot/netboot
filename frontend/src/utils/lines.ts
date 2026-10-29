@@ -5,11 +5,31 @@ export interface Changed {
   lines: number[]; // which ones are new or different now, counted from 1
 }
 
+// Hunk is a place where two texts are not the same: the lines that one has there, and those of the other. Where one has
+// none, it is the line that the others would come before.
+export interface Hunk {
+  before: number; // the first of them in the one text, counted from 1
+  after: number; // and in the other
+  gone: string[];
+  come: string[];
+}
+
 const MOST = 1_000; // lines that went or came between the first change and the last. With more all of it counts as changed.
 
 // changedLines compares a text with what it was.
 export function changedLines(before: string, after: string): Changed {
-  if (before === after) return { count: 0, lines: [] };
+  let count = 0;
+  const lines: number[] = [];
+  for (const { after: first, gone, come } of hunks(before, after)) {
+    count += Math.max(gone.length, come.length); // a line in place of another is one, not two
+    for (let i = 0; i < come.length; i++) lines.push(first + i);
+  }
+  return { count, lines };
+}
+
+// hunks is all the places where two texts are not the same.
+export function hunks(before: string, after: string): Hunk[] {
+  if (before === after) return [];
   const old = before.split("\n");
   const now = after.split("\n");
 
@@ -22,22 +42,32 @@ export function changedLines(before: string, after: string): Changed {
   const come = now.slice(from, now.length - same);
 
   const kept = stayed(gone, come);
-  const lines: number[] = [];
-  let count = 0;
+  const all: Hunk[] = [];
   let i = 0;
   let j = 0;
   while (i < gone.length || j < come.length) {
     const start = [i, j] as const;
     while (i < gone.length && !kept.has(i)) i++;
-    const next = i < gone.length ? kept.get(i)! : come.length;
-    for (; j < next; j++) lines.push(from + j + 1);
-    count += Math.max(i - start[0], j - start[1]); // a line in place of another is one, not two
+    j = i < gone.length ? kept.get(i)! : come.length;
+    all.push({
+      before: from + start[0] + 1,
+      after: from + start[1] + 1,
+      gone: gone.slice(start[0], i),
+      come: come.slice(start[1], j),
+    });
     while (i < gone.length && kept.get(i) === j) {
       i++;
       j++;
     }
   }
-  return { count, lines };
+  return all;
+}
+
+// moved is where some lines are in a text in which something has changed since. What is new right after them is not theirs.
+export function moved<L extends { from: number; to: number }>(lines: L, since: Hunk[]): L {
+  const by = (line: number): number =>
+    since.reduce((n, { before, gone, come }) => (before <= line ? n + come.length - gone.length : n), 0);
+  return { ...lines, from: lines.from + by(lines.from - 1), to: lines.to + by(lines.to) };
 }
 
 // stayed is as many lines as both have in the same order: where each of the first is in the second. It takes a step for
