@@ -123,7 +123,7 @@ func TestATextIsReadWhileItIsWritten(t *testing.T) {
 		"title": "“Keyboard” is missing", "more": "The installer stops without it, or stops to ask.", "line": 0.0, "also": 0.0, "stops": true, "mend": "keyboard", "fix": nil,
 	}))
 
-	nothing := body{"settings": list{}, "parts": list{}, "notes": list{}, "by_hand": list{}, "problems": list{}, "unreadable": false, "lines": body{}}
+	nothing := body{"settings": list{}, "parts": list{}, "notes": list{}, "by_hand": list{}, "problems": list{}, "unreadable": false}
 	check.Equal(t, "what there is of nothing", read("other", ""), nothing)
 	check.Equal(t, "what nobody can read", read("cloud-init", "a: [\n")["unreadable"], any(true))
 	viewer.Post("/api/v1/formats/yaml/read", body{}).Is(404)

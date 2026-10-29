@@ -35,9 +35,6 @@ type reading struct {
 
 	// Unreadable is whether nothing can be made of it. All else is a guess then.
 	Unreadable bool `json:"unreadable"`
-
-	// Where is the line that each directive is on, by its ID.
-	Where map[string][]int `json:"lines"`
 }
 
 // setting is a directive as a text has it. It is known by the first of its lines.
@@ -96,7 +93,7 @@ func toReading(found directives.Reading) reading {
 	body := reading{
 		Settings: make([]setting, len(found.Settings)), Parts: make([]part, len(found.Parts)),
 		Notes: toLines(found.Notes), ByHand: toLines(found.ByHand),
-		Problems: make([]problem, len(found.Problems)), Unreadable: found.Unreadable, Where: map[string][]int{},
+		Problems: make([]problem, len(found.Problems)), Unreadable: found.Unreadable,
 	}
 	for i, s := range found.Settings {
 		body.Settings[i] = setting{ID: s.ID, Lines: toLines(s.Lines), Values: s.Values}
@@ -104,7 +101,6 @@ func toReading(found directives.Reading) reading {
 			in := within(*s.Within)
 			body.Settings[i].Within = &in
 		}
-		body.Where[s.ID] = append(body.Where[s.ID], s.Lines[0].From)
 	}
 	for i, p := range found.Parts {
 		body.Parts[i] = part{lines: lines(p.Lines), Title: p.Title, Heading: p.Heading, Section: p.Section, Offers: append([]string{}, p.Offers...)}
