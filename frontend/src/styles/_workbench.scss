@@ -113,14 +113,6 @@
     gap: px(12);
   }
 }
-.nb-bench-wide {
-  @include media-breakpoint-up(lg) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    .nb-file-at {
-      display: none;
-    }
-  }
-}
 .nb-beside {
   min-width: 0;
 }
@@ -345,102 +337,14 @@
   }
 }
 
-// ---- what is beside the file: what can go into it, what is wrong with it, or what a machine is sent
+// ---- what is beside the file
 
-.nb-help {
-  height: var(--high);
-  padding: px(14);
-  > .nb-segments {
-    flex: none;
-    display: flex;
-    margin-bottom: px(12);
-    > button {
-      flex: 1;
-      padding: 0 px(8);
-    }
-  }
-  > .nb-find {
-    flex: none;
-    height: px(40);
-    margin-bottom: px(8);
-  }
-  > .nb-code {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-  }
-  > .nb-sent {
-    flex: none;
-    flex-wrap: nowrap;
-    margin-bottom: px(12);
-  }
-  > .nb-parts {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-  @include media-breakpoint-down(lg) {
-    height: auto;
-    > .nb-code {
-      flex: none;
-      max-height: var(--high);
-    }
-  }
-  @include media-breakpoint-down(sm) {
-    padding: px(14);
-    > .nb-find {
-      height: px(44);
-    }
-  }
-}
-.nb-parts {
-  > .alert {
-    margin-top: px(8);
-  }
-  &:focus-visible {
-    outline-offset: -3px;
-  }
-}
 .nb-beside-say {
   padding: px(8) px(10);
   color: var(--nb-mut);
   font-size: px(14);
 }
-.nb-part {
-  display: flex;
-  align-items: center;
-  gap: px(10);
-  width: 100%;
-  min-height: px(42);
-  padding: 0 px(10);
-  border: 0;
-  border-radius: px(12);
-  background: none;
-  font-weight: 700;
-  text-align: left;
-  &:hover {
-    background: var(--nb-soft);
-  }
-  &:focus-visible {
-    outline-offset: -3px;
-  }
-  > .bi {
-    color: var(--nb-mut);
-    font-size: px(13);
-  }
-  > span {
-    margin-left: auto;
-    color: var(--nb-mut);
-    font-size: px(13);
-    font-weight: 600;
-  }
-  &[aria-expanded="true"] > .bi {
-    transform: rotate(90deg);
-  }
-  @include media-breakpoint-down(sm) {
-    min-height: px(44);
-  }
-}
+// What is wrong with it.
 .nb-items {
   padding-bottom: px(8);
   > li {
@@ -459,34 +363,19 @@
     width: px(24);
     height: px(24);
   }
-  > .nb-item-open {
-    align-items: start;
-    background: var(--nb-soft);
-  }
 }
 .nb-item-words {
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
   b {
     display: block;
     font-size: px(14.5);
     font-weight: 650;
     line-height: 1.25;
   }
-  // There is more to read of it once it is opened.
   small {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
+    display: block;
     color: var(--nb-mut);
     font-size: px(13);
-    :is(.nb-item-open, .nb-found) & {
-      display: block;
-    }
   }
 }
 .nb-to-line {
@@ -504,20 +393,5 @@
   @include media-breakpoint-down(sm) {
     min-height: px(44);
     margin-block: px(-8);
-  }
-}
-.nb-item-form {
-  grid-column: 1 / -1;
-  padding: px(6) 0;
-  .nb-form {
-    gap: px(11);
-  }
-  :is(.form-control, .form-select) {
-    min-height: px(38);
-    padding-block: px(6);
-    border-radius: px(11);
-    @include media-breakpoint-down(sm) {
-      min-height: px(44);
-    }
   }
 }

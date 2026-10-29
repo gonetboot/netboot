@@ -6,6 +6,7 @@ import { settled, type Opened } from "@/__tests__/app";
 import { refuse, signedIn } from "@/__tests__/server";
 import {
   bar,
+  cursor,
   inList,
   marked,
   more,
@@ -31,7 +32,6 @@ const SAVE = "PATCH /templates/3";
 const savedAs = (more: Partial<TemplateInFull>): TemplateInFull => ({ ...ROCKY, as_it_came: false, ...more });
 
 const chip = (page: Opened): string => page.app.get(".nb-hero .badge").text();
-const foot = (page: Opened): string[] => page.app.findAll(".nb-file > footer > *").map((one) => plain(one.text()));
 const window_ = (page: Opened): string => plain(page.app.get("dialog h2").text());
 const times = (page: Opened, request: string): number =>
   page.server.asked.mock.calls.filter(([asked]) => asked === request).length;
@@ -39,36 +39,26 @@ const key = (more: KeyboardEventInit): boolean =>
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, cancelable: true, ...more }));
 
 describe("an answer file", () => {
-  it("is shown with who uses it and how it is doing", async () => {
+  it("is shown with who uses it, and for whom", async () => {
     const page = await open("/templates/rhel-kickstart");
     expect(document.title).toBe("rhel-kickstart · Netboot");
     expect(plain(page.app.get(".nb-hero").text())).toContain(
-      "rhel-kickstartAs it came Kickstart, for RHEL, Rocky, AlmaLinux and Fedora. Rocky Linux 9 uses it.",
+      "rhel-kickstartAs it came Kickstart, for RHEL, Rocky, AlmaLinux and Fedora. " +
+        "Rocky Linux 9 uses it, for ceph01 and ceph02.",
     );
     expect(textOf(page)).toBe(ROCKY.body);
-    expect(foot(page)).toEqual([
-      "Kickstart with Jinja",
-      "Line 1, column 1",
-      "Not wrapping",
-      "No problems",
-      "Saved Oct 19",
-    ]);
   });
 
   it("is saved as somebody has it, and says which one that was made from", async () => {
     const page = await open("/templates/rhel-kickstart");
     await write(page, 3, "keyboard us\n");
-    expect([bar(page), chip(page), foot(page).at(-1)]).toEqual([
-      "You changed 1 line",
-      "Yours once saved",
-      "Not saved yet",
-    ]);
+    expect([bar(page), chip(page)]).toEqual(["You changed 1 line", "Yours once saved"]);
     expect(marked(page, "changed")).toEqual(["keyboard us"]);
     page.server.answers[SAVE] = savedAs({ body: textOf(page), version: "v2", updated_at: "2000-10-24T12:00:00Z" });
     await page.press("Save");
     expect(page.server.asked).toHaveBeenCalledWith(SAVE, { body: textOf(page), version: "v1" });
     expect(said()).toEqual([["Saved."]]);
-    expect([bar(page), chip(page), foot(page).at(-1)]).toEqual(["", "Yours", "Saved just now"]);
+    expect([bar(page), chip(page)]).toEqual(["", "Yours"]);
     expect(marked(page, "changed")).toEqual([]);
 
     await write(page, 1, "# mine\n");
@@ -149,19 +139,6 @@ describe("an answer file", () => {
     expect(page.app.find(".nb-hero button").exists()).toBe(false);
     expect(page.app.get(".cm-content").attributes()).toMatchObject({ contenteditable: "false", tabindex: "0" });
     expect(page.app.get(".nb-editor > p").text()).toBe("You can read it, and not change it.");
-    expect(page.app.findAll(".nb-help .nb-segments button").map((one) => one.text())).toEqual(["Directives", "Checks"]);
-  });
-
-  it("goes on in the next line where one is long, for whoever likes that, and in the next file too", async () => {
-    let page = await open("/templates/rhel-kickstart");
-    await page.press("Not wrapping");
-    expect(page.app.find(".cm-lineWrapping").exists()).toBe(true);
-    page.app.unmount();
-    page = await open("/templates/rhel-kickstart");
-    expect(page.app.find(".cm-lineWrapping").exists()).toBe(true);
-    await page.press("Wrapping");
-    expect(page.app.find(".cm-lineWrapping").exists()).toBe(false);
-    expect(foot(page)).toContain("Not wrapping");
   });
 });
 
@@ -216,7 +193,7 @@ describe("two people in one file", () => {
     useConnectionStore().returns++; // which has the page read it again
     await settled();
     expect(window_(page)).toBe("Somebody else has saved it meanwhile");
-    expect([textOf(page), page.app.get(".nb-file-at").text()]).toEqual([mine, "Line 5, column 1"]);
+    expect([textOf(page), cursor(page)]).toEqual([mine, [5, 1]]);
   });
 
   it("are told of it when what is saved can’t be read", async () => {
@@ -266,8 +243,8 @@ describe("what an answer file is", () => {
     expect(page.app.find(".nb-look .nb-of-other").exists()).toBe(true);
     await page.press("Done");
     await pause();
-    expect(foot(page)[0]).toBe("Plain text with Jinja");
     expect(bar(page)).toBe("You changed its format");
+    expect(page.app.find("[aria-label='Find or add a snippet']").exists(), "nothing else is known of it").toBe(true);
     expect(times(page, "POST /formats/other/read")).toBe(1);
   });
 
@@ -520,7 +497,12 @@ describe("a starter file that somebody has changed", () => {
         "GET /templates": { items: [inList(ROCKY)] },
       });
       await page.app.get("main .dropdown > button").trigger("click");
-      expect(page.app.findAll("main .dropdown-item").map((item) => item.text())).toEqual(["Make a copy…", "Delete…"]);
+      expect(page.app.findAll("main .dropdown-item").map((item) => item.text())).toEqual([
+        "Details…",
+        "Show every line",
+        "Make a copy…",
+        "Delete…",
+      ]);
       page.app.unmount();
     }
   });

@@ -102,19 +102,40 @@ export const putBack = (names: string[]): Promise<Starters> => call("POST", "/st
 
 // ---- help with a text that somebody is writing, whatever is saved
 
+// Own is how a file says that each machine has its own of something: by a variable, with what the others get between before
+// and after. Where there is nothing for those, it is before alone.
+export interface Own {
+  variable: string;
+  before: string;
+  otherwise: string;
+  after: string;
+  alone: boolean;
+}
 export interface Field {
   name: string;
   label: string;
   help: string;
-  type: "text" | "boolean" | "choice";
+  empty: string; // what it comes to when nothing is in it
+  unit: string;
+  // Words and arguments are names, one to a line. In arguments a comma is a part of one. Snippets are lines of the file.
+  type: "text" | "boolean" | "choice" | "words" | "arguments" | "snippets";
   default: string;
-  options: { value: string; name: string }[];
+  optional: boolean; // it can be left empty
+  options: { value: string; name: string; says: string }[];
+  when: Values | null; // what others have to say for it to be asked at all
+  own: Own | null;
+  shared: boolean; // it is one answer with that of the same name elsewhere
 }
 export interface Directive {
   id: string;
   label: string;
+  question: string; // of which this is one answer, and others are those that go in its place (instead_of)
+  hint: string; // what it comes to, in a few words
   description: string;
+  required: boolean; // no install gets past a file without it
   repeatable: boolean; // a file can have several
+  instead_of: string;
+  offered: boolean; // or else it is only known where a file has it
   fields: Field[];
 }
 export interface Section {
@@ -126,9 +147,21 @@ export interface FormatInFull {
   id: SnippetFormat;
   choices: Field[]; // that a new file is made from
   sections: Section[]; // empty where nothing is known of the format
+  placed: string[]; // the snippets that a directive puts in as a part of itself, so they are for no other place
 }
 export const getFormat = (format: SnippetFormat): Promise<FormatInFull> => call("GET", `/formats/${format}`);
 
+export interface Lines {
+  from: number; // counted from 1
+  to: number;
+}
+// What to do to a text for it to say something else.
+export interface Edit {
+  line: number; // the first that goes, or that the new ones come before
+  remove: number; // how many go
+  lines: string[]; // what comes there
+  found: number; // the line that it is on afterwards
+}
 export interface Problem {
   title: string;
   more: string;
@@ -136,36 +169,65 @@ export interface Problem {
   also: number; // another line that it is about, or 0
   stops: boolean; // no install gets past it
   mend: string; // the directive that puts it right, if one does
+  fix: Edit | null; // or the change that does
+}
+// What a directive says in a text. It is known by the first of its lines.
+export interface Said {
+  id: string;
+  lines: Lines[]; // it can be in several places
+  values: Values | null; // nothing where it is written in a way that no field has an answer for
+  within: { word: "if" | "elif" | "else" | "for"; says: string; line: number } | null; // what decides whether it is said
+}
+export interface PartOfText extends Lines {
+  title: string;
+  heading: number; // how many lines its heading is on
+  section: string;
+  offers: string[]; // the sections of which it is the place for what is not there yet
 }
 export interface Reading {
-  lines: Record<string, number[]>; // where each directive is that the text has
+  settings: Said[];
+  parts: PartOfText[]; // one after the other, all of the text
+  notes: Lines[]; // which are only there for people
+  by_hand: Lines[]; // which no directive knows
   problems: Problem[];
+  unreadable: boolean; // nothing can be made of it, and all else is a guess
 }
-export const readText = (format: SnippetFormat, body: string, signal: AbortSignal): Promise<Reading> =>
+export const readText = (format: SnippetFormat, body: string, signal?: AbortSignal): Promise<Reading> =>
   call("POST", `/formats/${format}/read`, { body }, signal);
 
-// What to do to a text for a directive to be in it.
-export interface Edit {
-  line: number; // the first that goes, or that the new ones come before
-  remove: number; // how many go
-  lines: string[]; // what comes there
-  found: number; // the line that it is on afterwards
+export interface Edited extends Edit {
+  reading: Reading; // of the text as it is then
 }
-// Without values it has its defaults, which is enough to know where it goes.
+// Without values it has its defaults. On a line where the text says it already, it stays as it is but for these.
 export const placeDirective = (
   format: SnippetFormat,
   body: string,
   directive: string,
   values?: Values,
-  signal?: AbortSignal,
-): Promise<Edit> => call("POST", `/formats/${format}/place`, { body, directive, values }, signal);
+  line?: number,
+): Promise<Edited> => call("POST", `/formats/${format}/place`, { body, directive, values, line });
+export const takeOutDirective = (
+  format: SnippetFormat,
+  body: string,
+  directive: string,
+  line: number,
+): Promise<Edited> => call("POST", `/formats/${format}/take-out`, { body, directive, line });
 
+// A stretch of a filled in text that was not written in the file, and what it was made of: some values, or a snippet.
+export interface FilledIn {
+  from: number;
+  to: number;
+  line: number; // of the file, which says so
+  names: string[];
+  snippet: string;
+}
 // A template as a machine would be sent it, or why it cannot be.
 export interface Filled {
   text: string;
   error: string;
   line: number; // that the mistake is on, or 0
   snippet: string; // that it is in, when it is not in the file itself
+  filled: FilledIn[];
 }
 // Without a machine it is one that is made up.
 export const previewTemplate = (
@@ -174,3 +236,13 @@ export const previewTemplate = (
   machine: number | undefined,
   signal: AbortSignal,
 ): Promise<Filled> => call("POST", `/templates/${id}/preview`, { machine_id: machine, changes }, signal);
+
+// What some of the machines have that get a file, by the name that the file asks for it with.
+export interface Told {
+  value: string;
+  hidden: boolean; // there is one, and whoever looks may not read it
+  from: "server" | "boot_entry" | "group" | "machine" | "netboot";
+  of: string; // the boot entry or the group that says so
+  machines: string[];
+}
+export const getVariables = (id: number): Promise<Record<string, Told[]>> => call("GET", `/templates/${id}/variables`);

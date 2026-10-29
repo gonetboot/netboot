@@ -1,27 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, ref } from "vue";
 
-import BaseSegments, { type Segment } from "@/components/BaseSegments.vue";
-import { useLoad } from "@/composables/useLoad";
-import { FORMATS, readBy, type Format } from "@/content/formats";
-import { getFormat, getSnippets, readText, type Edit, type TemplateInFull } from "@/features/templates/api";
-import ChecksPane from "@/features/templates/components/ChecksPane.vue";
-import DirectivesPane from "@/features/templates/components/DirectivesPane.vue";
+import MenuItem from "@/components/MenuItem.vue";
+import { readBy } from "@/content/formats";
+import type { TemplateInFull } from "@/features/templates/api";
 import FileDetail from "@/features/templates/components/FileDetail.vue";
-import PreviewPane from "@/features/templates/components/PreviewPane.vue";
-import { usePlacing } from "@/features/templates/composables/usePlacing";
-import { useWhileWriting } from "@/features/templates/composables/useWhileWriting";
+import FileInParts from "@/features/templates/components/FileInParts.vue";
+import { useAnswerFile } from "@/features/templates/composables/useAnswerFile";
 import { useWriting } from "@/features/templates/composables/useWriting";
-import { lineOf, uses } from "@/features/templates/words";
+import { usesFor } from "@/features/templates/words";
 import { useSessionStore } from "@/stores/session";
+import { inWords } from "@/utils/words";
 
-// An answer file, and beside it what can go into it, what is wrong with it, and what a machine would be sent.
+// An answer file: what it is, and the file itself with all that it can say.
 const props = defineProps<{ template: TemplateInFull; read: () => Promise<void> }>();
 const emit = defineEmits<{ saved: [template: TemplateInFull] }>();
-
 const session = useSessionStore();
-const may = computed(() => session.can("operator"));
 
 const writing = useWriting(
   "template",
@@ -29,79 +24,42 @@ const writing = useWriting(
   (saved) => emit("saved", saved),
   props.read,
 );
-const { draft } = writing;
-const detail = useTemplateRef("detail");
-const tile = computed(() => detail.value?.tile);
+const { draft, saved } = writing;
+const file = useAnswerFile(draft, () => saved.value.body);
 
-// ---- what is known of its format, and what is found in the text
+// What somebody has just chosen is saved with all else, and does not come back once they have undone it.
+const page = {
+  ...writing,
+  async save(): Promise<void> {
+    await file.settled();
+    await writing.save();
+  },
+  undo(): void {
+    writing.undo();
+    file.replaced();
+  },
+};
 
-const format = useLoad(() => getFormat(draft.value.format));
-watch(() => draft.value.format, format.load, { immediate: true });
-
-const snippets = useLoad(getSnippets);
-onMounted(snippets.load);
-const offered = computed(() => {
-  const its = draft.value.format as Format;
-  if (FORMATS[its].nests) return [];
-  return (snippets.data.value ?? []).filter(({ format: other }) => other === its || other === "any");
-});
-
-const reading = useWhileWriting([() => draft.value.body, () => draft.value.format], (signal) =>
-  readText(draft.value.format, draft.value.body, signal),
-);
-const problems = computed(() => reading.answer.value?.problems);
-
-// ---- what goes into it
-
-function put(edit: Edit): void {
-  tile.value?.put(edit);
-  void reading.ask(); // nobody is writing, so there is nothing to wait for
-}
-const placing = usePlacing(() => draft.value, { put, show: (line) => tile.value?.show(line) });
-const goTo = (line: number, keyboard: boolean): void => tile.value?.goTo(line, keyboard);
-
-type Beside = "directives" | "checks" | "preview";
-const beside = ref<Beside>("directives");
-const segments = computed((): Segment<Beside>[] => [
-  { value: "directives", name: "Directives" },
-  { value: "checks", name: "Checks", count: problems.value?.length },
-  ...(may.value ? [{ value: "preview" as const, name: "Preview" }] : []),
-]);
+const stops = computed(() => file.known.value?.reading.problems.filter((problem) => problem.stops).length ?? 0);
+const whole = ref(false);
 </script>
 
 <template>
   <FileDetail
-    ref="detail"
     kind="template"
+    low
     :file="template"
-    :about="`${readBy(template.format, template.system)}. ${uses(template)}.`"
-    :writing="writing"
-    :problems="problems"
-    :wide="beside === 'preview'"
-    @problems="beside = 'checks'"
+    :about="`${readBy(template.format, template.system)}. ${usesFor(template)}.`"
+    :writing="page"
   >
-    <section class="card nb-help">
-      <BaseSegments v-model="beside" label="What to show beside the file" :segments="segments" />
-      <DirectivesPane
-        v-if="beside === 'directives'"
-        :format="format"
-        :snippets="offered"
-        :lines="reading.answer.value?.lines"
-        :may="may"
-        :placing="placing"
-        @go-to="goTo"
-        @include="(name) => tile?.insert(lineOf(name))"
-      />
-      <ChecksPane
-        v-else-if="beside === 'checks'"
-        :problems="problems"
-        :error="reading.error.value"
-        :known="!!format.data.value?.sections.length"
-        :may="may"
-        @go-to="goTo"
-        @mend="placing.add"
-      />
-      <PreviewPane v-else :template="template" :written="draft" @go-to="goTo" />
-    </section>
+    <template #menu>
+      <MenuItem :icon="whole ? 'arrows-collapse' : 'arrows-expand'" @click="whole = !whole">
+        {{ whole ? "Fold the notes" : "Show every line" }}
+      </MenuItem>
+    </template>
+    <FileInParts :template="template" :writing="page" :file="file" :may="session.can('operator')" :whole="whole" />
+    <template v-if="stops" #also
+      >, and {{ inWords(stops) }} {{ stops === 1 ? "thing" : "things" }} would stop the installer</template
+    >
   </FileDetail>
 </template>

@@ -6,11 +6,11 @@ import { expect, make, test } from "./test";
 
 // Answer files and their snippets, from nothing to deleted. How one is written is in workbench.spec.ts.
 
-const parts = (page: Page): Record<"window" | "title" | "text" | "beside" | "save", Locator> => ({
+const parts = (page: Page): Record<"window" | "title" | "text" | "finder" | "save", Locator> => ({
   window: page.getByRole("dialog"),
   title: page.getByRole("heading", { level: 1 }),
   text: page.getByRole("textbox", { name: "What is in the file" }),
-  beside: page.getByRole("complementary", { name: "Beside the file" }),
+  finder: page.getByRole("combobox", { name: "Find or add a setting" }),
   save: page.getByRole("button", { name: "Save", exact: true }),
 });
 async function more(page: Page, item: string): Promise<void> {
@@ -19,7 +19,7 @@ async function more(page: Page, item: string): Promise<void> {
 }
 
 test("an answer file is written, checked, read as a machine gets it, and deleted", async ({ page }) => {
-  const { window, title, text, beside } = parts(page);
+  const { window, title, text, finder } = parts(page);
   const problems: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") problems.push(message.text());
@@ -43,49 +43,48 @@ test("an answer file is written, checked, read as a machine gets it, and deleted
   await expect(title).toHaveText(/^rocky-web\s*Yours$/);
   await expect(text).toContainText("with ext4 for its root");
   // The editor writes its own styles, which the page lets in for the pass that it was sent with.
-  await expect(text).toHaveCSS("white-space", "pre");
+  await expect(text).toHaveCSS("white-space", "break-spaces");
 
   // A setting goes where it belongs, and is undone like anything that was typed.
-  await beside.getByRole("searchbox", { name: "Find a setting" }).fill("account");
-  await beside.getByRole("button", { name: "Add An unprivileged account" }).click();
-  await expect(beside.getByLabel("Username")).toBeFocused();
-  await beside.getByLabel("Username").fill("ops");
-  const line = (await beside.getByRole("button", { name: /^Insert at line \d+$/ }).innerText()).replace(
-    "Insert at line",
-    "Line",
-  );
+  await finder.fill("account");
   await page.keyboard.press("Enter");
+  const username = page.getByLabel("Username");
+  await expect(username).toBeFocused();
+  await page.keyboard.type("ops");
+  await page.getByRole("button", { name: "Done" }).first().click();
   await expect(text.getByText("user --name=ops")).toBeInViewport();
   await expect(page.getByText("You changed 1 line")).toBeVisible();
-  await expect(beside.getByRole("button", { name: line, exact: true })).toBeFocused();
-  await text.press("ControlOrMeta+z");
+  await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("You changed 1 line")).toBeHidden();
-  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await text.press("ControlOrMeta+z");
   await expect(text.getByText("user --name=ops")).toBeVisible();
 
-  // What an installer would trip over is said before one does, with the line, and so is why there is nothing to send.
-  await page.keyboard.press("ControlOrMeta+End");
+  // What an installer would trip over is said before one does, at its line, and so is why there is nothing to send.
+  await text.press("ControlOrMeta+End");
   await page.keyboard.type('{% include "ssh-authorised-keys" %}');
-  await page.getByRole("button", { name: "1 problem" }).click();
-  await expect(beside).toBeFocused();
-  await expect(beside).toContainText("There is no snippet called “ssh-authorised-keys”");
-  await beside.getByRole("button", { name: "Preview" }).click();
-  await expect(beside).toContainText("There is no snippet called “ssh-authorised-keys”");
-  await beside.getByRole("button", { name: /^Line \d+$/ }).press("Enter");
-  await expect(text).toBeFocused();
-  await page.keyboard.press("Shift+End");
+  const wrong = page.getByText("There is no snippet called “ssh-authorised-keys”");
+  await expect(wrong).toBeInViewport();
+  await expect(page.getByText("You changed 2 lines, and one thing would stop the installer")).toBeVisible();
+  await page.getByRole("button", { name: "What a machine gets" }).click();
+  await expect(page.getByRole("main").locator(".alert")).toContainText("There is no snippet called");
+  await page.getByRole("button", { name: /^Line \d+$/ }).click();
+  await expect(wrong).toBeInViewport();
+  await text.press("ControlOrMeta+End");
+  await page.keyboard.press("Shift+Home");
   await page.keyboard.press("Delete");
-  const sent = beside.getByRole("region", { name: "What the machine would be sent" });
-  await expect(sent).toContainText("user --name=ops");
-  await expect(sent).not.toContainText("{{");
-  await expect(page.getByRole("button", { name: "No problems" })).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await page.getByRole("button", { name: "What a machine gets" }).click();
+  const sent = page.locator(".nb-cut-sent");
+  await expect(sent.filter({ hasText: "user --name=ops" })).toHaveCount(1);
+  await expect(sent.filter({ hasText: "{{" })).toHaveCount(0);
+  await page.getByRole("button", { name: "The file", exact: true }).click();
 
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
-  await beside.getByRole("searchbox", { name: "Find a setting" }).fill("account");
-  await beside.getByRole("button", { name: line, exact: true }).click();
-  await expect(text.getByText("user --name=ops")).toBeInViewport();
+  await finder.fill("account");
+  await page.keyboard.press("Enter");
+  await expect(username).toHaveValue("ops");
 
   await more(page, "Make a copy…");
   await expect(window.getByLabel("Name")).toHaveValue("rocky-web-copy");
@@ -98,7 +97,7 @@ test("an answer file is written, checked, read as a machine gets it, and deleted
 });
 
 test("a snippet is added, included, and stays for as long as it is", async ({ page }) => {
-  const { window, title, text, beside, save } = parts(page);
+  const { window, title, text, finder, save } = parts(page);
   const lab = { name: "debian-lab", format: "preseed", body: "d-i netcfg/get_hostname string lab\n\n" };
   await make(page.request, "templates", lab);
 
@@ -113,16 +112,17 @@ test("a snippet is added, included, and stays for as long as it is", async ({ pa
   await page.keyboard.type('echo "Have a good {{ day }}" > /etc/motd\n');
   await save.click();
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  await expect(beside).toContainText("Nothing yet.");
+  await expect(page.getByRole("complementary", { name: "Beside the file" })).toContainText("Nothing yet.");
   const snippet = page.url();
 
-  // It goes in where the cursor is.
+  // It goes where the others are that run after the install, and the preseed gets what has them run.
   await page.goto("/templates/debian-lab");
-  await text.press("ControlOrMeta+End");
-  await beside.getByRole("button", { name: /^Snippets/ }).click();
-  await beside.getByRole("button", { name: "Include Message of the day" }).click();
-  await expect(beside.getByRole("button", { name: "Line 3" })).toBeFocused();
+  await finder.fill("message of");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("list").getByText("Message of the day")).toBeInViewport();
+  await page.getByRole("button", { name: "Done" }).first().click();
   await expect(text.getByText('{% include "Message of the day" %}')).toBeVisible();
+  await expect(text).toContainText("d-i preseed/late_command string");
   await save.click();
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
 

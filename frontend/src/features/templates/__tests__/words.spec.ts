@@ -4,7 +4,19 @@ import { describe, expect, it } from "vitest";
 
 import { formatName, forWhom, readBy, writtenIn } from "@/content/formats";
 import { byTemplate, KEYS, snippetOf } from "@/features/templates/__tests__/files";
-import { formatsOf, included, includesIn, paintedAs, usedBy, uses, whoIncludes } from "@/features/templates/words";
+import {
+  formatsOf,
+  included,
+  includedBy,
+  includesIn,
+  lineOf,
+  paintedAs,
+  usedBy,
+  uses,
+  usesFor,
+  whereOf,
+  whoIncludes,
+} from "@/features/templates/words";
 
 describe("who a file is for", () => {
   it("is said by its format, and by its system where that says nothing", () => {
@@ -70,6 +82,16 @@ describe("who uses a file", () => {
     ]);
   });
 
+  it("is said with the machines that get it, but for those that have been named already", () => {
+    const machines = (...names: string[]): { id: number; name: string }[] => names.map((name, id) => ({ id, name }));
+    const it = { boot_entries: entries(1), groups: [], machines: [] };
+    expect(usesFor({ ...it, written_for: machines("web01", "web02") })).toBe("Debian 13 uses it, for web01 and web02");
+    expect(usesFor({ ...it, written_for: [] })).toBe("Debian 13 uses it");
+    expect(usesFor({ ...it, machines: machines("web01"), written_for: machines("web01") })).toBe(
+      "Debian 13 and web01 use it",
+    );
+  });
+
   it("is counted for a snippet, which many kinds of things can include", () => {
     const by = [byTemplate(1, "a"), { ...byTemplate(1, "b"), kind: "boot_entry" as const }, byTemplate(2, "c")];
     expect(whoIncludes(by)).toBe("2 templates and 1 boot entry");
@@ -91,5 +113,37 @@ describe("who uses a file", () => {
       ["ssh-authorized-keys", 2],
       ["find-disk", 2],
     ]);
+  });
+});
+
+describe("the line that includes a snippet", () => {
+  it("is known by what it includes, if it is nothing but that", () => {
+    expect(includedBy(lineOf("ssh-keys"))).toBe("ssh-keys");
+    expect(includedBy("  {%- include 'ssh-keys' -%} ")).toBe("ssh-keys");
+    expect([includedBy("sh -c '{% include \"x\" %}'"), includedBy("systemctl restart sshd"), includedBy("")]).toEqual([
+      "",
+      "",
+      "",
+    ]);
+  });
+});
+
+describe("when something in a file holds", () => {
+  it.each([
+    ["if", "windows_admin_password", "Only with `windows_admin_password`"],
+    ["if", "not primary.name", "Only without `primary.name`"],
+    ["elif", "gateway", "Otherwise with `gateway`"],
+    ["else", "gateway", "Only without `gateway`"],
+    ["else", "not gateway", "Only with `gateway`"],
+    ["if", 'firmware == "uefi"', "Only where `firmware` is “uefi”"],
+    ["if", "firmware != 'uefi'", "Only where `firmware` is not “uefi”"],
+    ["else", 'firmware == "uefi"', "Only where `firmware` is not “uefi”"],
+    ["else", 'firmware != "uefi"', "Only where `firmware` is “uefi”"],
+    ["if", "a and b", "Only where `a and b`"],
+    ["elif", "a and b", "Otherwise where `a and b`"],
+    ["else", "a and b", "Where this does not hold: `a and b`"],
+    ["for", "disk in disks", "For each `disk in disks`"],
+  ] as const)("is said in plain words: %s %s", (word, says, words) => {
+    expect(whereOf({ word, says, line: 1 })).toBe(words);
   });
 });

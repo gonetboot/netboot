@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { Named } from "@/api/types";
 import { formatName, FORMATS, type SnippetFormat } from "@/content/formats";
-import type { Includer, Kind, Snippet, Template } from "@/features/templates/api";
+import type { Includer, Kind, Said, Snippet, Template } from "@/features/templates/api";
 import { slug } from "@/utils/slug";
 import { count, listed, some } from "@/utils/words";
 
@@ -12,6 +13,13 @@ export function uses({ boot_entries, groups, machines }: Users): string {
   const names = [...boot_entries, ...groups, ...machines].map(({ name }) => name);
   if (!names.length) return "Nothing uses it yet";
   return `${some(names)} ${names.length === 1 ? "uses" : "use"} it`;
+}
+
+// usesFor says with it which machines that is for: Debian 13 uses it, for web01 and web02.
+export function usesFor(template: Users & { written_for: Named[] }): string {
+  const whom = template.written_for.map(({ name }) => name);
+  const others = whom.filter((name) => !template.machines.some((machine) => machine.name === name));
+  return others.length ? `${uses(template)}, for ${some(others)}` : uses(template);
 }
 
 // usedBy is the same one by one, as what includes a snippet is told of.
@@ -52,8 +60,10 @@ export function included({ for_windows, included_by }: Snippet): string {
   return `${whoIncludes(included_by)} ${included_by.length === 1 ? "includes" : "include"} it`;
 }
 
-// lineOf is what a file has in it to include a snippet.
+// lineOf is what a file has in it to include a snippet, and includedBy the snippet that a line is nothing but that of.
 export const lineOf = (snippet: string): string => `{% include "${snippet}" %}`;
+export const includedBy = (line: string): string =>
+  /^\s*\{%[-+]?\s*include\s+["']([^"']+)["']\s*[-+]?%\}\s*$/.exec(line)?.[1] ?? "";
 
 // includesIn is which snippets a text includes, by their slugs as the server finds them, and the first line of each.
 export function includesIn(text: string): Map<string, number> {
@@ -64,6 +74,18 @@ export function includesIn(text: string): Map<string, number> {
     }
   });
   return found;
+}
+
+// whereOf says when something in a file holds for a machine: Only with `windows_admin_password`.
+export function whereOf({ word, says }: NonNullable<Said["within"]>): string {
+  if (word === "for") return `For each \`${says}\``;
+  const only = word === "elif" ? "Otherwise" : "Only";
+  const turned = word === "else";
+  const [, not, name] = /^(not\s+)?([a-z][\w.]*)$/.exec(says) ?? [];
+  if (name) return `${only} ${!not === turned ? "without" : "with"} \`${name}\``;
+  const [, what, how, , words] = /^([a-z][\w.]*)\s*([=!])=\s*(["'])(.*)\3$/.exec(says) ?? [];
+  if (what) return `${only} where \`${what}\` is ${(how === "!") === turned ? "" : "not "}“${words}”`;
+  return turned ? `Where this does not hold: \`${says}\`` : `${only} where \`${says}\``;
 }
 
 // paintedAs is the format whose colours a file has. What Windows runs is a script, and no XML like what it reads.
