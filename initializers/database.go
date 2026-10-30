@@ -41,6 +41,10 @@ const (
 	// held on one of its own, while the migrations run on another.
 	connections = 25
 	idle        = 5
+	// idleFor is how long one of those to a server is kept. A firewall or a proxy on the way lets
+	// go of an idle one without a word: some after five minutes, and HAProxy as Debian sets it up
+	// after 50 seconds.
+	idleFor = 45 * time.Second
 )
 
 // InitDatabase opens the database and waits for it to answer.
@@ -81,7 +85,9 @@ func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slo
 	pool.SetMaxOpenConns(connections)
 	pool.SetMaxIdleConns(idle)
 	pool.SetConnMaxLifetime(time.Hour)
-	pool.SetConnMaxIdleTime(10 * time.Minute)
+	if cfg.Engine != db.SQLite {
+		pool.SetConnMaxIdleTime(idleFor)
+	}
 
 	if err := connect(ctx, pool, cfg, wait, log); err != nil {
 		_ = pool.Close()

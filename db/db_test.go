@@ -57,6 +57,8 @@ func TestOpenRefusesAnEngineItDoesNotKnow(t *testing.T) {
 	check.Fails(t, err, `"oracle"`)
 	_, err = db.Open(db.Postgres, "postgres://db:port/netboot", nil)
 	check.Fails(t, err, "port")
+	_, err = db.Open(db.MySQL, "netboot", nil)
+	check.Fails(t, err, "invalid DSN")
 }
 
 func TestEveryEngineSaysTheSameOfAnError(t *testing.T) {
