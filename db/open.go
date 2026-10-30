@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"time"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -63,7 +62,7 @@ func dialectorFor(engine, dsn string) (gorm.Dialector, error) {
 	case SQLite:
 		return openSQLite(dsn), nil
 	case MySQL:
-		return mysql.Open(dsn), nil
+		return openMySQL(dsn)
 	case Postgres:
 		return openPostgres(dsn)
 	default:

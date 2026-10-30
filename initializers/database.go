@@ -15,6 +15,7 @@ package initializers
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
@@ -41,6 +42,10 @@ const (
 	// held on one of its own, while the migrations run on another.
 	connections = 25
 	idle        = 5
+	// idleFor is how long one of those to a server is kept. A firewall or a proxy on the way lets
+	// go of an idle one without a word: some after five minutes, and HAProxy as Debian sets it up
+	// after 50 seconds.
+	idleFor = 45 * time.Second
 )
 
 // InitDatabase opens the database and waits for it to answer.
@@ -70,6 +75,18 @@ func FindDatabase(ctx context.Context, cfg config.Database) (*gorm.DB, error) {
 }
 
 func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slog.Logger) (*gorm.DB, error) {
+	if cfg.Engine == db.MySQL {
+		// GORM asks this one for its version as it opens it, so it has to answer before that.
+		first, err := sql.Open("mysql", cfg.DSN())
+		if err != nil {
+			return nil, whyNot(cfg, err)
+		}
+		err = connect(ctx, first, cfg, wait, log)
+		_ = first.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
 	gdb, err := db.Open(cfg.Engine, cfg.DSN(), queryLog{log.With("component", "database")})
 	if err != nil {
 		return nil, whyNot(cfg, err)
@@ -81,7 +98,9 @@ func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slo
 	pool.SetMaxOpenConns(connections)
 	pool.SetMaxIdleConns(idle)
 	pool.SetConnMaxLifetime(time.Hour)
-	pool.SetConnMaxIdleTime(10 * time.Minute)
+	if cfg.Engine != db.SQLite {
+		pool.SetConnMaxIdleTime(idleFor)
+	}
 
 	if err := connect(ctx, pool, cfg, wait, log); err != nil {
 		_ = pool.Close()

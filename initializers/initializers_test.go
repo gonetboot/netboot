@@ -209,6 +209,11 @@ func TestConnectWaitsForAServer(t *testing.T) {
 	defer cancel()
 	err := connect(ctx, &pool{silent: 1000}, config.Database{Engine: db.Postgres}, connectFor, log)
 	check.True(t, "it stops when the server is told to", errors.Is(err, context.DeadlineExceeded))
+
+	ctx, cancel = context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err = InitDatabase(ctx, config.Database{Engine: db.MySQL, Host: "127.0.0.1", Port: "1", User: "n", Name: "n"}, log)
+	check.True(t, "MySQL is waited for as well", errors.Is(err, context.DeadlineExceeded))
 }
 
 func TestFindDatabaseMakesNoneAndDoesNotWait(t *testing.T) {
@@ -229,8 +234,10 @@ func TestFindDatabaseMakesNoneAndDoesNotWait(t *testing.T) {
 		check.OK(t, pool.Close())
 	}
 
-	began := time.Now()
-	_, err = FindDatabase(t.Context(), config.Database{Engine: db.Postgres, Host: "127.0.0.1", Port: "1", User: "n", Name: "n"})
-	check.Fails(t, err, "the database at 127.0.0.1:1 does not answer")
-	check.True(t, "it does not try again", time.Since(began) < connectEvery)
+	for _, engine := range []string{db.Postgres, db.MySQL} {
+		began := time.Now()
+		_, err = FindDatabase(t.Context(), config.Database{Engine: engine, Host: "127.0.0.1", Port: "1", User: "n", Name: "n"})
+		check.Fails(t, err, "the database at 127.0.0.1:1 does not answer")
+		check.True(t, "it does not try again", time.Since(began) < connectEvery)
+	}
 }
