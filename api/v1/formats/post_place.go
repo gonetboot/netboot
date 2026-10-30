@@ -18,13 +18,20 @@ import (
 
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
+	"github.com/gonetboot/netboot/services/directives"
+	"github.com/gonetboot/netboot/services/formats"
 )
 
 type placeRequest struct {
 	Body      string `json:"body"`
 	Directive string `json:"directive"`
-	// Values are for the fields of the directive. Without any it has its defaults, which is
-	// enough to say where it would go.
+
+	// Line is that of a setting which is there, to answer it in another way. Without one, the
+	// directive is put in.
+	Line int `json:"line"`
+
+	// Values are for the fields of the directive. What is not among them stays as it is, and is the
+	// default in one that is put in.
 	Values map[string]string `json:"values"`
 }
 
@@ -33,7 +40,13 @@ type edit struct {
 	Line   int      `json:"line"`   // the first that goes, or that the new ones come before
 	Remove int      `json:"remove"` // how many go
 	Lines  []string `json:"lines"`  // what comes there
-	Found  int      `json:"found"`  // the line that the directive is on afterwards
+	Found  int      `json:"found"`  // the line that the directive is on afterwards, or was on
+}
+
+// edited is a change, with what the text says once it is made.
+type edited struct {
+	edit
+	Reading reading `json:"reading"`
 }
 
 // PostPlace says how a text has to change to say what a directive does. It changes nothing.
@@ -42,11 +55,19 @@ func (h *Handler) PostPlace(c *gin.Context) {
 	if !response.Bind(c, &req) {
 		return
 	}
-	to, err := h.formats.Place(models.Format(c.Param("format")), req.Body, req.Directive, req.Values)
+	done, err := h.formats.Place(c.Request.Context(), models.Format(c.Param("format")), req.Body, req.Directive, req.Line, req.Values)
 	if err != nil {
 		response.Fail(c, err)
 		return
 	}
-	to.Lines = append([]string{}, to.Lines...)
-	response.OK(c, edit(to))
+	response.OK(c, toEdited(done))
+}
+
+func toEdit(e directives.Edit) edit {
+	e.Lines = append([]string{}, e.Lines...)
+	return edit(e)
+}
+
+func toEdited(done formats.Edited) edited {
+	return edited{edit: toEdit(done.Edit), Reading: toReading(done.Reading)}
 }

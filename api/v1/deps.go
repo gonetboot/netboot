@@ -30,6 +30,7 @@ import (
 	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/networks"
 	"github.com/gonetboot/netboot/services/overview"
+	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/search"
 	"github.com/gonetboot/netboot/services/settings"
 	"github.com/gonetboot/netboot/services/states"
@@ -53,6 +54,7 @@ type Deps struct {
 	Media       *media.Service
 	Networks    *networks.Service
 	Overview    *overview.Service
+	Plans       *plan.Service
 	Preview     *preview.Preview
 	Search      *search.Service
 	States      *states.Service

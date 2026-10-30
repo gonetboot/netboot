@@ -74,7 +74,7 @@ func TestACommandIsNeverPutAfterASection(t *testing.T) {
 	becomes(t, f, "%packages\n@core\n%end\n", "lang", "lang en_GB\n\n%packages\n@core\n%end\n", "lang=en_GB")
 	becomes(t, f, "text\n\n# What it gets\n%packages\n@core\n%end\n", "rootpw-locked",
 		"text\n\nrootpw --lock\n\n# What it gets\n%packages\n@core\n%end\n")
-	check.Equal(t, "a section after the others", read(t, f, with(t, f, "text\n%pre\ntrue\n%end\n", "post", nil)).Lines["post"], []int{6})
+	check.Equal(t, "a section after the others", lines(t, f, with(t, f, "text\n%pre\ntrue\n%end\n", "post", nil))["post"], []int{6})
 }
 
 func TestWhatIsThereIsReplaced(t *testing.T) {
@@ -212,7 +212,7 @@ d-i passwd/user-default-groups string`
 func TestARecipeOfDebianIsOneToo(t *testing.T) {
 	f := format(t, "preseed")
 	text := "d-i partman-auto/method string regular\nd-i partman-auto/choose_recipe select atomic\n"
-	check.Equal(t, "the recipe", read(t, f, text).Lines["recipe"], []int{2})
+	check.Equal(t, "the recipe", lines(t, f, text)["recipe"], []int{2})
 	once := with(t, f, text, "recipe", nil)
 	check.Lacks(t, once, "choose_recipe")
 	check.Contains(t, once, "d-i partman-auto/method string regular\nd-i partman-efi/non_efi_system boolean true\nd-i partman-auto/expert_recipe string")
@@ -364,7 +364,7 @@ echo "<timezone></scripts>" > /tmp/x
   </scripts>
 </profile>
 `
-	check.Equal(t, "what is in it", read(t, f, text).Lines, map[string][]int{})
+	check.Equal(t, "what is in it", lines(t, f, text), map[string][]int{})
 	becomes(t, f, text, "language", changed(t, text, "  </scripts>\n</profile>", "  </scripts>\n  <language>\n    <language>de_DE</language>\n  </language>\n</profile>"), "language=de_DE")
 
 	// What a script says stays as it is written, wherever its element is.
@@ -478,7 +478,7 @@ func TestAKeyIsReplacedWithAllThatItHolds(t *testing.T) {
 
 func TestTextInAFileOfKeysIsNotKeys(t *testing.T) {
 	f := format(t, "cloud-init")
-	check.Equal(t, "what is in it", read(t, f, ubuntu).Lines, map[string][]int{"version": {3}, "ssh": {10}, "packages": {14}})
+	check.Equal(t, "what is in it", lines(t, f, ubuntu), map[string][]int{"version": {3}, "ssh": {10}, "packages": {14}})
 	becomes(t, f, ubuntu, "proxy", changed(t, ubuntu, "  version: 1\n", "  version: 1\n  proxy: http://10.0.0.1:3128\n"), "proxy=http://10.0.0.1:3128")
 }
 

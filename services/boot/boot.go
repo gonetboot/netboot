@@ -120,6 +120,11 @@ func (s *Sent) AnswerFile(ctx context.Context) (string, error) {
 	return s.fill(ctx, "The answer file "+file.Name, file.Body)
 }
 
+// FilledIn is what of that was not written in the file, but is a value of the machine or a snippet.
+func (s *Sent) FilledIn(ctx context.Context, text string) []render.Filled {
+	return s.renderer.Trace(ctx, s.Answers.File.Body, s.values, text)
+}
+
 // fill fills in a template. It takes what the template is called, for when it cannot be.
 func (s *Sent) fill(ctx context.Context, what, body string) (string, error) {
 	text, err := s.renderer.Render(ctx, body, s.values)

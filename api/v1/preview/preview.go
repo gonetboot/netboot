@@ -17,6 +17,7 @@ package preview
 
 import (
 	"errors"
+	"unicode/utf16"
 
 	"github.com/gin-gonic/gin"
 
@@ -68,6 +69,18 @@ type answers struct {
 	file
 	Line    int    `json:"line"`    // 0 when it is no one line
 	Snippet string `json:"snippet"` // the one that it is in, if it is not in the file itself
+
+	// Filled is what of the text was filled in, where that can be told.
+	Filled []filled `json:"filled"`
+}
+
+// filled is a stretch of a text, by the letters as a browser counts them, and what it is of.
+type filled struct {
+	From    int      `json:"from"`
+	To      int      `json:"to"`
+	Line    int      `json:"line"`    // of the file, on which it says so
+	Names   []string `json:"names"`   // of the values that it was made of
+	Snippet string   `json:"snippet"` // or the one that it is
 }
 
 // ShowAnswerFile answers with only that, for whoever is writing it.
@@ -83,11 +96,31 @@ func (p *Preview) ShowAnswerFile(c *gin.Context, what plan.For) {
 		response.Fail(c, err)
 		return
 	}
-	body := answers{file: shown}
+	body := answers{file: shown, Filled: []filled{}}
+	if failed == nil {
+		body.Filled = toFilled(text, all.FilledIn(c.Request.Context(), text))
+	}
 	if mistake, any := errors.AsType[*render.Mistake](failed); any {
 		body.Error, body.Line, body.Snippet = mistake.Why, mistake.Line, mistake.Snippet
 	}
 	response.OK(c, body)
+}
+
+// toFilled counts as a browser does, for which most letters are one and a few are two.
+func toFilled(text string, all []render.Filled) []filled {
+	body := make([]filled, len(all))
+	at, units := 0, 0
+	count := func(to int) int {
+		for _, letter := range text[at:to] {
+			units += utf16.RuneLen(letter)
+		}
+		at = to
+		return units
+	}
+	for i, f := range all {
+		body[i] = filled{From: count(f.From), To: count(f.To), Line: f.Line, Names: append([]string{}, f.Names...), Snippet: f.Snippet}
+	}
+	return body
 }
 
 func (p *Preview) sent(c *gin.Context, what plan.For) (*boot.Sent, error) {

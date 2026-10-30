@@ -483,6 +483,37 @@
     }
   }
 }
+// There is much under it that needs the room.
+.nb-hero-low {
+  gap: px(10) px(16);
+  padding: 0;
+  > .nb-hero-words {
+    flex-basis: px(240);
+    > :first-child {
+      font-size: px(28);
+      letter-spacing: -0.022em;
+    }
+    > p {
+      padding-top: px(3);
+      font-size: px(15);
+    }
+  }
+  .badge {
+    height: px(26);
+    font-size: px(13);
+  }
+  @include media-breakpoint-down(sm) {
+    > .nb-hero-words {
+      flex-basis: px(160);
+      > :first-child {
+        font-size: px(23);
+      }
+    }
+    > .nb-acts:has(> .btn) {
+      width: auto;
+    }
+  }
+}
 .nb-back {
   display: inline-flex;
   align-items: center;

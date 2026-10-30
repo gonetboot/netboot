@@ -90,7 +90,8 @@ for in one place.
 | `_tiles.scss`, `_forms.scss`, `_pictures.scss`, `_windows.scss` | What is on one |
 | `_addresses.scss` | The map of a network's addresses |
 | `_machines.scss` | Machines in their groups and as a list, and the page of one |
-| `_workbench.scss` | Where answer files are written: the editor, and what helps beside it |
+| `_workbench.scss` | Answer files in their list, and the editor that they are written in |
+| `_cut.scss`, `_settings.scss` | An answer file in its parts, and one of them as the fields of a form |
 | `_overview.scss` | The board of the overview, and its bars. How wide each tile is there comes from `features/overview/layout.ts` |
 
 What a phone has otherwise stands beside what it changes. What is in a tile goes by the

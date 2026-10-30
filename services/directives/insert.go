@@ -84,6 +84,9 @@ func (r *reading) beside(in *node, what saying, key, block string) change {
 	// The parts of a preseed and of a kickstart are kept apart by an empty line.
 	apart := false
 	if r.f.lines() {
+		if at, any := r.home(what, key, next); any {
+			return r.lay(at, block, in, r.remarks[r.line(at)] && !r.headed(r.line(at)))
+		}
 		says, known := r.says[next]
 		apart = !known || sections[key] || r.f.directives[says.directive].Section != r.f.directives[what.directive].Section
 		if known {
@@ -106,6 +109,12 @@ func (r *reading) beside(in *node, what saying, key, block string) change {
 		at = r.above(r.outside(next.start, in, false), r.f.lines() && !apart)
 	}
 
+	return r.lay(at, block, in, apart)
+}
+
+// lay puts a block at a place, with an empty line on either side of it if it is to be apart, and where
+// one line would take the next with it.
+func (r *reading) lay(at int, block string, in *node, apart bool) change {
 	over, end := r.line(at), at
 	if at == 0 || r.source[at-1] == '\n' {
 		over, end = over-1, max(at-1, 0)
@@ -117,6 +126,40 @@ func (r *reading) beside(in *node, what saying, key, block string) change {
 		block += "\n"
 	}
 	return r.fit(at, block, in)
+}
+
+// home is the end of what a preseed or a kickstart has under the heading that is about a directive.
+// What would be next to that otherwise may well be under another one.
+func (r *reading) home(what saying, key string, next *node) (at int, any bool) {
+	section := r.f.directives[what.directive].Section
+	i := slices.IndexFunc(r.heads, func(h heading) bool { return r.f.about(h.title) == section })
+	if i < 0 {
+		return 0, false
+	}
+	first, to := r.heads[i].line+r.heads[i].lines-1, len(r.source)
+	from := r.starts[first-1]
+	if i+1 < len(r.heads) {
+		to = r.starts[r.heads[i+1].line-1]
+	}
+	if says, known := r.says[next]; known && next.start >= from && next.start < to && r.f.directives[says.directive].Section == section {
+		return 0, false
+	}
+
+	at = from + len(strings.TrimRight(r.on(first), " \t\r"))
+	for _, c := range r.comments {
+		if c.start >= from && c.start < to {
+			at = max(at, c.end)
+		}
+	}
+	for _, n := range r.root.kids {
+		switch {
+		case n.start >= from && n.start < to:
+			at = max(at, r.remark(r.outside(n.end, r.root, true)))
+		case n.start < from && sections[n.key] && !sections[key], n.start >= to && !sections[n.key] && sections[key]:
+			return 0, false // The commands of a kickstart come before its sections.
+		}
+	}
+	return at, true
 }
 
 // neighbour is what a directive goes next to, and whether after it: after the nearest that is

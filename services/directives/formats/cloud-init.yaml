@@ -62,7 +62,7 @@ sections:
   - { id: storage,      label: Disk }
   - { id: accounts,     label: Accounts and SSH }
   - { id: packages,     label: Packages and updates }
-  - { id: commands,     label: Commands }
+  - { id: commands,     label: After the install }
 
 directives:
   # -- The installer ------------------------------------------------------
@@ -71,8 +71,8 @@ directives:
     section: installer
     required: true
     description: >-
-      Which version of the format this is. The installer refuses a file without it,
-      and 1 is the only one it reads.
+      Which version of the format this is. The installer refuses a file without it, and 1 is
+      the only one that it reads.
     path: autoinstall
     insert: 'version: 1'
 
@@ -82,15 +82,20 @@ directives:
     description: Restart into the installed system, or switch off.
     path: autoinstall
     fields:
-      - { name: action, label: Then, type: choice, options: [reboot, poweroff], default: reboot }
+      - name: action
+        label: When it finishes
+        type: choice
+        options: [reboot, poweroff]
+        names: { reboot: Restart, poweroff: Switch off }
+        default: reboot
     insert: 'shutdown: << action >>'
 
   - id: refresh-installer
     label: Update the installer first
     section: installer
     description: >-
-      Fetches the newest installer before it starts, so a fix released since the image
-      was made is the one that runs. Needs the internet, and a minute.
+      Fetches the newest installer before it starts, with all that was mended since the image was
+      made. That needs the internet, and a minute.
     path: autoinstall
     insert: |
       refresh-installer:
@@ -100,15 +105,16 @@ directives:
     label: What it installs
     section: installer
     description: >-
-      Ubuntu Server, or its minimal version, which has fewer packages and nothing meant
-      for a person sitting at the console. That one comes without languages, and leaves the
-      locale at C.UTF-8 whatever it is set to.
+      Ubuntu Server, or its minimal version, which has fewer packages and nothing for somebody
+      at the console. That one comes without languages, and stays at C.UTF-8 whatever its
+      language is set to.
     path: autoinstall
     fields:
       - name: id
-        label: Install
+        label: What it installs
         type: choice
         options: [ubuntu-server, ubuntu-server-minimal]
+        names: { ubuntu-server: Ubuntu Server, ubuntu-server-minimal: 'Ubuntu Server, minimal' }
         default: ubuntu-server
     insert: |
       source:
@@ -118,11 +124,16 @@ directives:
     label: Kernel
     section: installer
     description: >-
-      The kernel the installed system runs. hwe is the newer one, for hardware that came
-      out after the release did.
+      The kernel of the installed system. The newer one is for hardware that came out after the
+      release did.
     path: autoinstall
     fields:
-      - { name: flavor, label: Kernel, type: choice, options: [generic, hwe], default: generic }
+      - name: flavor
+        label: Kernel
+        type: choice
+        options: [generic, hwe]
+        names: { generic: That of the release, hwe: 'A newer one, hwe' }
+        default: generic
     insert: |
       kernel:
         flavor: << flavor >>
@@ -131,8 +142,8 @@ directives:
     label: Drivers from outside the archive
     section: installer
     description: >-
-      Installs the drivers Ubuntu recommends for the hardware it finds, such as a
-      graphics card's, which are not in the main archive.
+      Installs what Ubuntu recommends for the hardware that it finds, such as the driver of a
+      graphics card, which is not in the main archive.
     path: autoinstall
     insert: |
       drivers:
@@ -140,21 +151,21 @@ directives:
 
   # -- Language, keyboard and time --------------------------------------------
   - id: locale
-    label: Language and locale
+    label: Language
     section: localisation
-    description: The installed system's locale.
+    description: The locale of the installed system.
     path: autoinstall
     fields:
-      - { name: locale, label: Locale, type: text, default: '{{ locale | default("en_US.UTF-8") }}' }
+      - { name: locale, label: Language and locale, type: text, default: '{{ locale | default("en_US.UTF-8") }}' }
     insert: 'locale: << locale >>'
 
   - id: keyboard
-    label: Keyboard layout
+    label: Keyboard
     section: localisation
     description: The console keyboard layout.
     path: autoinstall
     fields:
-      - { name: layout, label: Layout, type: text, default: '{{ keymap | default("us") }}' }
+      - { name: layout, label: Keyboard layout, type: text, default: '{{ keymap | default("us") }}' }
     insert: |
       keyboard:
         layout: << layout >>
@@ -163,20 +174,22 @@ directives:
     label: Time zone
     section: localisation
     description: >-
-      A zone such as Europe/London, or geoip to look it up from where the machine is.
+      The zone, such as Europe/London, or geoip to look it up by where the machine is.
     path: autoinstall
     fields:
-      - { name: zone, label: Zone, type: text, default: '{{ timezone | default("UTC") }}' }
+      - { name: zone, label: Time zone, type: text, default: '{{ timezone | default("UTC") }}' }
     insert: 'timezone: << zone >>'
 
   # -- Network ------------------------------------------------------------
   - id: network-static
-    label: The interfaces on the machine's page
+    label: From the machine's page
+    question: Addresses
+    hint: Each of its interfaces, with the gateway and name servers of its network.
     section: network
     description: >-
-      Each of them as its page says, by its MAC address: with the addresses it has there, or
-      by DHCP. One that comes after the first answers over itself what came in there, and
-      nothing waits for it.
+      Each interface as the machine's page says, by its MAC address: with the addresses that it has
+      there, or by DHCP. One that comes after the first answers over itself what came in there,
+      and nothing waits for it.
     path: autoinstall
     insert: |
       {% if interface_names %}
@@ -249,13 +262,13 @@ directives:
       {% endif %}
 
   - id: network-dhcp
-    label: Every wired interface by DHCP instead
+    label: By DHCP
+    hint: Whatever they are handed out.
     section: network
     instead_of: network-static
     description: >-
-      For machines whose addresses are handed out rather than recorded here. It replaces
-      the static addresses: a file with both has two network: settings, and the installer
-      reads one.
+      Every wired interface, for machines whose addresses are handed out rather than recorded
+      here.
     match: 'dhcp4:\s*true'
     path: autoinstall
     insert: |
@@ -268,30 +281,43 @@ directives:
             dhcp4: true
 
   - id: proxy
-    label: HTTP proxy
+    label: Proxy
     section: network
     description: A proxy for the install, and for apt in the installed system.
     path: autoinstall
     fields:
       - name: proxy
-        label: Proxy URL
+        label: Address of the proxy
         type: text
         default: '{{ proxy | default("") }}'
-        help: Such as http://proxy.example:3128. As set for the machine, and otherwise none.
+        optional: true
+        empty: None
+        help: Such as http://proxy.example:3128
     insert: 'proxy: << proxy >>'
 
   # -- Disk ---------------------------------------------------------------
   - id: storage
-    label: Disk layout
+    label: Disk
     section: storage
     description: >-
-      The whole of one disk, chosen by its size, laid out directly or with LVM. The
-      starter file does it differently: it finds the machine's disk when it starts, on
-      any bus, and stops rather than guess if there is more than one it could mean.
+      The whole of one disk. That is chosen by its size, or found when the installer starts, on any
+      bus. With more than one that it could be, it then stops and says which there are, and a
+      machine can say it with `disk` or disk_type.
     path: autoinstall
     fields:
-      - { name: layout, label: Layout, type: choice, options: [direct, lvm], default: direct }
-      - { name: size, label: The disk, type: choice, options: [largest, smallest], default: largest }
+      - name: size
+        label: Which disk
+        type: choice
+        options: [largest, smallest, found]
+        names: { largest: The largest, smallest: The smallest, found: The one that it finds by itself }
+        default: largest
+      - name: layout
+        label: Layout
+        type: choice
+        options: [direct, lvm]
+        names: { direct: Partitions, lvm: LVM }
+        says: { direct: The one to start from., lvm: Volumes that can grow later. }
+        default: direct
     insert: |
       storage:
         layout:
@@ -300,16 +326,40 @@ directives:
           sizing-policy: all
       <% endif %>
           match:
+      <% if size == "found" %>
+            path: "@@DISK@@"
+      <% else %>
             size: << size >>
+      <% endif %>
+    ways:
+      - given: { size: largest }
+        insert: |
+          storage:
+            layout:
+              name: << layout >>
+    also:
+      # The installer reads its file again after these, so they can write the name of the disk into it.
+      - path: autoinstall/early-commands
+        match: 'include "find-disk"'
+        insert: |
+          <% if size == "found" %>
+          - |
+            sh -c '{% filter oneline %}
+          {% include "find-disk" %}
+          sed -i "s|@@DISK@@|$DISK|" /autoinstall.yaml
+          {% endfilter %}'
+          <% endif %>
 
   # -- Accounts and SSH ----------------------------------------------------
   - id: identity
-    label: An account to log in with
+    label: An account
     section: accounts
+    required: true
+    unless: '^(user-data|interactive-sections):'
     description: >-
-      The account the installer makes, which can use sudo, with a crypt(3) hash in the
-      user_password_crypted variable: openssl passwd -6. Without one its password is locked.
-      The installer needs this, or a user-data: that makes an account.
+      The account that the installer makes, which may use sudo. Its password is only ever here as
+      its hash, in user_password_crypted, made with openssl passwd -6, and without one it has
+      none. The installer needs this, or a user-data: of its own.
     path: autoinstall
     fields:
       - { name: username, label: Username, type: text, default: ubuntu }
@@ -322,12 +372,11 @@ directives:
         password: '{{ user_password_crypted | default("*", true) }}'
 
   - id: user-data-root
-    label: Root only, through cloud-init
+    label: Only root
     section: accounts
     description: >-
-      No account but root, with the hash in root_password_crypted if there is one, as
-      the starter file does. user-data: is handed to the installed system's own
-      cloud-init the first time it starts.
+      No account but root, with the hash in root_password_crypted if there is one. The installed
+      system does this itself the first time it starts, by what is in user-data:.
     path: autoinstall
     insert: |
       user-data:
@@ -343,14 +392,13 @@ directives:
       {% endif %}
 
   - id: ssh
-    label: SSH server
+    label: SSH
     section: accounts
     description: >-
-      Installs the SSH server. The starter file's last command installs the keys in
-      root_authorized_keys, for root.
+      Installs the SSH server. The keys in root_authorized_keys come with a snippet at the end.
     path: autoinstall
     fields:
-      - { name: passwords, label: Allow passwords, type: boolean, default: 'false' }
+      - { name: passwords, label: SSH also by password, type: boolean, default: 'false' }
     insert: |
       ssh:
         install-server: true
@@ -358,20 +406,18 @@ directives:
 
   # -- Packages and updates -----------------------------------------------
   - id: packages
-    label: Packages to install
+    label: Packages
     section: packages
     description: >-
-      Installed once the system is. The packages variable adds more, separated by
-      spaces, for a group or a machine that needs them.
+      Installed once the system is. The `packages` variable adds more for a group or a machine that
+      needs them.
     path: autoinstall
     fields:
-      - { name: packages, label: Packages, type: text, default: curl, help: Separated by spaces }
+      - { name: packages, label: Packages, type: words, default: curl }
     insert: |
       packages:
-      <% for package in packages.split(" ") %>
-      <% if package %>
+      <% for package in packages | each %>
         - << package >>
-      <% endif %>
       <% endfor %>
       {% if packages %}
       {% for package in packages.split(" ") %}
@@ -380,27 +426,37 @@ directives:
       {% endif %}
       {% endfor %}
       {% endif %}
+    ways:
+      - insert: |
+          packages:
+          <% for package in packages | each %>
+            - << package >>
+          <% endfor %>
+      - insert: 'packages: [<< packages | flow >>]'
 
   - id: updates
-    label: Updates during the install
+    label: Updates while it installs
     section: packages
-    description: >-
-      security installs only the security updates; all installs every update there is,
-      so the machine is current the moment it starts.
+    description: With all of them the machine is up to date the moment it starts.
     path: autoinstall
     fields:
-      - { name: which, label: Install, type: choice, options: [security, all], default: all }
+      - name: which
+        label: Updates while it installs
+        type: choice
+        options: [security, all]
+        names: { security: Only those for security, all: All there are }
+        default: all
     insert: 'updates: << which >>'
 
   - id: mirror
     label: Package mirror
     section: packages
     description: >-
-      Where packages come from, during the install and afterwards, instead of the archive
-      the installer would choose. For amd64: an Arm machine keeps ports.ubuntu.com.
+      Where packages come from, during the install and afterwards, instead of the archive that the
+      installer would choose. That is for PCs: an Arm machine stays with ports.ubuntu.com.
     path: autoinstall
     fields:
-      - { name: uri, label: Mirror, type: text, default: 'http://archive.ubuntu.com/ubuntu' }
+      - { name: uri, label: Address of the mirror, type: text, default: 'http://archive.ubuntu.com/ubuntu' }
     insert: |
       apt:
         geoip: false
@@ -414,9 +470,8 @@ directives:
     label: Ubuntu Pro
     section: packages
     description: >-
-      Attaches the machine to Ubuntu Pro with the token in the ubuntu_pro_token
-      variable, for the updates and services that come with it. A machine with no token
-      set installs without.
+      Signs the machine up with Ubuntu Pro by its ubuntu_pro_token, for the updates and services
+      that come with it. A machine without a token installs without.
     path: autoinstall
     insert: |
       {% if ubuntu_pro_token %}
@@ -430,40 +485,45 @@ directives:
     section: commands
     repeatable: true
     description: >-
-      Runs once the system is installed, before the starter file's own last command says
-      it has finished. It runs in the installer: put curtin in-target -- in front of it
-      to run it inside the installed system.
+      Runs once the system is installed. It runs in the installer: put curtin in-target -- in
+      front of it to run it inside the installed system.
     path: autoinstall/late-commands
     fields:
       - { name: command, label: Command, type: text, default: 'curtin in-target -- systemctl enable fstrim.timer' }
     insert: |
       - |
         << command >>
+    ways:
+      - insert: '- << command >>'
 
   - id: finish
-    label: Finish, and tell Netboot
+    label: What runs then
     section: commands
     description: >-
-      Sets the I/O scheduler of each disk and the time server, installs the SSH keys in
-      root_authorized_keys, and tells Netboot the install has finished, so the machine
-      boots from its disk from now on. Without that the install is marked as failed when
-      the machine comes back.
-    match: 'include "install-report"'
+      Snippets that run on the new system before it starts for the first time, from the top to
+      the bottom.
+    match: 'include "install-report"|curtin in-target -- sh -c ''\{% filter oneline %\}'
     path: autoinstall/late-commands
+    fields:
+      - name: snippets
+        label: Snippets
+        type: snippets
+        default: |-
+          {% include "disk-tuning" %}
+          {% include "time-server" %}
+          {% include "ssh-authorized-keys" %}
+          {% include "install-report" %}
     insert: |
       - |
         curtin in-target -- sh -c '{% filter oneline %}
-      {% include "disk-tuning" %}
-      {% include "time-server" %}
-      {% include "ssh-authorized-keys" %}
-      {% include "install-report" %}
+      << snippets >>
       {% endfilter %}'
 
   - id: report-failure
     label: Tell Netboot when it fails
     section: commands
     description: >-
-      Tells Netboot the install failed, so the machine's page says so as it happens.
+      So that the machine's page says at once that its install failed.
     path: autoinstall
     insert: |
       error-commands:

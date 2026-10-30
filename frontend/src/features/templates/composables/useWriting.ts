@@ -17,11 +17,14 @@ export interface Written {
   body: string;
 }
 export const DETAILS = ["name", "format", "comment"] as const;
+const MOST = 2_000; // lines. With more that are new, a colour on each says nothing any more
 
 export interface Writing {
   draft: Ref<Written>;
+  saved: ComputedRef<Written>;
   changed: ComputedRef<boolean>;
   lines: ComputedRef<Changed>; // of the text
+  news: ComputedRef<number[]>; // those of them to be marked
   what: ComputedRef<string>; // was changed: 3 lines and its name
   fields: Ref<Readonly<Record<string, string>>>; // what the server found wrong with each
   saving: Readonly<Ref<boolean>>;
@@ -89,12 +92,26 @@ export function useWriting<K extends Kind>(
   }
 
   const lines = computed(() => changedLines(saved.value.body, draft.value.body));
+  const news = computed(() => (lines.value.lines.length > MOST ? [] : lines.value.lines));
   const what = computed(() => {
     const details = DETAILS.filter((name) => draft.value[name] !== saved.value[name]).map((name) => `its ${name}`);
     return listed([...(lines.value.count ? [count(lines.value.count, "line")] : []), ...details]);
   });
 
-  return { draft, changed, lines, what, fields, saving: form.saving, save, undo: form.undo, overtaken, saveOver };
+  return {
+    draft,
+    saved,
+    changed,
+    lines,
+    news,
+    what,
+    fields,
+    saving: form.saving,
+    save,
+    undo: form.undo,
+    overtaken,
+    saveOver,
+  };
 }
 
 // A file can come from a system that ends its lines in another way. The editor knows only the one.

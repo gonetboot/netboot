@@ -122,6 +122,45 @@ describe("a snippet", () => {
     expect(page.app.get(".nb-beside [role=alert]").text()).toBe("Something went wrong.");
   });
 
+  it("goes on in the next line where one is long, for whoever likes that, and in the next file too", async () => {
+    let page = await open("/snippets/ssh-authorized-keys");
+    expect(page.app.findAll(".nb-file footer > *").map((one) => plain(one.text()))).toEqual([
+      "Shell with Jinja",
+      "Line 1, column 1",
+      "Not wrapping",
+      "No problems",
+      "Saved Oct 19",
+    ]);
+    const wraps = (): boolean => page.app.find(".cm-lineWrapping").exists();
+    await page.press("Not wrapping");
+    expect(wraps()).toBe(true);
+    page.app.unmount();
+    page = await open("/snippets/ssh-authorized-keys");
+    expect(wraps()).toBe(true);
+    await page.press("Wrapping");
+    expect(wraps()).toBe(false);
+    page.app.unmount();
+    page = await open("/snippets/ssh-authorized-keys");
+    expect(wraps()).toBe(false);
+  });
+
+  it("leads from its foot to what is wrong, and from there to the line", async () => {
+    const page = await open("/snippets/ssh-authorized-keys", {
+      [FILE]: { ...KEYS, body: "a\nb\n" },
+      [READ]: reading(problem("A block is never closed", { line: 2, stops: true })),
+    });
+    const focused = (): string => document.activeElement!.className;
+    await page.press("1 problem");
+    expect(focused()).toContain("nb-beside");
+    const line = page.app.get<HTMLElement>(".nb-to-line").element;
+    line.dispatchEvent(new MouseEvent("click", { detail: 1 })); // by the mouse
+    await settled();
+    expect(page.app.get(".nb-file-at").text()).toBe("Line 2, column 1");
+    expect(focused()).toContain("nb-beside");
+    line.click(); // by the keyboard
+    expect(focused()).toContain("cm-content");
+  });
+
   it("is saved with what somebody has changed", async () => {
     const page = await open("/snippets/ssh-authorized-keys");
     await write(page, 1, "# mine\n");

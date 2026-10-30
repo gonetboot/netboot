@@ -30,15 +30,15 @@ sections:
 directives:
   # -- The configuration --------------------------------------------------
   - id: version
-    label: Specification version
+    label: Format version
     section: ignition
     required: true
     description: >-
-      Which version of Ignition's configuration this is. Ignition refuses a file without
-      it. 3.4.0 is read by every current Fedora CoreOS and Flatcar.
+      Which version of the format this is. Ignition refuses a file without it, and every current
+      Fedora CoreOS and Flatcar reads 3.4.0.
     path: ''
     fields:
-      - { name: version, label: Version, type: choice, options: [3.4.0, 3.3.0], default: 3.4.0 }
+      - { name: version, label: Format version, type: choice, options: [3.4.0, 3.3.0], default: 3.4.0 }
     insert: |
       "ignition": {
         "version": "<< version >>"
@@ -46,11 +46,11 @@ directives:
 
   # -- Accounts -----------------------------------------------------------
   - id: core
-    label: The core account's keys and password
+    label: Keys and password of core
     section: accounts
     description: >-
-      The SSH keys in root_authorized_keys, one per line, and the crypt(3) hash in
-      root_password_crypted, for core, the account these systems have instead of root.
+      These systems have the account core in the place of root. It gets the keys in
+      root_authorized_keys, one a line, and the password whose hash is in root_password_crypted.
     match: '"name"\s*:\s*"core"'
     path: passwd/users[]
     insert: |
@@ -78,12 +78,12 @@ directives:
       }
 
   - id: network
-    label: The primary interface's address
+    label: Address
+    hint: From the machine's page
     section: files
     description: >-
-      A NetworkManager connection for the primary interface, found by its MAC address:
-      the address, gateway and name servers the inventory has, or DHCP for a machine with
-      none recorded.
+      The interface that the machine starts over, by its MAC address, with the address on the
+      machine's page, its gateway and name servers. One without an address asks for one by DHCP.
     match: 'system-connections/netboot\.nmconnection'
     path: storage/files[]
     insert: |
@@ -122,38 +122,40 @@ directives:
   - id: timezone
     label: Time zone
     section: files
-    description: The zone in the timezone variable, such as Europe/London. UTC without one.
+    description: The zone, such as Europe/London.
     match: '"path"\s*:\s*"/etc/localtime"'
     path: storage/links[]
+    fields:
+      - { name: zone, label: Time zone, type: text, default: '{{ timezone | default("UTC", true) }}' }
     insert: |
       {
         "path": "/etc/localtime",
-        "target": "../usr/share/zoneinfo/{{ timezone | default("UTC", true) }}",
+        "target": "../usr/share/zoneinfo/<< zone >>",
         "overwrite": true
       }
 
   # -- The system ---------------------------------------------------------
   - id: kernel-arguments
-    label: Kernel arguments
+    label: Kernel options
     section: system
     description: >-
-      Arguments the installed system boots with, added to its own. The first boot starts
-      once more to take them up.
+      What the system starts with, besides what it has by itself. The first start is followed by
+      another, which takes them up.
     path: ''
     fields:
-      - { name: arguments, label: Arguments, type: text, default: 'console=tty0 console=ttyS0,115200n8', help: Separated by spaces }
+      - { name: arguments, label: Kernel options, type: arguments, default: 'console=tty0 console=ttyS0,115200n8' }
     insert: |
       "kernelArguments": {
-        "shouldExist": [<% for argument in arguments.split(" ") %><% if argument %><% if not loop.first %>, <% endif %>"<< argument >>"<% endif %><% endfor %>]
+        "shouldExist": [<% for argument in arguments | each %><% if not loop.first %>, <% endif %>"<< argument >>"<% endfor %>]
       }
 
   - id: report
     label: Tell Netboot it is done
     section: system
     description: >-
-      Tells Netboot the install has finished the first time the system starts, so the
-      machine boots from its disk from now on. Without it the install is marked as failed
-      when the machine comes back.
+      When the system starts for the first time it tells Netboot that it is installed, so the machine
+      starts from its disk from then on. Otherwise its install is taken for failed when it comes
+      back.
     match: '"name"\s*:\s*"netboot-report\.service"'
     path: systemd/units[]
     insert: |

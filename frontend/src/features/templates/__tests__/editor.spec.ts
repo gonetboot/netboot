@@ -5,19 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { settled, type Opened } from "@/__tests__/app";
 import {
+  button,
+  cursor,
   editorOf,
   marked,
   open,
+  openRacks,
   pause,
-  PLACE,
   problem,
+  RACKS,
   READ,
   reading,
   ROCKY,
   textOf,
   write,
 } from "@/features/templates/__tests__/files";
-import { difference, edited } from "@/features/templates/editor";
+import { differences, edited } from "@/features/templates/editor";
 import { signedIn } from "@/__tests__/server";
 import type { Format } from "@/content/formats";
 import { useConnectionStore } from "@/stores/connection";
@@ -29,7 +32,7 @@ afterEach(() => vi.useRealTimers());
 const FILE = "GET /templates/3";
 const withBody = (body: string, format: Format = "kickstart"): Record<string, unknown> => ({
   [FILE]: { ...ROCKY, body, format },
-  [`GET /formats/${format}`]: { id: format, choices: [], sections: [] },
+  [`GET /formats/${format}`]: { id: format, choices: [], sections: [], placed: [] },
   [`POST /formats/${format}/read`]: reading(),
 });
 
@@ -60,7 +63,10 @@ describe("the editor", () => {
     expect((await press(page, "Tab")).defaultPrevented, "it indents").toBe(true);
     expect(textOf(page).split("\n")[0]).toBe("  text");
     await press(page, "Escape");
-    expect((await press(page, "Tab")).defaultPrevented, "it goes on, as everywhere").toBe(false);
+    await press(page, "Tab");
+    expect(document.activeElement, "it goes on, to the first that can be pressed").toBe(
+      page.app.get(".cm-content button").element,
+    );
   });
 
   it("writes its styles with the pass that the page was sent with", async () => {
@@ -107,19 +113,19 @@ describe("the editor", () => {
     ]);
   });
 
-  it("undoes what was put into it in one step, and keeps what was typed before", async () => {
-    const page = await open("/templates/rhel-kickstart", {
-      [PLACE]: { line: 1, remove: 1, lines: ["cmdline", "reboot"], found: 2 },
-    });
+  it("undoes what a field has put into it in one step, and keeps what was typed before", async () => {
+    const page = await openRacks();
     await write(page, 1, "# mine\n");
     const typed = textOf(page);
-    await page.app.get("[aria-label='Add Reboot when it finishes']").trigger("click");
-    await settled();
-    expect(textOf(page)).toBe(`cmdline\nreboot\n${ROCKY.body}`);
+    await button(page, "Edit Accounts");
+    await page.fill("Username", "carol");
+    await page.fill("Username", "caroline"); // which is one go
+    expect(textOf(page)).toContain("user name=[caroline]");
     await undo(page);
     expect(textOf(page)).toBe(typed);
+    expect(cursor(page)[0], "and it is there").toBe(19);
     await undo(page);
-    expect(textOf(page)).toBe(ROCKY.body);
+    expect(textOf(page)).toBe(RACKS);
   });
 
   it("keeps what can be undone when the file becomes one of another format", async () => {
@@ -141,19 +147,20 @@ describe("the editor", () => {
     useConnectionStore().returns++; // which has the page read it again
     await settled();
     expect(textOf(page)).toBe("a\nnew\nb\nc\n");
-    expect(page.app.get(".nb-file-at").text(), "it is at the same words").toBe("Line 4, column 1");
+    expect(cursor(page), "it is at the same words").toEqual([4, 1]);
   });
 
   it("marks what is wrong, and has the marks go along with their lines", async () => {
     const page = await open("/templates/rhel-kickstart", {
       [READ]: reading(problem("x", { line: 4 }), problem("y", { line: 99 })),
     });
-    expect(marked(page, "wrong")).toEqual(["rootpw --lock"]);
+    const wrong = (): string[] => marked(page, "wrong").map((line) => line.replace(/Change: .*/, ""));
+    expect(wrong()).toEqual(["rootpw --lock"]);
     await write(page, 1, "# a\n# b\n");
-    expect(marked(page, "wrong"), "nobody has looked again yet").toEqual(["rootpw --lock"]);
+    expect(wrong(), "nobody has looked again yet").toEqual(["rootpw --lock"]);
     page.server.answers[READ] = reading();
     await pause();
-    expect(marked(page, "wrong")).toEqual([]);
+    expect(wrong()).toEqual([]);
   });
 
   it("marks nothing as changed where all of it is", async () => {
@@ -171,30 +178,46 @@ describe("the editor", () => {
     await settled();
     expect(page.app.get(".cm-content").attributes("contenteditable")).toBe("false");
   });
-
-  it.each([
-    ["after the line that the cursor is in", "a\nb\n", 1, "a\nNEW\nb\n"],
-    ["in place of an empty line", "a\n\nb\n", 2, "a\nNEW\nb\n"],
-    ["at the end, where the last line end stays", "a\n", 2, "a\nNEW\n"],
-    ["after a last line without an end", "a", 1, "a\nNEW"],
-    ["into an empty file", "", 1, "NEW\n"],
-  ])("puts a snippet in %s", async (_, body, line, after) => {
-    const page = await open("/templates/rhel-kickstart", withBody(body));
-    putCursor(page, line);
-    await page.app.get("[aria-label='Include ssh-authorized-keys']").trigger("click");
-    await settled();
-    expect(textOf(page)).toBe(after.replace("NEW", '{% include "ssh-authorized-keys" %}'));
-  });
 });
 
 describe("a change from outside", () => {
+  const made = (before: string, after: string): string =>
+    differences(before, after).reduceRight(
+      (text, { from, to, insert }) => text.slice(0, from) + insert + text.slice(to),
+      before,
+    );
+
   it.each([
-    ["a\nb\nc", "a\nx\nc", { from: 2, to: 3, insert: "x" }],
-    ["aa", "aaa", { from: 2, to: 2, insert: "a" }],
-    ["aaa", "aa", { from: 2, to: 3, insert: "" }],
-    ["", "a", { from: 0, to: 0, insert: "a" }],
-  ])("is as small as it can be from %j to %j", (before, after, change) => {
-    expect(difference(before, after)).toEqual(change);
+    ["a\nb\nc", "a\nx\nc", [{ from: 2, to: 3, insert: "x" }]],
+    ["aa", "aaa", [{ from: 2, to: 2, insert: "a" }]],
+    ["aaa", "aa", [{ from: 2, to: 3, insert: "" }]],
+    ["", "a", [{ from: 0, to: 0, insert: "a" }]],
+    [
+      "a\nb\nc\nd",
+      "x\nb\nc\ny",
+      [
+        { from: 0, to: 1, insert: "x" },
+        { from: 6, to: 7, insert: "y" },
+      ],
+    ],
+    ["a\nb", "a\nnew\nb", [{ from: 2, to: 2, insert: "new\n" }]],
+    ["a\nb", "a\nb\nnew", [{ from: 3, to: 3, insert: "\nnew" }]],
+    ["a\nold\nb", "a\nb", [{ from: 2, to: 6, insert: "" }]],
+    ["a\nold", "a", [{ from: 1, to: 5, insert: "" }]],
+    ["a", "a", []],
+  ])("is as small as it can be from %j to %j", (before, after, changes) => {
+    expect(differences(before, after)).toEqual(changes);
+    expect(made(before, after)).toBe(after);
+  });
+
+  it("makes the one text of the other, whatever they are", () => {
+    let seed = 7;
+    const next = (below: number): number => (seed = (seed * 48_271) % 2_147_483_647) % below;
+    const some = (): string => Array.from({ length: next(9) }, () => ["a", "b", "", "ab"][next(4)]!).join("\n");
+    for (let i = 0; i < 300; i++) {
+      const [before, after] = [some(), some()];
+      expect(made(before, after), JSON.stringify([before, after])).toBe(after);
+    }
   });
 
   it("is made exactly as it was said", () => {

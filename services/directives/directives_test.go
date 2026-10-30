@@ -96,6 +96,27 @@ func read(t *testing.T, f *directives.Format, text string) directives.Reading {
 	return check.Must[directives.Reading](t)(f.Read(text))
 }
 
+// linesIn is the lines on which a text says what a directive does, by the ID of that.
+func linesIn(found directives.Reading) map[string][]int {
+	all := map[string][]int{}
+	for _, s := range found.Settings {
+		all[s.ID] = append(all[s.ID], s.Lines[0].From)
+	}
+	return all
+}
+
+// known is whether a line is one of those that a text's setting is known by.
+func known(found directives.Reading, id string, line int) bool {
+	return slices.ContainsFunc(found.Settings, func(s directives.Setting) bool {
+		return s.ID == id && line >= s.Lines[0].From && line <= s.Lines[0].To
+	})
+}
+
+func lines(t *testing.T, f *directives.Format, text string) map[string][]int {
+	t.Helper()
+	return linesIn(read(t, f, text))
+}
+
 // wrong is what is wrong with a text apart from what it does not have, a line for each.
 func wrong(t *testing.T, f *directives.Format, text string) []string {
 	t.Helper()
@@ -141,7 +162,7 @@ func fields(t *testing.T, of string, all []directives.Field) {
 		name := of + " " + field.Name
 		check.True(t, name+" is asked for in words", field.Label != "" && !strings.Contains(field.Label+field.Help, "'"))
 		switch field.Type {
-		case "text":
+		case "text", "words", "arguments", "snippets":
 			check.True(t, name+" is not a choice", len(field.Options) == 0)
 		case "boolean":
 			check.True(t, name+" is yes or no", field.Default == "true" || field.Default == "false")
@@ -192,9 +213,9 @@ func goesIn(t *testing.T, f *directives.Format, d *directives.Directive, name, t
 		return
 	}
 	once := edit.Apply(text)
-	found := read(t, f, once)
-	before := read(t, f, text).Lines[d.ID]
-	check.True(t, name+" is on the line that it says", slices.Contains(found.Lines[d.ID], edit.Found))
+	found := lines(t, f, once)[d.ID]
+	before := lines(t, f, text)[d.ID]
+	check.True(t, name+" is on the line that it says", known(read(t, f, once), d.ID, edit.Found))
 	check.Equal(t, name+" is all that is new", wrong(t, f, once), []string(nil))
 	for _, left := range []string{"<<", ">>", "<%", "%>"} {
 		check.True(t, name+" has none of our own tags left in it", !strings.Contains(strings.Join(edit.Lines, "\n"), left))
@@ -202,7 +223,7 @@ func goesIn(t *testing.T, f *directives.Format, d *directives.Directive, name, t
 
 	again := check.Must[directives.Edit](t)(f.Place(once, d.ID, values))
 	if d.Repeatable {
-		check.Equal(t, name+" is one more each time", []int{len(found.Lines[d.ID]), len(read(t, f, again.Apply(once)).Lines[d.ID])},
+		check.Equal(t, name+" is one more each time", []int{len(found), len(lines(t, f, again.Apply(once))[d.ID])},
 			[]int{len(before) + 1, len(before) + 2})
 		return
 	}
@@ -224,9 +245,9 @@ func TestEveryDirectiveGoesInBesideAllTheOthers(t *testing.T) {
 			}
 			name := string(f.ID) + " with everything in " + in
 			check.Equal(t, name, wrong(t, f, text), []string(nil))
-			lines := read(t, f, text).Lines
+			has := lines(t, f, text)
 			for _, id := range there {
-				check.True(t, name+" has "+id, len(lines[id]) > 0)
+				check.True(t, name+" has "+id, len(has[id]) > 0)
 			}
 			if f.ID != models.FormatUnattend { // Which is in the order of the passes first.
 				inOrder(t, f, name, text)
@@ -239,12 +260,12 @@ func TestEveryDirectiveGoesInBesideAllTheOthers(t *testing.T) {
 // shows the line of each beside the list, and what is added goes where the list says.
 func inOrder(t *testing.T, f *directives.Format, name, text string) {
 	t.Helper()
-	lines := read(t, f, text).Lines
+	has := lines(t, f, text)
 	last, on := "", 0
 	for _, d := range directivesOf(f) {
-		if len(lines[d.ID]) > 0 {
-			check.True(t, fmt.Sprintf("%s has %s after %s", name, d.ID, last), lines[d.ID][0] >= on)
-			last, on = d.ID, lines[d.ID][0]
+		if len(has[d.ID]) > 0 {
+			check.True(t, fmt.Sprintf("%s has %s after %s", name, d.ID, last), has[d.ID][0] >= on)
+			last, on = d.ID, has[d.ID][0]
 		}
 	}
 }

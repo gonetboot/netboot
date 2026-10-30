@@ -107,17 +107,23 @@ func (s *Service) Make(ctx context.Context, what For) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	group := models.Group{}
-	if machine.Group != nil {
-		group = *machine.Group
-	}
-	p.Variables = variables.Merge(
-		variables.Level{From: variables.FromServer, Values: site},
-		variables.Level{From: variables.FromBootEntry, Values: entry.Variables},
-		variables.Level{From: variables.FromGroup, Values: group.Variables},
-		variables.Level{From: variables.FromMachine, Values: machine.Variables},
-	)
+	p.Variables = said(site, entry, &machine)
 	return p, nil
+}
+
+// said is all that somebody has set for a machine, which is on this server for all of them, for what
+// it boots, for its group and for itself.
+func said(site map[string]string, boots *models.BootEntry, m *models.Machine) map[string]variables.Value {
+	group := models.Group{}
+	if m.Group != nil {
+		group = *m.Group
+	}
+	return variables.Merge(
+		variables.Level{From: variables.FromServer, Values: site},
+		variables.Level{From: variables.FromBootEntry, Values: boots.Variables},
+		variables.Level{From: variables.FromGroup, Values: group.Variables},
+		variables.Level{From: variables.FromMachine, Values: m.Variables},
+	)
 }
 
 func read(tx *gorm.DB, id uint64) (models.Machine, []models.Network, error) {

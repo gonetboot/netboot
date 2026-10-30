@@ -102,5 +102,5 @@ func TestANewFileWithoutChoicesIsOneThatIsKnownToWork(t *testing.T) {
 
 	// The others have none, and are put together.
 	f = check.Must[*directives.Format](t)(all.Format("ignition"))
-	check.Equal(t, "a file of Ignition", len(read(t, f, check.Must[string](t)(f.Start(nil))).Lines), 6)
+	check.Equal(t, "a file of Ignition", len(lines(t, f, check.Must[string](t)(f.Start(nil)))), 6)
 }

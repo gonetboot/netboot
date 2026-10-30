@@ -19,9 +19,11 @@ refused:
     detail: >-
       It takes a command, such as select sssd. The installer of RHEL 10 stops at an error here
       and waits for somebody. Passwords are shadowed and hashed without this line.
+    needless: true
   - match: '^(auth|authconfig)\b'
     message: This is gone from RHEL 10
     detail: Its installer stops here. Passwords are shadowed and hashed without this line.
+    needless: true
 
 skeleton:
   file: kickstart.j2
@@ -45,53 +47,56 @@ skeleton:
       help: What Red Hat's family and Debian's recovery guides expect.
 
 sections:
-  - { id: mode,         label: Install mode and source }
+  - { id: mode,         label: How it installs }
   - { id: localisation, label: Language and keyboard }
   - { id: network,      label: Network }
   - { id: accounts,     label: Accounts }
   - { id: security,     label: Security and services }
-  - { id: partitioning, label: Partitioning }
+  - { id: partitioning, label: Disk }
   - { id: packages,     label: Packages }
-  - { id: scripts,      label: Scripts }
+  - { id: scripts,      label: After the install }
 
 directives:
   # -- Mode and source ---------------------------------------------------
   - id: text
-    label: Install without a graphical installer
+    label: No graphical installer
     section: mode
     required: true
     description: >-
-      A machine being installed over the network has nobody watching it, and
-      the graphical installer needs a video mode it may not get.
+      Nobody watches a machine that is installed over the network, and the graphical installer
+      needs a screen that it may not get.
     match: '^(text|graphical|cmdline)$'
     insert: text
 
   - id: reboot
-    label: Reboot when it finishes
+    label: When it finishes
     section: mode
     required: true
-    description: >-
-      Without it the installer waits at a completion screen, which on an
-      unattended install is a machine that never comes back.
+    description: Without it the installer waits at its last screen, and the machine never comes back.
     match: '^(reboot|halt|poweroff|shutdown)\b'
     fields:
       - name: action
         label: When it finishes
         type: choice
         options: [reboot, poweroff, halt]
+        names: { reboot: Restart, poweroff: Switch off, halt: Stop and stay on }
         default: reboot
-      - { name: eject, label: Eject the media, type: boolean, default: 'true' }
+      - { name: eject, label: Eject the disc, type: boolean, default: 'true', when: { action: reboot } }
     insert: '<< action >><% if eject and action == "reboot" %> --eject<% endif %>'
 
   - id: url
-    label: Installation source
+    label: Where packages come from
     section: mode
     description: >-
-      The tree packages are pulled from. The boot entry says which in its repo_url, or it
-      is written here. Without either the installer takes what its command line names.
+      The boot entry says it in its repo_url, or it is written here. Without either the
+      installer takes what its command line names.
     match: '^(url|cdrom|nfs|harddrive)\b'
     fields:
-      - { name: url, label: Repository URL, type: text, default: '{{ repo_url }}' }
+      - name: url
+        label: Address of the tree
+        type: text
+        default: '{{ repo_url }}'
+        empty: What its command line names
     insert: |
       <% if url == "{{ repo_url }}" %>
       {% if repo_url %}
@@ -100,16 +105,18 @@ directives:
       <% else %>
       url --url="<< url >>"
       <% endif %>
+    ways:
+      - insert: url --url=<< url >>
 
   - id: extra-repo
-    label: An additional repository
+    label: Another repository
     section: mode
     repeatable: true
-    description: EPEL, a vendor's repository, or a local mirror of one.
+    description: EPEL, a vendor's repository, or a mirror of one in your network.
     fields:
       - { name: name, label: Name, type: text, default: epel }
       - name: url
-        label: URL
+        label: Address
         type: text
         default: 'https://dl.fedoraproject.org/pub/epel/9/Everything/{{ arch }}/'
         help: The folder with repodata in it. This one is for release 9.
@@ -117,60 +124,63 @@ directives:
 
   # -- Language and keyboard ---------------------------------------------
   - id: lang
-    label: Language and locale
+    label: Language
     section: localisation
     required: true
     description: The system locale, and the installer's own language.
     fields:
       - name: lang
-        label: Locale
+        label: Language and locale
         type: text
         default: '{{ locale | default("en_US.UTF-8") }}'
-        help: As set for the machine, and otherwise en_US.UTF-8.
     insert: lang << lang >>
 
   - id: keyboard
-    label: Keyboard layout
+    label: Keyboard
     section: localisation
     required: true
     description: The console keyboard layout.
     fields:
       - name: layout
-        label: Layout
+        label: Keyboard layout
         type: text
         default: '{{ keymap | default("us") }}'
-        help: As set for the machine, and otherwise us.
     insert: keyboard --xlayouts=<< layout >>
+    ways:
+      - insert: keyboard --vckeymap=<< layout >> --xlayouts=<< layout >>
+      - insert: keyboard --vckeymap=<< layout >>
+      - insert: keyboard << layout >>
 
   - id: timezone
     label: Time zone
     section: localisation
     required: true
-    description: The zone, and whether the hardware clock is UTC.
+    description: The zone, such as America/New_York, and what the machine's own clock shows.
     fields:
       - name: zone
-        label: Zone
+        label: Time zone
         type: text
         default: '{{ timezone | default("UTC") }}'
-        help: As set for the machine, and otherwise UTC.
-      - { name: utc, label: Hardware clock is UTC, type: boolean, default: 'true' }
+      - { name: utc, label: The machine's own clock is in UTC, type: boolean, default: 'true' }
     insert: 'timezone << zone >><% if utc %> --utc<% endif %>'
 
   # -- Network -----------------------------------------------------------
   - id: network-static
-    label: Static addressing from the inventory
+    label: From the machine's page
+    question: Address
+    hint: With the gateway and name servers of its network.
     section: network
     required: true
     description: >-
-      Addresses the interface the machine installs over from what is recorded about it
-      here. A machine with no address of its own is left to DHCP. Deliberately one long
-      line: a kickstart continues a line with a trailing backslash, and a backslash
-      followed by a line a condition left empty ends the command early and takes every
-      option after it with it, silently.
+      The address of the interface that the machine installs over. One without an address of its
+      own asks for one by DHCP. It is one long line on purpose: where a line goes on after a
+      backslash, and what comes next is a condition that leaves nothing, the installer passes
+      over all the options that follow.
     insert: 'network --bootproto={% if primary.ipv4 %}static --ip={{ primary.ip_address }} --netmask={{ primary.netmask }}{% if gateway %} --gateway={{ gateway }}{% endif %}{% if name_servers %} --nameserver={{ name_servers | join(",") }}{% endif %}{% else %}dhcp{% endif %}{% if primary.ipv6 %} --ipv6={{ primary.ipv6.cidr }}{% if primary.ipv6.gateway %} --ipv6gateway={{ primary.ipv6.gateway }}{% endif %}{% endif %} --device={{ primary.mac_address | default(primary_interface, true) }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes'
 
   - id: network-dhcp
-    label: Address by DHCP instead
+    label: By DHCP
+    hint: Whatever it is handed out.
     section: network
     instead_of: network-static
     description: >-
@@ -181,41 +191,45 @@ directives:
 
   # -- Accounts ----------------------------------------------------------
   - id: rootpw
-    label: Root password
+    label: By password
+    question: Root signs in
+    hint: The machine's own. Without one, only by key.
     section: accounts
+    required: true
+    unless: '^(user\s.*--groups[= ]\S*\bwheel\b|sshkey\s.*--username[= ]"?root\b)'
     description: >-
-      The hash in root_password_crypted, never a plain password: a kickstart is served over
-      the network to a machine that has not authenticated. Produce one with openssl passwd -6.
-      Without one the password is locked, and a key is the way in.
+      A password is only ever here as its hash, because the file goes over the network:
+      root_password_crypted, made with openssl passwd -6. Keys are in root_authorized_keys.
     insert: rootpw --iscrypted {{ root_password_crypted | default("*", true) }}
 
   - id: rootpw-locked
-    label: Lock the root password
+    label: Only by key
+    hint: There is no password at all.
     section: accounts
     instead_of: rootpw
     description: >-
-      For a machine reached by key only. Install a key as well, or nobody
-      will be able to log in to the machine this builds.
+      Whatever root_password_crypted says. The keys are in root_authorized_keys, and without
+      one nobody can sign in to the machine.
     match: '^rootpw\s.*--lock\b'
     insert: rootpw --lock
 
   - id: user
-    label: An unprivileged account
+    label: Another account
     section: accounts
     description: >-
-      One local account, optionally in the wheel group, with the hash in
-      user_password_crypted. Without one its password is locked.
+      One account beside root. Its password is in user_password_crypted, and without one it
+      has none. With sudo it is in the group wheel.
     fields:
       - { name: username, label: Username, type: text, default: admin }
-      - { name: wheel, label: Allow sudo, type: boolean, default: 'true' }
+      - { name: wheel, label: May use sudo, type: boolean, default: 'true' }
     insert: 'user --name=<< username >><% if wheel %> --groups=wheel<% endif %> --iscrypted --password={{ user_password_crypted | default("*", true) }}'
 
   - id: sshkey
-    label: An SSH key for root
+    label: Root's keys, by the installer
     section: accounts
     description: >-
-      Each of those in root_authorized_keys, by anaconda's own way of installing them, which
-      runs before %post and works even if a later script fails.
+      Each key in root_authorized_keys. The snippet at the end installs them too, but this comes
+      before it, and so holds where a script fails.
     insert: |
       {% if root_authorized_keys %}
       {% for key in root_authorized_keys.splitlines() %}
@@ -228,43 +242,42 @@ directives:
     label: SELinux
     section: security
     description: >-
-      Enforcing unless something concrete needs otherwise. Turning it off
-      because something broke once is how it stays off for years.
+      Enforcing is right unless something needs otherwise. Turned off because something broke
+      once, it stays off for years.
     fields:
       - name: mode
-        label: Mode
+        label: SELinux
         type: choice
         options: [enforcing, permissive, disabled]
+        names: { enforcing: Enforcing, permissive: 'Permissive, it only warns', disabled: 'Off' }
         default: enforcing
     insert: selinux --<< mode >>
 
   - id: firewall
     label: Firewall
     section: security
-    description: Enabled, with the services this machine should answer on.
+    description: On, but for these services, which it lets in.
     fields:
-      - { name: services, label: Allowed services, type: text, default: ssh }
+      - { name: services, label: The firewall lets in, type: words, default: ssh }
     insert: 'firewall --enabled --service=<< services | commas >>'
 
   - id: services
-    label: Services to enable
+    label: Services
     section: security
-    description: What starts at boot, over and above what the packages enable themselves.
+    description: What starts with the machine, besides what the packages start themselves.
     fields:
       - name: enabled
-        label: Enabled
-        type: text
+        label: Services that start
+        type: words
         default: 'sshd,chronyd'
         help: The install stops at one whose package is not installed.
     insert: services --enabled=<< enabled | commas >>
 
   - id: firstboot
-    label: Skip the first-boot wizard
+    label: No questions at the first start
     section: security
     required: true
-    description: >-
-      Otherwise the machine's first boot waits for somebody to answer a
-      setup screen it has no need to ask.
+    description: Otherwise the machine waits at its first start for somebody to answer a setup screen.
     insert: firstboot --disable
 
   - id: authselect
@@ -279,14 +292,14 @@ directives:
 
   # -- Partitioning ------------------------------------------------------
   - id: disk
-    label: Disk to install onto
+    label: Which disk
+    hint: It finds it by itself
     section: partitioning
     required: true
     description: >-
-      Finds the machine's disk on any bus before the install, clears it, and has anaconda
-      leave all others alone, so the same file installs onto /dev/sda on one machine and
-      /dev/nvme0n1 on another. With more than one disk it could mean it stops and says which
-      it found. The disk and disk_type variables narrow it down.
+      It finds the disk by itself on any machine, clears it, and leaves all others alone. With
+      more than one that it could be, it stops and says which there are. A machine can say it
+      with `disk` or disk_type.
     match: '^(%include\s+/tmp/netboot-disk\.ks|(ignoredisk|clearpart|zerombr)\b)'
     insert: '%include /tmp/netboot-disk.ks'
     also:
@@ -303,84 +316,125 @@ directives:
           %end
 
   - id: disk-layout
-    label: Partition layout
+    label: One root partition
+    question: Partitions
+    hint: It fills the disk, with what the firmware starts from in front of it.
     section: partitioning
     required: true
     description: >-
-      What the firmware starts from, which reqpart works out, a /boot of its own and some
-      swap if they are wanted, and all the rest of the disk for the system.
+      What the firmware starts from, which reqpart works out, a /boot of its own and some swap
+      if they are wanted, and all the rest of the disk for the system. A machine's own file
+      system is in `filesystem`.
     match: '^(part|partition|reqpart|raid|volgroup|logvol|btrfs)\b'
     fields:
-      - { name: separate_boot, label: Separate /boot, type: boolean, default: 'true' }
-      - { name: boot_size, label: /boot size (MB), type: text, default: '1024' }
+      - name: filesystem
+        label: File system
+        type: choice
+        options: ['{{ filesystem }}', xfs, ext4, btrfs]
+        names:
+          '{{ filesystem }}': Each machine says, otherwise xfs
+          xfs: xfs on all of them
+          ext4: ext4 on all of them
+          btrfs: btrfs on all of them
+        default: '{{ filesystem }}'
       - name: swap
         label: Swap
         type: choice
         options: ['none', '1024', '2048', '4096', '8192']
         names: { none: None, '1024': 1 GB, '2048': 2 GB, '4096': 4 GB, '8192': 8 GB }
         default: 'none'
+      - { name: separate_boot, label: A /boot of its own, type: boolean, default: 'true' }
+      - { name: boot_size, label: Size of /boot, type: text, default: '1024', unit: MB, when: { separate_boot: 'true' } }
     insert: |
       reqpart
       <% if separate_boot %>
-      part /boot --fstype={{ filesystem }} --size=<< boot_size >>
+      part /boot --fstype=<< filesystem >> --size=<< boot_size >>
       <% endif %>
       <% if swap != "none" %>
       part swap --fstype=swap --size=<< swap >>
       <% endif %>
-      part / --fstype={{ filesystem }} --size=1 --grow
+      part / --fstype=<< filesystem >> --size=1 --grow
+    ways:
+      - given: { separate_boot: 'true', boot_size: '1024' }
+        insert: |
+          reqpart --add-boot
+          <% if swap != "none" %>
+          part swap --fstype=swap --size=<< swap >>
+          <% endif %>
+          part / --fstype=<< filesystem >> --size=1 --grow
 
   - id: autopart
-    label: Let anaconda decide instead
+    label: As the installer likes
+    hint: Its own layout, with some swap and no /home of its own.
     section: partitioning
     instead_of: disk-layout
     description: >-
-      Anaconda's own layout, with some swap and no separate /home. Simpler to write and
-      harder to predict.
+      Anaconda works it out by itself, from the disk and the memory that it finds. That is less
+      to write here, and harder to know beforehand.
     fields:
       - name: type
-        label: Type
+        label: Layout
         type: choice
         options: [plain, lvm, btrfs, thinp]
-        names: { plain: Plain partitions, lvm: LVM, btrfs: 'Btrfs, which only Fedora has', thinp: 'LVM, thinly provisioned' }
+        names: { plain: Partitions, lvm: LVM, btrfs: 'Btrfs, which only Fedora has', thinp: 'LVM, thinly provisioned' }
         default: lvm
     insert: 'autopart --type=<< type >><% if type != "btrfs" %>{% if filesystem != "btrfs" %} --fstype={{ filesystem }}{% endif %}<% endif %> --nohome'
+    ways:
+      - insert: autopart --type=<< type >> --nohome
+      - insert: autopart --type=<< type >>
+      - given: { type: lvm }
+        insert: autopart
 
   - id: bootloader
-    label: Boot loader
+    label: Kernel options
     section: partitioning
     required: true
     description: >-
-      The kernel arguments here are the installed machine's, not the ones
-      the installer was booted with — those have finished by then.
+      The line for the boot loader, with what the installed system starts with. The installer has
+      its own options, on the boot entry.
     fields:
       - name: options
-        label: Kernel arguments
+        label: Kernel options
         type: text
         default: '{{ post_kernel_options | default("console=tty0 console=ttyS0,115200n8") }}'
-        help: As set for the machine in post_kernel_options, and otherwise a serial console.
+        optional: true
+        empty: None
     insert: 'bootloader --location=mbr --append="<< options >>"'
+    ways:
+      - given: { options: '{{ post_kernel_options }}' }
+        insert: 'bootloader --location=mbr{% if post_kernel_options %} --append="{{ post_kernel_options }}"{% endif %}'
+      - given: { options: '' }
+        insert: 'bootloader --location=mbr'
+      - insert: 'bootloader --append="<< options >>"'
+      - insert: 'bootloader --location=mbr --append=<< options >>'
 
   # -- Packages ----------------------------------------------------------
   - id: packages
-    label: Packages to install
+    label: Packages
     section: packages
     required: true
     description: >-
-      The group to start from and the packages on top of it. --ignoremissing
-      keeps a package that has gone away between releases from failing the
-      whole install, but an environment its tree does not have stops at a menu:
-      @core is on every tree.
+      The group to start from, and the packages on top of it. The `packages` variable adds more for
+      a group or a machine that needs them. A package that is no longer there is passed over, but
+      the install stops at an environment that its tree does not have. Every tree has @core.
     fields:
       - name: environment
         label: Start from
         type: choice
         options: ['@core', '@^minimal-environment', '@^server-product-environment', '@^custom-environment']
+        names:
+          '@core': '@core, which every tree has'
+          '@^minimal-environment': A minimal system
+          '@^server-product-environment': A server
+          '@^custom-environment': A custom system
         default: '@core'
-      - { name: packages, label: Packages, type: text, default: "openssh-server\nsudo\npython3\ncurl\nchrony", help: The packages variable adds more. }
+      - { name: packages, label: Packages, type: words, default: "openssh-server\nsudo\npython3\ncurl\nchrony", optional: true }
     insert: |
       %packages --ignoremissing
       << environment >>
+      <% if packages %>
       << packages | lines >>
+      <% endif %>
       {% if filesystem == "xfs" %}
       xfsprogs
       {% endif %}
@@ -388,29 +442,67 @@ directives:
       {{ packages | replace(" ", "\n") }}
       {% endif %}
       %end
+    ways:
+      - insert: |
+          %packages --ignoremissing
+          << environment >>
+          <% if packages %>
+          << packages | lines >>
+          <% endif %>
+          {% if packages %}
+          {{ packages | replace(" ", "\n") }}
+          {% endif %}
+          %end
+      - insert: |
+          %packages --ignoremissing
+          << environment >>
+          <% if packages %>
+          << packages | lines >>
+          <% endif %>
+          %end
+      - insert: |
+          %packages
+          << environment >>
+          <% if packages %>
+          << packages | lines >>
+          <% endif %>
+          %end
 
   # -- Scripts -----------------------------------------------------------
   - id: post
-    label: After the install
+    label: What runs then
     section: scripts
     description: >-
-      Runs inside the installed system. The snippets are plain shell and
-      need no folding here — a %post is a script, and a script may have
-      newlines in it.
+      Snippets that run on the new system before it starts for the first time, from the top to
+      the bottom.
+    fields:
+      - name: snippets
+        label: Snippets
+        type: snippets
+        default: |-
+          {% include "disk-tuning" %}
+          {% include "time-server" %}
+          {% include "network-keyfiles" %}
+          {% include "ssh-authorized-keys" %}
+          {% include "install-report" %}
     insert: |
       %post --erroronfail --log=/root/netboot-post.log
-      {% include "disk-tuning" %}
-      {% include "time-server" %}
-      {% include "network-keyfiles" %}
-      {% include "ssh-authorized-keys" %}
-      {% include "install-report" %}
+      << snippets >>
       %end
+    ways:
+      - insert: |
+          %post --erroronfail
+          << snippets >>
+          %end
+      - insert: |
+          %post
+          << snippets >>
+          %end
 
   - id: report-failure
     label: Tell Netboot when it fails
     section: scripts
-    description: >-
-      Tells Netboot the install failed, so the machine's page says so as it happens.
+    description: So that the machine's page says at once that its install failed.
     match: '^%onerror\b'
     insert: |
       %onerror

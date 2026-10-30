@@ -145,12 +145,13 @@ var addresses = map[string]access{
 	"POST /api/v1/groups/:id/start":    operator,
 	"POST /api/v1/groups/:id/own-disk": operator,
 
-	"GET /api/v1/templates":              known,
-	"POST /api/v1/templates":             operator,
-	"GET /api/v1/templates/:id":          known,
-	"PATCH /api/v1/templates/:id":        operator,
-	"DELETE /api/v1/templates/:id":       operator,
-	"POST /api/v1/templates/:id/preview": operator,
+	"GET /api/v1/templates":               known,
+	"POST /api/v1/templates":              operator,
+	"GET /api/v1/templates/:id":           known,
+	"PATCH /api/v1/templates/:id":         operator,
+	"DELETE /api/v1/templates/:id":        operator,
+	"POST /api/v1/templates/:id/preview":  operator,
+	"GET /api/v1/templates/:id/variables": known,
 
 	"GET /api/v1/snippets":        known,
 	"POST /api/v1/snippets":       operator,
@@ -162,9 +163,10 @@ var addresses = map[string]access{
 	"POST /api/v1/starters":      operator,
 	"GET /api/v1/starters/:name": known,
 
-	"GET /api/v1/formats/:format":        known,
-	"POST /api/v1/formats/:format/read":  known,
-	"POST /api/v1/formats/:format/place": operator,
+	"GET /api/v1/formats/:format":           known,
+	"POST /api/v1/formats/:format/read":     known,
+	"POST /api/v1/formats/:format/place":    operator,
+	"POST /api/v1/formats/:format/take-out": operator,
 
 	"GET /api/v1/media":              known,
 	"POST /api/v1/media":             operator,

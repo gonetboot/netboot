@@ -11,6 +11,7 @@ export interface Answered<T> {
   answer: Readonly<ShallowRef<T | undefined>>; // the last there was
   error: Ref<string>; // why there is no newer one, in words
   ask: () => Promise<void>; // at once
+  know: (answer: T) => void; // it is told already, so there is nothing to ask
 }
 
 // useWhileWriting asks the server something about what somebody is writing (about): at first, and then whenever they
@@ -44,6 +45,13 @@ export function useWhileWriting<T>(
     }
   }
 
+  function know(got: T): void {
+    stop();
+    asked = about.map((what) => what());
+    answer.value = got;
+    error.value = "";
+  }
+
   watch(about, (now) => {
     window.clearTimeout(timer);
     if (now.some((what, i) => what !== asked[i])) timer = window.setTimeout(() => void ask(), PAUSE_MS);
@@ -53,5 +61,5 @@ export function useWhileWriting<T>(
   onScopeDispose(stop);
   void ask();
 
-  return { answer, error, ask };
+  return { answer, error, ask, know };
 }

@@ -19,6 +19,7 @@ import "github.com/gin-gonic/gin"
 func RegisterRoutes(viewer, operator *gin.RouterGroup, h *Handler) {
 	viewer.GET("/templates", h.GetTemplates)
 	viewer.GET("/templates/:id", h.GetTemplate)
+	viewer.GET("/templates/:id/variables", h.GetVariables)
 	operator.POST("/templates", h.PostTemplate)
 	operator.PATCH("/templates/:id", h.PatchTemplate)
 	operator.DELETE("/templates/:id", h.DeleteTemplate)

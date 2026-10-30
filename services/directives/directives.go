@@ -28,7 +28,9 @@ import (
 	"embed"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 
@@ -53,13 +55,17 @@ type Format struct {
 	Choices []Field `yaml:"-"`
 	Starter string  `yaml:"-"`
 
+	// Placed are the snippets that a directive puts in as a part of itself, whatever the format, such
+	// as the one that finds the disk. Each has its place there, and is not to be offered for another.
+	Placed []string `yaml:"-"`
+
 	rules      `yaml:",inline"`
 	directives []*Directive
 	skeleton   string // the template of a new file
 	starter    string // the text of the starter
 
-	// tags are those that directives have round their lines, such as {% if ntp_server %}, with
-	// the names of the lines.
+	// tags are those that directives have round what they put in, such as {% if ntp_server %}, with
+	// the names of what is in them.
 	tags map[string][]string
 }
 
@@ -73,10 +79,16 @@ type Section struct {
 type Directive struct {
 	ID, Label, Description string
 
+	// Question is what a directive and its alternative are two answers to, by their labels. Hint is
+	// what is as good as said by choosing it, or by leaving it as it is.
+	Question, Hint string
+
 	Section string // the ID of the part it belongs to
 
-	// Required is one that an installer stops without, or stops to ask about.
+	// Required is one that an installer stops without, or stops to ask about, unless the file says
+	// something else that makes up for it.
 	Required bool
+	Unless   *regexp.Regexp
 
 	// Repeatable is one that a file can have several of. Each time, another one is added.
 	Repeatable bool
@@ -87,18 +99,17 @@ type Directive struct {
 
 	Fields []Field // what somebody is asked who puts it in
 
+	// Without anything to insert it is only known where a file has it, and is not offered to others.
 	place `yaml:",inline"`
-	Also  []place // more that it says, in other places
-}
+	Also  []place  // more that it says, in other places
+	Ways  []way    // how else a file says it, after its own insert
+	With  []string // the names of more lines that belong to it where a file has them
 
-// Field is a question to whoever puts in a directive, or begins a file.
-type Field struct {
-	Name, Label, Help string
-
-	Type    string // text, boolean or choice
-	Default string
-	Options []string          // of a choice
-	Names   map[string]string // what an option is called that does not say so by itself
+	tags    map[string]bool // those that it puts in
+	once    sync.Once
+	shapes  []*shape
+	several bool // whether it says one thing several times, such as a partition
+	flaw    error
 }
 
 // place is where a directive goes, and what it says there.
@@ -115,6 +126,9 @@ type place struct {
 	// Match tells it from others with the same name, or with none. Without one it is known by
 	// the name of what it puts in.
 	Match *regexp.Regexp
+
+	// Stays is whether it is still wanted when the directive is taken out.
+	Stays bool
 
 	name string
 }
@@ -145,10 +159,12 @@ type known struct {
 	Names                  []string
 }
 
-// refused is something that a newer installer stops at.
+// refused is something that a newer installer stops at. It is put right by taking it out if it is
+// needless, and by giving its directive the usual answers again if that is what resets it.
 type refused struct {
 	Match           *regexp.Regexp
 	Message, Detail string
+	Needless, Reset bool
 }
 
 // Load reads the formats. A new file of some of them begins as a file of the library.
@@ -180,7 +196,28 @@ func Load(files *library.Library) (*Catalogue, error) {
 		}
 		all.Formats = append(all.Formats, f)
 	}
+	placed := all.placed()
+	for _, f := range all.Formats {
+		f.Placed = placed
+	}
 	return all, nil
+}
+
+var includes = regexp.MustCompile(`\{%[-+]?\s*include\s+"([^"]+)"`)
+
+func (c *Catalogue) placed() []string {
+	var names []string
+	for _, f := range c.Formats {
+		for _, d := range f.directives {
+			for _, p := range d.places() {
+				for _, found := range includes.FindAllStringSubmatch(p.Insert, -1) {
+					names = append(names, found[1])
+				}
+			}
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 func parse(source []byte) (*Format, error) {
@@ -208,18 +245,35 @@ func parse(source []byte) (*Format, error) {
 			return nil, fmt.Errorf("%s is in %q, which is no section", d.ID, d.Section)
 		}
 		s.Directives = append(s.Directives, d)
-		curl(&d.Label, &d.Description)
+		for i := range d.Ways {
+			if w := &d.Ways[i]; w.Called != nil {
+				var words []string
+				for ours, theirs := range w.Called {
+					words = append(words, ours, theirs)
+				}
+				as := strings.NewReplacer(words...)
+				w.Insert = as.Replace(d.Insert)
+				for _, p := range d.Also {
+					w.Also = append(w.Also, as.Replace(p.Insert))
+				}
+			}
+		}
+		// One that needs something else in the file is what a file means that has it.
+		own := slices.IndexFunc(append(d.Ways, way{}), func(w way) bool { return w.Needs == "" })
+		d.Ways = slices.Insert(d.Ways, own, way{Insert: d.Insert})
+		curl(&d.Label, &d.Description, &d.Question, &d.Hint)
 		fields = append(fields, d.Fields)
+		d.tags = map[string]bool{}
 		for _, p := range d.places() {
 			if said := f.said(p.Insert); len(said) > 0 {
 				p.name = said[0]
 			}
-		}
-		if f.lines() {
-			t := read(f.Syntax, ownTags.ReplaceAllString(d.Insert, ""))
+			t := f.sample(p.Insert)
 			for _, b := range t.blocks {
-				if names := t.held(b); names != nil {
-					f.tags[t.tag(b)] = append(f.tags[t.tag(b)], names...)
+				tag := t.tag(b)
+				d.tags[tag] = true
+				if slices.ContainsFunc(t.root.kids, func(n *node) bool { return n.start >= b.start && n.start < b.end }) {
+					f.tags[tag] = append(f.tags[tag], t.held(b)...)
 				}
 			}
 		}
@@ -232,7 +286,13 @@ func parse(source []byte) (*Format, error) {
 	}
 	for _, some := range fields {
 		for i := range some {
-			curl(&some[i].Label, &some[i].Help)
+			curl(&some[i].Label, &some[i].Help, &some[i].Empty)
+			for _, names := range []map[string]string{some[i].Names, some[i].Says} {
+				for option, name := range names {
+					curl(&name)
+					names[option] = name
+				}
+			}
 		}
 	}
 	return f, nil
@@ -266,14 +326,19 @@ func (d *Directive) places() []*place {
 
 var ownTags = regexp.MustCompile(`(?s)<<.*?>>|<%.*?%>|<#.*?#>`)
 
-// said is the names of what a directive can put in, whatever its fields are.
-func (f *Format) said(insert string) []string {
+// sample is what a directive can put in, whatever its fields are.
+func (f *Format) sample(insert string) *text {
 	insert = ownTags.ReplaceAllString(insert, "")
 	if f.Syntax == "json" {
 		insert = "{" + insert + "}"
 	}
+	return read(f.Syntax, insert)
+}
+
+// said is the names of that.
+func (f *Format) said(insert string) []string {
 	var names []string
-	for _, n := range read(f.Syntax, insert).root.kids {
+	for _, n := range f.sample(insert).root.kids {
 		names = append(names, n.key)
 	}
 	return names

@@ -24,24 +24,18 @@ import (
 	"github.com/gonetboot/netboot/services/variables"
 )
 
-// Reading is what a text says, and what is wrong with it.
-type Reading struct {
-	Lines    map[string][]int // the lines that each directive is on, by its ID
-	Problems []Problem        // those with the whole of it first, and then by line
-
-	// Unreadable is whether no installer can make anything of it. Why that is so is the only
-	// problem then.
-	Unreadable bool
-}
-
 // Problem is something that an installer stops at or passes over. It says so in the middle of
 // an install, or not at all.
 type Problem struct {
 	Title, More string
-	Line        int    // 0 for the text as a whole
-	Also        int    // another line that it is about, or 0
-	Stops       bool   // whether no install gets past it. Otherwise it only looks wrong
-	Mend        string // the ID of the directive that puts it right, if there is one
+	Line        int  // 0 for the text as a whole
+	Also        int  // another line that it is about, or 0
+	Stops       bool // whether no install gets past it. Otherwise it only looks wrong
+
+	// Mend is the ID of the directive that puts it right when it is put in, and Fix the change that
+	// does, where one of them is known.
+	Mend string
+	Fix  *Edit
 }
 
 // most is how many problems of a kind are looked for. Nobody reads on that far.
@@ -54,30 +48,25 @@ func checkSize(source string) error {
 	return nil
 }
 
-// Read says which directives a text has, and what is wrong with it.
-func (f *Format) Read(source string) (Reading, error) {
-	if err := checkSize(source); err != nil {
-		return Reading{}, err
-	}
-	r := f.read(unix(source))
-	found := Reading{Lines: map[string][]int{}}
-	for i, d := range f.directives {
-		for _, n := range r.said(saying{i, 0}) {
-			found.Lines[d.ID] = append(found.Lines[d.ID], r.line(n.start))
-		}
-	}
-	if flaw := r.malformed(); flaw != nil {
-		// Where anything is in such a file is a guess, and so would be all the others.
-		found.Problems, found.Unreadable = []Problem{*flaw}, true
-		return found, nil
-	}
-	found.Problems = slices.Concat(r.missing(), r.twice(), r.misplaced(), r.unheard(), r.refused(), r.renamed(), r.unended(), r.joined())
-	slices.SortStableFunc(found.Problems, func(a, b Problem) int { return a.Line - b.Line })
-	return found, nil
+// problems are all that is wrong with a text that can be read.
+func (r *reading) problems() []Problem {
+	found := slices.Concat(r.missing(), r.twice(), r.misplaced(), r.unheard(), r.refused(), r.renamed(), r.unended(), r.joined())
+	slices.SortStableFunc(found, func(a, b Problem) int { return a.Line - b.Line })
+	return found
 }
 
-// unix is a text without the carriage returns that Windows ends its lines with.
-func unix(source string) string { return strings.ReplaceAll(source, "\r\n", "\n") }
+// name is what a directive is called where it does not matter which of two ways it is: by the
+// question that both of them answer.
+func (f *Format) name(d *Directive) string {
+	if d.InsteadOf != "" {
+		i := slices.IndexFunc(f.directives, func(other *Directive) bool { return other.ID == d.InsteadOf })
+		d = f.directives[i]
+	}
+	if d.Question != "" {
+		return d.Question
+	}
+	return d.Label
+}
 
 // missing is what is needed and nowhere to be found.
 func (r *reading) missing() []Problem {
@@ -87,11 +76,23 @@ func (r *reading) missing() []Problem {
 		for _, other := range r.f.instead(d) {
 			there += len(r.said(saying{other, 0}))
 		}
-		if d.Required && there == 0 {
-			found = append(found, Problem{Title: d.Label + " is not set", More: d.Description, Mend: d.ID})
+		if d.Required && there == 0 && !r.any(d.Unless) {
+			found = append(found, Problem{
+				Title: "“" + r.f.name(d) + "” is missing",
+				More:  "The installer stops without it, or stops to ask.",
+				Stops: true,
+				Mend:  d.ID,
+			})
 		}
 	}
 	return found
+}
+
+// any is whether something in the file is said like this.
+func (r *reading) any(like *regexp.Regexp) bool {
+	return like != nil && slices.ContainsFunc(r.all, func(n *node) bool {
+		return like.MatchString(r.source[n.start:n.end])
+	})
 }
 
 // twice is what a file says again, or as well as its alternative. What is in a condition does
@@ -114,7 +115,7 @@ func (r *reading) twice() []Problem {
 		if before := first[place{n.up, says, n.key}]; before != nil && !several {
 			also := r.line(before.start)
 			found = append(found, Problem{
-				Title: d.Label + " is set more than once",
+				Title: "“" + d.Label + "” is set more than once",
 				More:  fmt.Sprintf("Also on line %d.", also),
 				Line:  r.line(n.start),
 				Also:  also,
@@ -123,14 +124,10 @@ func (r *reading) twice() []Problem {
 		for _, i := range r.f.instead(d) {
 			before := first[place{n.up, saying{i, says.place}, ""}]
 			if before != nil && (!several || before.key != n.key) {
-				other, main := r.f.directives[i], d
-				if d.InsteadOf != "" {
-					main = other
-				}
 				also := r.line(before.start)
 				found = append(found, Problem{
-					Title: main.Label + " is set in two ways",
-					More:  fmt.Sprintf("“%s” is on line %d, and a machine can only have one of them.", other.Label, also),
+					Title: "“" + r.f.name(d) + "” is set in two ways",
+					More:  fmt.Sprintf("“%s” is on line %d, and a machine can only have one of them.", r.f.directives[i].Label, also),
 					Line:  r.line(n.start),
 					Also:  also,
 				})
@@ -165,7 +162,7 @@ func (r *reading) misplaced() []Problem {
 				}
 				if !d.Repeatable && len(found) < most {
 					found = append(found, Problem{
-						Title: d.Label + " is not where it is read",
+						Title: "“" + d.Label + "” is not where it is read",
 						More:  fmt.Sprintf("It is in %s, and belongs in %s.", pass(in), pass(steps(p.Path))),
 						Line:  r.line(n.start),
 						Mend:  d.ID,
@@ -187,11 +184,12 @@ func (r *reading) unheard() []Problem {
 			if name == "" || strings.Contains(name, "{{") || slices.ContainsFunc(k.Names, known) || len(found) == most {
 				return
 			}
-			more := k.Detail
+			about := Problem{Title: fmt.Sprintf(k.Message, name), More: k.Detail, Line: r.line(n.start)}
 			if nearest := Nearest(name, k.Names); nearest != "" {
-				more = "The nearest is " + nearest + ". " + more
+				about.More = "The nearest is " + nearest + ". " + about.More
+				about.Fix = r.fix(r.called(n, name, nearest)...)
 			}
-			found = append(found, Problem{Title: fmt.Sprintf(k.Message, name), More: more, Line: r.line(n.start)})
+			found = append(found, about)
 		}
 		if element, attribute, any := strings.Cut(k.Where, "."); any {
 			for _, n := range r.all {
@@ -210,14 +208,47 @@ func (r *reading) unheard() []Problem {
 	return found
 }
 
+// fix is what some changes to a text make of it.
+func (r *reading) fix(changes ...change) *Edit {
+	edit := difference(r.source, r.apply(changes))
+	return &edit
+}
+
+// called is the changes that give something another name. An element has its own at its end again.
+func (r *reading) called(n *node, name, now string) []change {
+	first := n.start + strings.Index(r.source[n.start:n.end], name)
+	changes := []change{{span{first, first + len(name)}, now}}
+	if last := n.start + strings.LastIndex(r.source[n.start:n.end], "</"+name); n.key == name && last > first {
+		changes = append(changes, change{span{last + len("</"), last + len("</"+name)}, now})
+	}
+	return changes
+}
+
 // refused is what newer installers stop at.
 func (r *reading) refused() []Problem {
 	var found []Problem
 	for _, n := range r.all {
 		for _, one := range r.f.Refused {
-			if one.Match.MatchString(r.source[n.start:n.end]) && len(found) < most {
-				found = append(found, Problem{Title: one.Message, More: one.Detail, Line: r.line(n.start), Stops: true})
+			if !one.Match.MatchString(r.source[n.start:n.end]) || len(found) == most {
+				continue
 			}
+			about := Problem{Title: one.Message, More: one.Detail, Line: r.line(n.start), Stops: true}
+			if one.Needless {
+				about.Fix = r.fix(r.without(n))
+			}
+			if says := r.says[n]; one.Reset {
+				usual, err := answers(r.f.directives[says.directive].Fields, nil)
+				if err == nil {
+					var after string
+					after, err = r.put(says, n, usual)
+					edit := difference(r.source, after)
+					about.Fix = &edit
+				}
+				if err != nil {
+					about.Fix = nil // It cannot fail, as the tests of all defaults show.
+				}
+			}
+			found = append(found, about)
 		}
 	}
 	return found
@@ -234,12 +265,14 @@ func (r *reading) renamed() []Problem {
 			continue
 		}
 		for _, n := range r.said(saying{i, 0}) {
-			for _, name := range zone.FindAllString(r.source[n.start:n.end], -1) {
+			for _, at := range zone.FindAllStringIndex(r.source[n.start:n.end], -1) {
+				name := r.source[n.start+at[0] : n.start+at[1]]
 				if now := variables.Zone(name); now != name && len(found) < most {
 					found = append(found, Problem{
 						Title: name + " is an old name of a time zone",
 						More:  "Debian 13, Ubuntu 24.04 and newer ones no longer know it. It is called " + now + " now.",
 						Line:  r.line(n.start),
+						Fix:   r.fix(change{span{n.start + at[0], n.start + at[1]}, now}),
 					})
 				}
 			}
@@ -302,12 +335,14 @@ func (r *reading) unended() []Problem {
 			}
 			about.Title = n.key + " has no %end"
 			about.More = "All that comes after it is read as a part of it."
+			about.Fix = r.fix(change{span{n.end, n.end}, "\n%end"})
 		case n.key == "%end":
 			if !sure {
 				continue
 			}
 			about.Title = "This %end ends nothing"
 			about.More = "There is no section before it that has not ended."
+			about.Fix = r.fix(r.without(n))
 		case any:
 			if late++; late > 1 {
 				continue // Mostly it is the order of the whole file.
@@ -342,6 +377,7 @@ func (r *reading) joined() []Problem {
 				More:  "A tag at the end of a line takes the line break with it. Leave an empty line after it.",
 				Line:  i + 1,
 				Stops: true,
+				Fix:   r.fix(change{span{start, start}, "\n"}),
 			})
 		}
 	}

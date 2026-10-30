@@ -362,6 +362,7 @@ curl --header "Authorization: Bearer $TOKEN" --upload-file debian-13-netinst.iso
 | `PATCH /templates/:id` | operator | Change one |
 | `DELETE /templates/:id` | operator | Delete one that nothing uses |
 | `POST /templates/:id/preview` | operator | Fill one in for a machine: `{"machine_id": 1}`, and in `changes` what is to be different |
+| `GET /templates/:id/variables` | viewer | What each machine has that gets it, by the names of the variables, and who says so |
 | `GET /snippets` | viewer | All pieces that answer files include |
 | `POST /snippets` | operator | Add one |
 | `GET /snippets/:id` | viewer | One of them, whole |
@@ -372,7 +373,8 @@ curl --header "Authorization: Bearer $TOKEN" --upload-file debian-13-netinst.iso
 | `POST /starters` | operator | Put back those that were deleted, `{"names": ["debian-preseed"]}` |
 | `GET /formats/:format` | viewer | What a file in a format can say |
 | `POST /formats/:format/read` | viewer | What a file says already, and what is wrong with it: `{"body": "…"}` |
-| `POST /formats/:format/place` | operator | How a file has to change to say something: `{"body": "…", "directive": "…", "values": {}}`. It changes nothing |
+| `POST /formats/:format/place` | operator | How a file has to change to say something: `{"body": "…", "directive": "…", "values": {}}`, with a `line` for what it says there already. It changes nothing |
+| `POST /formats/:format/take-out` | operator | How a file has to change to say it no more: `{"body": "…", "directive": "…", "line": 1}`. It changes nothing |
 
 ```http
 POST /api/v1/templates

@@ -137,6 +137,7 @@ known:
 
 sections:
   - { id: identity, label: Name and owner }
+  - { id: network,  label: Network }
   - { id: accounts, label: Accounts and signing in }
   - { id: domain,   label: Domain }
   - { id: remote,   label: Remote access }
@@ -150,15 +151,18 @@ directives:
     label: Computer name
     section: identity
     description: >-
-      The machine's hostname without its domain, cut to the 15 characters Windows allows.
-      Without it Windows makes a name up.
+      The machine's hostname without its domain, cut to the 15 letters that Windows allows. Without
+      it Windows makes a name up.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
     also_in:
       - unattend/settings[pass=offlineServicing]/component[name=Microsoft-Windows-Shell-Setup]
     insert: '<ComputerName>{{ hostname.split(".")[0][:15] | e }}</ComputerName>'
+    ways:
+      - needs: '{% set computer = hostname.split(".")[0] %}'
+        called: { 'hostname.split(".")[0]': computer }
 
   - id: owner
-    label: Registered owner and organisation
+    label: Owner
     section: identity
     description: Who Windows says the machine is registered to, under Settings and in winver.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
@@ -169,7 +173,7 @@ directives:
       - unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
     fields:
       - { name: owner, label: Owner, type: text, default: IT }
-      - { name: organisation, label: Organisation, type: text, default: '', help: Empty for none }
+      - { name: organisation, label: Organisation, type: text, default: '', empty: None }
     insert: '<RegisteredOwner><< owner | e >></RegisteredOwner>'
     also:
       - path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
@@ -180,9 +184,9 @@ directives:
     label: Product key
     section: identity
     description: >-
-      The key in the windows_product_key variable, which the pages of a boot entry, a group
-      and a machine each have a box for. A key fits only its own edition, and one that does
-      not stops Windows. Without one it installs all the same, and is activated later.
+      The key is in windows_product_key, for which the pages of a boot entry, a group and a machine
+      have a field. It fits only its own edition, and Windows stops at another. Without one it
+      installs all the same, and is activated later.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
     insert: |
       {% if windows_product_key %}
@@ -193,22 +197,101 @@ directives:
     label: Time zone
     section: identity
     description: >-
-      The Windows name of the zone in the windows_timezone variable, such as
-      Eastern Standard Time, as tzutil /l lists them. UTC without one.
+      The zone by the name that Windows has for it, such as Eastern Standard Time. tzutil /l lists
+      them all.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
     also_in:
       - unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
       - unattend/settings[pass=auditSystem]/component[name=Microsoft-Windows-Shell-Setup]
-    insert: '<TimeZone>{{ windows_timezone | default("UTC", true) | e }}</TimeZone>'
+    fields:
+      - { name: zone, label: Time zone, type: text, default: '{{ windows_timezone | default("UTC", true) | e }}' }
+    insert: '<TimeZone><< zone | e >></TimeZone>'
+
+  # -- Network --------------------------------------------------------------
+  - id: network
+    label: Addresses
+    hint: From the machine's page
+    section: network
+    description: >-
+      Each interface by its MAC address, with the addresses on the machine's page, their gateway
+      and the name servers of their network. One without an address asks for one by DHCP.
+    match: '^<component name="Microsoft-Windows-TCPIP"'
+    path: unattend/settings[pass=specialize]
+    insert: |
+      {% if primary.ipv4 or primary.ipv6 or interface_names | length > 1 %}
+      <component name="Microsoft-Windows-TCPIP" processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+        <Interfaces>
+      {% for name in interface_names %}
+      {% set iface = interfaces[name] %}
+      {% if iface.mac_address %}
+          <Interface wcm:action="add">
+            <Identifier>{{ iface.mac_address | replace(":", "-") }}</Identifier>
+            <Ipv4Settings>
+              <DhcpEnabled>{{ "false" if iface.ipv4 else "true" }}</DhcpEnabled>
+            </Ipv4Settings>
+      {% if iface.ipv4 or iface.ipv6 %}
+            <UnicastIpAddresses>
+      {% for ip in [iface.ipv4, iface.ipv6] %}
+      {% if ip %}
+              <IpAddress wcm:action="add" wcm:keyValue="{{ loop.index }}">{{ ip.cidr }}</IpAddress>
+      {% endif %}
+      {% endfor %}
+            </UnicastIpAddresses>
+      {% endif %}
+      {% if iface.primary and (iface.ipv4.gateway or iface.ipv6.gateway) %}
+            <Routes>
+      {% for ip in [iface.ipv4, iface.ipv6] %}
+      {% if ip.gateway %}
+              <Route wcm:action="add">
+                <Identifier>{{ loop.index }}</Identifier>
+                <Prefix>{{ "::/0" if ":" in ip.address else "0.0.0.0/0" }}</Prefix>
+                <NextHopAddress>{{ ip.gateway }}</NextHopAddress>
+              </Route>
+      {% endif %}
+      {% endfor %}
+            </Routes>
+      {% endif %}
+          </Interface>
+      {% endif %}
+      {% endfor %}
+        </Interfaces>
+      </component>
+      {% endif %}
+    also:
+      - path: unattend/settings[pass=specialize]
+        match: '^<component name="Microsoft-Windows-DNS-Client"'
+        insert: |
+          {% if primary.ipv4 and (name_servers or domain) %}
+          <component name="Microsoft-Windows-DNS-Client" processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+          {% if domain %}
+            <DNSDomain>{{ domain | e }}</DNSDomain>
+          {% endif %}
+          {% if name_servers %}
+            <Interfaces>
+              <Interface wcm:action="add">
+                <Identifier>{{ primary.mac_address | replace(":", "-") }}</Identifier>
+                <DNSServerSearchOrder>
+          {% for server in name_servers %}
+                  <IpAddress wcm:action="add" wcm:keyValue="{{ loop.index }}">{{ server }}</IpAddress>
+          {% endfor %}
+                </DNSServerSearchOrder>
+              </Interface>
+            </Interfaces>
+          {% endif %}
+          </component>
+          {% endif %}
+    ways:
+      - needs: '{% set processor = "arm64" if arch == "aarch64" else "amd64" %}'
+        called: { '{{ "arm64" if arch == "aarch64" else "amd64" }}': '{{ processor }}' }
 
   # -- Accounts and signing in --------------------------------------------
   - id: admin-password
-    label: Administrator password
+    label: Administrator's password
     section: accounts
     required: true
     description: >-
-      The password in the windows_admin_password variable, written into the file as it is.
-      Without one Windows stops at its first start and asks for it.
+      It is in windows_admin_password, and goes into the file as it is. A machine without one stops
+      at its first start and asks for it.
     path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts
     also_in:
       - unattend/settings[pass=auditSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts
@@ -221,20 +304,20 @@ directives:
       {% endif %}
 
   - id: local-account
-    label: A local account
+    label: Another account
     section: accounts
     repeatable: true
     description: >-
-      An account of its own on the machine, with the password in the
-      windows_user_password variable. A machine without one gets no such account, because
-      anybody could sign in to it.
+      An account beside Administrator. Its password is in windows_user_password, and a machine
+      without one gets no such account, because anybody could sign in to it.
     path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts/LocalAccounts
     fields:
-      - { name: name, label: Name, type: text, default: ops }
+      - { name: name, label: Username, type: text, default: ops }
       - name: group
         label: Group
         type: choice
         options: [Administrators, Users, RemoteDesktopUsers]
+        names: { RemoteDesktopUsers: Remote Desktop Users }
         default: Administrators
     insert: |
       {% if windows_user_password %}
@@ -252,9 +335,9 @@ directives:
     label: Sign in by itself, once
     section: accounts
     description: >-
-      Signs in as Administrator after the install, so what runs at the first sign-in runs
-      with nobody there, and then stops. Windows signs in one time more than it is told,
-      so the first sign-in also tells it not to again.
+      Signs in as Administrator after the install, so that what runs at the first sign-in runs with
+      nobody there. Windows would do it once more than it is told, so that first time also
+      tells it not to again.
     path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
     also_in:
       - unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
@@ -283,18 +366,18 @@ directives:
   # The whole component, in the condition, so that a machine with nothing to join has
   # no component with nothing in it.
   - id: join-domain
-    label: Join a domain
+    label: A domain
+    question: The machine joins
     section: domain
     description: >-
-      Joins the domain of the machine's network, or the one you type, as the account in
-      windows_join_user, the name alone rather than user@domain, with the password in
-      windows_join_password. Both are plain text in the file the machine fetches. A machine
-      with no password set is not joined, nor is one that has no domain from either. One that
-      cannot reach its domain tries for a quarter of an hour, and goes on without it.
+      It joins as windows_join_user, the name alone rather than user@domain, with the password
+      in windows_join_password. Both are plain text in the file. A machine without the password is
+      not joined, nor is one without a domain. One that cannot reach its domain tries for a
+      quarter of an hour, and goes on without it.
     path: unattend/settings[pass=specialize]
     fields:
-      - { name: domain, label: Domain, type: text, default: '{{ domain }}' }
-      - { name: ou, label: Organisational unit, type: text, default: '', help: 'OU=Servers,DC=corp,DC=example,DC=com, or empty for the default' }
+      - { name: domain, label: Domain, type: text, default: '{{ domain }}', empty: None }
+      - { name: ou, label: Organisational unit, type: text, default: '', empty: Where the domain puts it, help: 'Such as OU=Servers,DC=corp,DC=example,DC=com' }
     insert: |
       {% if windows_join_password %}
       <component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
@@ -313,10 +396,10 @@ directives:
       {% endif %}
 
   - id: join-workgroup
-    label: A workgroup instead
+    label: A workgroup
     section: domain
     instead_of: join-domain
-    description: A workgroup for a machine that joins no domain. WORKGROUP is what it has without this.
+    description: For a machine that joins no domain. WORKGROUP is what it has without this.
     match: '<JoinWorkgroup>'
     path: unattend/settings[pass=specialize]
     fields:
@@ -333,8 +416,8 @@ directives:
     label: Remote Desktop
     section: remote
     description: >-
-      Lets people sign in over the network, through the firewall, on every network profile,
-      and only once they have proved who they are.
+      Lets people sign in over the network, through the firewall, and only once they have proved who
+      they are.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-TerminalServices-LocalSessionManager]
     also_in:
       - unattend/settings[pass=offlineServicing]/component[name=Microsoft-Windows-TerminalServices-LocalSessionManager]
@@ -358,9 +441,9 @@ directives:
     label: Remote management (WinRM)
     section: remote
     description: >-
-      Turns on PowerShell remoting and WinRM over HTTP on port 5985, from any address, which
-      is what Ansible and the like connect to. It runs while Windows sets itself up, before
-      anybody signs in.
+      PowerShell remoting and WinRM over HTTP on port 5985, from any address, which is what Ansible
+      and the like connect to. It is switched on while Windows sets itself up, before anybody signs
+      in.
     match: 'Enable-PSRemoting'
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Deployment]/RunSynchronous
     insert: |
@@ -377,8 +460,8 @@ directives:
     section: start
     required: true
     description: >-
-      Skips every screen Windows shows the first time it starts: the licence, the accounts,
-      the wireless network and the privacy questions. Without it Windows waits at the first.
+      Skips every screen that Windows shows the first time it starts: the licence, the accounts, the
+      wireless network and the privacy questions. Otherwise it waits at the first.
     path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
     insert: |
       <OOBE>
@@ -390,9 +473,9 @@ directives:
       </OOBE>
 
   - id: server-manager
-    label: Do not open Server Manager
+    label: Server Manager stays closed
     section: start
-    description: Stops Server Manager opening every time somebody signs in to Windows Server.
+    description: Otherwise it opens each time somebody signs in to Windows Server.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-ServerManager-SvrMgrNc]
     also_in:
       - unattend/settings[pass=generalize]/component[name=Microsoft-Windows-ServerManager-SvrMgrNc]
@@ -403,12 +486,12 @@ directives:
   - id: power-plan
     label: Power plan
     section: start
-    description: High performance keeps a server's processors from slowing down to save power.
+    description: High performance keeps the processors from slowing down to save power.
     match: 'powercfg /setactive'
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Deployment]/RunSynchronous
     fields:
       - name: plan
-        label: Plan
+        label: Power plan
         type: choice
         options: [High performance, Balanced]
         default: High performance
@@ -421,18 +504,18 @@ directives:
       </RunSynchronousCommand>
 
   - id: no-error-reporting
-    label: Do not send error reports
+    label: No error reports
     section: start
-    description: Turns off Windows Error Reporting, which sends what crashed to Microsoft.
+    description: Otherwise Windows tells Microsoft what has crashed.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-ErrorReportingCore]
     insert: '<DisableWER>1</DisableWER>'
 
   - id: no-activation
-    label: Do not activate by itself
+    label: No activation by itself
     section: start
     description: >-
-      For a site that activates Windows its own way, by KMS or later by hand, rather than
-      straight away over the internet.
+      For whoever activates Windows in their own way, by KMS or later by hand, and not at once over
+      the internet.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Security-SPP-UX]
     insert: '<SkipAutoActivation>true</SkipAutoActivation>'
 
@@ -442,8 +525,8 @@ directives:
     section: commands
     repeatable: true
     description: >-
-      Runs as SYSTEM while Windows sets itself up, before anybody signs in. Up to 259
-      characters; cmd /c in front of a command that is part of cmd itself.
+      Runs as SYSTEM while Windows sets itself up, before anybody signs in. It can have 259 letters,
+      and needs cmd /c in front of it where it is a part of cmd itself.
     path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Deployment]/RunSynchronous
     fields:
       - { name: command, label: Command, type: text, default: 'cmd /c echo set up > C:\Windows\Temp\netboot-setup.txt' }
@@ -461,8 +544,8 @@ directives:
     section: commands
     repeatable: true
     description: >-
-      Runs when somebody first signs in, as them, and as an administrator if they are one.
-      With Sign in by itself, once, that is straight after the install.
+      Runs when somebody first signs in, as them, and as an administrator if they are one. With
+      “Sign in by itself, once” that is right after the install.
     path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/FirstLogonCommands
     fields:
       - { name: command, label: Command, type: text, default: 'cmd /c echo signed in > C:\Windows\Temp\netboot-first-sign-in.txt' }
@@ -479,14 +562,26 @@ directives:
     label: Language and region
     section: language
     description: >-
-      The language Windows shows, the keyboard, and how it writes dates and numbers, as a
-      tag such as en-GB. Set in oobeSystem, Windows does not ask.
+      The language that Windows shows, the keyboard, and how it writes dates and numbers, such as
+      en-GB. A machine's own is in its `locale`.
     path: &international unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-International-Core]
     also_in: &internationalToo
       - unattend/settings[pass=specialize]/component[name=Microsoft-Windows-International-Core]
     fields:
-      - { name: language, label: Language, type: text, default: en-US }
+      - name: language
+        label: Language
+        type: text
+        default: en-US
+        own: &locale '{{ locale.split(".")[0] | replace("_", "-") if locale else "en-US" }}'
     insert: '<UILanguage><< language >></UILanguage>'
+    ways:
+      - needs: '{% set language = locale | default("en-US", true) | replace("_", "-") %}'
+        given: { language: *locale }
+        insert: '<UILanguage>{{ language }}</UILanguage>'
+        also:
+          - '<InputLocale>{{ language }}</InputLocale>'
+          - '<SystemLocale>{{ language }}</SystemLocale>'
+          - '<UserLocale>{{ language }}</UserLocale>'
     also:
       - path: *international
         also_in: *internationalToo

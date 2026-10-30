@@ -26,6 +26,7 @@ import { tags } from "@lezer/highlight";
 
 import type { SnippetFormat } from "@/content/formats";
 import type { Edit } from "@/features/templates/api";
+import { hunks } from "@/utils/lines";
 import { nothingOpen, paintLine, type Kind, type Open, type Piece } from "@/utils/paint";
 
 // What the editor is made of: CodeMirror, with our own colours, and with marks on some of the lines. How all of it looks
@@ -127,18 +128,30 @@ const WORDS = EditorState.phrases.of({
   go: "Go",
 });
 
-// always is what the editor has whatever is in it. The page lets nobody write styles into it but who has its pass, which
-// it was sent with.
+// numbered is a column with the number of each line.
+export const numbered: Extension = [lineNumbers(), highlightActiveLineGutter()];
+
+// What a field or a button has changed was never at the cursor. Whoever undoes it is taken there all the same.
+const toWhatIsUndone = EditorView.updateListener.of(({ view, transactions, changes, state }) => {
+  if (!transactions.some((one) => one.isUserEvent("undo") || one.isUserEvent("redo"))) return;
+  const { from, to } = state.selection.main;
+  const places: [from: number, to: number][] = [];
+  changes.iterChangedRanges((_from, _to, start, end) => places.push([start, end]));
+  if (places.length && !places.some(([start, end]) => from <= end && to >= start))
+    view.dispatch({ selection: { anchor: places[0]![0] }, scrollIntoView: true });
+});
+
+// always is what an editor has whatever is in it. The page lets nobody write styles into it but who has its pass, which it
+// was sent with.
 export const always = (label: string, description: string): Extension => [
   EditorView.cspNonce.of(document.querySelector<HTMLElement>('meta[property="csp-nonce"]')?.nonce ?? ""),
   EditorView.contentAttributes.of({ "aria-label": label, "aria-describedby": description }),
-  lineNumbers(),
   highlightActiveLine(),
-  highlightActiveLineGutter(),
   highlightSpecialChars(),
   highlightSelectionMatches(),
   bracketMatching(),
   history(),
+  toWhatIsUndone,
   search({ top: true }),
   indentUnit.of("  "),
   EditorState.tabSize.of(2),
@@ -156,9 +169,29 @@ interface Replaced {
   insert: string;
 }
 
-// difference is the smallest change that makes one text of another, so that the cursor stays where it was, and an undo
-// shows what it was that changed.
-export function difference(before: string, after: string): Replaced {
+// differences is the smallest changes that make one text of another, so that the cursor stays where it was, and so does all
+// that is drawn between them. An undo shows what it was that changed.
+export function differences(before: string, after: string): Replaced[] {
+  const starts = [0];
+  for (let at = before.indexOf("\n"); at >= 0; at = before.indexOf("\n", at + 1)) starts.push(at + 1);
+  return hunks(before, after).map(({ before: line, gone, come }) => {
+    const [was, is] = [gone.join("\n"), come.join("\n")];
+    const at = starts[line - 1] ?? before.length + 1; // which is a line that there is none of yet
+    if (gone.length && come.length) {
+      const { from, to, insert } = difference(was, is);
+      return { from: at + from, to: at + to, insert };
+    }
+    // A line that comes or goes takes a line end with it: its own, or for the last ones that of the line before.
+    if (come.length)
+      return at > before.length
+        ? { from: at - 1, to: at - 1, insert: `\n${is}` }
+        : { from: at, to: at, insert: `${is}\n` };
+    const end = at + was.length;
+    return end < before.length ? { from: at, to: end + 1, insert: "" } : { from: at - 1, to: end, insert: "" };
+  });
+}
+
+function difference(before: string, after: string): Replaced {
   const least = Math.min(before.length, after.length);
   let from = 0;
   while (from < least && before[from] === after[from]) from++;

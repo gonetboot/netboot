@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter, type RouteLocationRaw } from "vue-router";
 
 import AskBeforeLeaving from "@/components/AskBeforeLeaving.vue";
@@ -13,13 +13,12 @@ import SaveBar from "@/components/SaveBar.vue";
 import { useAction } from "@/composables/useAction";
 import { useNow } from "@/composables/useNow";
 import { pictureOf } from "@/content/formats";
-import { getStarterText, type FileInFull, type Kind, type Problem } from "@/features/templates/api";
+import { getStarterText, type FileInFull, type Kind } from "@/features/templates/api";
 import AboutFile from "@/features/templates/components/AboutFile.vue";
 import CopyFile from "@/features/templates/components/CopyFile.vue";
 import DeleteFile from "@/features/templates/components/DeleteFile.vue";
 import FileInUse from "@/features/templates/components/FileInUse.vue";
 import FilePicture from "@/features/templates/components/FilePicture.vue";
-import FileTile from "@/features/templates/components/FileTile.vue";
 import SavedMeanwhile from "@/features/templates/components/SavedMeanwhile.vue";
 import { DETAILS, type Writing } from "@/features/templates/composables/useWriting";
 import { paintedAs, usedBy } from "@/features/templates/words";
@@ -29,17 +28,16 @@ import { pageOf } from "@/utils/pages";
 import { ago } from "@/utils/time";
 import { capital, count, listed } from "@/utils/words";
 
-// The page of an answer file or of a snippet (kind): what it is, its text to write in, and at the side what helps with
-// that, which goes into the slot. A slot named menu is for what only one of them has behind the ⋯.
+// The page of an answer file or of a snippet (kind): what it is, and all that is done with it as a whole. Its text, to
+// write in, goes into the slot. A slot named menu is for what only one of them has behind the ⋯, and one named also for
+// what the bar that saves says besides.
 const props = defineProps<{
   kind: Kind;
   file: FileInFull;
   about: string;
   writing: Writing;
-  problems?: Problem[];
-  wide?: boolean; // what is at the side takes half of the room
+  low?: boolean; // the head of the page leaves more room for the text
 }>();
-const emit = defineEmits<{ problems: [] }>(); // somebody wants to read about them
 
 const router = useRouter();
 const session = useSessionStore();
@@ -49,17 +47,6 @@ const may = computed(() => session.can("operator"));
 
 const { draft, changed, lines, what, fields, saving, save, undo, overtaken, saveOver } = props.writing;
 const system = computed(() => ("system" in props.file ? pictureOf(props.file.format, props.file.system) : undefined));
-
-const tile = useTemplateRef("tile");
-const beside = useTemplateRef("beside");
-defineExpose({ tile });
-
-// On a phone they are under the file, and out of sight.
-async function toProblems(): Promise<void> {
-  emit("problems");
-  await nextTick();
-  beside.value?.focus();
-}
 
 // ---- whose text it is: that which Netboot came with, or somebody's own
 
@@ -136,15 +123,18 @@ onBeforeUnmount(() => window.removeEventListener("keydown", pressed));
 </script>
 
 <template>
-  <PageHero :title="file.name">
-    <template #picture><FilePicture :kind="kind" :system="system" /></template>
+  <PageHero :title="file.name" :low="low">
+    <template #picture><FilePicture :kind="kind" :system="system" :size="low ? 'sm' : undefined" /></template>
     <template #chip>
       <BaseChip :tone="chip.tone">{{ chip.words }}</BaseChip>
     </template>
     {{ about }}
     <template v-if="may" #acts>
-      <button type="button" class="btn btn-tile" @click="asked = 'about'">Details</button>
+      <button type="button" class="btn btn-tile" :class="{ 'd-none d-sm-inline-flex': low }" @click="asked = 'about'">
+        Details
+      </button>
       <BaseMenu>
+        <MenuItem v-if="low" class="d-sm-none" icon="pencil" @click="asked = 'about'">Details…</MenuItem>
         <slot name="menu" />
         <MenuItem icon="files" @click="asked = 'copy'">Make a copy…</MenuItem>
         <MenuItem v-if="file.starter && !file.as_it_came" icon="arrow-counterclockwise" @click="startAgain">
@@ -155,19 +145,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", pressed));
       </BaseMenu>
     </template>
   </PageHero>
-  <div class="nb-bench" :class="{ 'nb-bench-wide': wide }">
-    <FileTile
-      ref="tile"
-      :kind="kind"
-      :writing="writing"
-      :saved-at="file.updated_at"
-      :problems="problems"
-      :fixed="!may"
-      @problems="toProblems"
-    />
-    <aside ref="beside" class="nb-beside" tabindex="-1" aria-label="Beside the file"><slot /></aside>
-  </div>
-  <SaveBar v-if="changed" :busy="saving" @undo="undo" @save="save">You changed {{ what }}</SaveBar>
+  <slot />
+  <SaveBar v-if="changed" :busy="saving" @undo="undo" @save="save">You changed {{ what }}<slot name="also" /></SaveBar>
   <AskBeforeLeaving :unsaved="changed" :will="lost">
     You changed {{ file.name }}, and it is not saved.
     <template #picture><FilePicture :kind="kind" :system="system" size="xl" /></template>
