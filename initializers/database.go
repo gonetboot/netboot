@@ -15,6 +15,7 @@ package initializers
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
@@ -74,6 +75,18 @@ func FindDatabase(ctx context.Context, cfg config.Database) (*gorm.DB, error) {
 }
 
 func open(ctx context.Context, cfg config.Database, wait time.Duration, log *slog.Logger) (*gorm.DB, error) {
+	if cfg.Engine == db.MySQL {
+		// GORM asks this one for its version as it opens it, so it has to answer before that.
+		first, err := sql.Open("mysql", cfg.DSN())
+		if err != nil {
+			return nil, whyNot(cfg, err)
+		}
+		err = connect(ctx, first, cfg, wait, log)
+		_ = first.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
 	gdb, err := db.Open(cfg.Engine, cfg.DSN(), queryLog{log.With("component", "database")})
 	if err != nil {
 		return nil, whyNot(cfg, err)
