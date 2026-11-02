@@ -17,4 +17,15 @@ describe("what is said for a moment", () => {
     toasts.dismiss(toasts.items[0]!.id);
     expect(toasts.items).toEqual([]);
   });
+
+  it("does not cover the page with what went wrong", () => {
+    const toasts = useToastsStore();
+    const words = (): string[] => toasts.items.map((toast) => toast.words);
+    for (const one of ["1", "2", "1"]) toasts.failed(one);
+    expect(words(), "the same again is said once").toEqual(["2", "1"]);
+    toasts.done("Saved.");
+    toasts.failed("1", "for another reason");
+    toasts.failed("3");
+    expect(words()).toEqual(["1", "Saved.", "1", "3"]);
+  });
 });
