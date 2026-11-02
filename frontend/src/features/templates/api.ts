@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { call } from "@/api/http";
+import { call, question } from "@/api/http";
 import type { Named } from "@/api/types";
 import type { Format, SnippetFormat } from "@/content/formats";
 
@@ -193,7 +193,7 @@ export interface Reading {
   unreadable: boolean; // nothing can be made of it, and all else is a guess
 }
 export const readText = (format: SnippetFormat, body: string, signal?: AbortSignal): Promise<Reading> =>
-  call("POST", `/formats/${format}/read`, { body }, signal);
+  question(`/formats/${format}/read`, { body }, signal);
 
 export interface Edited extends Edit {
   reading: Reading; // of the text as it is then
@@ -205,13 +205,13 @@ export const placeDirective = (
   directive: string,
   values?: Values,
   line?: number,
-): Promise<Edited> => call("POST", `/formats/${format}/place`, { body, directive, values, line });
+): Promise<Edited> => question(`/formats/${format}/place`, { body, directive, values, line });
 export const takeOutDirective = (
   format: SnippetFormat,
   body: string,
   directive: string,
   line: number,
-): Promise<Edited> => call("POST", `/formats/${format}/take-out`, { body, directive, line });
+): Promise<Edited> => question(`/formats/${format}/take-out`, { body, directive, line });
 
 // A stretch of a filled in text that was not written in the file, and what it was made of: some values, or a snippet.
 export interface FilledIn {
@@ -235,7 +235,7 @@ export const previewTemplate = (
   changes: FileRequest,
   machine: number | undefined,
   signal: AbortSignal,
-): Promise<Filled> => call("POST", `/templates/${id}/preview`, { machine_id: machine, changes }, signal);
+): Promise<Filled> => question(`/templates/${id}/preview`, { machine_id: machine, changes }, signal);
 
 // What some of the machines have that get a file, by the name that the file asks for it with.
 export interface Told {

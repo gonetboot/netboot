@@ -14,6 +14,7 @@ export interface Toast {
 }
 
 const GONE_AFTER_MS = 5000;
+const MOST = 3; // that went wrong, or they would cover what somebody needs next
 
 export const useToastsStore = defineStore("toasts", () => {
   const items = ref<Toast[]>([]); // the oldest first
@@ -29,9 +30,11 @@ export const useToastsStore = defineStore("toasts", () => {
     window.setTimeout(() => dismiss(id), GONE_AFTER_MS);
   }
 
-  // What went wrong stays until somebody has read it.
+  // What went wrong stays until somebody has read it. The same again takes the place of what was there.
   function failed(words: string, more?: string): void {
-    items.value.push({ id: next++, bad: true, words, more });
+    const others = items.value.filter((one) => !one.bad || one.words !== words || one.more !== more);
+    const old = others.filter(({ bad }) => bad).slice(0, 1 - MOST);
+    items.value = [...others.filter((one) => !old.includes(one)), { id: next++, bad: true, words, more }];
   }
 
   function clear(): void {

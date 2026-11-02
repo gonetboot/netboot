@@ -97,15 +97,23 @@ function refusal(status: number, body: Refused): ApiError {
 // two the server hangs up.
 const TO_READ_MS = 20_000;
 const TO_DO_MS = 120_000;
+const TO_ANSWER_MS = 10_000; // a question of somebody who is in the middle of writing
+const TO_LIVE_MS = 5_000; // the one whether it is there at all, which it answers in three seconds at the latest
 
 // ask makes a request, and gives back what the server answered or throws an ApiError. The session's cookie goes along
 // by itself, because the server is where the page came from. A file is sent as it is, for as long as that takes, and
 // everything else as JSON.
-async function ask<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function ask<T>(
+  method: string,
+  url: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  within?: number, // for what changes nothing
+): Promise<T> {
   const isFile = body instanceof Blob;
   const asJSON = body !== undefined && !isFile;
   const ends = signal ? [signal] : [];
-  if (!isFile) ends.push(AbortSignal.timeout(method === "GET" ? TO_READ_MS : TO_DO_MS));
+  if (!isFile) ends.push(AbortSignal.timeout(within ?? (method === "GET" ? TO_READ_MS : TO_DO_MS)));
   let answer: Response;
   try {
     answer = await fetch(url, {
@@ -125,7 +133,7 @@ async function ask<T>(method: string, url: string, body?: unknown, signal?: Abor
   if (read === undefined && status !== 204 && (ok || FROM_A_PROXY.includes(status))) throw notReached();
   watchers.forEach((watcher) => watcher(true));
   if (!ok) throw refusal(status, (read ?? {}) as Refused);
-  if (method !== "GET") readers.forEach((reader) => reader());
+  if (method !== "GET" && !within) readers.forEach((reader) => reader());
   return read as T;
 }
 
@@ -136,12 +144,18 @@ export interface Health {
 
 // health asks whether the server is well, and which version it is. Anybody may.
 export function health(): Promise<Health> {
-  return ask<Health>("GET", "/health");
+  return ask<Health>("GET", "/health", undefined, undefined, TO_LIVE_MS);
 }
 
 // call asks the API.
 export function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   return ask<T>(method, `/api/v1${path}`, body, signal);
+}
+
+// question sends something to be told of it, and changes nothing. Nobody is left waiting for long, because it is asked
+// while they write.
+export function question<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return ask<T>("POST", `/api/v1${path}`, body, signal, TO_ANSWER_MS);
 }
 
 const LARGEST_PART = 500; // the server sends no more of a list at once

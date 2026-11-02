@@ -262,8 +262,9 @@ async function toSight(element: HTMLElement): Promise<void> {
 async function editRow(row: string): Promise<void> {
   await nextTick(); // what was put in a moment ago is a part of the page then
   const part = partOf(view.value, row);
-  if (way.value === "code") editor.value?.write(props.file.now(partsRows.value.get(row)!.said.lines[0]!).from);
-  else if (part) await edit(part.key, row);
+  if (!part) return; // somebody has taken it out again meanwhile
+  if (way.value !== "code") return edit(part.key, row);
+  editor.value?.write(props.file.now(partsRows.value.get(row)!.said.lines[0]!).from);
 }
 // What cannot be an answer is not in the file, so whoever is done with the others is shown it.
 async function done(key: string): Promise<void> {

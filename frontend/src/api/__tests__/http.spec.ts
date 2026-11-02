@@ -2,7 +2,17 @@
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { ApiError, call, callForAll, errorMessage, NOT_REACHED, onAnswer, onUnauthorized } from "@/api/http";
+import {
+  ApiError,
+  call,
+  callForAll,
+  errorMessage,
+  NOT_REACHED,
+  onAnswer,
+  onChange,
+  onUnauthorized,
+  question,
+} from "@/api/http";
 
 function answer(status: number, body?: unknown): ReturnType<typeof vi.fn> {
   const fetched = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
@@ -162,6 +172,25 @@ describe("a server that says nothing", () => {
     new Response(
       new ReadableStream({ start: (body) => signal?.addEventListener("abort", () => body.error(signal.reason)) }),
     );
+
+  it("does not keep whoever is writing, and is told of no change", async () => {
+    vi.stubGlobal("fetch", never);
+    const over = vi.fn<(e: ApiError) => void>();
+    void failure(question("/formats/preseed/read", {})).then(over);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(over).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(over.mock.calls[0]![0].message).toBe(NOT_REACHED);
+
+    const changed = vi.fn();
+    const stop = onChange(changed);
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json({})));
+    await question("/formats/preseed/read", {});
+    expect(changed).not.toHaveBeenCalled();
+    await call("POST", "/machines", {});
+    expect(changed).toHaveBeenCalledOnce();
+    stop();
+  });
 
   it.each([
     ["GET", 20, never],

@@ -96,9 +96,6 @@ describe("something to take along", () => {
       await flushPromises();
       expect(at.get("[role=status]").text()).toBe("");
     }
-    expect(useToastsStore().items.map((one) => one.words)).toEqual([
-      "This browser would not copy it.",
-      "This browser would not copy it.",
-    ]);
+    expect(useToastsStore().items.map((one) => one.words)).toEqual(["This browser would not copy it."]);
   });
 });

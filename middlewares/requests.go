@@ -41,6 +41,14 @@ const (
 	longestPath   = 500
 )
 
+// A request that takes slow or longer has a line whatever the settings want. When something on the
+// way to the database hangs, a browser gives up and nothing fails, so nothing else would tell of it.
+// What brings or fetches a lot takes as long as it takes.
+const (
+	slow = 3 * time.Second
+	much = 1 << 20
+)
+
 // Begin gives every request a number and a logger that puts it on each line.
 //
 // A number the request came with is kept, so that what was begun at a proxy can be followed
@@ -85,9 +93,12 @@ func Log(wanted func() bool, quiet ...string) gin.HandlerFunc {
 		began := time.Now()
 		c.Next()
 
-		status, boots := c.Writer.Status(), boots(c)
+		took, status, boots := time.Since(began), c.Writer.Status(), boots(c)
+		hung := !boots && took >= slow && c.Request.ContentLength < much && c.Writer.Size() < much
 		level := slog.LevelInfo
 		switch {
+		case hung && status < http.StatusInternalServerError:
+			level = slog.LevelWarn
 		case !boots && !wanted():
 			return
 		case status >= http.StatusInternalServerError:
@@ -98,6 +109,9 @@ func Log(wanted func() bool, quiet ...string) gin.HandlerFunc {
 			return
 		}
 		log, message := response.Logger(c), LineOfRequest
+		if hung {
+			log, message = log.With("browser_gave_up", c.Request.Context().Err() != nil), "slow request"
+		}
 		if boots {
 			log, message = logbook.Boots(log).With("part", "http"), "served"
 			if level > slog.LevelInfo {
@@ -106,7 +120,7 @@ func Log(wanted func() bool, quiet ...string) gin.HandlerFunc {
 		}
 		log = log.With(
 			"status", status,
-			"duration_ms", time.Since(began).Milliseconds(),
+			"duration_ms", took.Milliseconds(),
 			"bytes", max(c.Writer.Size(), 0),
 			"client", c.ClientIP(),
 		)
