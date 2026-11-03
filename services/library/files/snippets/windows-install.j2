@@ -150,6 +150,14 @@ set STEP=set up the boot loader
 if "%FIRMWARE%"=="0x2" (bcdboot W:\Windows /s S: /f UEFI) else (bcdboot W:\Windows /s S: /f BIOS)
 if %ERRORLEVEL% neq 0 goto failed
 
+rem The machine is to go on asking Netboot when it starts, as with network-first for every other
+rem system, which says why. So what it was started from goes first in the list of UEFI. This says
+rem which one that is, for further down: Windows puts itself first when it first starts.
+set NETWORK=
+if "%FIRMWARE%"=="0x2" for /f "tokens=1*" %%A in ('%FETCH% network-first') do (
+  if "%%A"=="first:" (set NETWORK=%%B) else echo %%A %%B
+)
+
 set STEP=put the answer file in its place
 mkdir W:\Windows\Panther
 copy X:\netboot-unattend.xml W:\Windows\Panther\unattend.xml
@@ -172,6 +180,11 @@ set FIRST=W:\Windows\Setup\Scripts\SetupComplete.cmd
 mkdir W:\Windows\Setup\Scripts
 > %FIRST% echo @echo off
 >> %FIRST% echo net user Administrator /active:yes
+if defined NETWORK (
+  copy %FETCH% W:\Windows\Setup\Scripts\netboot-fetch.exe
+  >> %FIRST% echo "%%~dp0netboot-fetch.exe" network-first %NETWORK%
+  >> %FIRST% echo del "%%~dp0netboot-fetch.exe"
+)
 {% if ntp_server %}
 rem The time server in ntp_server.
 >> %FIRST% echo sc config w32time start= auto

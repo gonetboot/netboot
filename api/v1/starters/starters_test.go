@@ -40,7 +40,7 @@ func TestAnOperatorPutsAStarterFileBack(t *testing.T) {
 
 	// This server has just been put together, and has brought in nothing yet.
 	all := apptest.Read[starters](viewer.Survive("GET", "/api/v1/starters", nil).Is(200))
-	check.Equal(t, "how many there are", []int{len(all.Templates), len(all.Snippets)}, []int{7, 9})
+	check.Equal(t, "how many there are", []int{len(all.Templates), len(all.Snippets)}, []int{7, 10})
 	check.Equal(t, "one of them", all.Templates[2], starter{
 		Name: "rhel-kickstart", Comment: all.Templates[2].Comment, Format: "kickstart", System: "rhel", State: "gone",
 	})
