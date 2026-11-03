@@ -43,7 +43,6 @@ type computer struct {
 	secure      bool     // it has Secure Boot on
 	loaders     []string // the iPXE that it is started with, and before that whatever has to load it
 	fetches     bool     // them, from the network, as real firmware does
-	diskFirst   bool     // its firmware tries its disks before the network, whatever QEMU wants
 	console     string   // its serial port, as Linux calls it
 }
 
@@ -55,9 +54,8 @@ func computerOf(arch string, secure bool) (computer, error) {
 		c := computer{arch: arch, program: "qemu-system-aarch64", args: []string{"-M", "virt"}, loaders: []string{"ipxe-arm64.efi"}, console: "ttyAMA0"}
 		if secure {
 			// The network of this firmware needs a source of chance, which only a newer processor has.
-			// When QEMU says what to start from, it never connects the card at all.
 			c.args = append(c.args, "-device", "virtio-rng-pci")
-			c.secure, c.loaders, c.fetches, c.diskFirst = true, []string{"snponly-arm64-shim.efi", "snponly-arm64.efi"}, true, true
+			c.secure, c.loaders, c.fetches = true, []string{"snponly-arm64-shim.efi", "snponly-arm64.efi"}, true
 			dir, err := outOfRig()
 			c.code, c.store = filepath.Join(dir, "AAVMF_CODE.secboot.fd"), filepath.Join(dir, "AAVMF_VARS.secure.fd")
 			return c, err
@@ -155,7 +153,8 @@ type disk struct {
 }
 
 // attached is how QEMU is told of it, each with a controller of its own. The place in the boot
-// order is only for firmware that starts from the network by itself, and otherwise 0.
+// order is only for a BIOS, and otherwise 0. UEFI has a list of its own, which whatever is installed
+// changes, and QEMU would put that in order again at each start, as nobody does for a real machine.
 func (d disk) attached(i int, file string, place int) []string {
 	id, order := fmt.Sprintf("disk%d", i), ""
 	if place > 0 {
@@ -299,9 +298,6 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 				m.args = append(m.args, "-netdev", "user,id=first,"+network)
 				card = append(card, "-device", virtio+",netdev=first,mac="+h.mac+",romfile=")
 			}
-			if !h.diskFirst {
-				card[len(card)-1] += ",bootindex=1"
-			}
 			m.args = append(m.args, card...)
 		} else {
 			m.args = append(append(m.args, card...), "-kernel", m.file(h.loaders[0]))
@@ -317,7 +313,7 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 		}
 		m.disks = append(m.disks, file)
 		place := 0
-		if h.bios || fetches && !h.diskFirst { // which try the network, then the first disk, and then the others
+		if h.bios { // which tries the network, then the first disk, and then the others
 			if place = i + 3; i == h.first {
 				place = 2
 			}

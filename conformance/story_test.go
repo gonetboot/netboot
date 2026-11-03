@@ -182,7 +182,11 @@ func (on *installing) goes(t *testing.T) {
 		on.make(t, on.made)
 		on.vm.on(t)
 	} else {
-		_, _ = on.vm.tell("reboot", "")
+		restart := "reboot"
+		if on.isWindows() {
+			restart = "shutdown /r /t 0"
+		}
+		_, _ = on.vm.tell(restart, "")
 	}
 	if after := on.arrives(t); slices.Equal(before["id"], after["id"]) {
 		t.Error("it was installed again, and is still the system that was there before")
@@ -196,9 +200,6 @@ func (on *installing) arrives(t *testing.T) map[string][]string {
 	happened := on.server.history(t, on.id)
 	for i := len(happened) - 2; on.isWindows() && i > 0 && happened[i].Kind == "own_disk"; i-- {
 		happened = happened[:i+1] // The first time that it starts, it starts once more by itself.
-	}
-	if on.made.diskFirst {
-		happened = append(happened, event{Kind: "own_disk"}) // It finds that by itself, and never asks again.
 	}
 	if got := kinds(happened); !strings.HasSuffix(got, "booted started finished own_disk") {
 		t.Fatalf("what happened to it is %q", got)

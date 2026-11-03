@@ -164,5 +164,6 @@ echo > /proc/sys/kernel/hotplug
 ERASE_DISKS="$DISK" ROOTFS={{ filesystem }} SWAP_SIZE=0 KERNELOPTS="quiet{% if post_kernel_options %} {{ post_kernel_options }}{% endif %}" \
   setup-disk -m sys "$DISK" || stop "setup-disk stopped, and the console says why."
 
+{% include "network-first" %}
 wget -q -O /dev/null "{{ report_url }}?root=$DISK"
 reboot

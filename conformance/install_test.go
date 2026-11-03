@@ -401,8 +401,9 @@ var installs = withBIOS(map[string]install{
 		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true,
 		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
 	},
+	// It puts itself first when it first starts, and has to come back to be installed again all the same.
 	"windows-server-2025": {
-		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true, secure: true, always: true,
+		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true, secure: true, always: true, again: true,
 		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
 	},
 	// No Windows starts by a BIOS from the kind of partition table that goes beyond 2 TB.

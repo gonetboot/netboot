@@ -273,6 +273,42 @@ func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
 	check.True(t, "one that nobody hears of stops nothing", through)
 }
 
+// Whatever is installed puts itself first in the list of UEFI, which is two files here.
+func TestAMachineGoesOnAskingNetbootWhenItStarts(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	const id, attributes = "-8be4df61-93ca-11d2-aa0d-00e098032b8c", "\x07\x00\x00\x00"
+	for _, body := range []string{`{% include "network-first" %}`, `{% filter oneline %}{% include "network-first" %}{% endfilter %}`} {
+		for name, c := range map[string]struct{ from, before, after string }{
+			"behind what was installed":    {"\x03\x00", "\x06\x00\x00\x00\x03\x00\x01\x00", "\x03\x00\x06\x00\x00\x00\x01\x00"},
+			"first already":                {"\x03\x00", "\x03\x00\x00\x00", "\x03\x00\x00\x00"},
+			"nowhere":                      {"\x03\x00", "\x06\x00", "\x03\x00\x06\x00"},
+			"with a number of two bytes":   {"\x0a\x20", "\x04\x00\xff\x21\x0a\x20", "\x0a\x20\x04\x00\xff\x21"},
+			"of which nothing was written": {"", "\x06\x00\x03\x00", "\x06\x00\x03\x00"},
+		} {
+			folder := t.TempDir()
+			list := filepath.Join(folder, "BootOrder"+id)
+			check.OK(t, os.WriteFile(list, []byte(attributes+c.before), 0o600))
+			if c.from != "" {
+				check.OK(t, os.WriteFile(filepath.Join(folder, "BootCurrent"+id), []byte(attributes+c.from), 0o600))
+			}
+			said, called, through := run(t, strings.ReplaceAll(l.filled(body, nil), "/sys/firmware/efi/efivars", folder), "mount", "umount")
+			check.True(t, "it goes on", through)
+			check.Equal(t, "what it says, and what it mounts", said+called, "")
+			check.Equal(t, "what it was started from, "+name, string(check.Must[[]byte](t)(os.ReadFile(list))), attributes+c.after)
+		}
+
+		empty := t.TempDir()
+		_, called, through := run(t, strings.ReplaceAll(l.filled(body, nil), "/sys/firmware/efi/efivars", empty), "mount", "umount")
+		check.True(t, "it goes on where the installer keeps the list to itself", through)
+		check.Equal(t, "what it mounts there", called, "mount -t efivarfs efivarfs "+empty+"\numount "+empty+"\n")
+
+		said, called, through := run(t, strings.ReplaceAll(l.filled(body, nil), "/sys/firmware/efi/efivars", filepath.Join(empty, "none")), "mount", "umount")
+		check.True(t, "it goes on with a BIOS", through)
+		check.Equal(t, "what it does there", said+called, "")
+	}
+}
+
 // A command that is no shell would only be found while a machine installs.
 func TestEveryCommandOfTheStartersIsShell(t *testing.T) {
 	t.Parallel()

@@ -67,6 +67,13 @@ snippets:
       Tells Netboot that the install has finished, so the machine boots from its own disk from
       then on. Without it, the install counts as stopped.
 
+  - name: network-first
+    format: any
+    file: snippets/network-first.j2
+    comment: >-
+      Has a machine with UEFI go on asking Netboot whenever it starts. Whatever is installed puts
+      itself first, and then nobody could install the machine again from here.
+
   - name: find-disk
     format: any
     file: snippets/find-disk.j2

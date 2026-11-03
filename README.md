@@ -189,9 +189,13 @@ What a machine asked for and was sent while it booted is always in the log, howe
 that is set to have in it. Settings, Logs shows it by itself.
 
 A BIOS starts from the disk that comes first in its setup, and from no other. When a system goes
-onto another disk, put that one first there. With UEFI most systems put themselves first when
-they are installed. Such a machine has to be started from the network once, out of the boot menu
-of its firmware, before it installs again.
+onto another disk, put that one first there.
+
+With UEFI a system puts itself first when it is installed. The last step of the install puts the
+network before it again, so the machine goes on asking Netboot, and can be installed once more
+with nobody in front of it. Empty the snippet `network-first` if you would rather have machines
+start from their disks without asking. One that does not ask any more has to be started from the
+network once, out of the boot menu of its firmware, before it installs again.
 
 What a machine asks everybody ends at the next router, unless that passes it on, as a
 DHCP relay or to a helper address. Give it the address of Netboot, beside that of your
