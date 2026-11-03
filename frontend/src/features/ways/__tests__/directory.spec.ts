@@ -196,8 +196,8 @@ describe("a saved password", () => {
   it("is never shown, and stays while nothing is typed", async () => {
     const page = await openWay(DIRECTORY);
     expect(page.field(LABEL).value).toBe("");
-    expect(page.field(LABEL).type).toBe("password");
-    expect(page.field(LABEL).autocomplete, "a browser has nothing to do with it").toBe("new-password");
+    expect(page.field(LABEL).classList).toContain("nb-secret");
+    expect(page.field(LABEL).autocomplete, "a browser has nothing to do with it").toBe("off");
     expect(page.field(LABEL).placeholder).toBe("Saved. Leave it empty to keep it");
     await page.fill(LABEL, "typed");
     await page.fill(LABEL, "");

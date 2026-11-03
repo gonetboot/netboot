@@ -9,7 +9,7 @@ import CopyField from "@/components/CopyField.vue";
 import type { OidcWay } from "@/features/ways/api";
 import ButtonSeen from "@/features/ways/components/ButtonSeen.vue";
 import GroupRoles from "@/features/ways/components/GroupRoles.vue";
-import SecretField from "@/features/ways/components/SecretField.vue";
+import SecretField from "@/components/SecretField.vue";
 import TryProvider from "@/features/ways/components/TryProvider.vue";
 import WayPage from "@/features/ways/components/WayPage.vue";
 import { useWay } from "@/features/ways/composables/useWay";

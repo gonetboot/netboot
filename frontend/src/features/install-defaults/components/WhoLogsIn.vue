@@ -2,17 +2,18 @@
 <script setup lang="ts">
 import { computed, useId, useTemplateRef } from "vue";
 
-import BaseField from "@/components/BaseField.vue";
 import BasePicture from "@/components/BasePicture.vue";
 import BaseRow from "@/components/BaseRow.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import FieldLine from "@/components/FieldLine.vue";
+import SecretField from "@/components/SecretField.vue";
 import type { Defaults, Own } from "@/features/install-defaults/draft";
 import { begins, readKeys } from "@/features/install-defaults/keys";
+import type { Values } from "@/utils/values";
 
 // Whose keys and which passwords let somebody into a machine that Netboot has installed.
 const props = defineProps<{
-  was?: string; // the keys that are saved
+  saved: Values;
   wrong: (name: Own) => string;
 }>();
 const draft = defineModel<Defaults>({ required: true });
@@ -30,7 +31,7 @@ function take(at: number): void {
 const line = useId();
 const taken = computed(() => {
   const left = keys.value.map((one) => one.line);
-  return readKeys(props.was ?? "").some((one) => !left.includes(one.line));
+  return readKeys(props.saved.root_authorized_keys ?? "").some((one) => !left.includes(one.line));
 });
 const wrongKeys = computed(() => props.wrong("root_authorized_keys"));
 </script>
@@ -73,21 +74,19 @@ const wrongKeys = computed(() => props.wrong("root_authorized_keys"));
           help="Machines that are installed from now on do not get what you took away. The ones that have it keep it."
         />
       </div>
-      <BaseField
+      <SecretField
         v-model="draft.root_password_crypted"
         class="g-col-12 g-col-sm-6"
-        label="Root password, as a hash"
-        mono
-        placeholder="$6$…"
-        help="From openssl passwd -6."
+        label="Root password"
+        :saved="Boolean(saved.root_password_crypted)"
+        help="Only a hash of it is kept. You can paste one as well."
         :wrong="wrong('root_password_crypted')"
       />
-      <BaseField
+      <SecretField
         v-model="draft.windows_admin_password"
         class="g-col-12 g-col-sm-6"
         label="Windows Administrator password"
-        type="password"
-        autocomplete="new-password"
+        :saved="Boolean(saved.windows_admin_password)"
         help="It goes into the answer file as it is."
         :wrong="wrong('windows_admin_password')"
       />

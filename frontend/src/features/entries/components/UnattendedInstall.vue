@@ -80,8 +80,7 @@ const elsewhere = computed(() => [...(windows.value ? WINDOWS_NAMES : []), ...di
         <BaseField
           v-model="password"
           label="Administrator password"
-          type="password"
-          autocomplete="new-password"
+          secret
           help="It goes into the answer file as it is. Without one, Windows stops the first time it starts and asks."
           :wrong="wrongWith('windows_admin_password', wrong.variables)"
         />

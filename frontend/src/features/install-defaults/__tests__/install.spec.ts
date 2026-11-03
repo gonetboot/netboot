@@ -19,6 +19,7 @@ const SAVED: Values = {
   packages: "htop curl",
   filesystem: "xfs",
 };
+const KEPT = "Saved. Leave it empty to keep it";
 const GET = "GET /settings/install";
 const PATCH = "PATCH /settings/install";
 const open = (variables: Values = SAVED, more: Record<string, Answer> = {}): Promise<Opened> =>
@@ -43,10 +44,8 @@ describe("the install defaults", () => {
       "alice@laptopssh-ed25519 AAAAC3Nza…U2Dc",
       "A key without a namessh-ed25519 AAAAC3Nza…Af3K",
     ]);
-    expect(page.field("Windows Administrator password")).toMatchObject({
-      value: "correct horse battery",
-      type: "password",
-    });
+    expect(page.field("Windows Administrator password")).toMatchObject({ value: "", placeholder: KEPT });
+    expect(page.field("Root password").placeholder).toBe("");
     expect(page.field("Time zone").value).toBe("America/New_York");
     expect(page.app.findAll(".nb-pair input").map((one) => (one.element as HTMLInputElement).value)).toEqual([
       "packages",
@@ -70,7 +69,7 @@ describe("the install defaults", () => {
     await page.fill("Locale", "de_DE.UTF-8");
     await page.fill("Keyboard", "de");
     await page.fill("Windows time zone", "W. Europe Standard Time");
-    await page.fill("Windows Administrator password", "");
+    await page.press("Take it away");
     await page.app.get(".nb-pair textarea").setValue("htop");
     await take(page, "filesystem");
     saves(page.server, "/settings/install", { variables: { timezone: "Europe/Berlin" } }); // whatever it is then
@@ -130,7 +129,24 @@ describe("who can log in", () => {
   ])("may be nobody, which is said before a machine shows it", async (variables, words) => {
     const page = await open(variables);
     expect(notes(page)).toEqual([expect.stringContaining(words)]);
-    await page.fill("Root password, as a hash", "$6$salt$hash");
+    await page.fill("Root password", "a lantern in the harbor");
+    expect(notes(page)).toEqual([]);
+  });
+
+  it("is whoever has the root password, which is typed as it is and never shown again", async () => {
+    const page = await open({});
+    await page.fill("Root password", "a lantern in the harbor");
+    const { classList } = page.field("Root password");
+    expect(classList).toContain("nb-secret");
+    await page.press("Show it");
+    expect(classList).not.toContain("nb-secret");
+    saves(page.server, "/settings/install", { variables: { root_password_crypted: "$6$salt$hash" } });
+    await page.press("Save");
+    expect(page.server.asked).toHaveBeenCalledWith(PATCH, {
+      variables: { root_password_crypted: "a lantern in the harbor" },
+    });
+    expect(page.field("Root password")).toMatchObject({ value: "", placeholder: KEPT });
+    expect(classList).toContain("nb-secret");
     expect(notes(page)).toEqual([]);
   });
 

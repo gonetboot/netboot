@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, ref, shallowRef, useId, watch } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
@@ -12,27 +12,47 @@ import { useDraft } from "@/composables/useDraft";
 import { changeDefaults, getDefaults } from "@/features/install-defaults/api";
 import AddKey from "@/features/install-defaults/components/AddKey.vue";
 import WhoLogsIn from "@/features/install-defaults/components/WhoLogsIn.vue";
-import { draftOf, OWN, requestOf, wrongOthers, type Own } from "@/features/install-defaults/draft";
+import {
+  draftOf,
+  OWN,
+  requestOf,
+  wrongOthers,
+  type Defaults,
+  type Own,
+  type Password,
+} from "@/features/install-defaults/draft";
 import { mergeLines } from "@/utils/merge";
 import { wrongWith, type Values } from "@/utils/values";
 
 const props = defineProps<{ defaults: Values }>();
 const emit = defineEmits<{ changed: [] }>();
 
+// What is saved, as it was heard last. Of a password the draft only says when it is to be another one.
+const saved = shallowRef(props.defaults);
+watch(
+  () => props.defaults,
+  (now) => (saved.value = now),
+);
+async function heard(all: Promise<Values>): Promise<Defaults> {
+  saved.value = await all;
+  return draftOf(saved.value);
+}
+
 const form = useDraft(
   () => draftOf(props.defaults),
   async (changes, was) => {
-    const all = await changeDefaults(requestOf(changes, was));
+    const now = await heard(changeDefaults(requestOf(changes, was)));
     emit("changed");
-    return draftOf(all);
+    return now;
   },
-  { read: async () => draftOf(await getDefaults()), merge: { root_authorized_keys: mergeLines } },
+  { read: () => heard(getDefaults()), merge: { root_authorized_keys: mergeLines } },
 );
 const { draft, fields } = form;
 const wrong = (name: Own): string => wrongWith(name, fields.value[name]);
 
-const nobody = computed(() => !draft.value.root_authorized_keys && !draft.value.root_password_crypted);
-const which = computed(() => (draft.value.windows_admin_password ? "a Linux machine" : "a machine"));
+const has = (name: Password): boolean => Boolean(draft.value[name] ?? saved.value[name]);
+const nobody = computed(() => !draft.value.root_authorized_keys && !has("root_password_crypted"));
+const which = computed(() => (has("windows_admin_password") ? "a Linux machine" : "a machine"));
 
 // What this browser knows of time zones is offered while one is written, as a wrong one stops some installers.
 const zones = useId();
@@ -52,7 +72,7 @@ function add(keys: string): void {
   <DraftForm :of="form" what="the install defaults">
     <div class="grid">
       <div class="nb-stack g-col-12 g-col-lg-7">
-        <WhoLogsIn v-model="draft" :was="defaults.root_authorized_keys" :wrong="wrong" @add="adding = true" />
+        <WhoLogsIn v-model="draft" :saved="saved" :wrong="wrong" @add="adding = true" />
         <BaseTile title="Anything else">
           <NamesAndValues
             v-model="draft.others"

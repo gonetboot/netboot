@@ -13,6 +13,7 @@ defineProps<{
   help?: string;
   wrong?: string;
   mono?: boolean;
+  secret?: boolean; // for a password of something else than Netboot: see nb-secret
 }>();
 const value = defineModel<string>({ required: true });
 
@@ -36,7 +37,7 @@ defineExpose({ focus: () => field.value?.focus() });
         spellcheck="false"
         v-bind="ofTheField"
         class="form-control"
-        :class="{ 'is-invalid': wrong, 'nb-mono': mono }"
+        :class="{ 'is-invalid': wrong, 'nb-mono': mono, 'nb-secret': secret }"
         :aria-invalid="wrong ? true : undefined"
         :aria-describedby="line"
       />

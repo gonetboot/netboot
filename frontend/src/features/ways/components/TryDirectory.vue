@@ -23,7 +23,7 @@ const go = (): Promise<void> => props.trial.run({ username: username.value, pass
         <!-- These two are no part of what is saved, so Enter tries them. -->
         <div class="nb-form nb-form-two" @keydown.enter.prevent="go">
           <BaseField v-model="username" label="Somebody’s name" />
-          <BaseField v-model="password" label="Their password" type="password" autocomplete="new-password" />
+          <BaseField v-model="password" label="Their password" secret />
         </div>
         <p class="form-text">It is not kept. With neither, it only tries to reach the directory.</p>
       </div>
