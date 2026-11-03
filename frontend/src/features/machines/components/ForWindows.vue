@@ -73,8 +73,7 @@ const password = variable("windows_admin_password");
         v-model="password"
         class="g-col-12 g-col-sm-6"
         label="Administrator password"
-        type="password"
-        autocomplete="new-password"
+        secret
         :placeholder="otherwise('windows_admin_password')"
         :wrong="wrongWith('windows_admin_password', wrong)"
       />

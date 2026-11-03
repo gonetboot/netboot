@@ -427,6 +427,10 @@ PATCH /api/v1/settings/install
 { "variables": { "timezone": "Europe/Berlin", "ntp_server": "time.example.net", "keymap": null } }
 ```
 
+`root_password_crypted` and `user_password_crypted` take the password itself, here and wherever else
+there are variables. Netboot keeps only a hash of it, which is what it answers with. A hash that you
+have already stays as it is.
+
 The values of the other settings are always text, `"true"` and `"false"` too.
 
 ```http

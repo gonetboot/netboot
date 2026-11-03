@@ -54,6 +54,16 @@
     resize: none;
   }
 }
+// A password that is not that of whoever is signed in here, but of the machines or of another server. Browsers offer to keep
+// whatever is typed into a field for passwords, and take no for an answer from none. So this is a field for text, and only
+// looks like one of those.
+.nb-secret {
+  -webkit-text-security: disc;
+  &::placeholder {
+    -webkit-text-security: none;
+  }
+}
+
 .nb-mono {
   font-family: $font-family-monospace;
   font-size: px(13.5);

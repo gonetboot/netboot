@@ -9,7 +9,7 @@ import BaseTick from "@/components/BaseTick.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import type { DirectoryWay } from "@/features/ways/api";
 import GroupRoles from "@/features/ways/components/GroupRoles.vue";
-import SecretField from "@/features/ways/components/SecretField.vue";
+import SecretField from "@/components/SecretField.vue";
 import TryDirectory from "@/features/ways/components/TryDirectory.vue";
 import WayPage from "@/features/ways/components/WayPage.vue";
 import { useWay } from "@/features/ways/composables/useWay";

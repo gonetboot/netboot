@@ -15,13 +15,22 @@ export const OWN = [
 ] as const;
 export type Own = (typeof OWN)[number];
 
-export type Defaults = Record<Own, string> & { others: Values };
+// PASSWORDS is those of them that nobody is shown again. Each is null here until somebody types another, and empty when the
+// saved one is to be taken away.
+const PASSWORDS = ["root_password_crypted", "windows_admin_password"] as const;
+export type Password = (typeof PASSWORDS)[number];
+
+export type Defaults = Record<Exclude<Own, Password>, string> & Record<Password, string | null> & { others: Values };
 
 const isOwn = (name: string): boolean => (OWN as readonly string[]).includes(name);
+const isPassword = (name: string): boolean => (PASSWORDS as readonly string[]).includes(name);
 
 export function draftOf(all: Values): Defaults {
-  const own = Object.fromEntries(OWN.map((name) => [name, all[name] ?? ""])) as Record<Own, string>;
-  return { ...own, others: Object.fromEntries(Object.entries(all).filter(([name]) => !isOwn(name))) };
+  const own = Object.fromEntries(OWN.map((name) => [name, isPassword(name) ? null : (all[name] ?? "")]));
+  return {
+    ...(own as Omit<Defaults, "others">),
+    others: Object.fromEntries(Object.entries(all).filter(([name]) => !isOwn(name))),
+  };
 }
 
 // requestOf is what is to be something else than it was. Somebody may have changed another one meanwhile, so nothing is

@@ -198,8 +198,9 @@ directives:
     required: true
     unless: '^(user\s.*--groups[= ]\S*\bwheel\b|sshkey\s.*--username[= ]"?root\b)'
     description: >-
-      A password is only ever here as its hash, because the file goes over the network:
-      root_password_crypted, made with openssl passwd -6. Keys are in root_authorized_keys.
+      A password is only ever here as its hash, because the file goes over the network. Type it
+      in under Install defaults, and Netboot has its hash in root_password_crypted. Keys are in
+      root_authorized_keys.
     insert: rootpw --iscrypted {{ root_password_crypted | default("*", true) }}
 
   - id: rootpw-locked

@@ -358,8 +358,8 @@ directives:
     unless: '^(user-data|interactive-sections):'
     description: >-
       The account that the installer makes, which may use sudo. Its password is only ever here as
-      its hash, in user_password_crypted, made with openssl passwd -6, and without one it has
-      none. The installer needs this, or a user-data: of its own.
+      its hash: give the password as the variable user_password_crypted, and Netboot makes that
+      of it. Without one it has none. The installer needs this, or a user-data: of its own.
     path: autoinstall
     fields:
       - { name: username, label: Username, type: text, default: ubuntu }

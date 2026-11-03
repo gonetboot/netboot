@@ -53,10 +53,6 @@ var known = map[string]func(value string) (kept, why string){
 	},
 }
 
-// hash is what is kept of a password. Whoever sends the password itself hears of it before it
-// is served to machines in the clear.
-var hash = shaped(`^\$[0-9a-z]+\$[^\s:]+$`, "is the hash of a password, and not the password. This makes one: openssl passwd -6")
-
 var packageName = regexp.MustCompile(`^[A-Za-z0-9@^.+_:/=~*-]+$`)
 
 // packages is their names with a blank between them, whatever somebody has put there. A comma or

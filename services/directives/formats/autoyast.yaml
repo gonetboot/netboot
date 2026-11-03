@@ -187,9 +187,9 @@ directives:
     label: Root's password and keys
     section: accounts
     description: >-
-      The password is only ever here as its hash, in root_password_crypted, made with openssl
-      passwd -6. The keys are in root_authorized_keys, one a line. Without a hash, only a key gets
-      in.
+      The password is only ever here as its hash. Type it in under Install defaults, and Netboot
+      has its hash in root_password_crypted. The keys are in root_authorized_keys, one a line.
+      Without a password, only a key gets in.
     match: '<username>root</username>'
     path: profile/users
     insert: |

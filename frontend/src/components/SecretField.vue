@@ -1,14 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 
 import BaseLabelled from "@/components/BaseLabelled.vue";
 
-// A password that this server shows somebody else. Nobody is shown it again once it is saved, so the field is empty then,
-// and what is typed takes the place of what is saved. It is null while it is to stay, and empty when there is to be none.
+// A password that this server shows somebody else, or that machines are given. Nobody is shown it again once it is saved, so
+// the field is empty then, and what is typed takes the place of what is saved. It is null while it is to stay, and empty when
+// there is to be none. To the browser it is no password: see nb-secret.
 const props = defineProps<{ label: string; saved?: boolean; help: string; wrong?: string }>();
 const secret = defineModel<string | null>({ required: true });
 
+const shown = ref(false);
+watch(secret, (now) => {
+  if (!now) shown.value = false; // the next one is not for everybody to read
+});
 const goes = computed(() => secret.value === "");
 const hint = computed(() => {
   if (!props.saved) return undefined;
@@ -27,10 +32,12 @@ const turns = computed(() => (goes.value ? "Keep it" : "Take it away"));
         <input
           :id="id"
           :value="secret ?? ''"
-          type="password"
+          type="text"
           class="form-control"
-          :class="{ 'is-invalid': wrong }"
-          autocomplete="new-password"
+          :class="{ 'is-invalid': wrong, 'nb-secret': !shown }"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
           :placeholder="hint"
           :aria-invalid="wrong ? true : undefined"
           :aria-describedby="line"
@@ -39,6 +46,9 @@ const turns = computed(() => (goes.value ? "Keep it" : "Take it away"));
       </template>
       <template #help>
         {{ help }}
+        <button v-if="secret" type="button" class="nb-link" @click="shown = !shown">
+          {{ shown ? "Hide it" : "Show it" }}
+        </button>
         <button v-if="saved" type="button" class="nb-link" @click="turn">{{ turns }}</button>
       </template>
     </BaseLabelled>
