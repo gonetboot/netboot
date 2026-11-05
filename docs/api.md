@@ -4,6 +4,9 @@ Everything that the interface does, it does by asking the server, and a script c
 same. This is all there is to ask for. A test keeps the list complete, and sends the server
 every example that is in here.
 
+The interface has it too, under Settings, API docs: with the address of your server in it, and with
+each example as a command and as a task for Ansible.
+
 ## Beginning
 
 Whoever has an account makes a token under Settings, API tokens. It can do as much as its owner
@@ -24,36 +27,7 @@ curl --header "Authorization: Bearer $TOKEN" http://10.20.0.5:8080/api/v1/auth/m
   values, takes the place of the one that was there.
 - Times are in UTC, such as `2000-12-24T17:21:32.12Z`.
 
-When something goes wrong, the status says so, and the answer says what it was: in a sentence for
-people, in a word for the script, and field by field where the request was at fault. This is about a
-machine whose first interface was to have the MAC `52:54:00:70:00`.
-
-```json
-{
-  "error": "interfaces.0.mac: A MAC has six parts, and this has five.",
-  "code": "invalid",
-  "fields": { "interfaces.0.mac": "A MAC has six parts, and this has five." },
-  "request_id": "RVDFEHJMU5QTHT5ZEIT632XCVS"
-}
-```
-
-| `code` | Status | |
-|---|---|---|
-| `bad_request` | 400 | It cannot be read, or has a field that there is not |
-| `unauthorized` | 401 | The token is not one, has run out or was revoked |
-| `forbidden` | 403 | The token may not do that, or only somebody who is signed in may |
-| `password_change_required` | 403 | Whoever the token is of has to choose a password first |
-| `not_found` | 404 | There is no such thing |
-| `method_not_allowed` | 405 | The address does something, but not that |
-| `conflict` | 409 | There is one like it already, or somebody else has changed it meanwhile |
-| `in_use` | 409 | Something else still needs it, and the sentence says what |
-| `too_large` | 413 | It is longer than such a request may be |
-| `invalid` | 422 | It can be read, and `fields` says what is wrong with it |
-| `too_many_requests` | 429 | Wait as long as the header `Retry-After` says |
-| `internal` | 500 | The log of the server says why, beside the same `request_id` |
-| `unavailable` | 503 | The database does not answer. Try again later |
-
-## A machine, from nothing to installed
+### A first machine
 
 This has a machine called `web01` install Debian 13, on a server that has that and a group which
 boots it. The number of the group is in the answer to `GET /groups`.
@@ -106,6 +80,122 @@ POST /api/v1/machines/install
 Somebody else can have set a machine to another system since you looked. Say what each of them boots
 as far as you know, by its `id`, and those that boot something else by now are left alone:
 `{"ids": [1, 2], "boot_entries": {"1": 1, "2": 1}}`.
+
+### When something goes wrong
+
+The status says so, and the answer says what it was: in a sentence for
+people, in a word for the script, and field by field where the request was at fault. This is about a
+machine whose first interface was to have the MAC `52:54:00:70:00`.
+
+```json
+{
+  "error": "interfaces.0.mac: A MAC has six parts, and this has five.",
+  "code": "invalid",
+  "fields": { "interfaces.0.mac": "A MAC has six parts, and this has five." },
+  "request_id": "RVDFEHJMU5QTHT5ZEIT632XCVS"
+}
+```
+
+| `code` | Status | |
+|---|---|---|
+| `bad_request` | 400 | It cannot be read, or has a field that there is not |
+| `unauthorized` | 401 | The token is not one, has run out or was revoked |
+| `forbidden` | 403 | The token may not do that, or only somebody who is signed in may |
+| `password_change_required` | 403 | Whoever the token is of has to choose a password first |
+| `not_found` | 404 | There is no such thing |
+| `method_not_allowed` | 405 | The address does something, but not that |
+| `conflict` | 409 | There is one like it already, or somebody else has changed it meanwhile |
+| `in_use` | 409 | Something else still needs it, and the sentence says what |
+| `too_large` | 413 | It is longer than such a request may be |
+| `invalid` | 422 | It can be read, and `fields` says what is wrong with it |
+| `too_many_requests` | 429 | Wait as long as the header `Retry-After` says |
+| `internal` | 500 | The log of the server says why, beside the same `request_id` |
+| `unavailable` | 503 | The database does not answer. Try again later |
+
+### What a script cannot do
+
+Accounts, passwords, sessions, tokens and the settings of Sign-in are for people who are signed in.
+A token that got into the wrong hands could otherwise be made to last.
+
+Only the first account of a new server is there for a script to make. It is an admin, and whoever
+asks first has it, for 30 minutes after each start:
+
+```bash
+curl --json '{ "username": "alice", "password": "maple-harbor-lantern" }' http://10.20.0.5:8080/api/v1/auth/setup
+```
+
+## Ansible
+
+Its own module `ansible.builtin.uri` is all that it takes. This playbook adds the machines that it
+names, changes those that are there to what it says, and waits until they are installed. A machine
+that is installed does not install again because of it, so it can run as often as you like.
+
+```yaml
+- name: Machines in Netboot
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    netboot: http://10.20.0.5:8080/api/v1
+    machines:
+      - name: web01
+        group: Web
+        interfaces:
+          - name: eth0
+            mac: "52:54:00:12:34:56"
+            address: 10.20.0.21
+
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ netboot_token }}"
+      body_format: json
+      status_code: [200, 201]
+
+  tasks:
+    - name: Ask which groups there are
+      ansible.builtin.uri:
+        url: "{{ netboot }}/groups"
+      register: known_groups
+
+    - name: Ask which machines there are
+      ansible.builtin.uri:
+        url: "{{ netboot }}/machines"
+      register: known_machines
+
+    - name: Add each machine, or change it
+      ansible.builtin.uri:
+        url: "{{ netboot }}/machines{{ '/' ~ there.id if there else '' }}"
+        method: "{{ 'PATCH' if there else 'POST' }}"
+        body: "{{ {'name': item.name, 'group_id': group.id, 'interfaces': item.interfaces} }}"
+      vars:
+        there: "{{ known_machines.json['items'] | selectattr('name', 'equalto', item.name) | first | default({}) }}"
+        group: "{{ known_groups.json['items'] | selectattr('name', 'equalto', item.group) | first }}"
+      loop: "{{ machines }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: told
+      changed_when: told.status == 201 # it was added
+
+    - name: Wait until each of them is installed
+      ansible.builtin.uri:
+        url: "{{ netboot }}/machines/{{ item.json.id }}"
+      loop: "{{ told.results }}"
+      loop_control:
+        label: "{{ item.json.name }}"
+      register: machine
+      until: machine.json.state not in ['ready', 'booting', 'installing']
+      retries: 120
+      delay: 30
+      failed_when: machine.json.state not in ['installed', 'own_disk']
+```
+
+Keep the token in a vault, or give it along: `ansible-playbook netboot.yml -e netboot_token=…`. An
+operator’s token is enough for this.
+
+Networks, groups and boot entries go the same way, with the requests that are listed for each of
+them. To bring a whole server to what one file says, there is
+[`netboot apply`](../README.md#the-inventory-as-a-file).
 
 ## Machines
 
@@ -352,7 +442,7 @@ curl --header "Authorization: Bearer $TOKEN" --upload-file debian-13-netinst.iso
   http://10.20.0.5:8080/api/v1/media/1/image
 ```
 
-## Templates and snippets
+## Templates
 
 | | At least | |
 |---|---|---|
@@ -391,7 +481,7 @@ The formats are `preseed`, `kickstart`, `cloud-init`, `autoyast`, `unattend`, `i
 of a snippet also `any`. An answer about one of them has a `version`. Send it back with a change, and
 nothing is written over what somebody else has saved meanwhile: that is a `conflict` then.
 
-## What goes on
+## Activity
 
 | | At least | |
 |---|---|---|
@@ -437,17 +527,4 @@ The values of the other settings are always text, `"true"` and `"false"` too.
 PATCH /api/v1/settings/general
 
 { "public_url": "https://netboot.example.net", "log_level": "debug" }
-```
-
-## What a script cannot do
-
-Accounts, passwords, sessions, tokens and the settings of Sign-in are for people who are signed in.
-A token that got into the wrong hands could otherwise be made to last. For a whole inventory at
-once, [`netboot apply`](../README.md#the-inventory-as-a-file) is made, and takes a file.
-
-Only the first account of a new server is there for a script to make. It is an admin, and whoever
-asks first has it, for 30 minutes after each start:
-
-```bash
-curl --json '{ "username": "alice", "password": "maple-harbor-lantern" }' http://10.20.0.5:8080/api/v1/auth/setup
 ```

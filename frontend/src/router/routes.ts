@@ -155,6 +155,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "API tokens" },
   },
   {
+    path: "/settings/api",
+    name: "settings-api",
+    component: () => import("@/features/api-docs/ApiDocsView.vue"),
+    meta: { title: "API docs" },
+  },
+  {
     path: "/settings/general",
     name: "settings-general",
     component: () => import("@/features/server-settings/GeneralView.vue"),

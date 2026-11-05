@@ -55,6 +55,7 @@ function ask(token: Token): void {
 
 <template>
   <PageHeader title="API tokens" lead="For scripts. A token cannot sign in, change a password or make another token.">
+    <RouterLink class="btn btn-soft" :to="{ name: 'settings-api' }">API docs</RouterLink>
     <button type="button" class="btn btn-primary" @click="making = true">Make a token</button>
   </PageHeader>
   <BaseLoaded :of="tokens" what="the tokens">

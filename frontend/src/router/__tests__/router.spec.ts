@@ -34,6 +34,7 @@ describe("the routes", () => {
       "settings-account",
       "settings-sessions",
       "settings-tokens",
+      "settings-api",
       "settings-general",
       "settings-network-boot",
       "settings-install",

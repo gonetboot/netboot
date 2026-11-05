@@ -55,6 +55,7 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     port: 5173,
+    fs: { allow: [import.meta.dirname, path.resolve(import.meta.dirname, "../docs")] }, // one page is made of api.md
     // One origin, as when the server serves the interface itself: a request needs no address, and no other site is
     // let in for the sake of development. What machines ask for is there too, for a person to try.
     proxy: Object.fromEntries(

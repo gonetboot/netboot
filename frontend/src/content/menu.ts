@@ -46,6 +46,7 @@ export const SETTINGS: Parts[] = [
       { to: "settings-account", name: "Profile", icon: "person", colour: "blue" },
       { to: "settings-sessions", name: "Sessions", icon: "laptop", colour: "teal" },
       { to: "settings-tokens", name: "API tokens", icon: "key", colour: "gold" },
+      { to: "settings-api", name: "API docs", icon: "braces", colour: "violet" },
     ],
   },
   {
