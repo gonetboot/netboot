@@ -10,6 +10,8 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# One of its pages is the reference of the API.
+COPY docs/api.md /src/docs/
 RUN npm run build
 
 # ---- the server ---------------------------------------------------------------------------

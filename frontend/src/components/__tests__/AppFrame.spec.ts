@@ -42,6 +42,7 @@ describe("the menu", () => {
       "Profile",
       "Sessions",
       "API tokens",
+      "API docs",
       "General",
       "Network boot",
       "Install defaults",
@@ -61,7 +62,7 @@ describe("the menu", () => {
     const { app, router } = await open("/settings/account");
     const session = useSessionStore();
     const names = (): string[] => app.findAll(".nb-side a.nb-entry").map((link) => link.text());
-    for (const name of ["settings-sessions", "settings-tokens"]) {
+    for (const name of ["settings-sessions", "settings-tokens", "settings-api"]) {
       router.addRoute({ path: `/${name}`, name, component: page, meta: { role: "operator" } });
     }
     session.me = { ...session.me!, role: "viewer" };

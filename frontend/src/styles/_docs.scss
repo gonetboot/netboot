@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The reference of the API: text, tables and what can be asked for, one under the other.
+.nb-docs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: px(18);
+  > p,
+  > ul:not(.nb-rows) {
+    max-width: px(820);
+    line-height: 1.6;
+  }
+  > ul:not(.nb-rows) {
+    display: grid;
+    gap: px(6);
+    padding-left: px(20);
+    list-style: disc;
+    > li::marker {
+      color: var(--nb-line-2);
+    }
+  }
+  > .nb-rows {
+    margin-block: px(-12);
+  }
+  code {
+    overflow-wrap: anywhere;
+  }
+  th,
+  td {
+    padding: px(10) px(18) px(10) 0;
+    vertical-align: baseline;
+    text-align: left;
+    &:last-child {
+      padding-right: 0;
+    }
+  }
+  // What is told of stands in one line, and what is said of it has the rest.
+  td:first-child {
+    width: 1%;
+    white-space: nowrap;
+  }
+  th {
+    color: var(--nb-mut);
+    font-size: px(13);
+    font-weight: 600;
+  }
+  tr + tr > td,
+  thead + tbody td {
+    border-top: 1px solid var(--nb-line);
+  }
+  // In a narrow window what stands beside something stands under it.
+  @include media-breakpoint-down(sm) {
+    thead {
+      display: none;
+    }
+    tr {
+      display: grid;
+      padding-block: px(10);
+      + tr {
+        border-top: 1px solid var(--nb-line);
+      }
+    }
+    td {
+      padding: 0;
+    }
+    td:not(:first-child, [data-head=""])::before {
+      content: attr(data-head) ": ";
+      color: var(--nb-mut);
+    }
+    tr + tr > td,
+    thead + tbody td {
+      border-top: 0;
+    }
+  }
+}
+// What a request does stands in a column of its own, so that the addresses begin under one another.
+.nb-docs-method {
+  justify-content: center;
+  width: px(62);
+}
+// What to ask for, with what can be done about it beside it.
+.nb-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: px(10);
+  margin-bottom: px(14);
+  > :first-child {
+    flex: 1 1 px(260);
+  }
+}
