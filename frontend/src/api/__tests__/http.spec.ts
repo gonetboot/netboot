@@ -195,8 +195,8 @@ describe("a server that says nothing", () => {
   it.each([
     ["GET", 20, never],
     ["GET", 20, begins],
-    ["DELETE", 120, never],
-    ["POST", 120, begins],
+    ["DELETE", 9, never],
+    ["POST", 9, begins],
   ] as const)("is waited for no longer than it can take: %s, %i seconds", async (method, seconds, fetched) => {
     vi.stubGlobal("fetch", fetched);
     const over = vi.fn<(e: ApiError) => void>();
@@ -205,6 +205,28 @@ describe("a server that says nothing", () => {
     expect(over).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(over.mock.lastCall?.[0].message).toBe(NOT_REACHED);
+  });
+
+  it("has two minutes for what is done, for as long as it says that it is there", async () => {
+    const health = vi.fn(async () => new Response(JSON.stringify({ error: "The database is gone" }), { status: 503 }));
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => (url === "/health" ? health() : never(url, init)));
+    const over = vi.fn<(e: ApiError) => void>();
+    void failure(call("POST", "/settings/sign-in/try", {})).then(over);
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(over).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(over.mock.lastCall?.[0].message).toBe(NOT_REACHED);
+    const asked = health.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(health, "nobody waits any more").toHaveBeenCalledTimes(asked);
+  });
+
+  it("is not asked whether it is there once it has answered", async () => {
+    const fetched = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetched);
+    await call("POST", "/machines", {});
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/v1/machines"]);
   });
 
   it("has as long as it takes for a file, and whoever sends it can stop", async () => {
