@@ -301,6 +301,23 @@ func TestAFileThatIsMissingIsToldOf(t *testing.T) {
 	check.Fails(t, ended.Err, "no such file")
 }
 
+func TestWhatAMachineDoesWithoutLooksLikeNoFault(t *testing.T) {
+	t.Parallel()
+	said := make(lines, 100)
+	s := startWith(t, slog.New(slog.NewTextHandler(said, nil)))
+	for _, name := range []string{
+		"ipxe/revocations_sku.efi", "ipxe/revocations_sbat.efi", "ipxe/shim_certificate_0.efi", "ipxe/autoexec.ipxe", "autoexec.ipxe",
+	} {
+		check.Contains(t, string(s.ask(read(name)).hear()), "no such file")
+		check.Equal(t, "what became of "+name, s.outcome().Outcome, tftp.Missing)
+	}
+
+	s.ask(read("ipxe/snponly.efi")).hear()
+	s.outcome()
+	check.Contains(t, <-said, `msg="not served" part=tftp file=ipxe/snponly.efi`)
+	check.Equal(t, "lines about anything else", len(said), 0)
+}
+
 func TestAClientThatGoesAwayIsGivenUpOn(t *testing.T) {
 	t.Parallel()
 	s := start(t)
