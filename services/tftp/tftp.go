@@ -27,6 +27,7 @@ import (
 	"net/netip"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -284,6 +285,18 @@ func (s *Server) open(name string) (*os.File, int64, error) {
 	return file, about.Size(), nil
 }
 
+// optional is what machines look for beside the program that they were just sent, and do
+// without. The shim, with which Secure Boot begins, asks for what would revoke a program or have
+// it trust another certificate, and iPXE for a script of somebody's own. None of them is here.
+var optional = []string{"revocations*.efi", "shim_certificate*.efi", "autoexec.ipxe"}
+
+func isOptional(file string) bool {
+	return slices.ContainsFunc(optional, func(name string) bool {
+		is, _ := path.Match(name, path.Base(file))
+		return is
+	})
+}
+
 // note writes a transfer to the log.
 func (s *Server) note(t Transfer) {
 	log := s.log.With("file", t.File, "peer", t.Client)
@@ -293,6 +306,12 @@ func (s *Server) note(t Transfer) {
 	case Cancelled:
 		log.Debug("the client cancelled a transfer", "bytes", t.Sent)
 	case Missing:
+		if isOptional(t.File) {
+			// There are up to five of these each time that a machine starts, and among what it was
+			// sent they look like the reason why one did not.
+			log.Debug("a machine asked for a file that it does not need, and that is not here")
+			return
+		}
 		log.Info("not served", "error", t.Err)
 	default:
 		log.Warn("a transfer failed", "bytes", t.Sent, "error", t.Err)
