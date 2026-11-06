@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
 
+import AreaField from "@/components/AreaField.vue";
 import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import BaseTile from "@/components/BaseTile.vue";
@@ -36,7 +37,7 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
     v-model:on="on"
     :way="way"
     :form="form"
-    :seldom="['oidc_scopes', 'oidc_username_claim', 'oidc_groups_claim', 'oidc_redirect_url']"
+    :seldom="['oidc_scopes', 'oidc_username_claim', 'oidc_groups_claim', 'oidc_redirect_url', 'oidc_ca_certificate']"
     :usual="{ oidc_redirect_url: usual }"
   >
     <BaseTile title="Give your provider this">
@@ -139,6 +140,17 @@ const back = computed(() => draft.value.oidc_redirect_url.trim() || usual.value)
         :placeholder="usual"
         help="Change it only if people reach this server at another address than you do."
         :wrong="fields.oidc_redirect_url"
+      />
+      <AreaField
+        v-model="draft.oidc_ca_certificate"
+        class="g-col-12"
+        label="Certificate authority"
+        mono
+        lines
+        rows="3"
+        placeholder="-----BEGIN CERTIFICATE-----"
+        help="For a provider whose certificate comes from an authority of your own."
+        :wrong="fields.oidc_ca_certificate"
       />
     </template>
   </WayPage>

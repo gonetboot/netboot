@@ -80,6 +80,7 @@ export interface OidcSettings {
   oidc_client_id: string;
   oidc_client_secret: string | null;
   oidc_redirect_url: string;
+  oidc_ca_certificate: string;
   oidc_scopes: string;
   oidc_username_claim: string;
   oidc_groups_claim: string;
@@ -92,6 +93,7 @@ export interface SamlSettings {
   saml_name: string;
   saml_metadata_url: string;
   saml_metadata_xml: string;
+  saml_ca_certificate: string;
   saml_root_url: string;
   saml_entity_id: string;
   saml_attr_username: string;

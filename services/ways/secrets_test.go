@@ -209,6 +209,8 @@ func TestWhatWouldNotWorkIsRefusedAndWhatIsUnfinishedIsNotWhileItIsOff(t *testin
 		{models.SourceDirectory, with(directoryAt("ldap://dc"), "directory_ca_certificate", "nonsense"), texts{"directory_ca_certificate": "not a certificate"}},
 		{models.SourceDirectory, with(directoryAt("ldap://dc"), "directory_group_roles", "netboot-admins=admin"), texts{"directory_group_roles": "“netboot-admins” is not the whole name"}},
 		{models.SourceDirectory, texts{"directory_url": "dc.example.net", "directory_group_roles": "cn=a,dc=b=root"}, texts{"directory_url": "ldaps://", "directory_group_roles": "none of the roles"}},
+		{models.SourceOIDC, with(issuerAt("https://id.example.net"), "oidc_ca_certificate", "nonsense"), texts{"oidc_ca_certificate": "not a certificate"}},
+		{models.SourceSAML, with(providerAt("https://id.example.net"), "saml_ca_certificate", "nonsense"), texts{"saml_ca_certificate": "not a certificate"}},
 		{models.SourceOIDC, texts{"oidc_enabled": "true"}, texts{"oidc_issuer": "https://", "oidc_client_id": "client ID", "oidc_redirect_url": "https://"}},
 		{models.SourceOIDC, with(issuerAt("ftp://id.example.net"), "oidc_redirect_url", "/callback"), texts{"oidc_issuer": "https://", "oidc_redirect_url": "https://"}},
 		{models.SourceSAML, texts{"saml_enabled": "true"}, texts{"saml_metadata_url": "metadata is needed", "saml_root_url": "https://"}},

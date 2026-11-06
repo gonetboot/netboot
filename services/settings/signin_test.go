@@ -75,10 +75,12 @@ func TestAWayToSignInIsKeptTheOneWayItIsWritten(t *testing.T) {
 		"oidc_enabled": "true", "oidc_name": " Sign in with Example ID ", "oidc_issuer": "https://id.example.net/", "oidc_client_id": "netboot",
 		"oidc_redirect_url": "https://netboot.example.net/api/v1/sso/oidc/callback", "oidc_scopes": "openid,profile  groups", "oidc_username_claim": "upn",
 		"oidc_groups_claim": "roles", "oidc_group_roles": "a;b=c=viewer\nboot=operator", "oidc_default_role": "",
+		"oidc_ca_certificate": "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n",
 	})
 	check.Equal(t, "the OpenID Connect provider", s.Now().OIDC, settings.OIDCWay{
 		On: true, Name: "Sign in with Example ID", Issuer: "https://id.example.net/", ClientID: "netboot", Redirect: "https://netboot.example.net/api/v1/sso/oidc/callback",
-		Scopes: []string{"openid", "profile", "groups"}, Username: "upn", Groups: "roles",
+		Authority: "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----",
+		Scopes:    []string{"openid", "profile", "groups"}, Username: "upn", Groups: "roles",
 		Roles: settings.Roles{ByGroup: []settings.GroupRole{{Group: "a;b=c", Role: models.RoleViewer}, {Group: "boot", Role: models.RoleOperator}}},
 	})
 	check.Equal(t, "the scopes as they are written", s.Texts(settings.OIDC)["oidc_scopes"], "openid profile groups")
@@ -86,11 +88,11 @@ func TestAWayToSignInIsKeptTheOneWayItIsWritten(t *testing.T) {
 	save(settings.SAML, texts{
 		"saml_enabled": "true", "saml_name": "SAML", "saml_metadata_url": "https://id.example.net/metadata", "saml_metadata_xml": "", "saml_root_url": "https://netboot.example.net",
 		"saml_entity_id": "urn:netboot", "saml_attr_username": "uid", "saml_attr_email": "mail", "saml_attr_full_name": "cn", "saml_attr_groups": "groups",
-		"saml_group_roles": "boot=admin", "saml_default_role": "operator",
+		"saml_group_roles": "boot=admin", "saml_default_role": "operator", "saml_ca_certificate": "-----BEGIN CERTIFICATE-----\nMIID\n-----END CERTIFICATE-----",
 	})
 	check.Equal(t, "the SAML provider", s.Now().SAML, settings.SAMLWay{
 		On: true, Name: "SAML", MetadataAddress: "https://id.example.net/metadata", Address: "https://netboot.example.net", EntityID: "urn:netboot",
-		Username: "uid", Email: "mail", FullName: "cn", Groups: "groups",
+		Authority: "-----BEGIN CERTIFICATE-----\nMIID\n-----END CERTIFICATE-----", Username: "uid", Email: "mail", FullName: "cn", Groups: "groups",
 		Roles: settings.Roles{ByGroup: []settings.GroupRole{{Group: "boot", Role: models.RoleAdmin}}, Otherwise: models.RoleOperator},
 	})
 }

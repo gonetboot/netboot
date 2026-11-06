@@ -25,6 +25,9 @@ import (
 // Lasts is how long somebody has to sign in at a provider and come back.
 const Lasts = 10 * time.Minute
 
+// Untrusted ends the title of a step that nobody got past because of a certificate.
+const Untrusted = ask.Untrusted
+
 // WrongPassword is for a name that nobody has as well. Told apart, the two would say who has
 // an account.
 func WrongPassword(cause error) error {

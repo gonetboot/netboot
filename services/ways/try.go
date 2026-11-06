@@ -69,31 +69,40 @@ func trying[C client](s *Service, source models.Source, changes map[string]strin
 	return one, to, wrong.Err()
 }
 
+// hintTrust is what to look at when it is the certificate that stops somebody, which the port and
+// the address have nothing to do with.
+func hintTrust(at signin.Step) string {
+	if !strings.HasSuffix(at.Title, signin.Untrusted) {
+		return ""
+	}
+	return "Is its certificate from an authority of your own? Then paste that of the authority under Seldom needed."
+}
+
 func hintDirectory(at signin.Step, v settings.Values) string {
 	if at.Title == directory.OnlyEncrypted {
 		return "Turn on StartTLS, or give an address that begins with ldaps://."
 	}
-	return map[string]string{
+	return cmp.Or(hintTrust(at), map[string]string{
 		"reach":    fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(v.Directory.Address)),
 		"bind":     "Are that account and its password right?",
 		"person":   "Is that what they sign in with there, and is that where people are?",
 		"password": "Everything else is right. Type their password again.",
-	}[at.Name]
+	}[at.Name])
 }
 
 func hintIssuer(at signin.Step, v settings.Values) string {
-	return map[string]string{
+	return cmp.Or(hintTrust(at), map[string]string{
 		"reach":    fmt.Sprintf("Is the issuer right, and may this server reach port %s there?", portOf(v.OIDC.Issuer)),
 		"discover": "Is that the address that its .well-known/openid-configuration is under?",
-	}[at.Name]
+	}[at.Name])
 }
 
 func hintProvider(at signin.Step, v settings.Values) string {
-	return map[string]string{
+	return cmp.Or(hintTrust(at), map[string]string{
 		"metadata":    fmt.Sprintf("Is the address right, and may this server reach port %s there?", portOf(v.SAML.MetadataAddress)),
 		"provider":    "Is that the metadata of your identity provider?",
 		"certificate": "Your identity provider needs a certificate that is good today, and has to say so in its metadata.",
-	}[at.Name]
+	}[at.Name])
 }
 
 // a is a role in a sentence about somebody.

@@ -199,6 +199,9 @@ func Reached(err error) bool {
 	return answered
 }
 
+// Untrusted is what Unreached says of a host whose certificate is from nobody that is known here.
+const Untrusted = " shows a certificate that is not trusted"
+
 // Unreached says of a provider that it could not be talked to, and for what kind of reason.
 func Unreached(host string, err error) string {
 	connecting, _ := errors.AsType[*net.OpError](err)
@@ -206,7 +209,7 @@ func Unreached(host string, err error) string {
 	case connecting != nil && connecting.Op == "dial":
 	// Not every library that is used here hands on what kind of error it was.
 	case strings.Contains(text, "x509: "):
-		return host + " shows a certificate that is not trusted"
+		return host + Untrusted
 	case strings.Contains(text, "tls: "):
 		return host + " does not encrypt as it should"
 	}
