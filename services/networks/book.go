@@ -79,6 +79,13 @@ func (b *Book) write(leases []models.Lease, own []netip.Addr) {
 		whose[card.MAC] = card.MachineID
 	}
 	for _, network := range b.networks {
+		for _, server := range network.NameServers {
+			if addr, err := netip.ParseAddr(server); err == nil {
+				b.used[addr] = Address{Address: addr, Kind: NameServer}
+			}
+		}
+	}
+	for _, network := range b.networks {
 		first, last := ends(network.Subnet)
 		b.used[first] = Address{Address: first, Kind: Itself}
 		b.used[last] = Address{Address: last, Kind: Broadcast}

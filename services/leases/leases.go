@@ -77,6 +77,7 @@ type asker struct {
 
 	mac         models.MAC
 	network     *models.Network // that it is on
+	nameServers []netip.Addr    // of any network
 	machine     *models.Machine // with its cards, if it is one of ours
 	card        models.Interface
 	timeServers []netip.Addr
@@ -204,6 +205,9 @@ func (s *Service) about(ctx context.Context, r dhcp.Request) (*asker, error) {
 	}
 	if a.network = where(networks, r.On, a.card.Address.Addr); a.network == nil {
 		return nil, nil
+	}
+	for _, network := range networks {
+		a.nameServers = append(a.nameServers, ipv4(network.NameServers...)...)
 	}
 
 	site, err := defaults.Read(tx)

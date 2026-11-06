@@ -99,6 +99,25 @@ const TO_READ_MS = 20_000;
 const TO_DO_MS = 120_000;
 const TO_ANSWER_MS = 10_000; // a question of somebody who is in the middle of writing
 const TO_LIVE_MS = 5_000; // the one whether it is there at all, which it answers in three seconds at the latest
+const DOUBTED_AFTER_MS = 4_000; // when what is done has no answer yet, and it is asked that one
+
+// endOnceGone ends a request once the server does not even say that it is there. What is done can take a while, but
+// whoever saves something hears within seconds that it went nowhere. It gives back what stops it.
+function endOnceGone(request: AbortController): () => void {
+  let timer: number | undefined;
+  let isOver = false;
+  const doubt = (): void => {
+    timer = isOver ? undefined : window.setTimeout(look, DOUBTED_AFTER_MS);
+  };
+  const look = (): void => {
+    void health().then(doubt, ({ status }: ApiError) => (status ? doubt() : request.abort()));
+  };
+  doubt();
+  return () => {
+    isOver = true;
+    window.clearTimeout(timer);
+  };
+}
 
 // ask makes a request, and gives back what the server answered or throws an ApiError. The session's cookie goes along
 // by itself, because the server is where the page came from. A file is sent as it is, for as long as that takes, and
@@ -112,7 +131,9 @@ async function ask<T>(
 ): Promise<T> {
   const isFile = body instanceof Blob;
   const asJSON = body !== undefined && !isFile;
-  const ends = signal ? [signal] : [];
+  const gone = new AbortController();
+  const ends = signal ? [signal, gone.signal] : [gone.signal];
+  const answered = method === "GET" || within || isFile ? () => undefined : endOnceGone(gone);
   if (!isFile) ends.push(AbortSignal.timeout(within ?? (method === "GET" ? TO_READ_MS : TO_DO_MS)));
   let answer: Response;
   try {
@@ -123,10 +144,12 @@ async function ask<T>(
       body: asJSON ? JSON.stringify(body) : body,
     });
   } catch {
+    answered();
     signal?.throwIfAborted();
     throw notReached();
   }
   const text = await answer.text().catch(() => ""); // one that breaks off says no more than its status
+  answered();
   signal?.throwIfAborted();
   const { ok, status } = answer;
   const read = fromJSON(text);

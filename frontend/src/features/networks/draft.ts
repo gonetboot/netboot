@@ -38,10 +38,12 @@ export function draftOf({ mtu, name_servers, range_from, range_to, ...network }:
   };
 }
 
+export const serversOf = (written: string): string[] => written.split(/[\s,]+/).filter(Boolean);
+
 // requestOf is what the server is told of a draft, or of what was changed in one.
 export function requestOf({ mtu, name_servers, range, ...words }: Partial<NetworkDraft>): NetworkRequest {
   const request: NetworkRequest = { ...words };
-  if (name_servers !== undefined) request.name_servers = name_servers.split(/[\s,]+/).filter(Boolean);
+  if (name_servers !== undefined) request.name_servers = serversOf(name_servers);
   if (mtu !== undefined) request.mtu = numberIn(mtu);
   if (range !== undefined) {
     request.range_from = range?.from ?? "";

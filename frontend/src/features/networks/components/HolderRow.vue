@@ -17,6 +17,7 @@ const LOOKS = {
   network: { icon: "diagram-3", words: "Network address" },
   broadcast: { icon: "broadcast", words: "Broadcast address" },
   gateway: { icon: "router", words: "Gateway" },
+  name_server: { icon: "signpost-2", words: "Name server" },
   server: { icon: "hdd-network", words: "This server" },
   machine: { icon: "hdd-stack", words: "A machine" },
   lease: { icon: "plus-lg", words: "Not one of your machines" },

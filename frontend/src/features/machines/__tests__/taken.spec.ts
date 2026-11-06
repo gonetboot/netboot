@@ -33,6 +33,7 @@ describe("an address", () => {
     const reserved = [
       ["10.20.0.0", "network"],
       ["10.20.0.1", "gateway"],
+      ["10.20.0.53", "name_server"],
       ["10.20.0.5", "server"],
       ["10.20.0.255", "broadcast"],
     ] as const;
@@ -43,6 +44,7 @@ describe("an address", () => {
     ]).toEqual([
       "This is the network address of Servers.",
       "This is the gateway of Servers.",
+      "", // it is nobody's to get, and can still be one of ours
       "Netboot itself has this one.",
       "This is the broadcast address of Servers.",
       "",

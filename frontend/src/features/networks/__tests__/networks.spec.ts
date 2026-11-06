@@ -175,6 +175,11 @@ describe("another network", () => {
     expect(looks(page)).toEqual(["Office", "254 addresses for machines. 10.30.0.0 and 10.30.0.255 are reserved."]);
     await page.fill("Gateway", "10.30.0.1");
     const said253 = "10.30.0.0, 10.30.0.1 and 10.30.0.255 are reserved.";
+    await page.fill("Name servers", "10.30.0.53, 1.1.1.1, 10.30.0.1");
+    expect(looks(page)[1], "nobody is given that of a name server").toBe(
+      "252 addresses for machines. 10.30.0.0, 10.30.0.1, 10.30.0.53 and 10.30.0.255 are reserved.",
+    );
+    await page.fill("Name servers", "");
     expect(looks(page)).toEqual(["Office", `253 addresses for machines. ${said253}`]);
     await page.fill("Name servers", "10.20.0.53,10.20.0.54, ");
     const spots = (): string[] => page.app.findAll(".nb-look .nb-spot").map((spot) => spot.classes().at(-1)!);

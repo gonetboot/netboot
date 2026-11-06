@@ -66,8 +66,8 @@ func TestAnOperatorKeepsTheNetworks(t *testing.T) {
 	}
 	check.Equal(t, "the addresses that are in use", list.Items[0]["addresses"], []any{
 		of("198.51.100.0", "network", nil), of("198.51.100.1", "gateway", nil), of("198.51.100.5", "server", nil),
-		of("198.51.100.21", "machine", float64(web.ID)), of("198.51.100.150", "lease", nil), of("198.51.100.158", "aside", nil),
-		of("198.51.100.255", "broadcast", nil),
+		of("198.51.100.21", "machine", float64(web.ID)), of("198.51.100.53", "name_server", nil),
+		of("198.51.100.150", "lease", nil), of("198.51.100.158", "aside", nil), of("198.51.100.255", "broadcast", nil),
 	})
 
 	one := apptest.Read[struct {
@@ -76,16 +76,16 @@ func TestAnOperatorKeepsTheNetworks(t *testing.T) {
 	}](viewer.Survive("GET", at, nil).Is(200))
 	check.Equal(t, "the machine that has one", one.Addresses[3]["machine"].(body)["name"], "web01")
 	check.Equal(t, "and its MAC", one.Addresses[3]["mac"], "02:00:00:00:00:01")
-	check.Equal(t, "somebody else", []any{one.Addresses[4]["mac"], one.Addresses[4]["hostname"], one.Addresses[4]["lease_id"], one.Addresses[4]["machine"]},
+	check.Equal(t, "somebody else", []any{one.Addresses[5]["mac"], one.Addresses[5]["hostname"], one.Addresses[5]["lease_id"], one.Addresses[5]["machine"]},
 		[]any{"9c:6b:00:1e:42:a7", "printer", float64(given.ID), nil})
-	check.Equal(t, "until when", one.Addresses[4]["until"], given.ExpiresAt.Format("2006-01-02T15:04:05.999Z"))
+	check.Equal(t, "until when", one.Addresses[5]["until"], given.ExpiresAt.Format("2006-01-02T15:04:05.999Z"))
 
 	free := func(query string) response.List[string] {
 		return apptest.Read[response.List[string]](viewer.Survive("GET", at+"/free"+query, nil).Is(200))
 	}
 	check.Equal(t, "the next free one", free("").Items, []string{"198.51.100.2"})
 	check.Equal(t, "three of them", free("?count=3").Items, []string{"198.51.100.2", "198.51.100.3", "198.51.100.4"})
-	check.Equal(t, "all of them", len(free("?count=1000").Items), 254-5)
+	check.Equal(t, "all of them", len(free("?count=1000").Items), 254-6)
 	check.Equal(t, "after another one", free("?after=198.51.100.20").Items, []string{"198.51.100.22"})
 	web.GroupID = &seed.Group(t, server.DB, "Web servers").ID
 	check.OK(t, server.DB.Omit("Interfaces").Save(web).Error)

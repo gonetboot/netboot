@@ -104,6 +104,7 @@ export type AddressKind =
   | "network" // the first of a network, which stands for the whole of it
   | "broadcast" // the last, which is everybody on it
   | "gateway"
+  | "name_server" // which nobody is given, and a machine can be told to have
   | "server" // this one
   | "machine" // it is set to have it
   | "lease" // given out by DHCP, to a machine or to somebody who is none of ours

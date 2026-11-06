@@ -755,6 +755,25 @@ describe("what somebody has changed in a part", () => {
     expect([textOf(page), bar(page)]).toEqual([RACKS, ""]);
   });
 
+  it("is waited for by whoever saves, also while it is only on its way in", async () => {
+    const page = await openRacks({ "PATCH /templates/3": { ...ROCKY, body: RACKS, version: "v2" } });
+    await button(page, "Edit How it installs");
+    await turn(page, "No desktop");
+    await write(page, 1, "# mine\n"); // which nobody has read yet, and that goes before anything is put in
+    let answer: () => void = () => undefined;
+    page.server.answers[READ] = (sent: unknown) => new Promise((resolve) => (answer = () => resolve(reading()(sent))));
+    await turn(page, "No desktop");
+    await button(page, "Save");
+    expect(times(page, "PATCH /templates/3")).toBe(0);
+    answer();
+    await settled();
+    expect(page.server.asked.mock.lastCall).toEqual([
+      "PATCH /templates/3",
+      { body: expect.stringContaining("skipx"), version: "v1" },
+    ]);
+    expect(page.server.asked.mock.lastCall![1]).toHaveProperty("body", expect.stringMatching(/^# mine\n/));
+  });
+
   it("is waited for by whoever saves", async () => {
     const page = await openRacks({ "PATCH /templates/3": { ...ROCKY, body: RACKS, version: "v2" } });
     await write(page, 1, "# mine\n");

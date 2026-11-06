@@ -241,6 +241,30 @@ func TestOnlyWhatIsNobodysIsGivenOut(t *testing.T) {
 	check.Equal(t, "what is left", h.offered("52:54:00:4a:20:04"), "")
 }
 
+// A name server can be a machine that has its address from here, and has to keep it then.
+func TestTheAddressOfANameServerIsOnlyGivenToWhoeverHasIt(t *testing.T) {
+	h := start(t)
+	servers := h.network("10.20.0.52", "10.20.0.56") // with name servers at .53 and .54
+	seed.Network(t, h.db, "Lab", "10.40.0.0/24", func(n *models.Network) { n.NameServers = []string{"10.20.0.55"} })
+	for _, taken := range []string{"10.20.0.53", "10.20.0.54", "10.20.0.55"} {
+		check.Equal(t, "what is offered in place of "+taken, h.offered(one, wants(taken)), "10.20.0.52")
+	}
+	check.Equal(t, "the last one", h.offered(two), "10.20.0.56")
+	check.Equal(t, "what is left", h.offered(three), "")
+
+	seed.Lease(t, h.db, servers, "10.20.0.53", three)
+	check.Equal(t, "it had it before", h.offered(three), "10.20.0.53")
+	h.over("10.20.0.53", 1)
+	check.Equal(t, "and has it again", h.takes(three), "10.20.0.53")
+	h.over("10.20.0.53", 1)
+	check.Equal(t, "but nobody else does once its time is over", h.offered("52:54:00:4a:20:04"), "")
+
+	h.machine("dns", "52:54:00:4a:10:02", "10.20.0.54")
+	check.Equal(t, "a machine that was told to have one", h.takes("52:54:00:4a:10:02"), "10.20.0.54")
+	grant, err := h.Confirm(t.Context(), asks("52:54:00:4a:20:05", wants("10.20.0.55")))
+	check.True(t, "one that has it from another server hears nothing", grant == nil && err == nil)
+}
+
 func TestAMachineIsOfferedTheSameAddressEachTime(t *testing.T) {
 	h := start(t)
 	h.network("10.20.0.150", "10.20.0.199")

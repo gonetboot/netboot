@@ -99,6 +99,18 @@ export function useAnswerFile(draft: Ref<Written>, saved: () => string): AnswerF
   let working: Promise<void> | undefined;
   let doing: Job | undefined;
 
+  // Some of it begins with a look at the text as it is, and is no job before that.
+  const beginning = new Set<Promise<unknown>>();
+  function begun<T>(it: Promise<T>): Promise<T> {
+    const over = (): void => void beginning.delete(it);
+    beginning.add(it);
+    it.then(over, over);
+    return it;
+  }
+  async function settled(): Promise<void> {
+    while (beginning.size || working) await Promise.allSettled([...beginning, working]);
+  }
+
   const isNow = (on: Known | undefined): on is Known =>
     on?.body === draft.value.body && on.format === draft.value.format;
   async function readNow(): Promise<Known> {
@@ -251,12 +263,12 @@ export function useAnswerFile(draft: Ref<Written>, saved: () => string): AnswerF
     known,
     error: reading.error,
     view,
-    add,
+    add: (directive, values) => begun(add(directive, values)),
     change,
     takeOut,
-    mend,
+    mend: (problem) => begun(mend(problem)),
     ready: readNow,
-    settled: async () => working,
+    settled,
     replaced,
     times,
     now,

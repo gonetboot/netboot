@@ -9,7 +9,7 @@ import MakeWindow from "@/components/MakeWindow.vue";
 import { useAction } from "@/composables/useAction";
 import { addNetwork } from "@/features/networks/api";
 import RangeFields from "@/features/networks/components/RangeFields.vue";
-import { requestOf, type NetworkDraft } from "@/features/networks/draft";
+import { requestOf, serversOf, type NetworkDraft } from "@/features/networks/draft";
 import { useToastsStore } from "@/stores/toasts";
 import { addressOf, between, blockOf, holds, lastOf, numberOf } from "@/utils/addresses";
 import { count, listed } from "@/utils/words";
@@ -33,10 +33,12 @@ const { run, busy, error, fields } = useAction(async () => {
 const network = computed(() => blockOf(draft.value.subnet));
 const reserved = computed((): Address[] => {
   if (!network.value) return [];
-  const [first, last, gateway] = [network.value.first, lastOf(network.value), numberOf(draft.value.gateway)];
-  const all: [number, AddressKind][] = [[first, "network"]];
-  if (gateway > first && gateway < last) all.push([gateway, "gateway"]);
-  all.push([last, "broadcast"]);
+  const block = network.value;
+  const kinds = new Map<number, AddressKind>(
+    serversOf(draft.value.name_servers).map((n) => [numberOf(n), "name_server"]),
+  );
+  kinds.set(numberOf(draft.value.gateway), "gateway").set(block.first, "network").set(lastOf(block), "broadcast");
+  const all = [...kinds].filter(([n]) => holds(block, n)).toSorted(([a], [b]) => a - b);
   return all.map(([n, kind]) => ({ address: addressOf(n), kind, machine_id: null }));
 });
 const mapped = computed((): Mapped => {
