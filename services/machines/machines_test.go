@@ -76,7 +76,7 @@ func start(t *testing.T) *here {
 		Service: machines.New(gdb, log, doing, networks.New(gdb, log, doing, own), plan.New(gdb)), t: t, db: gdb, log: book,
 		servers: seed.Network(t, gdb, "Servers", "10.20.0.0/24", func(n *models.Network) {
 			n.Gateway, n.RangeFrom, n.RangeTo = seed.IP("10.20.0.1"), seed.IP("10.20.0.150"), seed.IP("10.20.0.199")
-			n.MTU, n.Domain, n.NameServers = 1500, "example.net", []string{"10.20.0.2"}
+			n.MTU, n.Domain, n.NameServers = 1500, "example.net", []string{"10.20.0.53"}
 		}),
 		debian: seed.Entry(t, gdb, "Debian 13", func(e *models.BootEntry) {
 			e.Icon, e.TemplateID, e.Variables = "debian", &answers.ID, texts{"disk": "/dev/sda", "locale": "en_US.UTF-8"}
@@ -350,6 +350,8 @@ func TestNoTwoMachinesHaveTheSame(t *testing.T) {
 	// What only looks like it, or belongs to nobody for good, is free to have.
 	h.added("web03", change{Hostname: new("web03"), Cards: one(card{Address: "10.20.0.160"})})
 	h.added("日本語", change{Hostname: new("nihongo")})
+	// Nobody is given the address of a name server, but one can be a machine of ours.
+	h.added("dns", change{Cards: one(card{Address: "10.20.0.53"})})
 
 	// To save a machine as it is takes nothing from anybody.
 	h.changed(web.ID, change{

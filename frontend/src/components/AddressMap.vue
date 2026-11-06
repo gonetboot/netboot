@@ -11,6 +11,7 @@ const LOOKS: Record<AddressKind, { look: string; words: string }> = {
   network: { look: "own", words: "Network address" },
   broadcast: { look: "own", words: "Broadcast address" },
   gateway: { look: "own", words: "Gateway" },
+  name_server: { look: "own", words: "Name server" },
   server: { look: "own", words: "This server" },
   machine: { look: "machine", words: "A machine" },
   lease: { look: "lease", words: "Given out by DHCP" },

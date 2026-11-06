@@ -39,6 +39,10 @@ const (
 	Machine   Kind = "machine"
 	Lease     Kind = "lease" // given out, to whoever asked for one
 	Aside     Kind = "aside" // given to nobody for a while, because something else answered to it
+
+	// NameServer is one that machines ask for names, of this network or of another. Nobody is
+	// given its address, but a machine that is one can be told to have it.
+	NameServer Kind = "name_server"
 )
 
 // Address is one that is in use.

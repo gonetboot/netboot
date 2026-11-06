@@ -32,14 +32,24 @@ type book struct {
 	now   time.Time
 	given map[netip.Addr]models.Lease // also those whose time is over
 	kept  map[netip.Addr]bool         // are somebody's own, and so are given to nobody who asks
+
+	// The name servers. One can have its address from here, and then it keeps it, but nobody
+	// else is given it.
+	servers map[netip.Addr]bool
 }
 
 // open reads all that there is to know of the addresses that a machine is given before any
 // other: its own, the one that it had, and the one that it asks for.
 func (s *Service) open(tx *gorm.DB, a *asker) (*book, error) {
-	b := &book{tx: tx, now: db.Now(), given: map[netip.Addr]models.Lease{}, kept: map[netip.Addr]bool{a.network.Gateway.Addr: true}}
+	b := &book{
+		tx: tx, now: db.Now(), given: map[netip.Addr]models.Lease{},
+		kept: map[netip.Addr]bool{a.network.Gateway.Addr: true}, servers: map[netip.Addr]bool{},
+	}
 	for _, addr := range s.own() {
 		b.kept[addr] = true
+	}
+	for _, addr := range a.nameServers {
+		b.servers[addr] = true
 	}
 	first := []models.IP{{Addr: a.own()}, {Addr: a.Wants}}
 	var leases []models.Lease
@@ -77,7 +87,7 @@ func (b *book) had(a *asker) netip.Addr {
 // free reports whether a machine can be given an address of the range.
 func (b *book) free(a *asker, addr netip.Addr) bool {
 	lease := b.given[addr]
-	return a.network.InRange(addr) && !b.kept[addr] && (lease.MAC == a.mac || !lease.Active(b.now))
+	return a.network.InRange(addr) && !b.kept[addr] && (lease.MAC == a.mac || !lease.Active(b.now) && !b.servers[addr])
 }
 
 // choose is the address that a machine is offered, if there is one for it. In this order: its
@@ -114,7 +124,7 @@ func (b *book) another(on *models.Network) (netip.Addr, error) {
 		known[addr.Addr] = true
 	}
 	for addr := on.RangeFrom.Addr; on.InRange(addr); addr = addr.Next() {
-		if !known[addr] && !b.kept[addr] {
+		if !known[addr] && !b.kept[addr] && !b.servers[addr] {
 			return addr, nil
 		}
 	}
@@ -126,7 +136,7 @@ func (b *book) another(on *models.Network) (netip.Addr, error) {
 		return netip.Addr{}, err
 	}
 	for _, addr := range over {
-		if on.InRange(addr.Addr) && !b.kept[addr.Addr] {
+		if on.InRange(addr.Addr) && !b.kept[addr.Addr] && !b.servers[addr.Addr] {
 			return addr.Addr, nil
 		}
 	}
