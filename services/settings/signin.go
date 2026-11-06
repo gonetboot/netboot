@@ -54,6 +54,7 @@ type OIDCWay struct {
 	ClientID         string
 	ClientSecret     Secret
 	Redirect         string // the address here that it sends people back to
+	Authority        string // whoever vouches for its certificate, in PEM
 	Scopes           []string
 	Username, Groups string // the claims to read, if not the usual ones
 	Roles            Roles
@@ -65,6 +66,7 @@ type SAMLWay struct {
 	Name                              string // what the button says
 	MetadataAddress                   string
 	Metadata                          string // when it is at no address
+	Authority                         string // whoever vouches for the certificate at that address, in PEM
 	Address                           string // of this server
 	EntityID                          string // of this server, if it is not worked out from that
 	Key                               Secret // which this server signs with
@@ -116,6 +118,7 @@ var (
 		line("oidc_issuer", func(v *Values) *string { return &v.OIDC.Issuer }),
 		line("oidc_client_id", func(v *Values) *string { return &v.OIDC.ClientID }),
 		line("oidc_redirect_url", func(v *Values) *string { return &v.OIDC.Redirect }),
+		block("oidc_ca_certificate", func(v *Values) *string { return &v.OIDC.Authority }),
 		{
 			"oidc_scopes",
 			func(v *Values, text string) (err error) { v.OIDC.Scopes, err = readScopes(text); return err },
@@ -133,6 +136,7 @@ var (
 		label("saml_name", func(v *Values) *string { return &v.SAML.Name }),
 		line("saml_metadata_url", func(v *Values) *string { return &v.SAML.MetadataAddress }),
 		block("saml_metadata_xml", func(v *Values) *string { return &v.SAML.Metadata }),
+		block("saml_ca_certificate", func(v *Values) *string { return &v.SAML.Authority }),
 		line("saml_root_url", func(v *Values) *string { return &v.SAML.Address }),
 		line("saml_entity_id", func(v *Values) *string { return &v.SAML.EntityID }),
 		line("saml_attr_username", func(v *Values) *string { return &v.SAML.Username }),

@@ -288,6 +288,9 @@ groups may do what:
 | OpenID Connect | A button sends them to their provider, which has to know the redirect URI that is on the page |
 | SAML | A button too. What the provider has to know can be downloaded on the page |
 
+Where the certificate of one of them comes from an authority of your own, the page has a
+place for that of the authority.
+
 Passwords and keys that are saved there are encrypted with `auth-encryption.key` in
 `DATA_DIR`, or with `AUTH_ENCRYPTION_KEY`, which several servers on one database have to
 share. Back it up apart from the database: without it they have to be typed in again.

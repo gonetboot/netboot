@@ -33,6 +33,7 @@ const FIELDS: Record<Kind, Record<string, string>> = {
     oidc_username_claim: "Username",
     oidc_groups_claim: "Groups",
     oidc_redirect_url: "Redirect URI",
+    oidc_ca_certificate: "Certificate authority",
   },
   saml: {
     saml_root_url: "This server’s address",
@@ -44,6 +45,7 @@ const FIELDS: Record<Kind, Record<string, string>> = {
     saml_attr_full_name: "Full name",
     saml_attr_groups: "Groups",
     saml_entity_id: "Entity ID",
+    saml_ca_certificate: "Certificate authority",
   },
 };
 const TICKS = {

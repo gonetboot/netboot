@@ -73,8 +73,14 @@ var kinds = []kind{
 		hint:   hintIssuer,
 		secret: secretKind{
 			name: "oidc_client_secret", section: settings.OIDCSecret,
-			is:   func(v settings.Values) settings.Secret { return v.OIDC.ClientSecret },
-			goes: func(v settings.Values) string { return fmt.Sprintf("%q", strings.TrimSuffix(v.OIDC.Issuer, "/")) },
+			is: func(v settings.Values) settings.Secret { return v.OIDC.ClientSecret },
+			goes: func(v settings.Values) string {
+				issuer := fmt.Sprintf("%q", strings.TrimSuffix(v.OIDC.Issuer, "/"))
+				if v.OIDC.Authority == "" { // as for all that were saved before there could be one
+					return issuer
+				}
+				return fmt.Sprintf("%s, vouched for by %q", issuer, v.OIDC.Authority)
+			},
 		},
 		back: struct{ name, path string }{"oidc_redirect_url", oidc.CallbackPath},
 	},
@@ -163,11 +169,11 @@ func openDirectory(v settings.Values, password string, _ *slog.Logger) (client, 
 func openIssuer(v settings.Values, password string, log *slog.Logger) (client, error) {
 	is := v.OIDC
 	i, err := oidc.New(oidc.Settings{
-		Issuer: is.Issuer, ClientID: is.ClientID, ClientSecret: password, Redirect: is.Redirect,
+		Issuer: is.Issuer, Authority: is.Authority, ClientID: is.ClientID, ClientSecret: password, Redirect: is.Redirect,
 		Scopes: is.Scopes, Username: is.Username, Groups: is.Groups, RolesByGroup: len(is.Roles.ByGroup) > 0,
 	}, log)
 	return issuer{i}, named(apierr.Fields{}, err, map[string]string{
-		"issuer": "oidc_issuer", "client_id": "oidc_client_id", "redirect_uri": "oidc_redirect_url",
+		"issuer": "oidc_issuer", "client_id": "oidc_client_id", "redirect_uri": "oidc_redirect_url", "certificate_authority": "oidc_ca_certificate",
 	})
 }
 
@@ -178,7 +184,7 @@ func openProvider(v settings.Values, private string, log *slog.Logger) (client, 
 	}
 	server, noServer := saml.NewServer(is.Address, is.EntityID, saml.Key{Private: private, Certificate: is.Certificate})
 	p, err := saml.New(server, saml.Settings{
-		MetadataAddress: is.MetadataAddress, Metadata: is.Metadata,
+		MetadataAddress: is.MetadataAddress, Metadata: is.Metadata, Authority: is.Authority,
 		Username: is.Username, Email: is.Email, FullName: is.FullName, Groups: is.Groups,
 	}, log)
 	err = named(wrong, err, samlNames)
@@ -189,7 +195,9 @@ func openProvider(v settings.Values, private string, log *slog.Logger) (client, 
 }
 
 // samlNames is which setting each field of services/signin/saml is.
-var samlNames = map[string]string{"address": "saml_root_url", "metadata_address": "saml_metadata_url", "metadata": "saml_metadata_xml"}
+var samlNames = map[string]string{
+	"address": "saml_root_url", "metadata_address": "saml_metadata_url", "metadata": "saml_metadata_xml", "certificate_authority": "saml_ca_certificate",
+}
 
 // named is what is wrong with settings, by the names that they have on a page. Anything else that
 // is wrong comes after that, for it may be a consequence.

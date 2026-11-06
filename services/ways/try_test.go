@@ -178,6 +178,38 @@ func TestAnIssuerIsTriedWithoutAnybodySigningIn(t *testing.T) {
 	check.Code(t, second(h.TryOIDC(t.Context(), texts{"oidc_enabled": "true"})), apierr.CodeInvalid)
 }
 
+func TestAWayCanHaveItsCertificateFromAnAuthorityOfOnesOwn(t *testing.T) {
+	h := start(t)
+	id := issuer(t, func(c *oidcissuer.Config) { c.Encrypted = true })
+	idp := samlidp.Start(t, samlidp.Config{Encrypted: true})
+	encrypted := company()
+	encrypted.StartTLS = true
+	people := ldapserver.Start(t, encrypted)
+	directory := func(ctx context.Context, changes texts) (*ways.Tried, error) {
+		return h.TryDirectory(ctx, with(changes, "directory_start_tls", "true"), "", "", nobody)
+	}
+	for name, one := range map[string]struct {
+		try       func(context.Context, texts) (*ways.Tried, error)
+		is        texts
+		authority string
+	}{
+		"oidc_ca_certificate":      {func(ctx context.Context, to texts) (*ways.Tried, error) { return h.TryOIDC(ctx, to) }, issuerAt(id.URL), id.Authority()},
+		"saml_ca_certificate":      {func(ctx context.Context, to texts) (*ways.Tried, error) { return h.TrySAML(ctx, to) }, providerAt(idp.URL), idp.Authority()},
+		"directory_ca_certificate": {directory, directoryAt(people.Address()), people.Authority()},
+	} {
+		tried := check.Must[*ways.Tried](t)(one.try(t.Context(), one.is))
+		check.True(t, name+": it does not work", tried.Steps.Stopped().Name != "")
+		check.Equal(t, name+": what to do about it", tried.Says, "Is its certificate from an authority of your own? Then paste that of the authority under Seldom needed.")
+		tried = check.Must[*ways.Tried](t)(one.try(t.Context(), with(one.is, name, one.authority)))
+		check.Equal(t, name+": where it stops with that", tried.Steps.Stopped(), signin.Step{})
+	}
+
+	h.save(models.SourceOIDC, with(issuerAt(id.URL), "oidc_ca_certificate", id.Authority()))
+	check.OK(t, third(goThere(h, id)))
+	// Whoever another one vouches for would be sent the secret.
+	check.Field(t, h.Save(t.Context(), models.SourceOIDC, texts{"oidc_ca_certificate": ""}), "oidc_client_secret", "Type it again.")
+}
+
 func TestAProviderIsTriedWithoutAnybodySigningIn(t *testing.T) {
 	h := start(t)
 	at := samlidp.Start(t, samlidp.Config{})

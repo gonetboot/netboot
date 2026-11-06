@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from "vue";
 
+import AreaField from "@/components/AreaField.vue";
 import BaseField from "@/components/BaseField.vue";
 import BaseNote from "@/components/BaseNote.vue";
 import BaseTile from "@/components/BaseTile.vue";
@@ -43,7 +44,14 @@ const asks = ref(false);
     v-model:on="on"
     :way="way"
     :form="form"
-    :seldom="['saml_attr_username', 'saml_attr_email', 'saml_attr_full_name', 'saml_attr_groups', 'saml_entity_id']"
+    :seldom="[
+      'saml_attr_username',
+      'saml_attr_email',
+      'saml_attr_full_name',
+      'saml_attr_groups',
+      'saml_entity_id',
+      'saml_ca_certificate',
+    ]"
   >
     <BaseTile title="Give your identity provider this">
       <div class="nb-form">
@@ -140,6 +148,17 @@ const asks = ref(false);
         :placeholder="usual"
         help="What this server calls itself to the identity provider, if something else has to be."
         :wrong="fields.saml_entity_id"
+      />
+      <AreaField
+        v-model="draft.saml_ca_certificate"
+        class="g-col-12"
+        label="Certificate authority"
+        mono
+        lines
+        rows="3"
+        placeholder="-----BEGIN CERTIFICATE-----"
+        help="For a metadata address whose certificate comes from an authority of your own."
+        :wrong="fields.saml_ca_certificate"
       />
     </template>
   </WayPage>
