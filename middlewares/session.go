@@ -24,14 +24,31 @@ import (
 	"github.com/gonetboot/netboot/services/accounts"
 )
 
-// sessionCookie holds what a browser shows for its session. The page cannot read it, so
-// nothing that gets into the page can take it away.
-const sessionCookie = "netboot_session"
+// These hold what a browser shows for its session. The page cannot read them, so nothing that
+// gets into the page can take it away.
+//
+// Over HTTPS it has a name of its own. A browser shows that one nowhere else, and lets nothing
+// from plain HTTP take the place of a cookie from HTTPS: with one name for both, whoever had been
+// here over HTTPS could not sign in without it any more.
+const (
+	sessionCookie = "netboot_session"
+	secureCookie  = "__Host-netboot_session"
+)
+
+// sessionCookies are those that a browser can have for where it has come to, the one that counts
+// first. Over HTTPS that is also the one from plain HTTP: a provider can still send people back
+// there after they have signed in.
+func sessionCookies(c *gin.Context) []string {
+	if secure(c) {
+		return []string{secureCookie, sessionCookie}
+	}
+	return []string{sessionCookie}
+}
 
 // SetSession gives a browser its session. Unless it is to be remembered, the browser forgets
 // it when it is closed.
 func SetSession(c *gin.Context, signed *accounts.Signed) {
-	cookie := newCookie(c, signed.Credential)
+	cookie := newCookie(c, sessionCookies(c)[0], signed.Credential)
 	if signed.Session.Remembered {
 		cookie.MaxAge = int(math.Ceil(time.Until(signed.Session.ExpiresAt).Seconds()))
 	}
@@ -40,15 +57,17 @@ func SetSession(c *gin.Context, signed *accounts.Signed) {
 
 // ClearSession has a browser forget its session.
 func ClearSession(c *gin.Context) {
-	cookie := newCookie(c, "")
-	cookie.MaxAge = -1
-	http.SetCookie(c.Writer, cookie)
+	for _, name := range sessionCookies(c) {
+		cookie := newCookie(c, name, "")
+		cookie.MaxAge = -1
+		http.SetCookie(c.Writer, cookie)
+	}
 }
 
-func newCookie(c *gin.Context, value string) *http.Cookie {
+func newCookie(c *gin.Context, name, value string) *http.Cookie {
 	// One that is Secure would never come back to a server that is reached over plain HTTP.
 	return &http.Cookie{
-		Name: sessionCookie, Value: value, Path: "/",
+		Name: name, Value: value, Path: "/",
 		HttpOnly: true, Secure: secure(c), SameSite: http.SameSiteStrictMode,
 	}
 }

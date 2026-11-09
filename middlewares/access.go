@@ -120,8 +120,12 @@ func Visitor(c *gin.Context, service *accounts.Service) (*accounts.Caller, error
 
 // cookieOf is the session that a browser shows, and nothing where it has none.
 func cookieOf(c *gin.Context) string {
-	cookie, _ := c.Cookie(sessionCookie) // which fails for nothing but there being none
-	return cookie
+	for _, name := range sessionCookies(c) {
+		if cookie, _ := c.Cookie(name); cookie != "" { // It fails for nothing but there being none.
+			return cookie
+		}
+	}
+	return ""
 }
 
 func bearer(c *gin.Context) string {
