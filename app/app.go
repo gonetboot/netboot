@@ -153,11 +153,11 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	addresses := leases.New(gdb, log, own)
 	renderer := render.New(answers.Snippet)
 	writer := boot.New(plans, renderer, store.Editions, store.NetworkDrivers, built.WindowsPE)
-	machinesOnly := newEngine(set, log, counted, web)
+	engine, machinesOnly := newEngine(set, log, counted, web), newEngine(set, log, counted, web)
 	a := &App{
 		cfg:       cfg,
 		log:       log,
-		engine:    newEngine(set, log, counted, web),
+		engine:    engine,
 		accounts:  accounts.New(gdb, log, others.Directory()),
 		ways:      others,
 		history:   history.New(gdb, doing),
@@ -169,6 +169,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			DB: gdb, Log: log, Settings: set, Addresses: addresses, Installs: installing, Strangers: unknown,
 			TFTPAddr: cfg.Ports.TFTP, DHCPAddr: cfg.Ports.DHCP, ProxyAddr: cfg.Ports.DHCPProxy,
 			Dir: store.Media, Addr: cfg.Addr, HTTP: func() *http.Server { return newServer(machinesOnly, log) },
+			HTTPS: func() *http.Server { return newServer(engine, log) }, HTTPSAddr: cfg.Ports.HTTPS, Box: box,
 			Own: func() []netip.Addr { return computerAddresses(log) },
 		}),
 		stopFor: stopFor,
@@ -180,6 +181,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 		Metrics: counted,
 		UI:      web,
 		Boot:    bootapi.NewHandler(installing, unknown, writer, a.networkBoot),
+		HTTPSAt: a.networkBoot.HTTPSAt,
 		V1: v1.Deps{
 			Accounts:    a.accounts,
 			Ways:        others,

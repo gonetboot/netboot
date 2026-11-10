@@ -96,10 +96,12 @@ func (s *Service) base(now settings.Values, at netip.Addr) string {
 
 // Base is the same for a machine that has reached this server already, at the address that is
 // given. It can go on there, unless that is where the web interface is and machines have a port
-// for themselves: whoever set that up can have HTTPS in front of the other one.
+// for themselves: whoever set that up can have HTTPS in front of the other one. The HTTPS of this
+// server itself is for browsers, and what an installer goes on with may have none.
 func (s *Service) Base(ctx context.Context, reached string) string {
 	now := s.o.Settings.Now()
-	if own, _ := ctx.Value(atOwnPort{}).(bool); own || now.HTTPAddr == "" {
+	came, _ := ctx.Value(cameTo{}).(string)
+	if came == httpName || came == "" && now.HTTPAddr == "" {
 		return cmp.Or(now.PublicURL, reached)
 	}
 	return cmp.Or(s.base(now, s.address(ctx, now)), reached)

@@ -38,7 +38,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	cfg := config.Load()
-	cfg.Ports = config.Ports{TFTP: nobody, DHCP: nobody, DHCPProxy: nobody}
+	cfg.Ports = config.Ports{TFTP: nobody, DHCP: nobody, DHCPProxy: nobody, HTTPS: nobody}
 	cfg.FetchFromHere = true
 	err := cfg.Validate()
 	if err == nil {

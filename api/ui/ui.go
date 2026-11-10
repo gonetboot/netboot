@@ -84,15 +84,26 @@ func (u *UI) policy(styles string) string {
 // to do with a page, and an installer could take it to be its answer file.
 var noPage = regexp.MustCompile(`^(api|autoinstall|install)/`)
 
+// Pages reports whether a request is answered with the page, and not with a file or a refusal.
+func (u *UI) Pages(r *http.Request) bool {
+	name := nameOf(r)
+	return u.Built() && reads(r.Method) && !noPage.MatchString(name+"/") && (name == page || !u.has(name) && !meansAFile(name))
+}
+
+func nameOf(r *http.Request) string { return strings.TrimPrefix(path.Clean(r.URL.Path), "/") }
+
 // Handle answers whatever address nothing else here answers: a file of the interface, or the
 // page, which knows what to show at its own addresses.
 func (u *UI) Handle(c *gin.Context) {
-	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
+	name := nameOf(c.Request)
 	switch {
+	case u.Pages(c.Request):
+		u.sendPage(c)
+
 	case !u.Built(), !reads(c.Request.Method), noPage.MatchString(name + "/"):
 		response.Fail(c, apierr.NotFound("There is nothing at this address."))
 
-	case name != page && u.has(name):
+	case u.has(name):
 		// What is in a file under assets is in its name, so it never changes under it.
 		if strings.HasPrefix(name, "assets/") {
 			c.Header("Cache-Control", "public, max-age=31536000, immutable")
@@ -101,11 +112,8 @@ func (u *UI) Handle(c *gin.Context) {
 		}
 		http.ServeFileFS(c.Writer, c.Request, u.files, name)
 
-	case name != page && meansAFile(name):
-		response.Fail(c, apierr.NotFound("There is no file %s.", c.Request.URL.Path))
-
 	default:
-		u.sendPage(c)
+		response.Fail(c, apierr.NotFound("There is no file %s.", c.Request.URL.Path))
 	}
 }
 

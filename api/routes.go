@@ -19,6 +19,7 @@
 package api
 
 import (
+	"net/http"
 	"net/netip"
 
 	"github.com/gin-gonic/gin"
@@ -41,6 +42,8 @@ type Deps struct {
 	Metrics *metrics.Metrics
 	UI      *ui.UI
 	Boot    *boot.Handler
+	// HTTPSAt is where a browser that wants a page at some host is sent for it, if anywhere.
+	HTTPSAt func(host string) string
 
 	V1 v1.Deps
 }
@@ -55,9 +58,26 @@ func RegisterRoutes(r *gin.Engine, d Deps) {
 
 	// Every address that is not above, which are the interface's. Its page about what machines
 	// fetch would otherwise be taken for the folder of that.
-	r.GET("/media", d.UI.Handle)
-	r.HEAD("/media", d.UI.Handle)
-	r.NoRoute(d.UI.Handle)
+	pages := []gin.HandlerFunc{overHTTPS(d), d.UI.Handle}
+	r.GET("/media", pages...)
+	r.HEAD("/media", pages...)
+	r.NoRoute(pages...)
+}
+
+// overHTTPS sends a browser that wants a page over plain HTTP to where it is encrypted, when
+// somebody has said so. Only pages are: neither machines nor scripts would go there. No browser is
+// to remember it, so that nobody is kept out by a certificate that is wrong one day.
+func overHTTPS(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.TLS != nil || middlewares.ViaProxy(c) || !d.UI.Pages(c.Request) {
+			return
+		}
+		if at := d.HTTPSAt(c.Request.Host); at != "" {
+			c.Header("Cache-Control", "no-store")
+			c.Redirect(http.StatusTemporaryRedirect, at+c.Request.URL.RequestURI())
+			c.Abort()
+		}
+	}
 }
 
 // RegisterForMachines adds only what machines ask for, for a port that they have for themselves.

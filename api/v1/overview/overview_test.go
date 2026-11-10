@@ -121,7 +121,7 @@ func TestHowManyThereAreAndWhatRuns(t *testing.T) {
 	check.Equal(t, "with nothing started", got, body{
 		"me":     body{"id": float64(ivo.ID), "role": "viewer"},
 		"counts": body{"machines": 1.0, "groups": 0.0, "networks": 1.0, "boot_entries": 0.0, "media": 1.0, "templates": 0.0},
-		"http":   body{"status": "listening", "ports": list{8080.0}, "why": ""}, "tftp": off,
+		"http":   body{"status": "listening", "ports": list{8080.0}, "why": ""}, "https": off, "tftp": off,
 		"dhcp":        body{"status": "off", "ports": list{}, "why": "", "mode": "off", "addresses": 0.0, "in_use": 0.0},
 		"bootloaders": body{"all": 7.0, "missing": 6.0},
 	})

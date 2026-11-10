@@ -22,6 +22,9 @@ import (
 // WayOut is what a service finds its own address by.
 var WayOut = wayOut
 
+// Secured is where a browser is sent from some host when HTTPS is at a port.
+var Secured = secured
+
 // Leaves has the default route of a service leave from wherever a test says.
 func (s *Service) Leaves(from func() netip.Addr) {
 	s.wayOut = func(context.Context) netip.Addr { return from() }

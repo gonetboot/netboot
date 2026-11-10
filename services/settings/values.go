@@ -61,6 +61,9 @@ type Values struct {
 	// BootFrom is who can fetch what machines boot from. Without any, that is everybody.
 	BootFrom []netip.Prefix
 
+	// HTTPS is for the pages.
+	HTTPS HTTPSValues
+
 	// The ways to sign in with an account from elsewhere, one of each kind.
 	Directory DirectoryWay
 	OIDC      OIDCWay
@@ -119,7 +122,7 @@ var General = Section{
 }
 
 // all is every setting there is.
-var all = slices.Concat(General, NetworkBoot, Directory, DirectoryPassword, OIDC, OIDCSecret, SAML, SAMLKey, Section{metricsToken})
+var all = slices.Concat(General, NetworkBoot, HTTPS, HTTPSKey, Directory, DirectoryPassword, OIDC, OIDCSecret, SAML, SAMLKey, Section{metricsToken})
 
 // readAddress takes what a web browser would be given to reach this server.
 func readAddress(text string) (string, error) {

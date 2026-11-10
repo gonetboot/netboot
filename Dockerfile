@@ -63,7 +63,7 @@ WORKDIR /data
 VOLUME ["/data"]
 ENV HOME=/data DATA_DIR=/data LOG_FORMAT=json
 # HTTP, and what machines ask before that: DHCP, TFTP, and DHCP once more beside another server.
-EXPOSE 8080 67/udp 69/udp 4011/udp
+EXPOSE 8080 443 67/udp 69/udp 4011/udp
 
 # Asked by the program itself: there is no other in here.
 HEALTHCHECK --interval=30s --timeout=6s --start-period=30s CMD ["/netboot", "healthcheck"]

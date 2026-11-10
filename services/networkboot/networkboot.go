@@ -14,6 +14,9 @@
 // Package networkboot is how a machine finds this server when it asks to boot. It runs TFTP and
 // DHCP the way that the settings say, and HTTP where machines have that for themselves, and keeps
 // those settings from being such that they cannot work.
+//
+// It runs HTTPS for the pages as well, which is no way for machines but starts, stops and shares
+// the ports of this server like all of these.
 package networkboot
 
 import (
@@ -34,15 +37,17 @@ import (
 	"github.com/gonetboot/netboot/services/listeners"
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/settings"
+	"github.com/gonetboot/netboot/services/signin/secret"
 	"github.com/gonetboot/netboot/services/strangers"
 	"github.com/gonetboot/netboot/services/tftp"
 )
 
 // What it runs, by the names that the log has for them.
 const (
-	httpName = "HTTP"
-	tftpName = "TFTP"
-	dhcpName = "DHCP"
+	httpName  = "HTTP"
+	tftpName  = "TFTP"
+	dhcpName  = "DHCP"
+	httpsName = "HTTPS"
 )
 
 // pace is how often it looks whether this server is at another address by now.
@@ -69,6 +74,11 @@ type Options struct {
 	// of what they fetch and nothing else.
 	Addr string
 	HTTP func() *http.Server
+	// HTTPS makes the server for the web interface once more, for HTTPSAddr when no setting says
+	// another place. What it is encrypted with is sealed by Box.
+	HTTPS     func() *http.Server
+	HTTPSAddr string
+	Box       *secret.Box
 	// Own is the addresses that this computer has.
 	Own func() []netip.Addr
 }
@@ -136,7 +146,7 @@ func (s *Service) follow(ctx context.Context) {
 			s.listeners.Stop(name)
 		}
 	}
-	for _, name := range []string{httpName, tftpName, dhcpName} {
+	for _, name := range []string{httpName, tftpName, dhcpName, httpsName} {
 		if plan := want[name]; plan != nil && plan != s.plans[name] {
 			s.listeners.Start(ctx, name, func(ctx context.Context) (listeners.Service, error) { return plan.open(ctx, s) })
 		}
@@ -165,6 +175,9 @@ func (s *Service) plan(ctx context.Context, now settings.Values) map[string]plan
 			dhcp.proxyAddr = s.proxyAt(now)
 		}
 		want[dhcpName] = dhcp
+	}
+	if addr := s.httpsAt(now); now.HTTPS.On && addr != "" {
+		want[httpsName] = httpsPlan{addr: addr, certificate: now.HTTPS.Certificate, key: now.HTTPS.Key}
 	}
 	return want
 }
@@ -208,8 +221,9 @@ type State struct {
 	Running
 }
 
-// Running is how each of them is. HTTP is off where machines have none for themselves.
-type Running struct{ HTTP, TFTP, DHCP listeners.State }
+// Running is how each of them is. HTTP is off where machines have none for themselves, and HTTPS
+// is that of the pages.
+type Running struct{ HTTP, TFTP, DHCP, HTTPS listeners.State }
 
 // State tells it.
 func (s *Service) State(ctx context.Context) (*State, error) {
@@ -223,5 +237,8 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 
 // Running is known at once, and also without the database.
 func (s *Service) Running() Running {
-	return Running{HTTP: s.listeners.State(httpName), TFTP: s.listeners.State(tftpName), DHCP: s.listeners.State(dhcpName)}
+	return Running{
+		HTTP: s.listeners.State(httpName), TFTP: s.listeners.State(tftpName), DHCP: s.listeners.State(dhcpName),
+		HTTPS: s.listeners.State(httpsName),
+	}
 }
