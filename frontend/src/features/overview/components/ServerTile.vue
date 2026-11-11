@@ -42,6 +42,7 @@ const parts = computed((): Part[] => {
   const others = [
     part("send", "TFTP", status.tftp, portOf(status.tftp)),
     part("globe2", "HTTP boot", status.http, portOf(status.http)),
+    ...(status.https.status === "off" ? [] : [part("lock", "HTTPS", status.https, portOf(status.https))]),
     loaders(status),
   ];
   return first ? [...others, last] : [last, ...others];

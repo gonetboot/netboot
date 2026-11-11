@@ -27,18 +27,30 @@ import (
 type httpPlan struct{ addr string }
 
 func (p httpPlan) open(ctx context.Context, s *Service) (listeners.Service, error) {
-	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", p.addr)
+	return serve(ctx, s.o.HTTP(), p.addr, httpName)
+}
+
+// serve has a server listen somewhere, with TLS if it is set up for that. What comes there can be
+// told by its name.
+func serve(ctx context.Context, server *http.Server, addr, name string) (listeners.Service, error) {
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
-	server := s.o.HTTP()
-	server.BaseContext = func(net.Listener) context.Context { return context.WithValue(context.Background(), atOwnPort{}, true) }
-	go func() { _ = server.Serve(listener) }() // It ends with the listener.
+	server.BaseContext = func(net.Listener) context.Context { return context.WithValue(context.Background(), cameTo{}, name) }
+	go func() { // It ends with the listener.
+		if server.TLSConfig != nil {
+			_ = server.ServeTLS(listener, "", "")
+			return
+		}
+		_ = server.Serve(listener)
+	}()
 	return &httpService{server: server, listener: listener}, nil
 }
 
-// atOwnPort is there in the context of a request that came to that port.
-type atOwnPort struct{}
+// cameTo is there in the context of a request that came to one of them, and not to where the web
+// interface has plain HTTP.
+type cameTo struct{}
 
 type httpService struct {
 	server   *http.Server

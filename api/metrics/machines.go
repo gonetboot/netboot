@@ -77,7 +77,7 @@ func (m *machines) Collect(to chan<- prometheus.Metric) {
 	}
 
 	now := m.boot.Running()
-	for name, one := range map[string]listeners.State{"http": now.HTTP, "tftp": now.TFTP, "dhcp": now.DHCP} {
+	for name, one := range map[string]listeners.State{"http": now.HTTP, "tftp": now.TFTP, "dhcp": now.DHCP, "https": now.HTTPS} {
 		switch one.Status {
 		case listeners.Listening:
 			is(runs, prometheus.GaugeValue, 1, name)

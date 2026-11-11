@@ -49,6 +49,7 @@ type status struct {
 	Me          me          `json:"me"`
 	Counts      counts      `json:"counts"`
 	HTTP        service     `json:"http"`
+	HTTPS       service     `json:"https"` // of the pages
 	TFTP        service     `json:"tftp"`
 	DHCP        dhcp        `json:"dhcp"`
 	Bootloaders bootloaders `json:"bootloaders"`

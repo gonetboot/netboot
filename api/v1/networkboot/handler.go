@@ -45,9 +45,10 @@ type networkBoot struct {
 	URL      string `json:"url"`       // that machines are sent to over HTTP, by all of the settings
 	GivesOut bool   `json:"gives_out"` // a network has addresses for machines without one
 
-	HTTP listener `json:"http"` // which is off unless machines have a port for themselves
-	TFTP listener `json:"tftp"`
-	DHCP listener `json:"dhcp"`
+	HTTP  listener `json:"http"` // which is off unless machines have a port for themselves
+	TFTP  listener `json:"tftp"`
+	DHCP  listener `json:"dhcp"`
+	HTTPS listener `json:"https"` // which is for browsers
 }
 
 type listener struct {
@@ -78,6 +79,6 @@ func (h *Handler) send(c *gin.Context) {
 	response.OK(c, networkBoot{
 		Settings: h.settings.Texts(settings.NetworkBoot),
 		Address:  models.IP{Addr: state.Address}.String(), URL: state.URL, GivesOut: state.GivesOut,
-		HTTP: newListener(state.HTTP), TFTP: newListener(state.TFTP), DHCP: newListener(state.DHCP),
+		HTTP: newListener(state.HTTP), TFTP: newListener(state.TFTP), DHCP: newListener(state.DHCP), HTTPS: newListener(state.HTTPS),
 	})
 }

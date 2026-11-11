@@ -24,6 +24,13 @@ const GENERAL: General = {
   },
   disk: null,
 };
+const HTTPS = {
+  settings: { https_enabled: "false", https_addr: "", https_redirect: "false" },
+  certificate: null,
+  status: "off",
+  port: 0,
+  why: "",
+};
 const ADDRESS = "Address machines are told";
 const TOLD = "http://10.20.0.5:8080";
 
@@ -33,6 +40,7 @@ async function changed(more: Record<string, Answer> = {}, me: Partial<Me> = {}):
     "GET /health": { status: "ok", version: "1.2.3" },
     "GET /auth": signedIn(me),
     "GET /settings/general": GENERAL,
+    "GET /settings/https": HTTPS,
     ...more,
   });
   await page.fill(ADDRESS, TOLD);

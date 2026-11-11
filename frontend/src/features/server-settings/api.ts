@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { call } from "@/api/http";
+import type { Service } from "@/api/types";
 
 // The server itself: how it is reached, what it writes down, what it runs on and what it has said. All of it is for admins.
 
@@ -39,6 +40,31 @@ export interface Disk {
 export const getGeneral = (): Promise<General> => call("GET", "/settings/general");
 export const changeGeneral = (changes: Partial<GeneralSettings>): Promise<General> =>
   call("PATCH", "/settings/general", changes);
+
+// These pages over HTTPS, beside plain HTTP that machines and scripts go on with.
+export interface Https extends Service {
+  settings: HttpsSettings;
+  certificate: Certificate | null; // which there is none of until it was on once
+  port: number; // that it listens on, and 0 while it does not
+}
+export interface HttpsSettings {
+  https_enabled: "true" | "false";
+  https_addr: string; // nothing for port 443
+  https_redirect: "true" | "false"; // whether browsers that come over plain HTTP are sent there
+}
+export interface Certificate {
+  names: string[]; // and addresses, that it is for
+  issuer: string; // nobody, for one that the server has made
+  from: string;
+  until: string;
+  sha256: string;
+}
+
+// A certificate and its key are PEM. Without either the server makes one, and neither is ever sent back.
+export type HttpsChanges = Partial<HttpsSettings & { https_certificate: string; https_private_key: string }>;
+
+export const getHttps = (): Promise<Https> => call("GET", "/settings/https");
+export const changeHttps = (changes: HttpsChanges): Promise<Https> => call("PATCH", "/settings/https", changes);
 
 // The token for the metrics can be read only here, when it is made.
 export const makeMetricsToken = (): Promise<{ token: string }> => call("POST", "/settings/metrics-token");

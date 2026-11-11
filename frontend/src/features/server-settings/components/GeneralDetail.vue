@@ -9,15 +9,23 @@ import BaseSwitch from "@/components/BaseSwitch.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import CardChoice, { type Card } from "@/components/CardChoice.vue";
 import DraftForm from "@/components/DraftForm.vue";
+import NotRunning from "@/components/NotRunning.vue";
 import { useDraft } from "@/composables/useDraft";
-import { changeGeneral, type General, type Level } from "@/features/server-settings/api";
+import { changeGeneral, type General, type Https, type Level } from "@/features/server-settings/api";
 import DiskTile from "@/features/server-settings/components/DiskTile.vue";
 import DropMetricsToken from "@/features/server-settings/components/DropMetricsToken.vue";
+import HttpsOff from "@/features/server-settings/components/HttpsOff.vue";
+import HttpsTile from "@/features/server-settings/components/HttpsTile.vue";
+import HttpsWindow from "@/features/server-settings/components/HttpsWindow.vue";
 import MakeMetricsToken from "@/features/server-settings/components/MakeMetricsToken.vue";
 import MetricsTile from "@/features/server-settings/components/MetricsTile.vue";
 import RunningOn from "@/features/server-settings/components/RunningOn.vue";
+import { goesOnAt, plainAt } from "@/features/server-settings/https";
+import { listensAt } from "@/utils/addresses";
+import { leave } from "@/utils/leave";
+import { notRunning } from "@/utils/running";
 
-const props = defineProps<{ general: General }>();
+const props = defineProps<{ general: General; https: Https }>();
 const emit = defineEmits<{ changed: [] }>();
 
 const form = useDraft(
@@ -53,10 +61,19 @@ function trust(address: string): void {
   proxies.value?.focus();
 }
 
-const asked = ref<"make" | "drop" | null>(null);
+const asked = ref<"make" | "drop" | "https" | "https-off" | null>(null);
+
+const failed = computed(() => notRunning({ https: props.https }));
+const plain = computed(() => plainAt(listensAt(props.general.server.address).port));
+function secured(now: Https): void {
+  const at = goesOnAt(props.https, now, plain.value);
+  if (at) leave(`${at}/settings/general`);
+  else emit("changed");
+}
 </script>
 
 <template>
+  <NotRunning v-if="failed.length" :failed="failed" @changed="emit('changed')" />
   <DiskTile v-if="general.disk" :disk="general.disk" />
   <DraftForm :of="form" what="the settings">
     <div class="grid">
@@ -72,7 +89,7 @@ const asked = ref<"make" | "drop" | null>(null);
             >
               <template #help>
                 Empty: the address a machine reached this server on. Set it behind a proxy, or for a server on several
-                networks. Behind HTTPS, give machines
+                networks. Where a proxy has HTTPS, give machines
                 <RouterLink class="nb-link" :to="{ name: 'settings-network-boot' }">a port of their own</RouterLink>.
               </template>
             </BaseField>
@@ -119,6 +136,7 @@ const asked = ref<"make" | "drop" | null>(null);
         </BaseTile>
       </div>
       <div class="nb-stack g-col-12 g-col-lg-5">
+        <HttpsTile :https="https" @change="asked = 'https'" @off="asked = 'https-off'" />
         <RunningOn :server="general.server" />
         <MetricsTile :metrics="general.metrics" @make="asked = 'make'" @drop="asked = 'drop'" />
       </div>
@@ -132,4 +150,6 @@ const asked = ref<"make" | "drop" | null>(null);
     @made="emit('changed')"
   />
   <DropMetricsToken v-else-if="asked === 'drop'" @close="asked = null" @dropped="emit('changed')" />
+  <HttpsWindow v-else-if="asked === 'https'" :https="https" @close="asked = null" @saved="secured" />
+  <HttpsOff v-else-if="asked === 'https-off'" :https="https" :plain="plain" @close="asked = null" @saved="secured" />
 </template>

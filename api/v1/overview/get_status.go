@@ -38,6 +38,7 @@ func (h *Handler) GetStatus(c *gin.Context) {
 		Me:     me{ID: who.User.ID, Role: who.Role},
 		Counts: counts(*n),
 		HTTP:   service{Status: listeners.Listening, Ports: []int{h.port}},
+		HTTPS:  newService(runs.HTTPS),
 		TFTP:   newService(runs.TFTP),
 		DHCP:   dhcp{service: newService(runs.DHCP), Mode: h.settings.Now().DHCP},
 	}

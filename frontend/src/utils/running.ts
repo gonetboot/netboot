@@ -27,14 +27,23 @@ const DHCP = {
   means: "Machines are not told where to boot",
   still: "Until it runs, this server tells no machine where to boot.",
 };
+const HTTPS = {
+  name: "HTTPS",
+  means: "These pages do not come over HTTPS",
+  still: "They are there over plain HTTP, and machines notice nothing of it.",
+};
 
-export function notRunning({ http, tftp, dhcp }: Record<"http" | "tftp" | "dhcp", Service>): Failed[] {
-  const all: [Service, Omit<Failed, "why">][] = [
+// Parts is what can be asked about it, and any of them can be left out.
+export type Parts = Partial<Record<"http" | "tftp" | "dhcp" | "https", Service>>;
+
+export function notRunning({ http, tftp, dhcp, https }: Parts): Failed[] {
+  const all: [Service | undefined, Omit<Failed, "why">][] = [
     [http, HTTP],
     [tftp, TFTP],
     [dhcp, DHCP],
+    [https, HTTPS],
   ];
-  return all.flatMap(([{ status, why }, about]) => (status === "failed" ? [{ ...about, why }] : []));
+  return all.flatMap(([is, about]) => (is?.status === "failed" ? [{ ...about, why: is.why }] : []));
 }
 
 // are begins a sentence about them: TFTP is, or TFTP and DHCP are.

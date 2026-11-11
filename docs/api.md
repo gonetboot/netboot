@@ -511,6 +511,8 @@ An event is `added`, `to_install`, `to_start`, `booted`, `started`, `finished`, 
 | `GET /settings/network-boot` | admin | How machines find this server, and whether TFTP and DHCP run, and HTTP where machines have that for themselves |
 | `PATCH /settings/network-boot` | admin | Change that: `dhcp_mode` is `off`, `proxy` or `server`, and `http_addr` a port with only what machines fetch |
 | `POST /settings/network-boot` | admin | Try again to start what does not run |
+| `GET /settings/https` | admin | Whether the pages come over HTTPS as well, at which port, and what the certificate says |
+| `PATCH /settings/https` | admin | Turn it on or off, bring a certificate, or have browsers sent there |
 
 ```http
 PATCH /api/v1/settings/install
@@ -523,6 +525,18 @@ there are variables. Netboot keeps only a hash of it, which is what it answers w
 have already stays as it is.
 
 The values of the other settings are always text, `"true"` and `"false"` too.
+
+The pages can come over HTTPS as well, at port 443 unless `https_addr` says another. Netboot makes a
+certificate when nobody brings one, such as once it was renewed: `https_certificate` is PEM, with
+those of its chain after it, and `https_private_key` is PEM too. That one is kept encrypted and is in
+no answer. It can be left out when the certificate is of the same key as before. Only what comes over
+HTTPS itself can have browsers sent there, with `https_redirect`.
+
+```http
+PATCH /api/v1/settings/https
+
+{ "https_enabled": "true", "https_addr": "8443" }
+```
 
 ```http
 PATCH /api/v1/settings/general

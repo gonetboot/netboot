@@ -27,6 +27,9 @@ import (
 // Where each of them listens: where somebody has said, or else where machines ask. For HTTP that
 // is where the web interface is.
 func (s *Service) httpAt(now settings.Values) string { return cmp.Or(now.HTTPAddr, s.o.Addr) }
+func (s *Service) httpsAt(now settings.Values) string {
+	return cmp.Or(now.HTTPS.Addr, s.o.HTTPSAddr)
+}
 func (s *Service) tftpAt(now settings.Values) string { return cmp.Or(now.TFTPAddr, s.o.TFTPAddr) }
 func (s *Service) dhcpAt(now settings.Values) string { return cmp.Or(now.DHCPAddr, s.o.DHCPAddr) }
 func (s *Service) proxyAt(now settings.Values) string {
@@ -54,7 +57,7 @@ func placeOf(setting, who, addr string) place {
 	if at.IsUnspecified() {
 		at = netip.Addr{}
 	}
-	return place{setting: setting, who: who, host: at, port: port, tcp: setting == "http_addr"}
+	return place{setting: setting, who: who, host: at, port: port, tcp: setting == "http_addr" || setting == "https_addr"}
 }
 
 func (p place) meets(other place) bool {
@@ -74,6 +77,7 @@ func (s *Service) wrong(ctx context.Context, now settings.Values) apierr.Fields 
 		}
 	}
 	listens(now.HTTPAddr != "", "http_addr", "HTTP", now.HTTPAddr, "")
+	listens(now.HTTPS.On, "https_addr", "HTTPS", now.HTTPS.Addr, s.o.HTTPSAddr)
 	listens(now.TFTP, "tftp_addr", "TFTP", now.TFTPAddr, s.o.TFTPAddr)
 	listens(now.DHCP != settings.DHCPOff, "dhcp_addr", "DHCP", now.DHCPAddr, s.o.DHCPAddr)
 	listens(now.DHCP == settings.DHCPProxy, "dhcp_proxy_addr", "boot server requests", now.DHCPProxyAddr, s.o.ProxyAddr)
@@ -81,6 +85,9 @@ func (s *Service) wrong(ctx context.Context, now settings.Values) apierr.Fields 
 	wrong := apierr.Fields{}
 	if own := placeOf("http_addr", "", now.HTTPAddr); own.port != "" && own.meets(placeOf("http_addr", "", s.o.Addr)) {
 		wrong.Add("http_addr", "This is the port of the web interface, where machines are served without it.")
+	}
+	if own := placeOf("https_addr", "", s.httpsAt(now)); now.HTTPS.On && own.port != "0" && own.meets(placeOf("https_addr", "", s.o.Addr)) {
+		wrong.Add("https_addr", "Netboot has plain HTTP at this port, which machines go on with. Choose another one.")
 	}
 	own := s.o.Own()
 	for i, one := range places {

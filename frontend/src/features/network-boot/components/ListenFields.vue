@@ -4,9 +4,8 @@ import { computed, ref, watch } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
 import FoldTile from "@/components/FoldTile.vue";
-import type { NetworkBoot, NetworkBootSettings } from "@/features/network-boot/api";
+import { notForMachines, type NetworkBoot, type NetworkBootSettings } from "@/features/network-boot/api";
 import { listensAt } from "@/utils/addresses";
-import { notRunning } from "@/utils/running";
 
 // Where TFTP and DHCP listen, and HTTP where machines have that for themselves. Hardly anybody changes that, so it is folded away until something about it is worth a look:
 // somebody has said a place, or one of them cannot run there, or what was written is refused.
@@ -17,7 +16,7 @@ const PLACES = ["http_addr", "tftp_addr", "dhcp_addr", "dhcp_proxy_addr"] as con
 const open = ref(false);
 for (const worthALook of [
   () => PLACES.some((name) => props.boot.settings[name] !== ""),
-  () => notRunning(props.boot).length > 0,
+  () => notForMachines(props.boot).length > 0,
   () => PLACES.some((name) => props.wrong[name]),
 ])
   watch(worthALook, (so) => (open.value ||= so), { immediate: true });

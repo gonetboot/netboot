@@ -192,6 +192,8 @@ var addresses = map[string]access{
 	"GET /api/v1/settings/network-boot":     admin,
 	"PATCH /api/v1/settings/network-boot":   admin,
 	"POST /api/v1/settings/network-boot":    admin,
+	"GET /api/v1/settings/https":            admin,
+	"PATCH /api/v1/settings/https":          admin,
 	"GET /api/v1/logs":                      admin,
 
 	"GET /api/v1/settings/sign-in":               keeper,

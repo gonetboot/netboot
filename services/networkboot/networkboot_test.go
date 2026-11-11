@@ -40,6 +40,7 @@ import (
 	"github.com/gonetboot/netboot/services/logbook"
 	"github.com/gonetboot/netboot/services/networkboot"
 	"github.com/gonetboot/netboot/services/settings"
+	"github.com/gonetboot/netboot/services/signin/secret"
 	"github.com/gonetboot/netboot/services/strangers"
 	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -86,6 +87,7 @@ func start(t *testing.T, saved texts, change ...func(*networkboot.Options)) *her
 			_, _ = io.WriteString(w, h.Base(r.Context(), "http://"+r.Host))
 		})}
 	}
+	o.HTTPS, o.Box = o.HTTP, check.Must[*secret.Box](t)(secret.New("", t.TempDir(), log))
 	for _, change := range change {
 		change(&o)
 	}

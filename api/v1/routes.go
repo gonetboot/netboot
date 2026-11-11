@@ -24,6 +24,7 @@ import (
 	"github.com/gonetboot/netboot/api/v1/formats"
 	"github.com/gonetboot/netboot/api/v1/general"
 	"github.com/gonetboot/netboot/api/v1/groups"
+	"github.com/gonetboot/netboot/api/v1/https"
 	"github.com/gonetboot/netboot/api/v1/logs"
 	"github.com/gonetboot/netboot/api/v1/machines"
 	"github.com/gonetboot/netboot/api/v1/media"
@@ -70,6 +71,7 @@ func RegisterRoutes(v1 *gin.RouterGroup, d Deps) {
 	ways.RegisterRoutes(admin.Group("", middlewares.InPerson()), ways.NewHandler(d.Ways, d.Settings, d.Accounts))
 	general.RegisterRoutes(admin, general.NewHandler(d.Settings, d.Media, d.Server))
 	networkboot.RegisterRoutes(admin, networkboot.NewHandler(d.Settings, d.NetworkBoot))
+	https.RegisterRoutes(admin, https.NewHandler(d.Settings, d.NetworkBoot))
 	defaults.RegisterRoutes(operator, defaults.NewHandler(d.Defaults))
 	logs.RegisterRoutes(admin, logs.NewHandler(d.Log))
 	machines.RegisterRoutes(viewer, operator, machines.NewHandler(d.Machines, d.Installs, d.Preview))

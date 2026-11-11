@@ -57,11 +57,12 @@ type Config struct {
 	problems []string
 }
 
-// Ports are where TFTP and DHCP listen when no setting says another place.
+// Ports are where TFTP, DHCP and HTTPS listen when no setting says another place.
 type Ports struct {
 	TFTP      string
 	DHCP      string
 	DHCPProxy string // where some machines ask once more, beside another DHCP server
+	HTTPS     string // which only browsers use
 }
 
 // Load reads the environment. What is wrong with it, Validate says.
@@ -72,7 +73,7 @@ func read(lookup func(string) (string, bool)) Config {
 	c := Config{
 		Addr:          env.address("ADDR", "0.0.0.0:8080"),
 		DataDir:       env.word("DATA_DIR", "./data"),
-		Ports:         Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"},
+		Ports:         Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011", HTTPS: ":443"},
 		LogJSON:       env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		EncryptionKey: env.word("AUTH_ENCRYPTION_KEY", ""),
 		Database:      readDatabase(&env),

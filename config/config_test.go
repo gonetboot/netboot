@@ -39,7 +39,7 @@ func TestNothingHasToBeSet(t *testing.T) {
 	if c.Addr != "0.0.0.0:8080" || c.DataDir != "./data" || c.LogJSON || c.EncryptionKey != "" || c.FetchFromHere {
 		t.Errorf("%+v", c)
 	}
-	if want := (Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011"}); c.Ports != want {
+	if want := (Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011", HTTPS: ":443"}); c.Ports != want {
 		t.Errorf("%+v, want %+v", c.Ports, want)
 	}
 	if c.Database.Engine != db.SQLite || c.Database.Name != "netboot.db" {
