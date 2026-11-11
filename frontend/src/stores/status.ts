@@ -7,7 +7,7 @@ import { ApiError, call } from "@/api/http";
 import type { DhcpMode, Service } from "@/api/types";
 import type { Counted } from "@/content/menu";
 import { useSessionStore, type Me } from "@/stores/session";
-import { are, notRunning, type Failed } from "@/utils/running";
+import { are, notRunning, type Failed, type Parts } from "@/utils/running";
 import { count } from "@/utils/words";
 
 // How many there are of everything, and whether what machines ask of this server runs. The menu says both beside every
@@ -20,6 +20,7 @@ export interface Status {
   me: Pick<Me, "id" | "role">; // who asked
   counts: Record<Counted, number>;
   http: Listening;
+  https: Listening; // of these pages, and off unless somebody has turned it on
   tftp: Listening;
   dhcp: Listening & {
     mode: DhcpMode;
@@ -68,7 +69,7 @@ export const useStatusStore = defineStore("status", () => {
 
   // tryAgain has whatever is meant to run and does not begin once more, and says what still does not. It is for admins.
   async function tryAgain(): Promise<Failed[]> {
-    return notRunning(await call<Record<"http" | "tftp" | "dhcp", Service>>("POST", "/settings/network-boot"));
+    return notRunning(await call<Parts>("POST", "/settings/network-boot"));
   }
 
   return { status, failed, missing, alarms, read, tryAgain };

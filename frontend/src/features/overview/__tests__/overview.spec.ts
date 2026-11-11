@@ -455,6 +455,7 @@ describe("what it says of this server", () => {
       "HTTP boot Port 8080",
       "Bootloaders All 5 here",
     ]);
+    expect(await parts({ https: { status: "listening", ports: [443], why: "" } })).toContain("HTTPS Port 443");
   });
 
   it("begins with the bootloaders when machines can’t start without them", async () => {

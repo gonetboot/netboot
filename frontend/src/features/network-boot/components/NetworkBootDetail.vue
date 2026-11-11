@@ -12,17 +12,16 @@ import DraftForm from "@/components/DraftForm.vue";
 import NotRunning from "@/components/NotRunning.vue";
 import PictureChoice, { type Choice } from "@/components/PictureChoice.vue";
 import { useDraft } from "@/composables/useDraft";
-import { changeNetworkBoot, type NetworkBoot } from "@/features/network-boot/api";
+import { changeNetworkBoot, notForMachines, type NetworkBoot } from "@/features/network-boot/api";
 import ListenFields from "@/features/network-boot/components/ListenFields.vue";
 import StartAnswering from "@/features/network-boot/components/StartAnswering.vue";
 import WiresPicture from "@/features/network-boot/components/WiresPicture.vue";
 import { howItRuns } from "@/features/network-boot/words";
-import { notRunning } from "@/utils/running";
 
 const props = defineProps<{ boot: NetworkBoot }>();
 const emit = defineEmits<{ changed: [] }>();
 
-const failed = computed(() => notRunning(props.boot));
+const failed = computed(() => notForMachines(props.boot));
 
 const form = useDraft(
   () => props.boot.settings,
@@ -30,7 +29,7 @@ const form = useDraft(
     const now = await changeNetworkBoot(changes);
     emit("changed");
     // What does not run is said at the top, which is out of sight for whoever has changed a port at the foot of the page.
-    if (notRunning(now).length) window.scrollTo({ top: 0 });
+    if (notForMachines(now).length) window.scrollTo({ top: 0 });
     return now.settings;
   },
 );

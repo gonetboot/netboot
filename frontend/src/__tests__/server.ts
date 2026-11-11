@@ -26,6 +26,7 @@ export const STATUS: Status = {
   me: { id: 1, role: "admin" },
   counts: { machines: 0, groups: 0, networks: 0, boot_entries: 0, media: 0, templates: 0 },
   http: { status: "listening", ports: [8080], why: "" },
+  https: { status: "off", ports: [], why: "" },
   tftp: { status: "listening", ports: [69], why: "" },
   dhcp: { status: "off", ports: [], why: "", mode: "off", addresses: 0, in_use: 0 },
   bootloaders: { all: 5, missing: 0 },

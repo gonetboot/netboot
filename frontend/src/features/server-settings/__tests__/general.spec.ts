@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openApp, type Opened } from "@/__tests__/app";
 import { refuse, signedIn, type Answer } from "@/__tests__/server";
-import type { General } from "@/features/server-settings/api";
+import type { General, Https } from "@/features/server-settings/api";
 import { useToastsStore } from "@/stores/toasts";
 
 beforeEach(() => void vi.useFakeTimers({ now: new Date(2000, 11, 23, 14, 31), toFake: ["Date"] }));
@@ -26,8 +26,20 @@ const GENERAL: General = {
   disk: { all: 1.9e12, free: 1.4e12, media: 7.6e9 },
 };
 const ASK = "GET /settings/general";
+const HTTPS: Https = {
+  settings: { https_enabled: "false", https_addr: "", https_redirect: "false" },
+  certificate: null,
+  status: "off",
+  port: 0,
+  why: "",
+};
 const open = (general: Partial<General> = {}, more: Record<string, Answer> = {}): Promise<Opened> =>
-  openApp("/settings/general", { "GET /auth": signedIn(), [ASK]: { ...GENERAL, ...general }, ...more });
+  openApp("/settings/general", {
+    "GET /auth": signedIn(),
+    [ASK]: { ...GENERAL, ...general },
+    "GET /settings/https": HTTPS,
+    ...more,
+  });
 const plain = (words: string): string => words.replace(/\s+/g, " ").trim();
 const facts = (page: Opened): string[] => page.app.findAll(".nb-facts dd").map((one) => plain(one.text()));
 const said = (): string[] => useToastsStore().items.map((one) => one.words);

@@ -2,6 +2,7 @@
 
 import { call } from "@/api/http";
 import type { DhcpMode, Service } from "@/api/types";
+import { notRunning, type Failed } from "@/utils/running";
 
 // How a machine finds this server when it asks to boot. It is for admins.
 
@@ -31,6 +32,9 @@ export interface NetworkBoot {
   tftp: Listener;
   dhcp: Listener;
 }
+
+// notForMachines is what they ask for and do not get. HTTPS is in an answer as well, and only for these pages.
+export const notForMachines = ({ http, tftp, dhcp }: NetworkBoot): Failed[] => notRunning({ http, tftp, dhcp });
 
 export const getNetworkBoot = (): Promise<NetworkBoot> => call("GET", "/settings/network-boot");
 export const changeNetworkBoot = (changes: Partial<NetworkBootSettings>): Promise<NetworkBoot> =>
