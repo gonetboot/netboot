@@ -257,10 +257,13 @@ func noInstaller(tree Tree) bool {
 // repositories is where an image says that its packages are.
 var repositories = regexp.MustCompile(`(?mi)^repository *= *(\S+)`)
 
-// windowsFiles is where an image of Windows has the four files that wimboot starts it from.
+// windowsFiles is where an image of Windows has the files that wimboot starts it from. One for Arm
+// has what its loader goes by only for UEFI, and one for a PC has that twice.
 var windowsFiles = map[string]string{
 	"bootmgr": "bootmgr", "bcd": "boot/bcd", "boot.sdi": "boot/boot.sdi", "boot.wim": "sources/boot.wim",
 }
+
+const bcdForArm = "efi/microsoft/boot/bcd"
 
 // windowsVersion is in what each edition is called: Windows Server 2022 Standard, Windows 11 Pro.
 var windowsVersion = regexp.MustCompile(`(?i)\bWindows (?:Server )?(\d{1,4}(?:\.\d)?)\b`)
@@ -278,9 +281,13 @@ func detectWindows(tree Tree) System {
 		s.Version = cmp.Or(s.Version, find(windowsVersion, one.title()))
 	}
 	var lacks []string
-	for _, name := range models.WindowsFiles {
-		if has(tree, windowsFiles[name]) {
-			s.Files[name] = windowsFiles[name]
+	for _, name := range models.WindowsNeeds(s.Arch) {
+		at := windowsFiles[name]
+		if name == "bcd" && s.Arch == models.ArchAArch64 {
+			at = bcdForArm
+		}
+		if has(tree, at) {
+			s.Files[name] = at
 		} else {
 			lacks = append(lacks, name)
 		}
@@ -289,7 +296,7 @@ func detectWindows(tree Tree) System {
 	switch {
 	case len(lacks) > 0:
 		// Without one of them it stops at a black screen with a number, which says nothing.
-		s.Note = fmt.Sprintf("This is Windows, which starts from four files, and the image lacks %s.", names.Some(lacks))
+		s.Note = fmt.Sprintf("This is Windows, and of the files that it starts from the image lacks %s.", names.Some(lacks))
 	case err != nil:
 		s.Note = "This is Windows, but what it can install cannot be read, so the image may be broken."
 	case len(all) > 1:

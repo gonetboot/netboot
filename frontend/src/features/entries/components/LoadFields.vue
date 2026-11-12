@@ -18,7 +18,7 @@ const says = computed(() => props.all && !Object.keys(props.wrong).length);
 const needs = (location: string): string =>
   says.value && !location.trim() ? "It needs one: a path on this server, or a whole address." : "";
 const files = computed(() => {
-  const missing = missingOf(draft.value.files);
+  const missing = missingOf(draft.value);
   return says.value && missing.length ? `It still needs ${listed(missing)}.` : "";
 });
 

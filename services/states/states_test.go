@@ -61,6 +61,10 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	seed.Machine(t, gdb, "ready", inWeb, next)
 	seed.Machine(t, gdb, "of a paused group", next, func(m *machine) { m.GroupID = &paused.ID })
 	seed.Machine(t, gdb, "cannot", inWeb, next, func(m *machine) { m.BootEntryID = &rescue.ID })
+	arm := seed.Entry(t, gdb, "Windows for Arm", func(e *models.BootEntry) {
+		e.Method, e.Arch, e.Files = models.MethodWindows, models.ArchAArch64, map[string]string{"bcd": "/w/bcd", "boot.sdi": "/w/boot.sdi", "boot.wim": "/w/boot.wim"}
+	})
+	seed.Machine(t, gdb, "without a BIOS", next, func(m *machine) { m.BootEntryID = &arm.ID })
 	seed.Machine(t, gdb, "cannot, and need not", func(m *machine) { m.BootEntryID = &rescue.ID })
 	seed.Machine(t, gdb, "answered by its own", inWeb, next, func(m *machine) { m.TemplateID = &own.ID })
 	seed.Machine(t, gdb, "cannot read it", inWeb, next, func(m *machine) { m.TemplateID = &kickstart.ID })
@@ -84,7 +88,7 @@ func TestHowMachinesAreDoing(t *testing.T) {
 		is[m.Name] = m
 	}
 	for name, want := range map[string]states.State{
-		"nothing": states.Nothing, "own disk": states.OwnDisk, "ready": states.Ready, "of a paused group": states.OwnDisk,
+		"nothing": states.Nothing, "own disk": states.OwnDisk, "ready": states.Ready, "without a BIOS": states.Ready, "of a paused group": states.OwnDisk,
 		"cannot": states.CannotBoot, "cannot, and need not": states.OwnDisk, "installed": states.Installed,
 		"set to something else": states.Installed, "booting": states.Booting, "installing": states.Installing, "taking long": states.Installing, "silent": states.Silent, "stopped": states.Stopped,
 		"asked again": states.Ready, "answered by its own": states.Ready, "cannot read it": states.CannotBoot, "cannot read it, and need not": states.OwnDisk,

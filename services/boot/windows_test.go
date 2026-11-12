@@ -80,9 +80,13 @@ boot`+orSays)
 func TestWindowsForArmStartsWithALoaderOfItsOwn(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)
-	entry := b.windows(func(e *models.BootEntry) { e.Arch = models.ArchAArch64 })
+	entry := b.windows(func(e *models.BootEntry) {
+		e.Arch = models.ArchAArch64
+		delete(e.Files, "bootmgr") // which is for a BIOS
+	})
 	web01 := b.web01(entry)
 	check.Contains(t, b.script(web01), "\nkernel http://10.20.0.5:8080/media/ipxe/wimboot.arm64\n")
+	check.Lacks(t, b.script(web01), "bootmgr")
 
 	entry.Files["wimboot"] = "/media/mine/wimboot"
 	check.OK(t, b.db.Save(entry).Error)

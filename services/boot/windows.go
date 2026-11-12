@@ -59,7 +59,9 @@ func (s *Sent) windowsPE() []string {
 	}
 	lines := []string{kernel}
 	for _, name := range append(order, models.WindowsFiles...) {
-		lines = append(lines, "initrd --name "+name+" "+s.at(given[name])+" "+name)
+		if given[name] != "" { // Not every processor needs all of them.
+			lines = append(lines, "initrd --name "+name+" "+s.at(given[name])+" "+name)
+		}
 	}
 	return append(lines, "boot"+s.orSays())
 }
