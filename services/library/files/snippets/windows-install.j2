@@ -9,10 +9,13 @@ set FETCH=netboot-fetch.exe
 
 rem Windows PE has not every driver for network cards that Windows has, and vmxnet3 is one that it
 rem lacks. Those that this image has come with it, and are put where its own are. That has to be
-rem before it looks for its hardware, which it does with the first of the commands after this.
+rem before it looks for its hardware, which it does with the first of the commands after this. Those
+rem that people have added to this server for what Windows does not know are beside them.
+set DRIVERS=X:\Windows\netboot-drivers
 %FETCH% unpack X:\Windows\System32\netboot-drivers.zip X:\Windows
 if exist X:\Windows\netboot-drivers.reg reg import X:\Windows\netboot-drivers.reg
 wpeinit
+if exist %DRIVERS%\first for /r %DRIVERS%\first %%I in (*.inf) do drvload "%%I"
 wpeutil WaitForNetwork
 wpeutil UpdateBootInfo
 
@@ -21,7 +24,7 @@ rem mistake in the file, this is as far as it goes.
 set STEP=fetch the answer file
 %FETCH% get "{{ autoinstall_url }}" X:\netboot-unattend.xml
 if errorlevel 1 (
-  echo netboot: if the server was not reached, there may be no driver for this network card. Windows has none for virtio, and for vmxnet3 only from Windows Server 2022 on.
+  echo netboot: if the server was not reached, there may be no driver for this network card. Windows has none for virtio, and older ones have none for vmxnet3. One can be added on the page Media.
   goto failed
 )
 
@@ -70,7 +73,7 @@ for /L %%N in (0,1,%LAST%) do (
 )
 if "%DISKS%"=="0" (
   echo netboot: no disk was found. This machine has none, or Windows PE has no driver for its controller.
-  %FETCH% post "{{ report_failed_url }}?reason=No+disk+was+found.+This+machine+has+none,+or+Windows+PE+has+no+driver+for+its+controller.+It+has+one+for+NVMe,+SATA+and+LSI+Logic+SAS."
+  %FETCH% post "{{ report_failed_url }}?reason=No+disk+was+found.+This+machine+has+none,+or+Windows+PE+has+no+driver+for+its+controller.+It+has+one+for+NVMe,+SATA+and+LSI+Logic+SAS.+Others+can+be+added+on+the+page+Media."
   cmd
   exit /b 1
 )
@@ -144,6 +147,9 @@ if errorlevel 1 goto failed
 set STEP=apply the image
 dism /Apply-Image /ImageFile:%IMAGE% /Index:{{ windows_image | default("1", true) }} /ApplyDir:W:\
 if %ERRORLEVEL% neq 0 goto failed
+
+rem What people have added goes into it as well, before it starts from this disk for the first time.
+if exist %DRIVERS% dism /Image:W:\ /Add-Driver /Driver:%DRIVERS% /Recurse /ScratchDir:W:\netboot
 rmdir /s /q W:\netboot
 
 set STEP=set up the boot loader

@@ -92,7 +92,12 @@ answer file says. Red Hat Enterprise Linux and Windows 10 and 11 have not been t
 
 Windows is installed by a small Windows, which has fewer drivers for network cards. Netboot gives
 it those of the Windows that it installs, and vmxnet3 of VMware is one from Windows Server 2022
-on. A virtual machine with 2019, or with virtio, needs an e1000e.
+on. What neither of the two knows is added on the Media page: a ZIP or an ISO with drivers in it,
+out of which every Windows gets the right ones. For KVM that is
+[virtio-win.iso](https://github.com/virtio-win/virtio-win-pkg-scripts#downloads). For PVSCSI of
+VMware it is the [disc of VMware Tools](https://packages.vmware.com/tools/releases/latest/windows/),
+and vmxnet3 for an older Windows is in `C:\Program Files\Common Files\VMware\Drivers` on a machine
+that has VMware Tools.
 
 Of anything else, give it the image as “Something else”. What is made like one of these starts
 its own installer, which asks its questions at the machine. All the rest starts as if the image
@@ -361,12 +366,13 @@ is not in the file, because Netboot changes that itself after each install.
 
 ## Backups and newer versions
 
-Three things are not to be had again when they are lost:
+Some things are not to be had again when they are lost:
 
 | | |
 |---|---|
 | The database | All that people have set up, and all that happened |
 | `auth-encryption.key` in `DATA_DIR` | What the secrets of Sign-in are encrypted with, once there are any. Keep it in another place than the database |
+| `drivers` in `DATA_DIR` | The drivers for Windows that you have added |
 | `iso` and `catalogue.yaml` in `DATA_DIR` | Whatever you have put there yourself |
 
 The rest of `DATA_DIR` is what machines boot, and Media can fetch that again.

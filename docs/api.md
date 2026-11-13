@@ -407,6 +407,9 @@ from its own disk until somebody has chosen another one.
 | `GET /media/images` | viewer | The images that somebody has put into the folder for them on the server |
 | `GET /media/bootloaders` | viewer | What machines load first, and what is missing of it |
 | `POST /media/bootloaders` | operator | Get the bootloaders. It goes on after the answer |
+| `GET /drivers` | viewer | The drivers that Windows is given beside its own |
+| `POST /drivers` | operator | Add the drivers in some files, which are the parts of a form |
+| `DELETE /drivers/:driver` | operator | Remove one, by its `id` |
 
 While a system is `coming`, `came` and `all` say how much of it is here in bytes, and `seconds_left`
 how long the rest takes, when that can be told. An image that is to take the place of another waits
@@ -442,6 +445,19 @@ POST /api/v1/media
 curl --header "Authorization: Bearer $TOKEN" --upload-file debian-13-netinst.iso \
   http://10.20.0.5:8080/api/v1/media/1/image
 ```
+
+Drivers for Windows are only sent once, and every Windows that is installed gets the right ones. The
+file is a ZIP or the image of a disc, with any number of drivers in it, or it is one of the files of
+a single driver, with the others as further parts of the form:
+
+```bash
+curl --header "Authorization: Bearer $TOKEN" --form file=@virtio-win.iso \
+  http://10.20.0.5:8080/api/v1/drivers
+```
+
+The answer has in `added` what is here now, and in `left_out` which drivers in the file are of no use,
+and why. One driver can have `variants`, each for the Windows of the build in `since` and those after
+it. What is sent again takes the place of what was here for the same build.
 
 ## Templates
 

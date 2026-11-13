@@ -50,6 +50,7 @@ type bench struct {
 	broken   error                       // what reading an image comes to
 	tools    fstest.MapFS
 	drivers  boot.Drivers
+	added    boot.Added
 }
 
 func newBench(t *testing.T) *bench {
@@ -57,6 +58,7 @@ func newBench(t *testing.T) *bench {
 	return &bench{
 		T: t, db: testsupport.OpenDB(t), snippets: map[string]string{}, images: map[string][]images.Edition{},
 		tools: fstest.MapFS{"netboot-fetch-x86_64.exe": {}, "netboot-fetch-aarch64.exe": {}},
+		added: func(archive []byte, _ models.Arch, _ int) ([]byte, error) { return archive, nil },
 	}
 }
 
@@ -68,7 +70,7 @@ func (b *bench) writer() *boot.Writer {
 		return "", apierr.NotFound("There is no snippet called “%s”.", name)
 	}
 	editions := func(file string) ([]images.Edition, error) { return b.images[file], b.broken }
-	return boot.New(plan.New(b.db), render.New(snippets), editions, b.drivers, b.tools)
+	return boot.New(plan.New(b.db), render.New(snippets), editions, b.drivers, b.added, b.tools)
 }
 
 // web01 is a machine that boots an entry.
@@ -366,7 +368,7 @@ func TestWhatIsTheServersOwnFaultIsNoMistakeOfTheirs(t *testing.T) {
 		func(e *models.BootEntry) { e.Cmdline = "quiet" })
 	web01 := b.web01(entry)
 	broken := func(context.Context, string) (string, error) { return "", context.DeadlineExceeded }
-	writer := boot.New(plan.New(b.db), render.New(broken), nil, nil, nil)
+	writer := boot.New(plan.New(b.db), render.New(broken), nil, nil, nil, nil)
 	sent := check.Must[*boot.Sent](t)(writer.For(t.Context(), plan.For{Machine: web01.ID}, base))
 	_, err := sent.Script(t.Context())
 	check.Fails(t, err, "deadline")

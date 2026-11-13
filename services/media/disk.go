@@ -37,9 +37,9 @@ func (s *Store) Disk() (Disk, error) {
 // errNoRoom is in every error that says so. Nothing is wrong with what was to be written then.
 var errNoRoom = errors.New("the disk has no room for it")
 
-// enough refuses what there is no room for. Where nobody can say how much there is, it is
+// Enough refuses what there is no room for. Where nobody can say how much there is, it is
 // found out by writing.
-func (s *Store) enough(bytes int64) error {
+func (s *Store) Enough(bytes int64) error {
 	disk, err := s.Disk()
 	if err != nil {
 		return nil //nolint:nilerr // as it says above
