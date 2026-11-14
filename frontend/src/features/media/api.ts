@@ -115,3 +115,38 @@ export interface Bootloaders {
 }
 export const getBootloaders = (): Promise<Bootloaders> => call("GET", "/media/bootloaders");
 export const addBootloaders = (): Promise<Bootloaders> => call("POST", "/media/bootloaders");
+
+// ---- the drivers that Windows is given beside its own
+
+export type DriverKind = "network" | "storage" | "system" | "other";
+
+export interface Driver {
+  id: string; // its maker and its file, in small letters
+  name: string;
+  file: string; // that Windows installs it by, such as netkvm.inf
+  maker: string;
+  kind: DriverKind;
+  bytes: number;
+  variants: DriverVariant[]; // the one for the newest Windows first
+}
+export interface DriverVariant {
+  since: number; // the first build of Windows that it is for, or 0
+  arches: Arch[];
+  version: string;
+  date: string | null;
+  bytes: number;
+}
+export interface LeftOut {
+  name: string;
+  why: string;
+}
+
+export const getDrivers = async (): Promise<Driver[]> => (await call<{ items: Driver[] }>("GET", "/drivers")).items;
+
+// addDrivers sends files with drivers in them, and is over once the server has looked through all of them.
+export function addDrivers(files: File[], signal: AbortSignal): Promise<{ added: Driver[]; left_out: LeftOut[] }> {
+  const form = new FormData();
+  files.forEach((file) => form.append("file", file));
+  return call("POST", "/drivers", form, signal);
+}
+export const removeDriver = (id: string): Promise<void> => call("DELETE", `/drivers/${id}`);

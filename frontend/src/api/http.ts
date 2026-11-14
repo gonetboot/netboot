@@ -120,8 +120,8 @@ function endOnceGone(request: AbortController): () => void {
 }
 
 // ask makes a request, and gives back what the server answered or throws an ApiError. The session's cookie goes along
-// by itself, because the server is where the page came from. A file is sent as it is, for as long as that takes, and
-// everything else as JSON.
+// by itself, because the server is where the page came from. A file is sent as it is, and so is a form with several, for
+// as long as that takes, and everything else as JSON.
 async function ask<T>(
   method: string,
   url: string,
@@ -129,7 +129,7 @@ async function ask<T>(
   signal?: AbortSignal,
   within?: number, // for what changes nothing
 ): Promise<T> {
-  const isFile = body instanceof Blob;
+  const isFile = body instanceof Blob || body instanceof FormData;
   const asJSON = body !== undefined && !isFile;
   const gone = new AbortController();
   const ends = signal ? [signal, gone.signal] : [gone.signal];

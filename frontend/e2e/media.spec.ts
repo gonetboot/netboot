@@ -151,10 +151,55 @@ test("the bootloaders are got on a phone, and a viewer can do nothing there", as
   await people.become("viola", "viewer");
   await page.reload();
   await expect(main).toContainText("Every machine loads one of these first");
-  await expect(main.getByRole("button")).toHaveCount(0);
+  await expect(main.getByRole("button")).toHaveText(["Systems", "Windows drivers"]);
   expect(await wide()).toBeLessThanOrEqual(0);
   const refused = await Promise.all(
     ["media", "media/bootloaders"].map((what) => page.request.post(`/api/v1/${what}`, { data: {} })),
   );
   expect(refused.map((answer) => answer.status())).toEqual([403, 403]);
+});
+
+test("a driver for Windows is added with all its files, looked at on a phone and removed", async ({ page }) => {
+  const main = page.getByRole("main");
+  const window = page.getByRole("dialog");
+  const says = `[Version]
+Signature = "$Windows NT$"
+ClassGuid = {4d36e972-e325-11ce-bfc1-08002be10318}
+Provider = "Cards"
+CatalogFile = card.cat
+DriverVer = 07/22/2000,1.2.3.4
+[Manufacturer]
+"Cards" = Cards, NTamd64.10.0
+[Cards.NTamd64.10.0]
+"A fast card" = card, PCI\\VEN_1AF4
+[SourceDisksFiles]
+card.sys = 1
+`;
+  const file = (name: string, text: string): { name: string; mimeType: string; buffer: Buffer } => ({
+    name,
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(text),
+  });
+  await page.goto("/media");
+  await page.getByRole("button", { name: "Windows drivers" }).click();
+  await expect(page).toHaveURL("/media?show=drivers");
+  await expect(main).toContainText("No drivers yet");
+  await main.getByRole("button", { name: "Add drivers" }).first().click();
+  await window.locator("input[type=file]").setInputFiles([file("card.inf", says)]);
+  await window.getByRole("button", { name: "Add them" }).click();
+  await expect(window.getByRole("alert")).toContainText("It needs card.cat, which is not beside it.");
+  await window
+    .locator("input[type=file]")
+    .setInputFiles([file("card.inf", says), file("card.cat", "signed"), file("card.sys", "a program")]);
+  await expect(window).toContainText("3 files");
+  await window.getByRole("button", { name: "Add them" }).click();
+  await expect(page.getByText("A fast card is added.")).toBeVisible();
+  await expect(window).toBeHidden();
+
+  await page.setViewportSize({ width: 390, height: 780 });
+  await expect(main).toContainText("Cards, 1.2.3.4 of July 22");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await main.getByRole("button", { name: "Remove A fast card" }).click();
+  await window.getByRole("button", { name: "Remove" }).click();
+  await expect(main).toContainText("No drivers yet");
 });

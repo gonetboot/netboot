@@ -7,9 +7,9 @@ export interface Drop {
   on: Record<"dragover" | "dragleave" | "drop", (event: DragEvent) => void>; // what a window listens to
 }
 
-// useDrop takes a file that somebody drops anywhere on a window. A browser would leave the page to open it. Words that are
-// dragged into a field are left alone.
-export function useDrop(take: (file: File) => void): Drop {
+// useDrop takes what somebody drops anywhere on a window, which can be several files at once. A browser would leave the
+// page to open them. Words that are dragged into a field are left alone.
+export function useDrop(take: (...files: File[]) => void): Drop {
   const over = ref(false);
   return {
     over,
@@ -22,10 +22,10 @@ export function useDrop(take: (file: File) => void): Drop {
       dragleave: () => (over.value = false),
       drop(event) {
         over.value = false;
-        const file = event.dataTransfer?.files[0];
-        if (!file) return;
+        const files = [...(event.dataTransfer?.files ?? [])];
+        if (!files.length) return;
         event.preventDefault();
-        take(file);
+        take(...files);
       },
     },
   };
