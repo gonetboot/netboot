@@ -178,9 +178,13 @@ where to go, and there are three ways to have it come here:
 
 | | |
 |---|---|
-| Beside your DHCP server | That goes on giving out the addresses, with nothing to set on it. Netboot tells machines that ask to boot what to boot |
+| Beside your DHCP server | That goes on giving out the addresses. Netboot tells machines that ask to boot what to boot |
 | Give out addresses too | For a network without a DHCP server. A machine gets its own address, or one from the range of its network |
 | Off | How it is at first. Your DHCP server sends machines here |
+
+Beside your DHCP server there is nothing to set on that, unless it says what to boot itself. Machines
+go by that before they go by Netboot, so its `next-server` and `filename`, or its options 66 and 67,
+have to go. For one machine, `filename "";` in its `host` of ISC's `dhcpd` does it.
 
 The machines have to reach these ports:
 
