@@ -181,7 +181,16 @@ func TestADriverIsFoundByEitherKindOfHashAndWhateverElseIsInItsFile(t *testing.T
 	got, err := drivers(t, imageOf(t, map[string]string{"Windows/INF/": ""}, system.all()), 1)
 	check.OK(t, err)
 	check.Equal(t, "its program", got["System32/DriverStore/FileRepository/card.inf_amd64_0123456789abcdef/card.sys"], "the program of card.inf")
-	check.True(t, "what it is signed by is there", got[strings.TrimPrefix(signed, "Windows/")+"Older-Drivers-Package~1.cat"] != "")
+	was := "Older-Drivers-Package~1.cat"
+	check.True(t, "what it is signed by is there", got[strings.TrimPrefix(signed, "Windows/")+was] != "")
+	for _, name := range []string{"Client-Ethernet-FOD-Package~1.cat", "Something-Else.cat"} {
+		system.files[signed+name] = system.files[signed+was]
+		delete(system.files, signed+was)
+		was = name
+		got, err = drivers(t, imageOf(t, map[string]string{"Windows/INF/": ""}, system.all()), 1)
+		check.OK(t, err)
+		check.True(t, "it is there where that is called "+name, got[strings.TrimPrefix(signed, "Windows/")+name] != "")
+	}
 }
 
 func TestADriverThatCannotBeHadIsLeftOut(t *testing.T) {
