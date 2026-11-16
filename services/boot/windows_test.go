@@ -60,7 +60,7 @@ func (b *bench) unattended(chosen string) func(*models.BootEntry) {
 
 var editions = []images.Edition{
 	{Number: 1, Key: "ServerStandardCore", Title: "Windows Server 2025 Standard (Server Core)"},
-	{Number: 2, Key: "ServerStandard", Title: "Windows Server 2025 Standard"},
+	{Number: 2, Key: "ServerStandard", Title: "Windows Server 2025 Standard", Build: 26100},
 }
 
 func TestWindowsIsGivenItsFilesByTheirNamesAndInOrder(t *testing.T) {
@@ -80,9 +80,13 @@ boot`+orSays)
 func TestWindowsForArmStartsWithALoaderOfItsOwn(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)
-	entry := b.windows(func(e *models.BootEntry) { e.Arch = models.ArchAArch64 })
+	entry := b.windows(func(e *models.BootEntry) {
+		e.Arch = models.ArchAArch64
+		delete(e.Files, "bootmgr") // which is for a BIOS
+	})
 	web01 := b.web01(entry)
 	check.Contains(t, b.script(web01), "\nkernel http://10.20.0.5:8080/media/ipxe/wimboot.arm64\n")
+	check.Lacks(t, b.script(web01), "bootmgr")
 
 	entry.Files["wimboot"] = "/media/mine/wimboot"
 	check.OK(t, b.db.Save(entry).Error)
@@ -244,6 +248,20 @@ func TestWindowsPEIsGivenDriversAndStartsWithoutThem(t *testing.T) {
 	}
 	check.Equal(t, "what there is", string(check.Must[[]byte](t)(b.sent(web01).Drivers())), "some drivers")
 	check.Equal(t, "what they are taken out of", asked, "/media/windows/sources/boot.wim 2")
+
+	b.added = func(archive []byte, arch models.Arch, build int) ([]byte, error) {
+		return fmt.Appendf(archive, " and those for %s and %d", arch, build), errors.New("one of them is broken")
+	}
+	both, err := b.sent(web01).Drivers()
+	check.Fails(t, err, "one of them is broken")
+	check.Equal(t, "what people have added to that", string(both), "some drivers and those for x86_64 and 26100")
+	b.broken = errors.New("the image cannot be read")
+	entry.Variables = map[string]string{}
+	check.OK(t, b.db.Save(entry).Error)
+	both, err = b.sent(web01).Drivers()
+	check.Fails(t, err, "one of them is broken")
+	check.Equal(t, "what there is for one that nobody knows the build of", string(both), "some drivers and those for x86_64 and 0")
+	b.broken, b.added = nil, func(archive []byte, _ models.Arch, _ int) ([]byte, error) { return archive, nil }
 
 	b.drivers = func(_ string, number int) ([]byte, error) {
 		asked = fmt.Sprint(number)

@@ -48,6 +48,7 @@ import (
 	"github.com/gonetboot/netboot/services/catalogue"
 	"github.com/gonetboot/netboot/services/defaults"
 	"github.com/gonetboot/netboot/services/directives"
+	"github.com/gonetboot/netboot/services/drivers"
 	"github.com/gonetboot/netboot/services/entries"
 	"github.com/gonetboot/netboot/services/fetch"
 	"github.com/gonetboot/netboot/services/formats"
@@ -134,6 +135,10 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	if err != nil {
 		return nil, fmt.Errorf("open the folder for the files that machines fetch: %w", err)
 	}
+	added, err := drivers.Open(cfg.DataDir)
+	if err != nil {
+		return nil, fmt.Errorf("open the folder for the drivers of Windows: %w", err)
+	}
 	systems, err := catalogue.Load(filepath.Join(store.Data, "catalogue.yaml"))
 	if err != nil {
 		return nil, fmt.Errorf("read which systems there are: %w", err)
@@ -152,7 +157,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	everything := overview.New(gdb, doing, grouped, unknown, kept)
 	addresses := leases.New(gdb, log, own)
 	renderer := render.New(answers.Snippet)
-	writer := boot.New(plans, renderer, store.Editions, store.NetworkDrivers, built.WindowsPE)
+	writer := boot.New(plans, renderer, store.Editions, store.NetworkDrivers, added.With, built.WindowsPE)
 	engine, machinesOnly := newEngine(set, log, counted, web), newEngine(set, log, counted, web)
 	a := &App{
 		cfg:       cfg,
@@ -186,6 +191,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 			Accounts:    a.accounts,
 			Ways:        others,
 			Defaults:    defaults.New(gdb, log),
+			Drivers:     added,
 			Editions:    store.Editions,
 			Entries:     boots,
 			Formats:     formats.New(known, renderer, answers),

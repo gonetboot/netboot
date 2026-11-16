@@ -64,7 +64,7 @@ func (s *Service) Add(ctx context.Context, want Want) (*System, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Store.enough(takes(row.System, need, want.From)); err != nil {
+	if err := s.Store.Enough(takes(row.System, need, want.From)); err != nil {
 		return nil, err
 	}
 	return s.begin(ctx, row.Slug, func(there *models.Media) (*models.Media, error) {
@@ -111,7 +111,7 @@ func (s *Service) Again(ctx context.Context, id uint64, from *From) (*System, er
 	if err := wrong.Err(); err != nil {
 		return nil, err
 	}
-	if err := s.Store.enough(takes(row.System, need, *from)); err != nil {
+	if err := s.Store.Enough(takes(row.System, need, *from)); err != nil {
 		return nil, err
 	}
 	return s.begin(ctx, row.Slug, func(there *models.Media) (*models.Media, error) {

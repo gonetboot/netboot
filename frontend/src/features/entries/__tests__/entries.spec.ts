@@ -336,7 +336,7 @@ describe("one boot entry", () => {
     const page = await open("/boot-entries/windows-server-2025", {
       "PATCH /boot-entries/7": (body: unknown) => ({ ...WINDOWS, ...(body as object) }),
     });
-    expect(plain(page.app.get("main .alert").text())).toContain("until it has all four.");
+    expect(plain(page.app.get("main .alert").text())).toContain("until it has all of them.");
     expect(plain(page.app.get(".nb-hero p").text())).toBe("Windows PE, for x86_64. Nobody boots it yet.");
     const [files, variables] = page.app.findAll("main fieldset");
     const names = (of = files): string[] => of!.findAll("input").map(({ element }) => element.value);
@@ -367,6 +367,13 @@ describe("one boot entry", () => {
     await page.press("Save");
     expect(wrong(page)).toEqual(["This is five times five letters and digits, with a hyphen between them."]);
     expect(document.activeElement).toBe(page.field("Product key"));
+  });
+
+  it("needs one file less for Windows on Arm, where no machine has a BIOS", async () => {
+    const page = await open("/boot-entries/windows-server-2025", {
+      [`${ALL}/7`]: { ...WINDOWS, arch: "aarch64", files: { bcd: "/media/win/bcd" }, lacks: ["boot.sdi", "boot.wim"] },
+    });
+    expect(wrong(page)).toEqual(["It still needs boot.sdi and boot.wim."]);
   });
 
   describe("that installs Windows", () => {

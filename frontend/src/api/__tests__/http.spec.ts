@@ -42,11 +42,15 @@ describe("call", () => {
     );
   });
 
-  it("sends a file as it is", async () => {
+  it("sends a file as it is, and a form with some", async () => {
     const fetched = answer(204);
     const file = new File(["an image"], "memtest.iso");
     await call("PUT", "/media/1/image", file);
     expect(fetched).toHaveBeenCalledWith("/api/v1/media/1/image", expect.objectContaining({ body: file, headers: {} }));
+    const form = new FormData();
+    form.append("file", file);
+    await call("POST", "/drivers", form);
+    expect(fetched).toHaveBeenCalledWith("/api/v1/drivers", expect.objectContaining({ body: form, headers: {} }));
   });
 
   it("throws what the server says when it refuses", async () => {

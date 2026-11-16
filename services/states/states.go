@@ -215,7 +215,7 @@ func withWhatTheyBoot(tx *gorm.DB) ([]models.Machine, error) {
 	}
 	// A script can be long, and mostly it is enough to know that there is one.
 	entries, err := byID(
-		tx.Select("id", "name", "icon", "method", "kernel", "cmdline", "files", "image", "template_id", answers.ScriptColumn),
+		tx.Select("id", "name", "icon", "arch", "method", "kernel", "cmdline", "files", "image", "template_id", answers.ScriptColumn),
 		func(e *models.BootEntry) uint64 { return e.ID })
 	if err != nil {
 		return nil, err

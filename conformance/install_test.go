@@ -96,6 +96,9 @@ type install struct {
 	// seen when anything is not in the image.
 	image  string
 	online bool // unless not all of it is meant to be in there
+	// added has the server have the drivers of virtio, out of the image virtio-win.iso beside the
+	// others. The card of such a machine is one that no Windows knows without them.
+	added bool
 
 	disks []disk            // it has one of 16 GB on SCSI when none are named
 	onto  string            // how the name of what the system is on has to begin, when it matters
@@ -419,9 +422,11 @@ var installs = withBIOS(map[string]install{
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"sata", 40}, {"nvme", 64}},
 		tell: map[string]string{"disk_type": "nvme"}, chosen: 1,
 	},
-	// Of these two nobody has had an image here yet.
-	"windows-10": {release: windows10, arch: "x86_64", image: "Windows-10", online: true, disks: []disk{{"sata", 64}}, both: true},
-	"windows-11": {release: windows11, arch: "x86_64", image: "Windows-11", online: true, disks: []disk{{"sata", 64}}, both: true},
+	// Neither the Windows that installs this one nor the one that is installed knows its card or its
+	// disk by itself.
+	"windows-11-virtio": {release: windows11, arch: "x86_64", image: "Windows-11", online: true, added: true, disks: []disk{{"virtio", 64}}},
+	"windows-10":        {release: windows10, arch: "x86_64", image: "Windows-10", online: true, disks: []disk{{"sata", 64}}, both: true},
+	"windows-11":        {release: windows11, arch: "x86_64", image: "Windows-11", online: true, disks: []disk{{"sata", 64}}, both: true},
 	"windows-server-2025-directives": {
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true,
 		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
@@ -580,6 +585,13 @@ var (
 	withMirrors = sync.OnceValues(func() (*server, error) { return forInstalls("mirrors", true, false) })
 	withImages  = sync.OnceValues(func() (*server, error) { return forInstalls("images", false, true) })
 	withBoth    = sync.OnceValues(func() (*server, error) { return forInstalls("both", true, true) })
+	withDrivers = sync.OnceValues(func() (*server, error) {
+		s, err := forInstalls("drivers", true, true)
+		if err == nil {
+			err = s.send("/drivers", filepath.Join(imagesIn(), "virtio-win.iso"))
+		}
+		return s, err
+	})
 )
 
 // ofTheirOwn is a catalogue beside that of Netboot, as somebody writes one who has a system that
@@ -666,6 +678,12 @@ func (c install) run(t *testing.T, name string, number int) {
 			shared = withBoth
 		}
 	}
+	if c.added {
+		if !there(filepath.Join(imagesIn(), "virtio-win.iso")) {
+			t.Skip("there is no virtio-win.iso in the folder CONFORMANCE_IMAGES")
+		}
+		shared = withDrivers
+	}
 	t.Parallel()
 
 	s, err := shared()
@@ -689,8 +707,10 @@ func (c install) run(t *testing.T, name string, number int) {
 	on := &installing{install: c, server: s, name: "vm-" + strings.ReplaceAll(name, ".", "-")}
 	h := hardware{computer: kind, bios: c.bios, memory: c.memory, disks: c.disks, first: c.chosen, cutOff: c.image != "" && !c.online}
 	switch {
-	case c.release == server2019:
-		h.card = "e1000e"
+	case c.added:
+		h.card = virtio
+	case c.isWindows() && slices.Contains([]string{server2019.version, windows10.version, windows11.version}, c.version):
+		h.card = "e1000e" // Not even the first Windows 11 has a driver for the other.
 	case c.isWindows():
 		h.card = "vmxnet3" // which Windows PE is given a driver for, out of the Windows that it installs
 	}

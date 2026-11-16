@@ -5,8 +5,10 @@ import { computed, onMounted, ref } from "vue";
 import BaseEmptyState from "@/components/BaseEmptyState.vue";
 import BaseLoaded from "@/components/BaseLoaded.vue";
 import BaseNote from "@/components/BaseNote.vue";
+import BaseSegments, { type Segment } from "@/components/BaseSegments.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { useAction } from "@/composables/useAction";
+import { useAsked } from "@/composables/useAsked";
 import { useKeepUp } from "@/composables/useKeepUp";
 import { useLoad } from "@/composables/useLoad";
 import EntryInUse from "@/features/entries/components/EntryInUse.vue";
@@ -24,6 +26,7 @@ import {
 } from "@/features/media/api";
 import CancelSystem from "@/features/media/components/CancelSystem.vue";
 import ComingTile from "@/features/media/components/ComingTile.vue";
+import DriversList from "@/features/media/components/DriversList.vue";
 import GetAgain from "@/features/media/components/GetAgain.vue";
 import GetSystem from "@/features/media/components/GetSystem.vue";
 import LoadersTile from "@/features/media/components/LoadersTile.vue";
@@ -39,6 +42,18 @@ import { useToastsStore } from "@/stores/toasts";
 const session = useSessionStore();
 const toasts = useToastsStore();
 const may = computed(() => session.can("operator"));
+
+type Show = "systems" | "drivers";
+const asked = useAsked("show");
+const show = computed({
+  get: (): Show => (asked.value === "drivers" ? "drivers" : "systems"),
+  set: (now) => (asked.value = now === "drivers" ? now : ""),
+});
+const segments: Segment<Show>[] = [
+  { value: "systems", name: "Systems" },
+  { value: "drivers", name: "Windows drivers" },
+];
+const adding = ref(false); // drivers
 
 // ---- what is here, and what can be got. What is on its way is looked at every second or two.
 
@@ -109,11 +124,16 @@ const remove = (system: System): Promise<void> =>
 
 <template>
   <PageHeader find title="Media" lead="The systems this server can hand out, and the ones it can get.">
-    <button v-if="may && shop.data.value" type="button" class="btn btn-primary" @click="getting = {}">
+    <template #tools><BaseSegments v-model="show" label="What to show" :segments="segments" /></template>
+    <button v-if="may && show === 'drivers'" type="button" class="btn btn-primary" @click="adding = true">
+      Add drivers
+    </button>
+    <button v-else-if="may && shop.data.value" type="button" class="btn btn-primary" @click="getting = {}">
       Upload an image
     </button>
   </PageHeader>
-  <BaseLoaded v-slot="{ data }" :of="media" what="the systems">
+  <DriversList v-if="show === 'drivers'" v-model:adding="adding" :may="may" />
+  <BaseLoaded v-else v-slot="{ data }" :of="media" what="the systems">
     <LoadersTile
       v-if="lackingLoaders(data.loaders) && !gettingLoaders"
       :loaders="data.loaders"

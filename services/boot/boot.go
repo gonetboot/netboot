@@ -39,31 +39,34 @@ type Editions func(file string) ([]images.Edition, error)
 // its number, and the Windows PE beside it has not. What could not be had is the error.
 type Drivers func(file string, number int) ([]byte, error)
 
+// Added is such an archive, and beside it the drivers that people have added for a Windows on a
+// processor, by its build. That is 0 for one that nobody knows it of.
+type Added func(archive []byte, arch models.Arch, build int) ([]byte, error)
+
 // Writer writes it.
 type Writer struct {
 	plans    *plan.Service
 	renderer *render.Renderer
 	editions Editions
 	drivers  Drivers
+	added    Added
 	tools    fs.FS
 }
 
 // New makes one. The tools are the programs that Windows PE is given along: see
 // build.WindowsPE.
-func New(plans *plan.Service, renderer *render.Renderer, editions Editions, drivers Drivers, tools fs.FS) *Writer {
-	return &Writer{plans: plans, renderer: renderer, editions: editions, drivers: drivers, tools: tools}
+func New(plans *plan.Service, renderer *render.Renderer, editions Editions, drivers Drivers, added Added, tools fs.FS) *Writer {
+	return &Writer{plans: plans, renderer: renderer, editions: editions, drivers: drivers, added: added, tools: tools}
 }
 
 // Sent is what one machine is sent.
 type Sent struct {
 	*plan.Plan
 
-	renderer *render.Renderer
-	drivers  Drivers
-	tools    fs.FS
-	base     string
-	values   map[string]any
-	wrong    error // why what it installs cannot be installed
+	by     *Writer
+	base   string
+	values map[string]any
+	wrong  error // why what it installs cannot be installed
 }
 
 // For works out what a machine is sent that reaches this server at base, such as
@@ -73,15 +76,13 @@ func (w *Writer) For(ctx context.Context, what plan.For, base string) (*Sent, er
 	if err != nil {
 		return nil, err
 	}
-	s := &Sent{
-		Plan: p, renderer: w.renderer, drivers: w.drivers, tools: w.tools, base: strings.TrimSuffix(base, "/"), values: p.Values(),
-	}
+	s := &Sent{Plan: p, by: w, base: strings.TrimSuffix(base, "/"), values: p.Values()}
 	s.values["base_url"] = s.base
 	s.values["autoinstall_url"] = s.answersAt()
 	s.values["report_url"] = s.base + "/install/" + p.Machine.Token + "/done"
 	s.values["report_failed_url"] = s.base + "/install/" + p.Machine.Token + "/failed"
 	if s.values["windows_sources"] = ""; p.Entry.Method == models.MethodWindows {
-		if err := s.windows(w.editions); err != nil {
+		if err := s.windows(); err != nil {
 			return nil, err
 		}
 	}
@@ -122,12 +123,12 @@ func (s *Sent) AnswerFile(ctx context.Context) (string, error) {
 
 // FilledIn is what of that was not written in the file, but is a value of the machine or a snippet.
 func (s *Sent) FilledIn(ctx context.Context, text string) []render.Filled {
-	return s.renderer.Trace(ctx, s.Answers.File.Body, s.values, text)
+	return s.by.renderer.Trace(ctx, s.Answers.File.Body, s.values, text)
 }
 
 // fill fills in a template. It takes what the template is called, for when it cannot be.
 func (s *Sent) fill(ctx context.Context, what, body string) (string, error) {
-	text, err := s.renderer.Render(ctx, body, s.values)
+	text, err := s.by.renderer.Render(ctx, body, s.values)
 	mistake, ok := errors.AsType[*render.Mistake](err)
 	if !ok {
 		return text, err

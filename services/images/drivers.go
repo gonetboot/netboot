@@ -24,6 +24,7 @@ import (
 	"io"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf16"
 )
@@ -252,7 +253,8 @@ type packer struct {
 	has  map[string]bool // which files
 
 	register strings.Builder
-	signed   []signature
+	signed   []signature // those that were read so far
+	unread   []wimFile   // the others, the likeliest first
 }
 
 // signature is a file of Microsoft's that has the hashes of others in it, and is signed.
@@ -317,29 +319,45 @@ func infText(b []byte) string {
 	return string(b)
 }
 
-// signatureOf finds what a file is signed by. Its hash is in there, and those of all the drivers
-// of a Windows are in very few of its signatures.
+// likely is in what most of the signatures of drivers are called. Windows 11 has some for each
+// maker of network cards, and which other names there will be nobody knows.
+var likely = regexp.MustCompile(`(?i)driver|ethernet`)
+
+// signatureOf finds what a file is signed by, which has its hash in it. A Windows has more than a
+// thousand of them, so they are only read until it is found.
 func (p *packer) signatureOf(file []byte) (signature, error) {
-	if p.signed == nil {
+	if p.signed == nil && p.unread == nil {
 		list, err := p.from.list(signatures)
 		if err != nil {
 			return signature{}, err
 		}
+		var others []wimFile
 		for _, f := range list {
-			if !strings.Contains(strings.ToLower(f.name), "driver") || !plain(f.name) {
-				continue
+			switch {
+			case f.folder != 0 || !plain(f.name):
+			case likely.MatchString(f.name):
+				p.unread = append(p.unread, f)
+			default:
+				others = append(others, f)
 			}
-			data, err := p.from.tree.content(f)
-			if err != nil {
-				return signature{}, err
-			}
-			p.signed = append(p.signed, signature{f.name, data})
 		}
+		p.unread = append(p.unread, others...)
 	}
 	older, newer := sha1.Sum(file), sha256.Sum256(file) //nolint:gosec // it only has to find the signature
-	for _, s := range p.signed {
-		if bytes.Contains(s.data, newer[:]) || bytes.Contains(s.data, older[:]) {
-			return s, nil
+	isIn := func(s signature) bool { return bytes.Contains(s.data, newer[:]) || bytes.Contains(s.data, older[:]) }
+	if at := slices.IndexFunc(p.signed, isIn); at >= 0 {
+		return p.signed[at], nil
+	}
+	for len(p.unread) > 0 {
+		next := p.unread[0]
+		p.unread = p.unread[1:]
+		data, err := p.from.tree.content(next)
+		if err != nil {
+			return signature{}, err
+		}
+		p.signed = append(p.signed, signature{next.name, data})
+		if isIn(p.signed[len(p.signed)-1]) {
+			return p.signed[len(p.signed)-1], nil
 		}
 	}
 	return signature{}, errors.New("nothing was found that it is signed by")

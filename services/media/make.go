@@ -251,7 +251,7 @@ func (s *Service) watch(j *job, tell func(came, all int64), unpacked bool) (cont
 		if unpacked {
 			need += all
 		}
-		if err := s.Store.enough(need); err != nil {
+		if err := s.Store.Enough(need); err != nil {
 			stop(err)
 		}
 	}, stop

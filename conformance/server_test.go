@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -228,6 +229,33 @@ func (s *server) do(method, path string, in, out any) error {
 		return nil
 	}
 	return json.Unmarshal(answer, out)
+}
+
+// send uploads a file as a browser does from a form.
+func (s *server) send(path, file string) error {
+	from, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = from.Close() }()
+	body, into := io.Pipe()
+	form := multipart.NewWriter(into)
+	go func() {
+		part, err := form.CreateFormFile("file", filepath.Base(file))
+		if err == nil {
+			_, err = io.Copy(part, from)
+		}
+		_ = into.CloseWithError(errors.Join(err, form.Close()))
+	}()
+	res, err := s.client.Post(s.url+"/api/v1"+path, form.FormDataContentType(), body)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if answer, _ := io.ReadAll(res.Body); res.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("%s: %s: %s", path, res.Status, answer)
+	}
+	return nil
 }
 
 func (s *server) ask(t *testing.T, method, path string, in, out any) {

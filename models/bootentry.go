@@ -51,6 +51,15 @@ var Arches = []Arch{ArchX8664, ArchAArch64, ArchI386, ArchARM}
 // WindowsFiles is what Windows PE starts from, in the order that wimboot is given them.
 var WindowsFiles = []string{"bootmgr", "bcd", "boot.sdi", "boot.wim"}
 
+// WindowsNeeds are those of them that it does not start without on a processor. The first is for a
+// BIOS, which no Arm machine has, and so its images do not have that file either.
+func WindowsNeeds(arch Arch) []string {
+	if arch == ArchAArch64 {
+		return WindowsFiles[1:]
+	}
+	return WindowsFiles
+}
+
 // BootEntry is something that a machine can be told to boot: which files it is, and how they
 // are handed over.
 type BootEntry struct {
@@ -107,7 +116,7 @@ func (e BootEntry) Lacks() []string {
 			lacks = append(lacks, "kernel")
 		}
 	case MethodWindows:
-		for _, name := range WindowsFiles {
+		for _, name := range WindowsNeeds(e.Arch) {
 			if e.Files[name] == "" {
 				lacks = append(lacks, name)
 			}

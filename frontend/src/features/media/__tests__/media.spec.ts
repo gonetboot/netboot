@@ -167,7 +167,7 @@ describe("the media", () => {
     const viewer = { "GET /auth": signedIn({ role: "viewer" }) };
     const systems = [DEBIAN, comingOf(2, "Debian 12"), failedOf(3, "Debian 11")];
     const page = await open(systems, { ...viewer, "GET /media/bootloaders": loadersOf(["ipxe.efi"]) });
-    expect(page.app.findAll("main button")).toEqual([]);
+    expect(page.app.findAll("main button:not([aria-pressed])")).toEqual([]);
     expect(asked(page, "GET /media/store")).toBe(0);
     page.app.unmount();
     const none = await open([], viewer);

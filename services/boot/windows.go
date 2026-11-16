@@ -16,6 +16,7 @@ package boot
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io/fs"
 	"maps"
 	"slices"
@@ -59,7 +60,9 @@ func (s *Sent) windowsPE() []string {
 	}
 	lines := []string{kernel}
 	for _, name := range append(order, models.WindowsFiles...) {
-		lines = append(lines, "initrd --name "+name+" "+s.at(given[name])+" "+name)
+		if given[name] != "" { // Not every processor needs all of them.
+			lines = append(lines, "initrd --name "+name+" "+s.at(given[name])+" "+name)
+		}
 	}
 	return append(lines, "boot"+s.orSays())
 }
@@ -71,18 +74,19 @@ func (s *Sent) Fetcher() (tools fs.FS, name string, err error) {
 		return nil, "", err
 	}
 	name = "netboot-fetch-" + string(s.Entry.Arch) + ".exe"
-	if _, err := fs.Stat(s.tools, name); err != nil {
+	if _, err := fs.Stat(s.by.tools, name); err != nil {
 		return nil, "", apierr.Invalid("This server has no netboot-fetch for %s, which Windows PE needs to fetch the rest with.", s.Entry.Arch)
 	}
-	return s.tools, name, nil
+	return s.by.tools, name, nil
 }
 
 // noDrivers is an archive with nothing in it.
 var noDrivers = append([]byte("PK\x05\x06"), make([]byte, 18)...)
 
 // Drivers is what Windows PE is given along for network cards that only the Windows it installs
-// has a driver for: see images.NetworkDrivers. There is an archive in any case, and an error may
-// be beside it. iPXE starts nothing when something is missing, and most machines need no driver.
+// has a driver for (see images.NetworkDrivers), and all the drivers that people have added. There
+// is an archive in any case, and an error may be beside it. iPXE starts nothing when something is
+// missing, and most machines need no driver.
 func (s *Sent) Drivers() ([]byte, error) {
 	if err := s.isWindows(); err != nil {
 		return nil, err
@@ -91,11 +95,18 @@ func (s *Sent) Drivers() ([]byte, error) {
 	if chosen, ok := s.values["windows_image"].(string); ok && chosen != "" {
 		number, _ = strconv.Atoi(chosen) // What is no number is no image, and that is said.
 	}
-	archive, err := s.drivers(s.Entry.Files["boot.wim"], number)
+	wim := s.Entry.Files["boot.wim"]
+	archive, err := s.by.drivers(wim, number)
 	if len(archive) == 0 {
 		archive = noDrivers
 	}
-	return archive, err
+	build := 0
+	if has, err := s.by.editions(wim); err == nil { // What is wrong with the image is in the other error.
+		one, _ := images.FindEdition(has, strconv.Itoa(number))
+		build = one.Build
+	}
+	archive, left := s.by.added(archive, s.Entry.Arch, build)
+	return archive, errors.Join(err, left)
 }
 
 func (s *Sent) isWindows() error {
@@ -121,7 +132,7 @@ func (s *Sent) InstallCmd(ctx context.Context) (string, error) {
 
 // windows tells templates where the rest of the image is, which is beside what Windows PE
 // starts from, and which of the systems in it was chosen.
-func (s *Sent) windows(editions Editions) error {
+func (s *Sent) windows() error {
 	wim := s.Entry.Files["boot.wim"]
 	s.values["windows_sources"], _, _ = strings.CutLast(s.at(wim), "/")
 	if !s.Answers.Installs() {
@@ -131,7 +142,7 @@ func (s *Sent) windows(editions Editions) error {
 	if chosen == "" {
 		return nil // The first there is.
 	}
-	has, err := editions(wim)
+	has, err := s.by.editions(wim)
 	if err != nil {
 		return err
 	}

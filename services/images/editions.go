@@ -34,6 +34,9 @@ type Edition struct {
 
 	// Title is for people.
 	Title string
+
+	// Build is which Windows it is, such as 26100, and 0 for one that does not say.
+	Build int
 }
 
 // Editions says what an image of Windows can install. One that is no such image, or has only
@@ -88,6 +91,7 @@ type wimImage struct {
 	Shown  string `xml:"DISPLAYNAME"`
 	Flags  string `xml:"FLAGS"`
 	Kind   string `xml:"WINDOWS>INSTALLATIONTYPE"`
+	Build  int    `xml:"WINDOWS>VERSION>BUILD"`
 }
 
 // readWIM reads what is in a file of Windows images. It says so itself, in XML at a place that
@@ -145,7 +149,7 @@ func editionsOf(images []wimImage) []Edition {
 				key = other
 			}
 		}
-		editions[n] = Edition{Number: i.Number, Key: key, Title: i.title()}
+		editions[n] = Edition{Number: i.Number, Key: key, Title: i.title(), Build: i.Build}
 	}
 	return editions
 }

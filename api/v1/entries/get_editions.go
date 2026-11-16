@@ -46,7 +46,7 @@ func (h *Handler) GetEditions(c *gin.Context) {
 	}
 	editions := make([]edition, len(found))
 	for i, one := range found {
-		editions[i] = edition(one)
+		editions[i] = edition{Number: one.Number, Key: one.Key, Title: one.Title}
 	}
 	response.Items(c, editions)
 }

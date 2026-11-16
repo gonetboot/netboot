@@ -111,7 +111,7 @@ function deleted(): void {
   </PageHero>
   <BaseNote v-if="entry.lacks.length" tone="warning">
     It {{ lacking(entry.lacks) }}. A machine that boots into it is sent to its own disk until it has
-    {{ entry.method === "wimboot" ? "all four" : "one" }}.
+    {{ entry.method === "wimboot" ? "all of them" : "one" }}.
   </BaseNote>
   <DraftForm v-if="may" ref="fieldset" :of="form" :what="entry.name">
     <div class="grid">

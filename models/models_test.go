@@ -232,6 +232,7 @@ func TestWhatABootEntryLacks(t *testing.T) {
 		"a kernel by itself":   {models.BootEntry{Method: models.MethodLinux, Kernel: "/m/vmlinuz"}, nil},
 		"one file of four":     {models.BootEntry{Method: models.MethodWindows, Files: windows}, []string{"boot.wim"}},
 		"none of the four":     {models.BootEntry{Method: models.MethodWindows}, models.WindowsFiles},
+		"none of three on Arm": {models.BootEntry{Method: models.MethodWindows, Arch: models.ArchAArch64}, []string{"bcd", "boot.sdi", "boot.wim"}},
 		"no image":             {models.BootEntry{Method: models.MethodImage}, []string{"image"}},
 		"an image":             {models.BootEntry{Method: models.MethodImage, Image: "/m/a.iso"}, nil},
 		"no script":            {models.BootEntry{Method: models.MethodScript}, []string{"script"}},

@@ -360,7 +360,15 @@ func TestWhatAnImageOfWindowsIs(t *testing.T) {
 	check.Equal(t, "with none", images.Detect(open(t, disc.Windows.Image(oneEdition))), want)
 	want.NoPackages = false
 	oneEdition["efi/boot/bootaa64.efi"] = "e"
-	check.Equal(t, "for Arm", images.Detect(open(t, disc.Windows.Image(oneEdition))).Arch, arm64)
+	forArm := images.Detect(open(t, disc.Windows.Image(oneEdition)))
+	check.Equal(t, "for Arm", forArm.Arch, arm64)
+	check.Contains(t, forArm.Note, "the image lacks bcd.") // where that is for it
+	delete(oneEdition, "bootmgr")
+	delete(oneEdition, "Boot/BCD")
+	oneEdition["efi/microsoft/boot/bcd"] = "u"
+	forArm = images.Detect(open(t, disc.Windows.Image(oneEdition)))
+	check.Equal(t, "what one for Arm starts from", forArm.Files, map[string]string{"bcd": "efi/microsoft/boot/bcd", "boot.sdi": "boot/boot.sdi", "boot.wim": "sources/boot.wim"})
+	check.Equal(t, "what is wrong with that", forArm.Note, "")
 
 	want.Note = "This is Windows, but what it can install cannot be read, so the image may be broken."
 	want.NoPackages = true
@@ -374,7 +382,7 @@ func TestWhatAnImageOfWindowsIs(t *testing.T) {
 	files := windows(disc.WindowsServer)
 	delete(files, "Boot/BCD")
 	delete(files, "Boot/boot.sdi")
-	want.Note = "This is Windows, which starts from four files, and the image lacks bcd and boot.sdi."
+	want.Note = "This is Windows, and of the files that it starts from the image lacks bcd and boot.sdi."
 	want.Files = map[string]string{"bootmgr": "bootmgr", "boot.wim": "sources/boot.wim"}
 	check.Equal(t, "without two of its four files", images.Detect(open(t, disc.Windows.Image(files))), want)
 	delete(files, "bootmgr")

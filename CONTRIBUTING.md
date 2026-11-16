@@ -97,7 +97,9 @@ folder, which `CONFORMANCE_IMAGES` names, and are called as their makers call th
 `CONFORMANCE_FETCH=1` those that anybody may have are fetched into it, up to 11 GB each.
 Red Hat's `dvd` is for whoever has an account there, and Windows for whoever agrees to
 Microsoft's terms. Call that `Windows-Server-2025-x86_64.iso`, `Windows-11-x86_64.iso` and so
-on. Only Windows Server 2025 has SSH in it, and the others get that from Microsoft.
+on. Only Windows Server 2025 has SSH in it, and the others get that from Microsoft. The Windows
+with virtio needs its drivers as well, which are in
+[`virtio-win.iso`](https://github.com/virtio-win/virtio-win-pkg-scripts#downloads).
 
 `make lab-vm` starts one that boots from the server you have running, for you to add and
 watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.

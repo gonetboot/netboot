@@ -180,6 +180,10 @@ var addresses = map[string]access{
 	"POST /api/v1/media/:id/again":   operator,
 	"POST /api/v1/media/:id/cancel":  operator,
 
+	"GET /api/v1/drivers":            known,
+	"POST /api/v1/drivers":           operator,
+	"DELETE /api/v1/drivers/:driver": operator,
+
 	"GET /api/v1/events":        known,
 	"GET /api/v1/installs/days": known,
 

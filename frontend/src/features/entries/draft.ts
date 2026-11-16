@@ -10,10 +10,11 @@ export interface EntryDraft extends Omit<Required<EntryRequest>, "initrds" | "te
 }
 
 // What Windows PE does not start without, in the order that it is given them. They are there to be filled in from the
-// beginning.
+// beginning. The first is for a BIOS, which no Arm machine has.
 const NEEDED = ["bootmgr", "bcd", "boot.sdi", "boot.wim"];
 const withNeeded = (files: Values): Values => ({ ...Object.fromEntries(NEEDED.map((name) => [name, ""])), ...files });
-export const missingOf = (files: Values): string[] => NEEDED.filter((name) => !files[name]?.trim());
+export const missingOf = ({ files, arch }: EntryDraft): string[] =>
+  NEEDED.filter((name) => !files[name]?.trim() && !(name === NEEDED[0] && arch === "aarch64"));
 
 // Every script begins with this, and so does one that nobody has written yet.
 const BEGINS = "#!ipxe\n";
