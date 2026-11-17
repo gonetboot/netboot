@@ -51,7 +51,7 @@ test("an answer file is written, checked, read as a machine gets it, and deleted
   const username = page.getByLabel("Username");
   await expect(username).toBeFocused();
   await page.keyboard.type("ops");
-  await page.getByRole("button", { name: "Done" }).first().click();
+  await page.getByRole("button", { name: "Accounts and security as code" }).click();
   await expect(text.getByText("user --name=ops")).toBeInViewport();
   await expect(page.getByText("You changed 1 line")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
@@ -120,7 +120,7 @@ test("a snippet is added, included, and stays for as long as it is", async ({ pa
   await finder.fill("message of");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("list").getByText("Message of the day")).toBeInViewport();
-  await page.getByRole("button", { name: "Done" }).first().click();
+  await page.getByRole("button", { name: /^After the install.* as code$/ }).click();
   await expect(text.getByText('{% include "Message of the day" %}')).toBeVisible();
   await expect(text).toContainText("d-i preseed/late_command string");
   await save.click();

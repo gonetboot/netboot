@@ -144,7 +144,7 @@ describe("the field that finds settings", () => {
     const page = await openRacks({ "GET /formats/kickstart": old }, { body: "### How it installs ###\ntext\n" });
     await look(page, "licence");
     expect(hits(page)).toEqual([]);
-    expect(page.app.findAll(".nb-cut-foot button").map((one) => one.text())).toEqual([
+    expect(page.app.findAll(".nb-cut-form .nb-cut-adds button").map((one) => one.text())).toEqual([
       "No desktop",
       "When it finishes",
     ]);

@@ -10,8 +10,7 @@ import {
   editorOf,
   KICKSTART,
   marked,
-  more,
-  openRacks,
+  openLines,
   pause,
   plain,
   problem,
@@ -43,7 +42,7 @@ const wrongs = (page: Opened): string[] => page.app.findAll(".nb-wrong").map((on
 
 describe("an answer file", () => {
   it("is cut into its parts, with a plain name at the line of each setting", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     expect(tiles(page)).toEqual(["About this file", "How it installs", "Clock", "Accounts", "After the install"]);
     expect(labels(page)).toEqual([
       "7 Change: No graphical installer",
@@ -67,7 +66,7 @@ describe("an answer file", () => {
   });
 
   it("offers what each part could say besides, and elsewhere what no part has a place for", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const adds = page.app.findAll(".nb-cut-foot .nb-cut-adds button").map((one) => one.text());
     expect(adds, "there can be several accounts").toEqual(["Another account"]);
     expect(page.app.findAll(".nb-cut-rest > div").map((one) => plain(one.text()))).toEqual([
@@ -78,7 +77,7 @@ describe("an answer file", () => {
   });
 
   it("has a list of its parts, which leads to each, and says which one is being read", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     expect(list(page), "nobody has to be taken to how it begins").toEqual([
       "How it installs",
       "Clock",
@@ -112,7 +111,7 @@ describe("an answer file", () => {
   });
 
   it("has the one that is being read in the middle of the list, where that is a row", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const nav = page.app.get<HTMLElement>(".nb-cut-list").element;
     Object.defineProperties(nav, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
     const [, , accounts] = nav.children;
@@ -122,7 +121,7 @@ describe("an answer file", () => {
   });
 
   it("has its notes folded, until somebody wants to read one", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     expect(notes(page)).toEqual([
       "A file for the racks, meant to be read and changed.",
       "Nobody is watching it, so it asks nothing.",
@@ -135,7 +134,7 @@ describe("an answer file", () => {
   });
 
   it("keeps a note open that somebody is reading, whatever they write meanwhile", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     await button(page, "Nobody is watching it, so it asks nothing.");
     await write(page, 1, "# mine\n");
     await pause();
@@ -143,19 +142,8 @@ describe("an answer file", () => {
     expect(notes(page)).toEqual(["mine A file for the racks, meant to be read and changed."]);
   });
 
-  it("shows every line to whoever wants that", async () => {
-    const page = await openRacks();
-    await more(page, "Show every line");
-    expect(notes(page)).toEqual([]);
-    expect(page.app.get("[data-n='4']").text()).toBe("### How it installs ###");
-    expect(page.app.find(".nb-cut-label-fold").exists()).toBe(false);
-    expect(tiles(page), "each part is still a tile").toHaveLength(5);
-    await more(page, "Fold the notes");
-    expect([notes(page).length, page.app.find("[data-n='4']").exists()]).toEqual([2, false]);
-  });
-
   it("is only read by a viewer", async () => {
-    const page = await openRacks(VIEWER);
+    const page = await openLines(VIEWER);
     expect(page.app.findAll(".nb-cut-page button").map((one) => plain(one.text()))).toEqual([
       "The file",
       "As code",
@@ -174,7 +162,7 @@ describe("an answer file", () => {
   });
 
   it("shows what belongs to a setting while the mouse is on it", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const pointed = (): string[] => page.app.findAll(".nb-cut-pointed").map((line) => line.attributes("data-n")!);
     await page.app.get("[data-n='16']").trigger("mousemove");
     expect(pointed()).toEqual(["16"]);
@@ -188,13 +176,13 @@ describe("an answer file", () => {
 
 describe("what nobody can say anything about", () => {
   it("waits for the first look at it", async () => {
-    const page = await openRacks({ [READ]: () => new Promise(() => undefined) });
+    const page = await openLines({ [READ]: () => new Promise(() => undefined) });
     expect(page.app.get(".nb-cut-wait").text()).toBe("Reading the file");
     expect(page.app.find(".nb-editor").exists()).toBe(false);
   });
 
   it.each([READ, "GET /formats/kickstart"])("is still a file to be written, after no answer to %s", async (request) => {
-    const page = await openRacks({ [request]: refuse(500, "Something went wrong.") });
+    const page = await openLines({ [request]: refuse(500, "Something went wrong.") });
     expect(page.app.get(".nb-cut-page > [role=alert]").text()).toBe("Something went wrong.");
     expect([page.app.find(".nb-cut-list").exists(), tiles(page), labels(page)]).toEqual([false, [], []]);
     await write(page, 1, "# mine\n");
@@ -207,14 +195,14 @@ describe("what nobody can say anything about", () => {
   });
 
   it("is one tile where nothing is known of its format", async () => {
-    const page = await openRacks({}, { format: "other" });
+    const page = await openLines({}, { format: "other" });
     expect([tiles(page), page.app.find(".nb-cut-list").exists()]).toEqual([["The file"], false]);
     expect(page.app.find(".nb-cut-rest").exists()).toBe(false);
     expect(page.app.find("[aria-label='Find or add a snippet']").exists()).toBe(true);
   });
 
   it("has numbers at its lines also where all of them are empty", async () => {
-    const page = await openRacks({}, { body: "\n" });
+    const page = await openLines({}, { body: "\n" });
     expect(
       page.app.findAll(".cm-line").map((line) => [line.attributes("data-n"), line.classes("nb-cut-edge")]),
     ).toEqual([
@@ -226,7 +214,8 @@ describe("what nobody can say anything about", () => {
 
 describe("what somebody writes in the file itself", () => {
   it("has the names go along at once, and the parts are cut anew once they pause", async () => {
-    const page = await openRacks();
+    const page = await openLines();
+    editorOf(page).focus();
     await write(page, 13, "# mine\n### Disk ###\n");
     expect(labels(page).slice(4)).toEqual([
       "13 Change: Time zone",
@@ -253,7 +242,7 @@ describe("what somebody writes in the file itself", () => {
   });
 
   it("is told of as it is by then, however long an answer about an earlier text takes", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const answers: (() => void)[] = [];
     page.server.answers[READ] = (sent: unknown) =>
       new Promise((resolve) => answers.push(() => resolve(reading()(sent))));
@@ -271,7 +260,7 @@ describe("what somebody writes in the file itself", () => {
   });
 
   it("keeps the parts that it had for as long as it cannot be read", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const amiss = problem("It ends in the middle", { line: 19, stops: true });
     page.server.answers[READ] = (sent: unknown) => ({
       ...reading(amiss)(sent),
@@ -294,7 +283,7 @@ describe("what somebody writes in the file itself", () => {
   });
 
   it("is never taken away unseen by one press of a key", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const view = editorOf(page);
     // The empty line under the note at the start of the file is the first that somebody can be in.
     const { from } = view.state.doc.line(3);
@@ -313,7 +302,7 @@ describe("what somebody writes in the file itself", () => {
   });
 
   it("opens a note that the cursor goes into, as for whoever looks for a word", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const view = editorOf(page);
     view.dispatch({ selection: { anchor: view.state.doc.line(2).from + 2 } });
     await settled();
@@ -322,7 +311,7 @@ describe("what somebody writes in the file itself", () => {
   });
 
   it("makes one part of two where the line between them is taken out", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const view = editorOf(page);
     view.dispatch({ changes: { from: view.state.doc.line(11).from, to: view.state.doc.line(13).from } });
     await settled();
@@ -335,7 +324,7 @@ describe("what somebody writes in the file itself", () => {
 
 describe("what is wrong with a file", () => {
   it("is said where it is, with what puts it right", async () => {
-    const page = await openRacks({
+    const page = await openLines({
       [READ]: reading(
         problem("UCT is an old name", {
           more: "It is called UTC.",
@@ -367,7 +356,7 @@ describe("what is wrong with a file", () => {
       problem("It is long"),
     ];
     const body = RACKS.replace("rootpw password=[{{ root_password_crypted }}]\n", "");
-    const page = await openRacks({ [READ]: reading(...missing) }, { body });
+    const page = await openLines({ [READ]: reading(...missing) }, { body });
     expect(wrongs(page)).toEqual([
       "“Root signs in” is missing. Add it",
       "“Hostname” is missing. Add it",
@@ -392,7 +381,7 @@ describe("what is wrong with a file", () => {
   });
 
   it("offers a viewer nothing to put right", async () => {
-    const page = await openRacks({
+    const page = await openLines({
       ...VIEWER,
       [READ]: reading(problem("It is set twice", { line: 18 }), problem("x", { mend: "user" })),
     });

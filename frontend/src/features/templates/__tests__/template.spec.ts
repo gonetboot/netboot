@@ -499,7 +499,6 @@ describe("a starter file that somebody has changed", () => {
       await page.app.get("main .dropdown > button").trigger("click");
       expect(page.app.findAll("main .dropdown-item").map((item) => item.text())).toEqual([
         "Details…",
-        "Show every line",
         "Make a copy…",
         "Delete…",
       ]);

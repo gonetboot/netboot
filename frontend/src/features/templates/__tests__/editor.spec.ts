@@ -10,6 +10,7 @@ import {
   editorOf,
   marked,
   open,
+  openLines,
   openRacks,
   pause,
   problem,
@@ -54,19 +55,74 @@ const painted = (page: Opened): string[] =>
 
 describe("the editor", () => {
   it("says what it is, and how somebody without a mouse gets out of it", async () => {
-    const page = await open("/templates/rhel-kickstart");
+    const page = await openLines();
     const content = page.app.get(".cm-content");
     expect(content.attributes("aria-label")).toBe("What is in the file");
-    expect(document.getElementById(content.attributes("aria-describedby")!)!.textContent.trim()).toBe(
-      "Tab indents a line. To get out, press Escape and then Tab.",
-    );
+    const says = (): string => document.getElementById(content.attributes("aria-describedby")!)!.textContent.trim();
+    const isAtFirst = (): boolean => document.activeElement === page.app.get(".cm-content button").element;
+    expect(says()).toBe("Tab indents a line. To get out, press Escape and then Tab.");
+    putCursor(page, 13);
     expect((await press(page, "Tab")).defaultPrevented, "it indents").toBe(true);
-    expect(textOf(page).split("\n")[0]).toBe("  text");
+    expect(textOf(page).split("\n")[12]).toMatch(/^ {2}timezone/);
     await press(page, "Escape");
     await press(page, "Tab");
-    expect(document.activeElement, "it goes on, to the first that can be pressed").toBe(
-      page.app.get(".cm-content button").element,
-    );
+    expect(isAtFirst(), "it goes on, to the first that can be pressed").toBe(true);
+
+    await button(page, "Accounts as fields");
+    const text = textOf(page);
+    await press(page, "Tab");
+    expect([says(), textOf(page), isAtFirst()], "beside fields it goes on at once").toEqual(["", text, true]);
+  });
+
+  it("is no place for the keyboard where all of it is fields", async () => {
+    const page = await open("/templates/rhel-kickstart");
+    const writable = (): string => page.app.get(".cm-content").attributes("contenteditable")!;
+    expect(writable()).toBe("false");
+    await button(page, "About this file as code");
+    expect(writable()).toBe("true");
+    await button(page, "About this file as fields");
+    expect(writable()).toBe("false");
+    page.server.answers[FILE] = { ...ROCKY, body: "text\n### Of my own ###\nodd\n", version: "v2" };
+    useConnectionStore().returns++; // which has the page read it again
+    await pause();
+    expect(writable(), "nobody knows a field for some of it").toBe("true");
+    page.app.unmount();
+    const other = await openRacks({}, { body: "### Clock ###\ntimezone utc=[true]\n### Of my own ###\nodd\n" });
+    expect(cursor(other), "that is where somebody begins to write").toEqual([4, 1]);
+  });
+
+  it("keeps the cursor in the lines that it is in, and out of what is fields", async () => {
+    const page = await openRacks();
+    const view = editorOf(page);
+    const { doc } = view.state;
+    const marks = (): number[] => [view.state.selection.main.from, view.state.selection.main.to];
+    const go = (anchor: number, head = anchor): void =>
+      view.dispatch({ selection: { anchor, head }, userEvent: "select" });
+    await button(page, "Clock as code");
+    expect(cursor(page)).toEqual([13, 1]);
+    go(doc.line(17).to);
+    expect(cursor(page), "as at the end of any text").toEqual([14, 1]);
+    go(0, doc.length);
+    expect(marks(), "all of it is all of these").toEqual([doc.line(13).from, doc.line(14).to]);
+    go(doc.line(3).from);
+    expect(cursor(page), "these are lines too").toEqual([3, 1]);
+    go(0, doc.length);
+    expect(marks()).toEqual([0, doc.line(3).to]);
+
+    await button(page, "Accounts as code");
+    go(doc.line(13).from, doc.length);
+    expect(marks(), "nothing is between the two").toEqual([doc.line(13).from, doc.line(20).to]);
+    await button(page, "Accounts as fields");
+    await button(page, "Clock as fields");
+    expect(cursor(page), "it goes where there are lines").toEqual([1, 1]);
+    expect(page.app.findAll(".nb-cut-form")).toHaveLength(4);
+  });
+
+  it("has nobody press it into lines where all of it is fields", async () => {
+    const page = await open("/templates/rhel-kickstart");
+    editorOf(page).dispatch({ selection: { anchor: 6 }, userEvent: "select.pointer" });
+    await settled();
+    expect(page.app.findAll(".nb-cut-form")).toHaveLength(1);
   });
 
   it("writes its styles with the pass that the page was sent with", async () => {
@@ -117,7 +173,6 @@ describe("the editor", () => {
     const page = await openRacks();
     await write(page, 1, "# mine\n");
     const typed = textOf(page);
-    await button(page, "Edit Accounts");
     await page.fill("Username", "carol");
     await page.fill("Username", "caroline"); // which is one go
     expect(textOf(page)).toContain("user name=[caroline]");
@@ -154,6 +209,7 @@ describe("the editor", () => {
     const page = await open("/templates/rhel-kickstart", {
       [READ]: reading(problem("x", { line: 4 }), problem("y", { line: 99 })),
     });
+    await button(page, "About this file as code");
     const wrong = (): string[] => marked(page, "wrong").map((line) => line.replace(/Change: .*/, ""));
     expect(wrong()).toEqual(["rootpw --lock"]);
     await write(page, 1, "# a\n# b\n");
@@ -172,6 +228,7 @@ describe("the editor", () => {
 
   it("is only for reading once somebody may not write any more", async () => {
     const page = await open("/templates/rhel-kickstart");
+    await button(page, "As code");
     expect(page.app.get(".cm-content").attributes("contenteditable")).toBe("true");
     page.server.answers["GET /auth"] = signedIn({ role: "viewer" });
     await useStatusStore().read(); // which says so, beside every page
