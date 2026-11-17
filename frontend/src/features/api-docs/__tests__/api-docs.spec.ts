@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { openApp, settled, type Opened } from "@/__tests__/app";
 import { refuse, signedIn, type Answer } from "@/__tests__/server";
@@ -9,8 +9,6 @@ const open = (address: string, answers: Record<string, Answer> = {}): Promise<Op
   openApp(address, { "GET /auth": signedIn(), ...answers });
 const examples = ({ app }: Opened): string[] => app.findAll(".nb-docs .nb-code").map((code) => code.text());
 const chapter = ({ app }: Opened): string => app.get(".nb-pills [aria-current]").text();
-
-afterEach(() => localStorage.clear());
 
 describe("the page about the API", () => {
   it("begins with how to begin, and has the address of this server in its examples", async () => {
@@ -41,28 +39,6 @@ describe("the page about the API", () => {
     await page.router.push("/settings/api?about=boot-entries#which-answer-file-a-machine-gets");
     await settled();
     expect(app.get("#which-answer-file-a-machine-gets").text()).toContain("Which answer file a machine gets");
-  });
-
-  it("writes every example for Ansible too, and remembers who wants that", async () => {
-    const page = await open("/settings/api?about=machines");
-    expect(examples(page).every((text) => text.includes("curl"))).toBe(true);
-    await page.press("Ansible");
-    expect(examples(page).length).toBeGreaterThan(0);
-    expect(examples(page).every((text) => text.includes("ansible.builtin.uri"))).toBe(true);
-    page.app.unmount();
-    expect(examples(await open("/settings/api?about=groups"))[0]).toContain("ansible.builtin.uri");
-  });
-
-  it("works in a browser that remembers nothing", async () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("not in a private window");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("not in a private window");
-    });
-    const page = await open("/settings/api?about=groups");
-    await page.press("Ansible");
-    expect(examples(page)[0]).toContain("ansible.builtin.uri");
   });
 
   it("asks this server, and shows what it answers", async () => {

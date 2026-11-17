@@ -67,7 +67,7 @@ describe("the reference of the API", () => {
 
   it("puts the address of the server into what is not made of a request", () => {
     const code = blocks.flatMap((block) => (block.kind === "code" ? [block.text] : [])).join("\n");
-    expect(code).toContain(`netboot: ${SERVER}/api/v1`);
+    expect(code).toContain(`${SERVER}/api/v1/media/1/image`);
     expect(code).not.toContain("10.20.0.5:8080");
   });
 

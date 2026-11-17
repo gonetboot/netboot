@@ -4,8 +4,9 @@ Everything that the interface does, it does by asking the server, and a script c
 same. This is all there is to ask for. A test keeps the list complete, and sends the server
 every example that is in here.
 
-The interface has it too, under Settings, API docs: with the address of your server in it, and with
-each example as a command and as a task for Ansible.
+The interface has it too, under Settings, API docs, with the address of your server in the examples.
+To bring a whole server to what one file says, there is also
+[`netboot apply`](../README.md#the-inventory-as-a-file).
 
 ## Beginning
 
@@ -123,79 +124,6 @@ asks first has it, for 30 minutes after each start:
 ```bash
 curl --json '{ "username": "alice", "password": "maple-harbor-lantern" }' http://10.20.0.5:8080/api/v1/auth/setup
 ```
-
-## Ansible
-
-Its own module `ansible.builtin.uri` is all that it takes. This playbook adds the machines that it
-names, changes those that are there to what it says, and waits until they are installed. A machine
-that is installed does not install again because of it, so it can run as often as you like.
-
-```yaml
-- name: Machines in Netboot
-  hosts: localhost
-  gather_facts: false
-
-  vars:
-    netboot: http://10.20.0.5:8080/api/v1
-    machines:
-      - name: web01
-        group: Web
-        interfaces:
-          - name: eth0
-            mac: "52:54:00:12:34:56"
-            address: 10.20.0.21
-
-  module_defaults:
-    ansible.builtin.uri:
-      headers:
-        Authorization: "Bearer {{ netboot_token }}"
-      body_format: json
-      status_code: [200, 201]
-
-  tasks:
-    - name: Ask which groups there are
-      ansible.builtin.uri:
-        url: "{{ netboot }}/groups"
-      register: known_groups
-
-    - name: Ask which machines there are
-      ansible.builtin.uri:
-        url: "{{ netboot }}/machines"
-      register: known_machines
-
-    - name: Add each machine, or change it
-      ansible.builtin.uri:
-        url: "{{ netboot }}/machines{{ '/' ~ there.id if there else '' }}"
-        method: "{{ 'PATCH' if there else 'POST' }}"
-        body: "{{ {'name': item.name, 'group_id': group.id, 'interfaces': item.interfaces} }}"
-      vars:
-        there: "{{ known_machines.json['items'] | selectattr('name', 'equalto', item.name) | first | default({}) }}"
-        group: "{{ known_groups.json['items'] | selectattr('name', 'equalto', item.group) | first }}"
-      loop: "{{ machines }}"
-      loop_control:
-        label: "{{ item.name }}"
-      register: told
-      changed_when: told.status == 201 # it was added
-
-    - name: Wait until each of them is installed
-      ansible.builtin.uri:
-        url: "{{ netboot }}/machines/{{ item.json.id }}"
-      loop: "{{ told.results }}"
-      loop_control:
-        label: "{{ item.json.name }}"
-      register: machine
-      until: machine.json.state not in ['ready', 'booting', 'installing']
-      retries: 120
-      delay: 30
-      failed_when: machine.json.state not in ['installed', 'own_disk']
-```
-
-Keep the token in a vault, or give it along: `ansible-playbook netboot.yml -e netboot_token=…`. An
-operator’s token is enough for this.
-
-Networks, groups and boot entries go the same way, with the requests that are listed for each of
-them. To bring a whole server to what one file says, there is
-[`netboot apply`](../README.md#the-inventory-as-a-file).
 
 ## Machines
 

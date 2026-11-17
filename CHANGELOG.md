@@ -43,5 +43,5 @@ release notes from pull request labels, not here.
 * [FEATURE] Metrics of how the machines are doing, how installs ended, and whether TFTP and DHCP run.
 * [FEATURE] A script in each release for Linux that makes a service of it, and puts a newer one in its place.
 * [FEATURE] The inventory as a file: `netboot export` writes it as YAML, and `netboot apply` has a server be what a file says, and can say first what that would change. No machine installs because of a file, unless you say that it may.
-* [FEATURE] A reference of all that a script can ask the server, on a page and in `docs/api.md`. Each example is there as a command and as a task for Ansible, with the address of the server in it.
+* [FEATURE] A reference of all that a script can ask the server, on a page and in `docs/api.md`. Each example is there as a command, with the address of the server in it.
 * [FEATURE] What somebody has not saved yet stays on the page when their session ends, until they are signed in again.
