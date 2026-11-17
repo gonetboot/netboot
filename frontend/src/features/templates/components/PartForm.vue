@@ -16,8 +16,8 @@ import { cutOf } from "@/features/templates/disk";
 import { isOf, isPlain, type Part, type Row, type Setting } from "@/features/templates/settings";
 import { whereOf } from "@/features/templates/words";
 
-// A part of a file while somebody edits it: all that it says as fields, what else it could say, and what was written by
-// hand. Whatever is written here is in the file at once.
+// A part of a file as its fields: all that it says, what else it could say, and what was written by hand. Whatever is
+// written here is in the file at once.
 const props = defineProps<{
   part: Part;
   look: Look;
@@ -27,8 +27,7 @@ const props = defineProps<{
   snippets: Snippet[];
 }>();
 const emit = defineEmits<{
-  done: [];
-  away: []; // the key that leaves something
+  lines: []; // somebody wants to see these instead
   add: [directive: string];
   ask: [about: Asked];
   goTo: [row: string];
@@ -103,6 +102,11 @@ const wrong = computed(() =>
   props.part.problems.filter(({ line }) => !line || !props.part.rows.some((row) => isOf(row, line))),
 );
 
+// Nobody has to look for what is wrong in there.
+const isWrong = computed(() => folded.value.some((one) => wrongIn(one).length));
+const unfolded = ref(isWrong.value);
+watch(isWrong, (now) => (unfolded.value ||= now));
+
 // ---- what is done with it
 
 const mend = (problem: Problem): void => void (problem.fix ? props.file.mend(problem) : emit("add", problem.mend));
@@ -126,21 +130,15 @@ function back(): void {
 </script>
 
 <template>
-  <form
-    ref="form"
-    class="nb-cut-form"
-    novalidate
-    :aria-label="part.title"
-    :data-part="part.key"
-    @submit.prevent="emit('done')"
-    @keydown.esc.stop.prevent="emit('away')"
-  >
+  <form ref="form" class="nb-cut-form" novalidate :aria-label="part.title" :data-part="part.key" @submit.prevent>
     <header class="nb-cut-head">
       <BaseSquare :icon="look.icon" :colour="look.colour" />
       <h2 tabindex="-1">{{ part.title }}</h2>
       <div>
         <button v-if="changed" type="button" class="btn btn-sm btn-soft" @click="back">Put it back</button>
-        <button type="submit" class="btn btn-sm btn-primary">Done</button>
+        <button type="button" class="btn btn-sm btn-soft" :aria-label="`${part.title} as code`" @click="emit('lines')">
+          <i class="bi bi-code-slash" aria-hidden="true"></i>As code
+        </button>
       </div>
     </header>
     <div class="nb-cut-fields">
@@ -172,7 +170,12 @@ function back(): void {
           @mend="mend"
         />
       </template>
-      <details v-if="folded.length" class="nb-cut-folded">
+      <details
+        v-if="folded.length"
+        class="nb-cut-folded"
+        :open="unfolded"
+        @toggle="({ target }) => (unfolded = (target as HTMLDetailsElement).open)"
+      >
         <summary>
           <span
             ><b>{{ folded.length }} more, {{ folds.how }}:</b> {{ folds.names }}</span
@@ -223,8 +226,5 @@ function back(): void {
         </button>
       </div>
     </div>
-    <footer>
-      <button type="submit" class="btn btn-primary">Done</button>
-    </footer>
   </form>
 </template>

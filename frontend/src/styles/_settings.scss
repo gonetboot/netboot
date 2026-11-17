@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// A part of an answer file while somebody edits it: fields in the place of its lines.
+// A part of an answer file as its fields, in the place of its lines.
 
 .nb-cut-slot-form {
   padding-bottom: px(18);
@@ -12,42 +12,11 @@
 .nb-cut-form {
   container: nb-cut-form / inline-size;
   margin: 0;
-  overflow: clip;
   border-radius: px(26);
-  outline: 2px solid var(--nb-on);
   background: var(--nb-tile);
   box-shadow: var(--nb-shade);
-  // Done stays at hand while a long part goes by.
-  > header {
-    position: sticky;
-    z-index: 5;
-    top: var(--over);
-    padding-bottom: px(6);
-    border-radius: 0;
-    h2:focus {
-      outline: none;
-    }
-    &::after {
-      content: "";
-      position: absolute;
-      top: 100%;
-      right: 0;
-      left: 0;
-      height: px(8);
-      background: linear-gradient(var(--nb-tile), transparent);
-      pointer-events: none;
-    }
-    @include media-breakpoint-down(sm) {
-      position: relative;
-      top: 0;
-    }
-  }
-  > footer {
-    display: none;
-    @include media-breakpoint-down(sm) {
-      display: grid;
-      padding: 0 px(14) px(14);
-    }
+  h2:focus {
+    outline: none;
   }
 }
 .nb-cut-fields {
@@ -109,10 +78,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  scroll-margin: calc(var(--over) + #{px(76)}) 0 px(110);
-  @include media-breakpoint-down(sm) {
-    scroll-margin-top: calc(var(--over) + #{px(14)});
-  }
+  scroll-margin: calc(var(--over) + #{px(14)}) 0 px(110);
   + .nb-setting,
   + .nb-cut-folded,
   .nb-cut-folded & {

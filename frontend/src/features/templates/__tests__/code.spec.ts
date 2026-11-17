@@ -7,6 +7,7 @@ import { settled, type Opened } from "@/__tests__/app";
 import {
   button,
   cursor,
+  openLines,
   openRacks,
   editorOf,
   problem,
@@ -82,7 +83,7 @@ describe("a file as code", () => {
 
   it("says what is wrong at its line, and what is missing above all of it", async () => {
     const wrong = [problem("Nobody knows that zone", { line: 13 }), problem("It has no name", { mend: "hostname" })];
-    const page = await openRacks({ [READ]: reading(...wrong) });
+    const page = await openLines({ [READ]: reading(...wrong) });
     expect(page.app.get(".nb-cut-slot-problem").text()).toContain("Change it");
     await button(page, "As code");
     expect(page.app.get(".nb-cut-slot-problem").text(), "it is there already").toBe("Nobody knows that zone.");

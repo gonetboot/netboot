@@ -100,8 +100,7 @@ export interface Cut {
 }
 export const cutInto = StateEffect.define<Cut>();
 export const wrongAt = StateEffect.define<{ line: number; of: string }[]>(); // the problems that are on a line
-export const forms = StateEffect.define<string[]>(); // the parts that are a form now
-export const whole = StateEffect.define<boolean>(); // nothing is folded, and headings are lines like all others
+export const forms = StateEffect.define<string[]>(); // the parts that are a form
 export const unfold = StateEffect.define<number>(); // a note, by its number
 export const fold = StateEffect.define<number>();
 
@@ -117,7 +116,6 @@ interface Laid {
   runs: (Span & { row: string })[];
   problems: { at: number; of: string }[];
   forms: string[];
-  whole: boolean;
 }
 
 const spanOf = (doc: Text, { from, to }: Lines): Span => ({
@@ -188,8 +186,8 @@ interface Drawn {
 }
 
 const isBlank = (text: string): boolean => !text.trim();
-const isFolded = ({ whole: all }: Laid, { from, to, open }: Laid["notes"][number], doc: Text): boolean =>
-  !all && !open && doc.lineAt(from).number < doc.lineAt(to).number;
+const isFolded = ({ from, to, open }: Laid["notes"][number], doc: Text): boolean =>
+  !open && doc.lineAt(from).number < doc.lineAt(to).number;
 
 function draw(slots: Slots, laid: Laid, doc: Text): Drawn {
   const all: Range<Decoration>[] = [];
@@ -218,18 +216,18 @@ function draw(slots: Slots, laid: Laid, doc: Text): Drawn {
 
   const shown = laid.parts.filter(({ key }) => !laid.forms.includes(key));
   const isShown = (at: number): boolean =>
-    shown.some(({ from, to, heading }) => at >= from && at <= to && (laid.whole || at > heading));
+    shown.some(({ from, to, heading }) => at >= from && at <= to && at > heading);
 
   for (const { key, from, to } of laid.parts) if (laid.forms.includes(key)) instead("form", key, from, to);
   for (const { key, from, to, heading } of shown) {
-    if (heading < 0 || laid.whole) before("head", key, from);
+    if (heading < 0) before("head", key, from);
     else instead("head", key, from, heading);
     under("foot", key, to, 5);
   }
   laid.notes.forEach((note, i) => {
     if (!isShown(note.from)) return;
-    if (isFolded(laid, note, doc)) instead("note", String(i), note.from, note.to);
-    else if (note.open && !laid.whole) atEnd("fold", String(i), note.from);
+    if (isFolded(note, doc)) instead("note", String(i), note.from, note.to);
+    else if (note.open) atEnd("fold", String(i), note.from);
   });
 
   const labels = new Map<number, string[]>();
@@ -246,7 +244,7 @@ function draw(slots: Slots, laid: Laid, doc: Text): Drawn {
   return { laid, all: Decoration.set(all, true), hidden: Decoration.set(hidden, true), labelled };
 }
 
-const EMPTY: Laid = { parts: [], notes: [], runs: [], problems: [], forms: [], whole: false };
+const EMPTY: Laid = { parts: [], notes: [], runs: [], problems: [], forms: [] };
 
 function drawing(slots: Slots): StateField<Drawn> {
   return StateField.define<Drawn>({
@@ -261,7 +259,6 @@ function drawing(slots: Slots): StateField<Drawn> {
         else if (effect.is(wrongAt)) {
           laid = { ...laid, problems: effect.value.map(({ line, of }) => ({ at: at(line), of })) };
         } else if (effect.is(forms)) laid = { ...laid, forms: effect.value };
-        else if (effect.is(whole)) laid = { ...laid, whole: effect.value };
         else if (effect.is(unfold)) laid = { ...laid, notes: turned(effect.value, true) };
         else if (effect.is(fold)) laid = { ...laid, notes: turned(effect.value, false) };
       }
@@ -352,6 +349,22 @@ const lines = (field: StateField<Drawn>): Extension =>
 export interface Cutting {
   extension: Extension;
   hides: (state: EditorState, at: number) => string | undefined; // the part whose form is where a line would be
+  goes: (state: EditorState, opened: string[]) => number | undefined; // the cursor, once these are their lines
+}
+
+const holds = ({ from, to }: Span, at: number): boolean => at >= from && at <= to;
+const beginning = ({ from, to, heading }: Laid["parts"][number]): number =>
+  heading < 0 ? from : Math.min(heading + 1, to);
+
+// around is all the lines about a place that no form is between.
+function around({ parts, forms: not }: Laid, at: number): Span | undefined {
+  const isShown = (n: number): boolean => !!parts[n] && !not.includes(parts[n].key);
+  let first = parts.findIndex((part) => holds(part, at));
+  let last = first;
+  if (!isShown(first)) return undefined;
+  while (isShown(first - 1)) first--;
+  while (isShown(last + 1)) last++;
+  return { from: beginning(parts[first]!), to: parts[last]!.to };
 }
 
 export function cutting(slots: Slots): Cutting {
@@ -376,15 +389,36 @@ export function cutting(slots: Slots): Cutting {
     if (!selection || docChanged) return null;
     const { head } = selection.main;
     const { laid } = startState.field(field);
-    const at = laid.notes.findIndex(
-      (note) => isFolded(laid, note, startState.doc) && head > note.from && head < note.to,
-    );
+    const at = laid.notes.findIndex((note) => isFolded(note, startState.doc) && head > note.from && head < note.to);
     return at < 0 ? null : { effects: unfold.of(at) };
   });
 
   const hides = (state: EditorState, at: number): string | undefined => {
     const { laid } = state.field(field);
-    return laid.parts.find(({ key, from, to }) => laid.forms.includes(key) && at > from && at < to)?.key;
+    return laid.parts.find((part) => laid.forms.includes(part.key) && holds(part, at))?.key;
   };
-  return { extension: [field, looking, lines(field), guard, reveal], hides };
+  const goes = (state: EditorState, opened: string[]): number | undefined => {
+    const { laid } = state.field(field);
+    const { head } = state.selection.main;
+    const shown = laid.parts.filter(({ key }) => !laid.forms.includes(key));
+    const its = shown.filter(({ key }) => opened.includes(key));
+    const all = its.length ? its : shown;
+    const isThere = all.some((part) => head >= beginning(part) && head <= part.to);
+    return all[0] && !isThere ? beginning(all[0]) : undefined;
+  };
+
+  // Nobody sees a cursor in a form. Whoever goes on by the keyboard, or takes hold of everything, stays in the lines that
+  // they are in. Only a word that somebody looks for is found in a form too, which turns into its lines then.
+  const stay = EditorState.transactionFilter.of((change) => {
+    const { selection, startState } = change;
+    if (!selection || !change.isUserEvent("select") || change.isUserEvent("select.search")) return change;
+    const { laid } = startState.field(field);
+    const { anchor, head, empty } = selection.main;
+    if (!laid.forms.length || (empty && !hides(startState, head))) return change;
+    const near = around(laid, startState.selection.main.head);
+    if (!near) return [];
+    const into = (at: number): number => Math.max(near.from, Math.min(near.to, at));
+    return [change, { selection: { anchor: into(anchor), head: into(head) }, sequential: true }];
+  });
+  return { extension: [field, looking, lines(field), guard, reveal, stay], hides, goes };
 }

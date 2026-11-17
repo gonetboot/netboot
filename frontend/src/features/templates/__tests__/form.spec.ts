@@ -8,9 +8,11 @@ import {
   bar,
   button,
   choose,
+  cursor,
   editorOf,
   KEYS,
   marked,
+  openLines,
   openRacks,
   pause,
   PLACE,
@@ -29,7 +31,7 @@ import {
 } from "@/features/templates/__tests__/files";
 import type { Edited, TemplateInFull } from "@/features/templates/api";
 
-// A part of an answer file while somebody edits it: its fields in the place of its lines.
+// A part of an answer file as its fields, in the place of its lines.
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
 afterEach(() => vi.useRealTimers());
@@ -39,8 +41,13 @@ const line = (page: Opened, begins: string): string | undefined =>
   textOf(page)
     .split("\n")
     .find((one) => one.startsWith(begins));
-const rows = (page: Opened): string[] =>
-  page.app.findAll(".nb-setting").map((row) => row.attributes("data-setting") ?? "off");
+const forms = (page: Opened): string[] =>
+  page.app.findAll(".nb-cut-form").map((form) => form.attributes("aria-label")!);
+const rows = (page: Opened, part: string): string[] =>
+  page.app
+    .get(`.nb-cut-form[aria-label="${part}"]`)
+    .findAll(".nb-setting")
+    .map((row) => row.attributes("data-setting") ?? "off");
 const row = (page: Opened, key: string) => page.app.get(`[data-setting="${key}"]`);
 const wrong = (page: Opened): string[] => page.app.findAll(".nb-setting-wrong").map((one) => one.text());
 const isOn = (page: Opened, label: string): boolean => page.field(label).checked;
@@ -65,29 +72,40 @@ const press = async (page: Opened, at: string, key: string, more: KeyboardEventI
   await settled();
 };
 
-describe("a part that somebody edits", () => {
-  it("is its fields in the place of its lines, until they are done", async () => {
+describe("a part of a file", () => {
+  it("is its fields from the start, and its lines for whoever wants to see these", async () => {
     const page = await openRacks();
-    await button(page, "Edit Clock");
+    expect(forms(page)).toEqual(["How it installs", "Clock", "Accounts", "After the install"]);
     expect(page.app.find("[data-n='13']").exists()).toBe(false);
-    expect(document.activeElement!.textContent).toBe("Clock");
-    expect(rows(page)).toEqual(["timezone 1"]);
-    expect(plain(page.app.get(".nb-cut-form").text())).toBe(
-      "ClockDoneTime zonePer machine, elseSame for allIts clock is in UTCA machine’s own is in timezone.Done",
+    expect(plain(page.app.get(".nb-cut-form[aria-label=Clock]").text())).toBe(
+      "ClockAs code Time zonePer machine, elseSame for allIts clock is in UTCA machine’s own is in timezone.",
     );
     await turn(page, "Its clock is in UTC");
     expect(line(page, "timezone")).toBe('timezone zone=[{{ timezone | default("UTC") }}] utc=[false]');
     expect(bar(page)).toBe("You changed 1 line");
-    await button(page, "Done");
-    expect(page.app.find(".nb-cut-form").exists()).toBe(false);
+    await button(page, "Clock as code");
+    expect(forms(page)).toEqual(["How it installs", "Accounts", "After the install"]);
     expect(marked(page, "changed").map(plain)).toEqual([
       'timezone zone=[{{ timezone | default("UTC") }}] utc=[false]Change: Time zone',
     ]);
-    expect(focused(), "it goes on where it began").toBe("Edit Clock");
+    expect(focused(), "it goes on where it was").toBe("Clock as fields");
+    expect(cursor(page), "and in its lines").toEqual([13, 1]);
+    await button(page, "Clock as fields");
+    expect(document.activeElement!.textContent).toBe("Clock");
+    expect(forms(page)).toHaveLength(4);
   });
 
-  it("opens at a setting whose name somebody presses", async () => {
+  it("is what somebody has made it also after they have looked at the file in another way", async () => {
     const page = await openRacks();
+    await button(page, "Clock as code");
+    await button(page, "As code");
+    expect(forms(page)).toEqual([]);
+    await button(page, "The file");
+    expect(forms(page)).toEqual(["How it installs", "Accounts", "After the install"]);
+  });
+
+  it("has the field of a setting whose name somebody presses", async () => {
+    const page = await openLines();
     await button(page, "Change: Another account");
     expect(document.activeElement).toBe(page.field("Username"));
     expect(row(page, "user 1").classes()).toContain("nb-setting-found");
@@ -96,32 +114,28 @@ describe("a part that somebody edits", () => {
     await button(page, "Change: No desktop");
     expect(page.app.get("details").attributes("open"), "it is one of those that are folded away").toBeDefined();
     expect(document.activeElement).toBe(page.field("No desktop"));
-    expect(page.app.findAll(".nb-cut-form")).toHaveLength(2);
+    expect(forms(page)).toEqual(["How it installs", "Accounts"]);
   });
 
-  it("can be left by the keyboard, and when the cursor goes to one of its lines", async () => {
+  it("stays its fields whatever key is pressed there, and is its lines once a word is found in them", async () => {
     const page = await openRacks();
-    await button(page, "Edit Clock");
     await press(page, ".nb-cut-form h2", "Escape");
-    expect(page.app.find(".nb-cut-form").exists()).toBe(false);
-    await button(page, "Edit Clock");
     await page.app.get(".nb-cut-form").trigger("submit");
-    await settled();
-    expect(page.app.find(".nb-cut-form").exists()).toBe(false);
-    await button(page, "Edit Clock");
+    expect(forms(page)).toHaveLength(4);
     const view = editorOf(page);
-    view.dispatch({ selection: { anchor: view.state.doc.line(13).from } });
+    const { from, to } = view.state.doc.line(13);
+    view.dispatch({ selection: { anchor: from, head: to }, userEvent: "select.search" });
     await settled();
-    expect(page.app.find(".nb-cut-form").exists()).toBe(false);
+    expect(forms(page)).toEqual(["How it installs", "Accounts", "After the install"]);
+    expect(view.state.selection.main, "which is still marked").toMatchObject({ from, to });
   });
 
-  it("comes into sight again when it was longer than the page", async () => {
+  it("comes into sight when its fields were longer than the page", async () => {
     const page = await openRacks();
-    await button(page, "Edit Clock");
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: -500 } as DOMRect);
     const { state } = editorOf(page);
     const dispatch = vi.spyOn(editorOf(page), "dispatch");
-    await button(page, "Done");
+    await button(page, "Clock as code");
     const at = dispatch.mock.calls.flat().flatMap((one) => ("effects" in one ? [one.effects].flat() : []));
     expect(at.map((effect) => (effect?.value as { range?: { head: number } }).range?.head)).toContain(
       state.doc.line(12).from,
@@ -130,17 +144,15 @@ describe("a part that somebody edits", () => {
 
   it("goes once there is no such part any more", async () => {
     const page = await openRacks();
-    await button(page, "Edit Clock");
     page.server.answers["GET /templates/3"] = { ...ROCKY, ...body("text"), version: "v2" };
     const view = editorOf(page);
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "text\n" } });
     await pause();
-    expect(page.app.find(".nb-cut-form").exists()).toBe(false);
+    expect(forms(page)).toEqual(["About this file"]);
   });
 
   it("says what its settings are for, also where there is no room for it beside them", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     const root = row(page, "rootpw 1");
     expect(root.get(".nb-setting-about").text()).toBe("The hash is in root_password_crypted.");
     await button(page, "About Root signs in");
@@ -148,20 +160,17 @@ describe("a part that somebody edits", () => {
       true,
       expect.objectContaining({ "aria-expanded": "true" }),
     ]);
-    await button(page, "Edit Clock");
     await button(page, "About Time zone");
     expect(row(page, "timezone 1").classes("nb-setting-told")).toBe(true);
   });
 
   it("says when some of it only holds for some machines", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     expect(page.app.findAll(".nb-cut-where").map((one) => one.text())).toEqual(["Only with user_password_crypted"]);
     await button(page, "user_password_crypted");
     expect(page.app.get(".nb-asked h2").text()).toBe("The password of that account, as a hash");
     page.app.unmount();
     const other = await openRacks({}, body("### Accounts ###", "{% if a and b %}", "user name=[ops]", "{% endif %}"));
-    await button(other, "Edit Accounts");
     expect(other.app.get(".nb-cut-where code").text(), "in its own words where nobody has others").toBe("a and b");
   });
 
@@ -172,10 +181,8 @@ describe("a part that somebody edits", () => {
       { written_for: ["a", "b", "c"].map((name, id) => ({ id, name })) },
     );
     const asked = (): string => page.app.get(".nb-asked").attributes("aria-label")!;
-    await button(page, "Edit Clock");
     await button(page, "a and b have their own");
     expect(asked()).toBe("timezone");
-    await button(page, "Edit Accounts");
     await button(page, "root_password_crypted");
     expect(asked()).toBe("root_password_crypted");
   });
@@ -185,7 +192,6 @@ describe("a part that somebody edits", () => {
       {},
       body("### Clock ###", "mine one", "mine two", "timezone utc=[true]", "mine three"),
     );
-    await button(page, "Edit Clock");
     const fields = page.app.findAll<HTMLTextAreaElement>(".nb-cut-mine textarea");
     expect(fields.map(({ element }) => element.value)).toEqual(["mine one\nmine two", "mine three"]);
     await fields[0]!.trigger("focus");
@@ -209,18 +215,17 @@ describe("a part that somebody edits", () => {
         "packages names=[vim]",
       ),
     );
-    expect(page.app.findAll("[data-n='4'] .nb-cut-label").map((one) => one.text())).toEqual(["Change: File system"]);
-    await button(page, "Edit Packages");
     expect(page.app.get(".nb-cut-goes").text()).toContain("Some lines here belong to “File system”, in another part.");
     await button(page, "Go there");
     expect(document.activeElement).toBe(page.field("File system"));
+    await button(page, "Packages as code");
+    expect(page.app.findAll("[data-n='4'] .nb-cut-label").map((one) => one.text())).toEqual(["Change: File system"]);
   });
 });
 
 describe("a field", () => {
   it("has the file say what somebody writes, as they write it", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     await type(page, "Username", "o");
     await type(page, "Username", "ops2");
     expect(page.server.asked).toHaveBeenLastCalledWith(PLACE, {
@@ -237,7 +242,6 @@ describe("a field", () => {
 
   it("only sends what counts when somebody writes faster than the server answers", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     const answers: (() => void)[] = [];
     page.server.answers[PLACE] = (sent: unknown) => new Promise((resolve) => answers.push(() => resolve(place(sent))));
     for (const name of ["a", "ab", "abc"]) await type(page, "Username", name);
@@ -254,7 +258,6 @@ describe("a field", () => {
 
   it("asks again when the text has become another one meanwhile", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     const answers: (() => void)[] = [];
     page.server.answers[PLACE] = (sent: unknown) => new Promise((resolve) => answers.push(() => resolve(place(sent))));
     await type(page, "Username", "abc");
@@ -271,7 +274,6 @@ describe("a field", () => {
   it("keeps what cannot be, and says why, while the file stays as it is", async () => {
     const why = "A username has no spaces.";
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     page.server.answers[PLACE] = refuse(422, `name: ${why}`, { fields: { name: why } });
     await page.fill("Username", "a b");
     expect([wrong(page), page.field("Username").value]).toEqual([[why], "a b"]);
@@ -283,19 +285,33 @@ describe("a field", () => {
     expect([wrong(page), times(page, PLACE)]).toEqual([["This cannot be empty."], asked]);
     expect(textOf(page)).toBe(RACKS);
 
-    await button(page, "Done");
-    expect(document.activeElement, "nobody is done with that").toBe(page.field("Username"));
+    await button(page, "Accounts as code");
+    expect(document.activeElement, "the lines would not have it").toBe(page.field("Username"));
     page.server.answers[PLACE] = place;
     await page.fill("Username", "ops3");
     expect(wrong(page)).toEqual([]);
-    await button(page, "Done");
-    expect(page.app.find(".nb-cut-form").exists()).toBe(false);
+    await button(page, "Accounts as code");
+    expect(forms(page)).not.toContain("Accounts");
     expect(line(page, "user")).toContain("ops3");
+  });
+
+  it("is where whoever saves is taken, for as long as what is in it cannot be", async () => {
+    const save = "PATCH /templates/3";
+    const page = await openRacks({ [save]: { ...ROCKY, body: RACKS, version: "v2" }, "POST /templates/3/preview": {} });
+    await turn(page, "Its clock is in UTC");
+    await page.fill("Username", "");
+    await button(page, "What a machine gets");
+    await button(page, "Save");
+    expect(times(page, save)).toBe(0);
+    expect(document.activeElement).toBe(page.field("Username"));
+    expect(page.app.get(".nb-cut").classes("d-none"), "which is on the page again").toBe(false);
+    await page.fill("Username", "erin");
+    await button(page, "Save");
+    expect(times(page, save)).toBe(1);
   });
 
   it("says nothing of what somebody has written over by then", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     const answers: (() => void)[] = [];
     page.server.answers[PLACE] = () =>
       new Promise((resolve) => answers.push(() => resolve(refuse(422, "name: It has a blank."))));
@@ -309,7 +325,6 @@ describe("a field", () => {
 
   it("can be a choice, with what the chosen one comes to", async () => {
     const page = await openRacks();
-    await button(page, "Edit How it installs");
     const says = (): string[] =>
       row(page, "reboot 1")
         .findAll("small")
@@ -321,7 +336,6 @@ describe("a field", () => {
 
   it("can be a choice that nobody else would make, which stays one to choose", async () => {
     const page = await openRacks({}, body("### How it installs ###", "reboot then=[kexec]"));
-    await button(page, "Edit How it installs");
     const select = page.field("When it finishes") as unknown as HTMLSelectElement;
     expect([select.value, [...select.options].map(({ text }) => text)]).toEqual([
       "kexec",
@@ -329,7 +343,6 @@ describe("a field", () => {
     ]);
     page.app.unmount();
     const other = await openRacks({}, body("### How it installs ###", "reboot then=[]"));
-    await button(other, "Edit How it installs");
     const empty = other.field("When it finishes") as unknown as HTMLSelectElement;
     expect([...empty.options].map(({ text }) => text)).toEqual(["Restart", "Switch off", "Nothing"]);
   });
@@ -340,7 +353,6 @@ describe("a field", () => {
         timezone: [{ value: "Asia/Tokyo", hidden: false, from: "machine", of: "", machines: ["ceph01"] }],
       },
     });
-    await button(page, "Edit Clock");
     expect(page.field("Time zone").value).toBe("UTC");
     expect(row(page, "timezone 1").get(".nb-setting-who").text()).toBe("ceph01 has its own");
     await page.fill("Time zone", 'a "b" \\');
@@ -361,7 +373,6 @@ describe("a field", () => {
     const page = await openRacks({
       "GET /templates/3/variables": { root_password_crypted: [of(["ceph01"]), of(["ceph02"])] },
     });
-    await button(page, "Edit Accounts");
     const root = row(page, "rootpw 1");
     expect([root.get(".nb-by p").text(), root.get(".nb-setting-who").text()]).toEqual([
       "None",
@@ -375,7 +386,6 @@ describe("a field", () => {
 
   it("can be some names, one more at a time", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     const names = (): string[] =>
       row(page, "user 1")
         .findAll(".nb-words > span")
@@ -414,7 +424,6 @@ describe("a field", () => {
 
   it("can be names of which one has a comma", async () => {
     const page = await openRacks({}, body("### Packages ###", "bootloader args=[quiet]"));
-    await button(page, "Edit Packages");
     await page.fill("Kernel options", "console=ttyS0,115200n8 quiet");
     expect(line(page, "bootloader")).toBe("bootloader args=[quiet¦console=ttyS0,115200n8]");
   });
@@ -424,7 +433,6 @@ describe("a field", () => {
       {},
       body("### Disk ###", "autopart separate_boot=[false] boot_size=[1024] swap=[none]"),
     );
-    await button(page, "Edit Disk");
     const labels = (): string[] => page.app.findAll(".nb-setting label").map((one) => one.text());
     expect(labels()).toEqual(["Partitions", "A /boot of its own", "Swap", "File system"]);
     await turn(page, "A /boot of its own");
@@ -445,7 +453,6 @@ describe("a field", () => {
         "autopart separate_boot=[false] swap=[2048] filesystem=[xfs]",
       ),
     );
-    await button(page, "Edit Disk");
     expect(page.app.findAll(".nb-setting label").map((one) => one.text())).toEqual([
       "File system",
       "Partitions",
@@ -456,12 +463,10 @@ describe("a field", () => {
 
   it("says so where the file has it in a way that nobody could choose here", async () => {
     const page = await openRacks({}, body("### Clock ###", "timezone utc=[true]", "### Accounts ###", "rootpw odd"));
-    await button(page, "Edit Clock");
     expect(plain(page.app.get(".nb-setting-says").text())).toBe("As it stands in the file Choose it here");
     await button(page, "Choose it here");
     expect(line(page, "timezone")).toBe('timezone zone=[{{ timezone | default("UTC") }}] utc=[true]');
 
-    await button(page, "Edit Accounts");
     const lines = page.app.get<HTMLTextAreaElement>(".nb-setting-lines textarea");
     expect([lines.element.value, lines.attributes("aria-label")]).toEqual(["rootpw odd", "Root signs in"]);
     page.server.answers[PLACE] = refuse(500, "Something went wrong.");
@@ -478,7 +483,6 @@ describe("a field", () => {
       { [READ]: (sent: unknown) => ({ ...reading()(sent), settings: [{ id: "eula", ...odd }] }) },
       body("### How it installs ###", "eula --agreed=yes"),
     );
-    await button(page, "Edit How it installs");
     const lines = page.app.get<HTMLTextAreaElement>(".nb-setting-lines textarea");
     await lines.setValue("eula --agreed");
     expect(textOf(page)).toBe("### How it installs ###\neula --agreed\n");
@@ -504,7 +508,6 @@ describe("the snippets that run after an install", () => {
 
   it("are put in, in another order, and taken out, with the lines between them", async () => {
     const page = await openRacks(more);
-    await button(page, "Edit After the install");
     const items = (): string[] => page.app.findAll(".nb-runs li").map((one) => plain(one.text()));
     expect(items()).toEqual(["1ssh-authorized-keysPuts in the keys that may sign in", "2"]);
     const add = page.app.get<HTMLSelectElement>("select[aria-label='Add a snippet']");
@@ -530,14 +533,13 @@ describe("the snippets that run after an install", () => {
 
   it("say so when they cannot be", async () => {
     const page = await openRacks({ ...more, [PLACE]: refuse(422, "There is no such snippet.") });
-    await button(page, "Edit After the install");
     await button(page, "Take these lines out");
     expect([page.app.get(".nb-runs").classes("is-invalid"), wrong(page)]).toEqual([
       true,
       ["There is no such snippet."],
     ]);
-    await button(page, "Done");
-    expect(page.app.get(".nb-runs").element.contains(document.activeElement), "nobody is done with that").toBe(true);
+    await button(page, "After the install as code");
+    expect(page.app.get(".nb-runs").element.contains(document.activeElement)).toBe(true);
   });
 
   it("can be asked about, and are named also where nobody knows them", async () => {
@@ -545,7 +547,6 @@ describe("the snippets that run after an install", () => {
       { "GET /snippets": { items: [{ ...CLEAN, comment: "Reads `timezone`." }] } },
       body("### After the install ###", 'post scripts=[{% include "tidy" %}¦{% include "gone" %}]'),
     );
-    await button(page, "Edit After the install");
     expect(page.app.findAll(".nb-runs li").map((one) => plain(one.text()))).toEqual(["1tidyReads timezone.", "2gone"]);
     await button(page, "timezone");
     expect(page.app.get(".nb-asked h2").text()).toBe("Time zone");
@@ -555,7 +556,6 @@ describe("the snippets that run after an install", () => {
 describe("a setting", () => {
   it("can be said in another way", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     expect(row(page, "rootpw 1").get("small").text()).toBe("Each machine has its own.");
     page.server.answers[PLACE] = refuse(500, "Something went wrong.");
     await choose(page, "Root signs in", "Only by key");
@@ -566,17 +566,17 @@ describe("a setting", () => {
     page.server.answers[PLACE] = place;
     await choose(page, "Root signs in", "Only by key");
     expect(line(page, "rootpw")).toBe("rootpw-locked");
-    expect([rows(page)[0], wrong(page)]).toEqual(["rootpw 1", []]);
+    expect([rows(page, "Accounts")[0], wrong(page)]).toEqual(["rootpw 1", []]);
     expect(row(page, "rootpw 1").get("small").text()).toBe("There is no password at all.");
     expect(row(page, "rootpw 1").find(".nb-setting-out").exists(), "a file has to say one of them").toBe(false);
   });
 
   it("is a switch where there is nothing more to it, and stays when it is off", async () => {
     const page = await openRacks({}, body("### How it installs ###", "text", "skipx", "reboot then=[reboot]"));
-    await button(page, "Edit How it installs");
     await turn(page, "No desktop");
     expect(textOf(page)).toBe("### How it installs ###\ntext\nreboot then=[reboot]\n");
-    expect([rows(page), isOn(page, "No desktop")]).toEqual([["text 1", "off", "reboot 1"], false]);
+    const mode = (): string[] => rows(page, "How it installs");
+    expect([mode(), isOn(page, "No desktop")]).toEqual([["text 1", "off", "reboot 1"], false]);
     expect(
       page.app.findAll(".nb-cut-form .nb-cut-adds button").map((one) => one.text()),
       "it is there already",
@@ -587,19 +587,18 @@ describe("a setting", () => {
     expect(times(page, PLACE), "it comes back as it was, where it was").toBe(asked);
 
     await turn(page, "No graphical installer");
-    expect(rows(page), "the first of them stays the first").toEqual(["off", "skipx 1", "reboot 1"]);
+    expect(mode(), "the first of them stays the first").toEqual(["off", "skipx 1", "reboot 1"]);
     await turn(page, "No desktop");
     await turn(page, "No graphical installer");
     expect(times(page, PLACE), "something else has changed since").toBe(asked + 1);
     expect(textOf(page)).toBe("### How it installs ###\nreboot then=[reboot]\ntext\n");
-    await button(page, "Done");
-    await button(page, "Edit How it installs");
-    expect(rows(page), "it was only for whoever had it open").toEqual(["reboot 1", "text 1"]);
+    await button(page, "How it installs as code");
+    await button(page, "How it installs as fields");
+    expect(mode(), "a switch that is off is nothing in the file").toEqual(["reboot 1", "text 1"]);
   });
 
   it("says so when it cannot be turned off", async () => {
     const page = await openRacks({ [TAKE_OUT]: refuse(500, "Something went wrong.") });
-    await button(page, "Edit How it installs");
     await turn(page, "No desktop");
     expect([isOn(page, "No desktop"), said()]).toEqual([true, [["The file is as it was.", "Something went wrong."]]]);
     expect(textOf(page)).toBe(RACKS);
@@ -607,7 +606,6 @@ describe("a setting", () => {
 
   it("stands with others like it, folded away, where there are several", async () => {
     const page = await openRacks();
-    await button(page, "Edit How it installs");
     const summary = (): string => plain(page.app.get("details summary").text());
     expect(summary()).toBe("3 more, all on: no graphical installer, agree to the licence, no desktop");
     expect(page.app.findAll("details .nb-setting")).toHaveLength(3);
@@ -624,14 +622,13 @@ describe("a setting", () => {
         }),
       ),
     });
-    await button(page, "Change: No desktop");
+    expect(page.app.get("details").attributes("open"), "nobody has to look for it").toBeDefined();
     await button(page, "Put it right");
     expect(textOf(page)).toContain("eula\n# there\nskipx\n");
   });
 
   it("can be taken out, and put in again by whoever has no mouse", async () => {
     const page = await openRacks({}, body("### Packages ###", "packages names=[vim]", "bootloader args=[quiet]"));
-    await button(page, "Edit Packages");
     await button(page, "Take Packages out");
     expect(textOf(page)).toBe("### Packages ###\nbootloader args=[quiet]\n");
     expect(document.activeElement!.textContent!.trim()).toBe("Packages");
@@ -645,8 +642,7 @@ describe("a setting", () => {
       { [READ]: reading(problem("“Time zone” is set more than once", { line: 3, also: 2 })) },
       body("### Clock ###", "timezone zone=[UTC] utc=[true]", "timezone zone=[Asia/Tokyo] utc=[true]"),
     );
-    await button(page, "Edit Clock");
-    expect(rows(page)).toEqual(["timezone 1", "timezone 2"]);
+    expect(rows(page, "Clock")).toEqual(["timezone 1", "timezone 2"]);
     expect(row(page, "timezone 2").get(".nb-wrong").text()).toContain("“Time zone” is set more than once.");
     expect(row(page, "timezone 1").find(".nb-setting-out").exists()).toBe(true);
     await row(page, "timezone 2").get(".nb-setting-out").trigger("click");
@@ -656,7 +652,6 @@ describe("a setting", () => {
 
   it("is told of when it is not there any more", async () => {
     const page = await openRacks({}, body("### Packages ###", "packages names=[vim]"));
-    await button(page, "Edit Packages");
     const view = editorOf(page);
     const { from, to } = view.state.doc.line(2);
     view.dispatch({ changes: { from, to, insert: "# gone" } });
@@ -678,7 +673,6 @@ describe("a setting", () => {
       { [READ]: reading(...wrongs) },
       body("### Clock ###", "timezone zone=[Tokio] utc=[true]", "odd"),
     );
-    await button(page, "Edit Clock");
     expect(page.app.findAll(".nb-cut-form .nb-wrong").map((one) => plain(one.text()))).toEqual([
       "Nobody knows this. Put it right",
       "“Time zone” is missing. Add it",
@@ -699,12 +693,9 @@ describe("a setting", () => {
 describe("what somebody has changed in a part", () => {
   it("is put back by itself, as it was saved", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     await page.fill("Username", "carol");
-    await button(page, "Edit Clock");
-    expect(
-      page.app.findAll(".nb-cut-form").map((one) => one.findAll("button").some((b) => b.text() === "Put it back")),
-    ).toEqual([false, true]);
+    const back = page.app.findAll("button").filter((one) => one.text() === "Put it back");
+    expect(back.map((one) => one.element.closest("form")!.ariaLabel)).toEqual(["Accounts"]);
     await turn(page, "Its clock is in UTC");
     await button(page, "Put it back");
     expect(textOf(page), "the other part stays").toBe(RACKS.replace("[ops]", "[carol]"));
@@ -723,7 +714,6 @@ describe("what somebody has changed in a part", () => {
       "packages names=[vim]",
     ];
     const page = await openRacks({}, body(...all));
-    await button(page, "Edit Disk");
     await button(page, "Take File system out");
     await write(page, 3, "also not mine\n");
     expect(page.app.findAll(".nb-cut-form button").some((one) => one.text() === "Put it back")).toBe(true);
@@ -733,7 +723,6 @@ describe("what somebody has changed in a part", () => {
 
   it("is undone with all else, and what is wrong in a field with it", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     await page.fill("Username", "carol");
     await page.fill("Username", "");
     expect(wrong(page)).toHaveLength(1);
@@ -743,7 +732,6 @@ describe("what somebody has changed in a part", () => {
 
   it("is not in the file any more when it was undone before the server had answered", async () => {
     const page = await openRacks();
-    await button(page, "Edit Accounts");
     await page.fill("Username", "carol");
     let answer: (edited: Edited) => void = () => undefined;
     page.server.answers[PLACE] = () => new Promise((resolve) => (answer = resolve));
@@ -757,7 +745,6 @@ describe("what somebody has changed in a part", () => {
 
   it("is waited for by whoever saves, also while it is only on its way in", async () => {
     const page = await openRacks({ "PATCH /templates/3": { ...ROCKY, body: RACKS, version: "v2" } });
-    await button(page, "Edit How it installs");
     await turn(page, "No desktop");
     await write(page, 1, "# mine\n"); // which nobody has read yet, and that goes before anything is put in
     let answer: () => void = () => undefined;
@@ -778,7 +765,6 @@ describe("what somebody has changed in a part", () => {
     const page = await openRacks({ "PATCH /templates/3": { ...ROCKY, body: RACKS, version: "v2" } });
     await write(page, 1, "# mine\n");
     await pause();
-    await button(page, "Edit Accounts");
     let answer: () => void = () => undefined;
     page.server.answers[PLACE] = (sent: unknown) => new Promise((resolve) => (answer = () => resolve(place(sent))));
     await type(page, "Username", "erin");

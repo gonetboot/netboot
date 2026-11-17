@@ -23,21 +23,21 @@ import { partOf, type AnswerFile } from "@/features/templates/composables/useAns
 import { useAsCode } from "@/features/templates/composables/useAsCode";
 import type { Writing } from "@/features/templates/composables/useWriting";
 import { hitsFor, hitsIn, type Hit } from "@/features/templates/find";
-import { isOf, type Part } from "@/features/templates/settings";
+import { isIn, isOf, type Part } from "@/features/templates/settings";
 import { includesIn, lineOf } from "@/features/templates/words";
 import { useToastsStore } from "@/stores/toasts";
 import { slug } from "@/utils/slug";
 import { some } from "@/utils/words";
 
-// An answer file over the whole width of the page, cut into its parts, each of which looks like a tile. A setting has its
-// plain name at the end of its line, and a part that somebody edits is its fields in the place of its lines. It can be
-// shown as code too, which is all of its lines and nothing between them, and in its place there can be what a machine gets.
+// An answer file over the whole width of the page, cut into its parts, each of which looks like a tile and is its fields.
+// One of them can be its lines instead, where a setting has its plain name at the end of its own, and so it is for whoever
+// may only read and for what has no fields. The file can be shown as code too, which is all of its lines and nothing
+// between them, and in its place there can be what a machine gets.
 const props = defineProps<{
   template: TemplateInFull;
   writing: Writing;
   file: AnswerFile;
   may: boolean;
-  whole: boolean; // every line is there, those of notes and headings too
 }>();
 const { draft, news } = props.writing;
 const toasts = useToastsStore();
@@ -199,6 +199,13 @@ function toPart(key: string): void {
 }
 async function toLine(line: number): Promise<void> {
   await toFile();
+  if (way.value === "file") {
+    const row = rowAt({ line });
+    if (row) return editRow(row);
+    const part = view.value?.parts.find((one) => isIn(one, line));
+    if (part) reveal(part.key); // because no field is about it
+    await nextTick();
+  }
   editor.value?.goTo(line);
 }
 async function toFile(): Promise<void> {
@@ -209,45 +216,54 @@ async function toFile(): Promise<void> {
 watch(way, async (now) => {
   if (now !== "machine") asCode.value = now === "code";
   const at = here.value;
-  editing.value = [];
   asked.value = undefined;
   await nextTick();
   if (at && at !== entries.value[0]?.key) toPart(at);
 });
 
-// ---- a part as a form
+// ---- a part as its fields, or as its lines
 
-const editing = ref<string[]>([]);
 const canEdit = ({ rows, missing }: Part): boolean => props.may && (rows.length > 0 || missing.length > 0);
-watch(byKey, (now) => {
-  if (now.size && editing.value.some((key) => !now.has(key)))
-    editing.value = editing.value.filter((key) => now.has(key));
+const inLines = ref<string[]>([]); // the parts that somebody wants that way
+const forms = computed<string[]>((before) => {
+  const all = asCode.value ? [] : (view.value?.parts ?? []).filter(canEdit).map(({ key }) => key);
+  const now = all.filter((key) => !inLines.value.includes(key));
+  return before && before.join("\n") === now.join("\n") ? before : now;
 });
+function reveal(key: string): void {
+  if (!inLines.value.includes(key)) inLines.value = [...inLines.value, key];
+}
 
 const FOUND_MS = 1_800;
-// edit turns a part into its fields, and has one of them in sight.
+// drawn is the form of a part, which there is only once it is in sight.
+async function drawn(part: Part): Promise<HTMLElement | undefined> {
+  const top = editor.value?.slot("form", part.key)?.getBoundingClientRect().top ?? -1;
+  if (top < covered() || top > window.innerHeight) editor.value?.goTo(startOf(part), "start");
+  return editor.value?.drawn("form", part.key);
+}
+// edit has a part as its fields, and the keyboard in one of them.
 async function edit(key: string, row?: string): Promise<void> {
   const part = byKey.value.get(key);
   if (!part) return;
   stayAt(key);
-  const was = editor.value?.slot("head", key)?.getBoundingClientRect().top ?? -1;
-  if (!editing.value.includes(key)) editing.value = [...editing.value, key];
+  inLines.value = inLines.value.filter((one) => one !== key);
   await nextTick();
-  const now = editor.value?.slot("form", key)?.getBoundingClientRect().top ?? was;
-  if (now < covered() || now > window.innerHeight) editor.value?.goTo(startOf(part), "start");
-  const form = await editor.value?.drawn("form", key);
+  const form = await drawn(part);
   if (!form) return;
   const at = row ? form.querySelector<HTMLElement>(`[data-setting="${CSS.escape(row)}"]`) : null;
   const folded = at?.closest("details");
   if (folded) folded.open = true;
-  const field = at
-    ? (at.querySelector("label")?.control ?? at.querySelector<HTMLElement>("input, select, textarea"))
-    : form.querySelector("h2");
-  field?.focus({ preventScroll: true });
-  if (field instanceof HTMLInputElement) field.select(); // as for whoever comes to it by the keyboard
   at?.classList.add("nb-setting-found");
   window.setTimeout(() => at?.classList.remove("nb-setting-found"), FOUND_MS);
-  await toSight(at ?? form);
+  await toField(at ?? form, at ? undefined : form.querySelector("h2"));
+}
+// toField has the keyboard in the first field of something, or in what else there is for it (instead).
+async function toField(of: HTMLElement, instead?: HTMLElement | null): Promise<void> {
+  const field =
+    instead ?? of.querySelector("label")?.control ?? of.querySelector<HTMLElement>("input, select, textarea");
+  field?.focus({ preventScroll: true });
+  if (field instanceof HTMLInputElement) field.select(); // as for whoever comes to it by the keyboard
+  await toSight(of.closest<HTMLElement>(".nb-setting") ?? of);
 }
 // What is above moves a little while CodeMirror finds out how high it is.
 async function toSight(element: HTMLElement): Promise<void> {
@@ -266,22 +282,28 @@ async function editRow(row: string): Promise<void> {
   if (way.value !== "code") return edit(part.key, row);
   editor.value?.write(props.file.now(partsRows.value.get(row)!.said.lines[0]!).from);
 }
-// What cannot be an answer is not in the file, so whoever is done with the others is shown it.
-async function done(key: string): Promise<void> {
+// What cannot be an answer is not in the file. Whoever saves it, or wants to see it as code, is taken there first.
+async function toWrong(keys = forms.value): Promise<boolean> {
   await props.file.settled();
-  const form = editor.value?.slot("form", key);
-  const bad = form?.querySelector<HTMLElement>(".is-invalid");
-  if (bad)
-    return (bad.matches("input, select") ? bad : bad.querySelector<HTMLElement>("input, select, textarea"))?.focus();
-  const above = (form?.getBoundingClientRect().top ?? 0) < covered();
-  editing.value = editing.value.filter((one) => one !== key);
+  const wrongIn = (key: string) => editor.value?.slot("form", key)?.querySelector<HTMLElement>(".is-invalid");
+  const key = keys.find(wrongIn);
+  if (!key) return false;
+  await toFile();
+  await drawn(byKey.value.get(key)!);
+  const bad = wrongIn(key)!;
+  await toField(bad.closest<HTMLElement>(".nb-setting-row")!, bad.matches("input, select") ? bad : undefined);
+  return true;
+}
+defineExpose({ toWrong });
+async function toLines(key: string): Promise<void> {
+  if (await toWrong([key])) return;
+  const above = (editor.value?.slot("form", key)?.getBoundingClientRect().top ?? 0) < covered();
+  reveal(key);
   await nextTick();
   if (above) editor.value?.goTo(startOf(byKey.value.get(key)!), "start");
   const head = await editor.value?.drawn("head", key);
   head?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
 }
-const away = (key: string): unknown => (asked.value ? (asked.value = undefined) : done(key));
-
 const said = ref(""); // to whoever cannot see it go in
 async function add(directive: string): Promise<void> {
   await toFile();
@@ -338,7 +360,7 @@ const firstWords = (note: number): string => {
 const lost = (key: string): Problem[] =>
   (key === ALL ? problems.value : (byKey.value.get(key)?.problems ?? [])).filter(({ line }) => !line);
 // The fields of a setting are no help with a text that cannot be read.
-const rowAt = ({ line }: Problem): string | undefined =>
+const rowAt = ({ line }: Pick<Problem, "line">): string | undefined =>
   known.value?.reading.unreadable ? undefined : view.value?.rows.find((row) => isOf(row, line))?.key;
 
 const WAYS = [
@@ -395,10 +417,9 @@ const WAYS = [
           :changed="news"
           :wrong="wrong"
           :names="names"
-          :forms="editing"
-          :whole="whole"
+          :forms="forms"
           @ask="(about) => (asked = about)"
-          @reveal="done"
+          @reveal="reveal"
         >
           <template #head="{ of }">
             <header class="nb-cut-head" :data-part="of">
@@ -409,10 +430,10 @@ const WAYS = [
                   <button
                     type="button"
                     class="btn btn-sm btn-soft"
-                    :aria-label="`Edit ${byKey.get(of)!.title}`"
+                    :aria-label="`${byKey.get(of)!.title} as fields`"
                     @click="edit(of)"
                   >
-                    <i class="bi bi-pencil" aria-hidden="true"></i>Edit
+                    <i class="bi bi-ui-checks" aria-hidden="true"></i>As fields
                   </button>
                 </div>
               </template>
@@ -430,8 +451,7 @@ const WAYS = [
               :text="draft.body"
               :who="who"
               :snippets="offered"
-              @done="done(of)"
-              @away="away(of)"
+              @lines="toLines(of)"
               @add="add"
               @ask="(about) => (asked = about)"
               @go-to="editRow"

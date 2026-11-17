@@ -9,6 +9,7 @@ import {
   editorOf,
   filled,
   KEYS,
+  openLines,
   openRacks,
   pause,
   plain,
@@ -188,6 +189,12 @@ describe("what a machine gets", () => {
     expect(plain(page.app.get(".nb-stack > .alert").text())).toBe("There is no value called hostnam. Line 16");
     await button(page, "Line 16");
     expect([page.app.find(".nb-cut-sent").exists(), page.app.get(".nb-cut").classes("d-none")]).toEqual([false, false]);
+    expect(document.activeElement, "at the field that is about it").toBe(page.field("Root signs in"));
+
+    page.server.answers[PREVIEW] = filled({ error: "A block is never closed.", line: 17 });
+    await button(page, "What a machine gets");
+    await button(page, "Line 17");
+    expect(page.app.find("[data-n='17']").exists(), "or at the line where none is").toBe(true);
   });
 
   it("says when that is in a snippet", async () => {
@@ -231,7 +238,7 @@ describe("a name in a file", () => {
   };
 
   it("says what each machine has for it, and what the others get", async () => {
-    const page = await openRacks({ [VARIABLES]: TOLD });
+    const page = await openLines({ [VARIABLES]: TOLD });
     await press(page, "[data-n='13'] [data-name=timezone]");
     expect(card(page)).toEqual([
       "Time zone",
@@ -270,7 +277,7 @@ describe("a name in a file", () => {
   });
 
   it("can be a snippet, which leads to its page", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     await press(page, "[data-snippet=ssh-authorized-keys]");
     expect(card(page)).toEqual([
       "ssh-authorized-keys",
@@ -307,7 +314,6 @@ describe("a name in a file", () => {
 
     await button(page, "The file");
     expect(page.app.find(".nb-asked").exists(), "it was about something else").toBe(false);
-    await button(page, "Edit Accounts");
     await button(page, "root_password_crypted");
     expect(card(page)).toContain("Root’s password, as a hash");
     await page.app.get(".nb-cut-form").trigger("keydown", { key: "Escape" });
@@ -337,7 +343,7 @@ describe("a name in a file", () => {
   });
 
   it("is left by doing something else", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const isOpen = (): boolean => page.app.find(".nb-asked").exists();
     const ask = (): Promise<void> => press(page, "[data-name=timezone]");
     for (const away of [
@@ -360,7 +366,7 @@ describe("a name in a file", () => {
   });
 
   it("is told of where there is room, under what was pressed or above it", async () => {
-    const page = await openRacks();
+    const page = await openLines();
     const at = (rect: Partial<DOMRect>): void =>
       void vi
         .spyOn(Element.prototype, "getBoundingClientRect")

@@ -216,7 +216,7 @@
 // ---- the file, whose lines are in one editor
 
 .nb-cut {
-  scroll-margin-top: inherit;
+  scroll-margin-top: calc(var(--over) + #{px(18)});
   .cm-scroller {
     overflow: visible;
   }

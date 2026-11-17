@@ -453,6 +453,13 @@ export async function open(address: string, more: Record<string, Answer> = {}): 
 export const openRacks = (more: Record<string, Answer> = {}, file: Partial<TemplateInFull> = {}): Promise<Opened> =>
   open("/templates/rhel-kickstart", { "GET /templates/3": { ...ROCKY, body: RACKS, ...file }, ...more });
 
+// openLines does so too, and has each of its parts as its lines.
+export async function openLines(more?: Record<string, Answer>, file?: Partial<TemplateInFull>): Promise<Opened> {
+  const page = await openRacks(more, file);
+  for (const form of page.app.findAll(".nb-cut-form")) await button(page, `${form.attributes("aria-label")} as code`);
+  return page;
+}
+
 // button presses one by what it is called, which is more than it shows where several look alike.
 export async function button(page: Opened, name: string, nth = 0): Promise<void> {
   const called = page.app

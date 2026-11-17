@@ -1,8 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, useTemplateRef } from "vue";
 
-import MenuItem from "@/components/MenuItem.vue";
 import { readBy } from "@/content/formats";
 import type { TemplateInFull } from "@/features/templates/api";
 import FileDetail from "@/features/templates/components/FileDetail.vue";
@@ -28,11 +27,11 @@ const { draft, saved } = writing;
 const file = useAnswerFile(draft, () => saved.value.body);
 
 // What somebody has just chosen is saved with all else, and does not come back once they have undone it.
+const parts = useTemplateRef("parts");
 const page = {
   ...writing,
   async save(): Promise<void> {
-    await file.settled();
-    await writing.save();
+    if (!(await parts.value?.toWrong())) await writing.save();
   },
   undo(): void {
     writing.undo();
@@ -41,7 +40,6 @@ const page = {
 };
 
 const stops = computed(() => file.known.value?.reading.problems.filter((problem) => problem.stops).length ?? 0);
-const whole = ref(false);
 </script>
 
 <template>
@@ -52,12 +50,7 @@ const whole = ref(false);
     :about="`${readBy(template.format, template.system)}. ${usesFor(template)}.`"
     :writing="page"
   >
-    <template #menu>
-      <MenuItem :icon="whole ? 'arrows-collapse' : 'arrows-expand'" @click="whole = !whole">
-        {{ whole ? "Fold the notes" : "Show every line" }}
-      </MenuItem>
-    </template>
-    <FileInParts :template="template" :writing="page" :file="file" :may="session.can('operator')" :whole="whole" />
+    <FileInParts ref="parts" :template="template" :writing="page" :file="file" :may="session.can('operator')" />
     <template v-if="stops" #also
       >, and {{ inWords(stops) }} {{ stops === 1 ? "thing" : "things" }} would stop the installer</template
     >
