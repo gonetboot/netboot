@@ -7,9 +7,8 @@ import BaseNote from "@/components/BaseNote.vue";
 import CodeLines from "@/components/CodeLines.vue";
 import CopyButton from "@/components/CopyButton.vue";
 import RoleChip from "@/components/RoleChip.vue";
-import DocsExample from "@/features/api-docs/components/DocsExample.vue";
+import { asCurl } from "@/features/api-docs/commands";
 import DocsWords from "@/features/api-docs/components/DocsWords.vue";
-import type { SentBy } from "@/features/api-docs/composables/useSentBy";
 import { wordsOf, type Block, type Example } from "@/features/api-docs/reference";
 import { useSessionStore } from "@/stores/session";
 
@@ -21,7 +20,6 @@ defineProps<{
   named: (example: Example) => string;
 }>();
 const emit = defineEmits<{ look: [path: string] }>();
-const sentBy = defineModel<SentBy>("sentBy", { required: true });
 
 const session = useSessionStore();
 
@@ -74,19 +72,12 @@ const TONES: Record<string, "primary" | "success" | "warning" | "danger"> = {
       </tr>
     </tbody>
   </table>
-  <DocsExample
-    v-else-if="block.kind === 'example'"
-    v-model="sentBy"
-    :example="block.example"
-    :name="named(block.example)"
-    :server="server"
-  />
+  <div v-else-if="block.kind === 'example'">
+    <div class="nb-sent"><CopyButton named :value="asCurl(block.example, server)" /></div>
+    <CodeLines :text="asCurl(block.example, server)" :label="named(block.example)" />
+  </div>
   <div v-else>
     <div v-if="block.language !== 'json'" class="nb-sent"><CopyButton named :value="block.text" /></div>
-    <CodeLines
-      :text="block.text"
-      :format="block.language === 'yaml' ? 'cloud-init' : block.language === 'json' ? 'ignition' : undefined"
-      label="An example"
-    />
+    <CodeLines :text="block.text" :format="block.language === 'json' ? 'ignition' : undefined" label="An example" />
   </div>
 </template>

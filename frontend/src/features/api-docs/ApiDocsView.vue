@@ -9,7 +9,6 @@ import PageHeader from "@/components/PageHeader.vue";
 import { nameOf } from "@/features/api-docs/commands";
 import DocsBlock from "@/features/api-docs/components/DocsBlock.vue";
 import TryRequest from "@/features/api-docs/components/TryRequest.vue";
-import { useSentBy } from "@/features/api-docs/composables/useSentBy";
 import { reference, type Example } from "@/features/api-docs/reference";
 
 // All that a script can ask this server, one chapter at a time. Its examples have the address in them that the page came
@@ -32,12 +31,11 @@ function find(id: string): RouteLocationRaw {
 }
 const named = (example: Example): string => nameOf(example, chapters);
 
-const sentBy = useSentBy();
 const looksAt = ref("");
 </script>
 
 <template>
-  <PageHeader title="API docs" lead="Whatever these pages do, a script or Ansible can do as well.">
+  <PageHeader title="API docs" lead="Whatever these pages do, a script can do as well.">
     <RouterLink class="btn btn-primary" :to="{ name: 'settings-tokens' }">API tokens</RouterLink>
   </PageHeader>
   <div class="nb-over-list nb-over-list-row">
@@ -48,7 +46,6 @@ const looksAt = ref("");
       <DocsBlock
         v-for="(block, j) in tile.blocks"
         :key="j"
-        v-model:sent-by="sentBy"
         :block="block"
         :server="server"
         :find="find"

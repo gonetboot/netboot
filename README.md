@@ -399,7 +399,7 @@ database that a newer one has changed.
 | | |
 |---|---|
 | `/` | The interface |
-| `/api/v1/` | What the interface uses, and scripts and Ansible can too: [docs/api.md](docs/api.md) has all of it, and so do the pages, under Settings, API docs |
+| `/api/v1/` | What the interface uses, and scripts can too: [docs/api.md](docs/api.md) has all of it, and so do the pages, under Settings, API docs |
 | `/media/` | The files that machines boot, for every address that may boot: a machine that starts cannot sign in |
 | `/health` | Whether it is well, for whatever watches over it |
 | `/metrics` | What Prometheus can read of it |
