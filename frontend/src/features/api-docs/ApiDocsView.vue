@@ -42,7 +42,7 @@ const looksAt = ref("");
     <BasePills label="What it is about" :pills="pills" />
   </div>
   <BaseTile v-for="(tile, i) in chapter.tiles" :id="tile.id" :key="`${chapter.id}-${i}`" :title="tile.title">
-    <div class="nb-docs">
+    <div class="nb-reference">
       <DocsBlock
         v-for="(block, j) in tile.blocks"
         :key="j"

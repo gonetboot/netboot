@@ -33,6 +33,8 @@ test("an answer file is written, checked, read as a machine gets it, and deleted
   };
 
   await page.goto("/templates");
+  const [first, second] = [page.locator(".nb-doc").nth(0), page.locator(".nb-doc").nth(1)];
+  expect((await first.boundingBox())!.y, "the files are beside each other").toBe((await second.boundingBox())!.y);
   await page.getByRole("button", { name: "Add template" }).click();
   await expect(window.getByLabel("Name")).toBeFocused();
   await page.keyboard.type("rocky-web");

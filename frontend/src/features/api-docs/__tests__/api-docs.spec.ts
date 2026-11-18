@@ -7,7 +7,7 @@ import { refuse, signedIn, type Answer } from "@/__tests__/server";
 
 const open = (address: string, answers: Record<string, Answer> = {}): Promise<Opened> =>
   openApp(address, { "GET /auth": signedIn(), ...answers });
-const examples = ({ app }: Opened): string[] => app.findAll(".nb-docs .nb-code").map((code) => code.text());
+const examples = ({ app }: Opened): string[] => app.findAll(".nb-reference .nb-code").map((code) => code.text());
 const chapter = ({ app }: Opened): string => app.get(".nb-pills [aria-current]").text();
 
 describe("the page about the API", () => {
@@ -34,7 +34,7 @@ describe("the page about the API", () => {
   it("leads from one chapter to a title in another", async () => {
     const page = await open("/settings/api?about=machines");
     const { app } = page;
-    const links = app.findAll(".nb-docs a").map((one) => one.attributes("href"));
+    const links = app.findAll(".nb-reference a").map((one) => one.attributes("href"));
     expect(links).toContain("/settings/api?about=boot-entries#which-answer-file-a-machine-gets");
     await page.router.push("/settings/api?about=boot-entries#which-answer-file-a-machine-gets");
     await settled();
@@ -75,7 +75,7 @@ describe("the page about the API", () => {
 
   it("offers nobody to try what they may not", async () => {
     const page = await open("/settings/api?about=machines", { "GET /auth": signedIn({ role: "viewer" }) });
-    const offers = page.app.findAll(".nb-docs button").map((one) => one.text());
+    const offers = page.app.findAll(".nb-reference button").map((one) => one.text());
     expect(offers).toContain("Try it /machines/:id");
     expect(offers).not.toContain("Try it /machines/:id/preview");
   });
