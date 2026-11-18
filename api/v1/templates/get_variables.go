@@ -16,13 +16,13 @@ package templates
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/gonetboot/netboot/middlewares"
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/services/plan"
 	"github.com/gonetboot/netboot/services/variables"
 )
 
-// told is a value that some machines have. Without the role to read a secret, it is hidden.
+// told is a value that some machines have. A secret has none here for anybody, because this is for
+// a page that shows a file, on whatever screen that is.
 type told struct {
 	Value    string           `json:"value"`
 	Hidden   bool             `json:"hidden"`
@@ -47,13 +47,13 @@ func (h *Handler) GetVariables(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	response.OK(c, toVariables(all, middlewares.SeesSecrets(c)))
+	response.OK(c, toVariables(all))
 }
 
-func toVariables(all map[string][]plan.Told, secrets bool) map[string][]told {
+func toVariables(all map[string][]plan.Told) map[string][]told {
 	body := make(map[string][]told, len(all))
 	for name, some := range all {
-		hidden := variables.Secret(name) && !secrets
+		hidden := variables.Secret(name)
 		for _, one := range some {
 			if hidden {
 				one.Value = ""

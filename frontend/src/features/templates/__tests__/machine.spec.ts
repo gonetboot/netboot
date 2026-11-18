@@ -250,7 +250,7 @@ describe("a name in a file", () => {
     expect(card(page)).toEqual([
       "Root’s password, as a hash",
       "Comes from the machine, as root_password_crypted.",
-      "Only operators may read it: ceph01, from the group Storage",
+      "A secret, not shown here: ceph01, from the group Storage",
       "nothing: ceph02, from the install defaults",
       "For a machine that has none: none, so only a key gets in.",
     ]);

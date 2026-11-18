@@ -290,8 +290,9 @@ directives:
     section: accounts
     required: true
     description: >-
-      It is in windows_admin_password, and goes into the file as it is. A machine without one stops
-      at its first start and asks for it.
+      It is in windows_admin_password. Windows takes no hash of a password, so a machine gets it
+      hidden the way that Windows does, which whoever has the file can turn back. A machine without
+      one stops at its first start and asks for it.
     path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts
     also_in:
       - unattend/settings[pass=auditSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts
@@ -371,9 +372,9 @@ directives:
     section: domain
     description: >-
       It joins as windows_join_user, the name alone rather than user@domain, with the password
-      in windows_join_password. Both are plain text in the file. A machine without the password is
-      not joined, nor is one without a domain. One that cannot reach its domain tries for a
-      quarter of an hour, and goes on without it.
+      in windows_join_password. Windows takes that one only as it is, so it can be read in the
+      file. A machine without the password is not joined, nor is one without a domain. One that
+      cannot reach its domain tries for a quarter of an hour, and goes on without it.
     path: unattend/settings[pass=specialize]
     fields:
       - { name: domain, label: Domain, type: text, default: '{{ domain }}', empty: None }

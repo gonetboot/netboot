@@ -29,8 +29,9 @@
                              Server 2025 has SSH in it. The others get it from Microsoft
                              the first time they start, and need a way there.
 
-  A password here goes into this file as it is, so it can be read by anyone who can read
-  the variables, and by the machine while it installs.
+  Windows takes no hash of a password. Where one says PlainText below, the machine is sent it
+  hidden the way that Windows hides one. That is not encrypted: whoever gets hold of the file
+  can turn it back.
 
   Windows PE has its own drivers for NVMe, SATA, LSI Logic SAS and Intel's network cards,
   which covers VMware's e1000e, and from Windows Server 2022 on for VMware's paravirtual

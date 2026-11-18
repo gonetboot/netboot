@@ -105,6 +105,23 @@ func (s *Sent) at(location string) string {
 
 // AnswerFile is what answers its installer.
 func (s *Sent) AnswerFile(ctx context.Context) (string, error) {
+	text, err := s.answers(ctx)
+	if err != nil {
+		return "", err
+	}
+	return swapped(text, s.hides(text)), nil
+}
+
+// hides is what is not sent the way that the file has it.
+func (s *Sent) hides(text string) []swap {
+	if s.Entry.Method != models.MethodWindows && s.Answers.File.Format != models.FormatUnattend {
+		return nil
+	}
+	return passwords(text)
+}
+
+// answers is the answer file with all filled in, as whoever wrote it has it.
+func (s *Sent) answers(ctx context.Context) (string, error) {
 	file := s.Answers.File
 	if file == nil {
 		return "", apierr.NotFound("%s boots %s, and has no answer file for that.", s.Machine.Name, s.Entry.Name)
@@ -121,9 +138,17 @@ func (s *Sent) AnswerFile(ctx context.Context) (string, error) {
 	return s.fill(ctx, "The answer file "+file.Name, file.Body)
 }
 
-// FilledIn is what of that was not written in the file, but is a value of the machine or a snippet.
-func (s *Sent) FilledIn(ctx context.Context, text string) []render.Filled {
-	return s.by.renderer.Trace(ctx, s.Answers.File.Body, s.values, text)
+// FilledIn is what of AnswerFile was not written there, but is a value of the machine or a snippet.
+func (s *Sent) FilledIn(ctx context.Context) []render.Filled {
+	text, err := s.answers(ctx)
+	if err != nil {
+		return nil
+	}
+	all, hides := s.by.renderer.Trace(ctx, s.Answers.File.Body, s.values, text), s.hides(text)
+	for i, f := range all {
+		all[i].From, all[i].To = stretch(f.From, f.To, hides)
+	}
+	return all
 }
 
 // fill fills in a template. It takes what the template is called, for when it cannot be.

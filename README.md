@@ -99,6 +99,9 @@ VMware it is the [disc of VMware Tools](https://packages.vmware.com/tools/releas
 and vmxnet3 for an older Windows is in `C:\Program Files\Common Files\VMware\Drivers` on a machine
 that has VMware Tools.
 
+Windows takes no hash of a password, as the others do. Netboot sends it hidden the way that Windows
+hides one itself. That is not encrypted: whoever gets hold of the answer file can turn it back.
+
 Of anything else, give it the image as “Something else”. What is made like one of these starts
 its own installer, which asks its questions at the machine. All the rest starts as if the image
 was a disc in a drive. A boot entry of your own can also have a kernel with its initrds, or an

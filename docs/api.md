@@ -397,7 +397,7 @@ it. What is sent again takes the place of what was here for the same build.
 | `PATCH /templates/:id` | operator | Change one |
 | `DELETE /templates/:id` | operator | Delete one that nothing uses |
 | `POST /templates/:id/preview` | operator | Fill one in for a machine: `{"machine_id": 1}`, and in `changes` what is to be different |
-| `GET /templates/:id/variables` | viewer | What each machine has that gets it, by the names of the variables, and who says so |
+| `GET /templates/:id/variables` | viewer | What each machine has that gets it, by the names of the variables, and who says so. A secret is `hidden`, and has no value there |
 | `GET /snippets` | viewer | All pieces that answer files include |
 | `POST /snippets` | operator | Add one |
 | `GET /snippets/:id` | viewer | One of them, whole |
