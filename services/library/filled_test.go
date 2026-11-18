@@ -522,6 +522,8 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 		`reg load HKLM\NETBOOT W:\Windows\System32\config\SOFTWARE`, "/v SetupDisplayedProductKey /t REG_DWORD /d 1 /f", `reg unload HKLM\NETBOOT`)
 	l.hasNot("what it runs", text, "sshd", "w32tm")
 
+	l.hasNot("where nobody could sign in", text, "SkipMachineOOBE") // so that it asks somebody
+	l.has("where Administrator can", l.windowsPE(told{"windows_admin_password": "secret"}), `if "%%A"=="Client" (`, "/v SkipMachineOOBE", "/v SkipUserOOBE")
 	l.has("with more to do", l.windowsPE(told{
 		"windows_image": "4", "ntp_server": "time.example.com", "root_authorized_keys": "ssh-ed25519 AAAA one\nssh-ed25519 BBBB two",
 	}), "/Index:4 ", `w32tm /config /manualpeerlist:"time.example.com" /syncfromflags:manual /update`,

@@ -349,7 +349,9 @@ func (on *installing) look(t *testing.T) map[string][]string {
 		{"zone", cmp.Or(on.zone, "UTC")}, {"time server", timeServer},
 		{"keeps the time", ""}, // by whichever service, as long as there is one
 	}
-	if !on.isWindows() {
+	if on.isWindows() {
+		wants = append(wants, struct{ about, want string }{"asks who uses it", "no"})
+	} else {
 		wants = append(wants, struct{ about, want string }{"kernel", on.told["post_kernel_options"]})
 	}
 	if on.fixed != "" {

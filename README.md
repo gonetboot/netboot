@@ -87,8 +87,8 @@ All of them install on machines with a BIOS and on those with UEFI, which is wha
 [asks for](https://learn.microsoft.com/en-us/windows/whats-new/windows-11-requirements) with
 Windows 11, and most of them [with Secure Boot on](#secure-boot).
 [Tests](CONTRIBUTING.md#real-machines) do all of that on virtual machines, with the ones that
-come from a mirror and with Windows Server. They sign in on each, and see whether it is what its
-answer file says. Red Hat Enterprise Linux and Windows 10 and 11 have not been through that yet.
+come from a mirror, Windows Server and Windows 11. They sign in on each, and see whether it is
+what its answer file says. Red Hat Enterprise Linux and Windows 10 have not been through that yet.
 
 Windows is installed by a small Windows, which has fewer drivers for network cards. Netboot gives
 it those of the Windows that it installs, and vmxnet3 of VMware is one from Windows Server 2022
