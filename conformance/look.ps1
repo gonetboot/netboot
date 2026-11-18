@@ -19,6 +19,8 @@ Get-NetIPInterface -AddressFamily IPv4 | ForEach-Object { say mtu "$($_.Interfac
 Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue | ForEach-Object { say 'way out' $_.NextHop }
 (Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses | Where-Object { $_ } | ForEach-Object { say 'name server' $_ }
 
+# Windows for people signs in as somebody made up, to ask who is going to use it.
+say 'asks who uses it' $(if (Get-LocalUser defaultuser0 -ErrorAction SilentlyContinue) { 'yes' } else { 'no' })
 Get-Service w32time | Where-Object StartType -eq Automatic | ForEach-Object { say 'keeps the time' $_.Name }
 say 'time server' (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters').NtpServer
 say domain "$((Get-DnsClientGlobalSetting).SuffixSearchList) $($tcpip.Domain) $($tcpip.'NV Domain')"

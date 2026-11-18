@@ -177,6 +177,15 @@ reg load HKLM\NETBOOT W:\Windows\System32\config\SOFTWARE
 if %ERRORLEVEL% neq 0 goto failed
 reg add HKLM\NETBOOT\Microsoft\Windows\CurrentVersion\Setup\OOBE /v SetupDisplayedProductKey /t REG_DWORD /d 1 /f
 if %ERRORLEVEL% neq 0 goto failed
+{% if windows_admin_password %}
+rem One for people, such as Windows 11 Pro, also asks who is going to use the machine. Nobody has
+rem to be asked where Administrator can sign in, and make accounts for others.
+for /f "tokens=3" %%A in ('reg query "HKLM\NETBOOT\Microsoft\Windows NT\CurrentVersion" /v InstallationType') do if "%%A"=="Client" (
+  reg add HKLM\NETBOOT\Microsoft\Windows\CurrentVersion\OOBE /v SkipMachineOOBE /t REG_DWORD /d 1 /f
+  reg add HKLM\NETBOOT\Microsoft\Windows\CurrentVersion\OOBE /v SkipUserOOBE /t REG_DWORD /d 1 /f
+)
+if %ERRORLEVEL% neq 0 goto failed
+{% endif %}
 reg unload HKLM\NETBOOT
 if %ERRORLEVEL% neq 0 goto failed
 
