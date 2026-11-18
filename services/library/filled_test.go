@@ -454,7 +454,7 @@ func TestWindowsIsAnsweredWhatItWouldAsk(t *testing.T) {
 	l.has("one with all set", l.unattend(told{
 		"windows_admin_password": "a<b&c", "windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T", "windows_timezone": "Eastern Standard Time",
 		"locale": "de_DE.UTF-8",
-	}), "<Value>a&lt;b&amp;c</Value>", "<ProductKey>VK7JG-NPHTM-C97JM-9MPGT-3V66T</ProductKey>",
+	}), "<Value>YQA8AGIAJgBjAEEAZABtAGkAbgBpAHMAdAByAGEAdABvAHIAUABhAHMAcwB3AG8AcgBkAA==</Value>", "<ProductKey>VK7JG-NPHTM-C97JM-9MPGT-3V66T</ProductKey>",
 		"<TimeZone>Eastern Standard Time</TimeZone>", "<UILanguage>de-DE</UILanguage>")
 
 	// It has room for 15 characters there, and stops at more.

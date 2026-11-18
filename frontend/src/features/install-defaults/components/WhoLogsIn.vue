@@ -87,7 +87,7 @@ const wrongKeys = computed(() => props.wrong("root_authorized_keys"));
         class="g-col-12 g-col-sm-6"
         label="Windows Administrator password"
         :saved="Boolean(saved.windows_admin_password)"
-        help="It goes into the answer file as it is."
+        help="Windows takes no hash. In the answer file it is hidden, but not encrypted."
         :wrong="wrong('windows_admin_password')"
       />
     </div>

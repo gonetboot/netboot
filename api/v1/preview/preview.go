@@ -98,7 +98,7 @@ func (p *Preview) ShowAnswerFile(c *gin.Context, what plan.For) {
 	}
 	body := answers{file: shown, Filled: []filled{}}
 	if failed == nil {
-		body.Filled = toFilled(text, all.FilledIn(c.Request.Context(), text))
+		body.Filled = toFilled(text, all.FilledIn(c.Request.Context()))
 	}
 	if mistake, any := errors.AsType[*render.Mistake](failed); any {
 		body.Error, body.Line, body.Snippet = mistake.Why, mistake.Line, mistake.Snippet

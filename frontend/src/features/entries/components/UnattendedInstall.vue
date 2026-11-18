@@ -81,7 +81,7 @@ const elsewhere = computed(() => [...(windows.value ? WINDOWS_NAMES : []), ...di
           v-model="password"
           label="Administrator password"
           secret
-          help="It goes into the answer file as it is. Without one, Windows stops the first time it starts and asks."
+          help="In the answer file it is hidden, but not encrypted. Without one, Windows stops the first time it starts and asks."
           :wrong="wrongWith('windows_admin_password', wrong.variables)"
         />
       </template>

@@ -44,7 +44,7 @@ const short = (value: string): string => {
 };
 const rows = computed(() =>
   (props.told[name.value] ?? []).map((one) => ({
-    value: one.hidden ? "Only operators may read it" : short(one.value) || "nothing",
+    value: one.hidden ? "A secret, not shown here" : short(one.value) || "nothing",
     whose: `${some(one.machines)}, ${FROM[one.from](one)}`,
   })),
 );
