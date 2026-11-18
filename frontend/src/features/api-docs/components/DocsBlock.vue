@@ -43,7 +43,7 @@ const TONES: Record<string, "primary" | "success" | "warning" | "danger"> = {
   <ul v-else-if="block.kind === 'requests'" class="nb-rows">
     <li v-for="{ method, path, role, says } in block.all" :key="`${method} ${path}`">
       <div class="nb-row">
-        <BaseChip class="nb-docs-method" :tone="TONES[method]">{{ method }}</BaseChip>
+        <BaseChip class="nb-reference-method" :tone="TONES[method]">{{ method }}</BaseChip>
         <div class="nb-row-words">
           <b
             ><code>{{ path }}</code> <RoleChip :role="role"

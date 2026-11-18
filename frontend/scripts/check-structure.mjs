@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Checks that src/ is arranged as the README says: each folder imports only from the folders below it,
-// features don't reach into each other, nothing imports the entry, and nothing imports in a circle.
+// features don't reach into each other, nothing imports the entry, and nothing imports in a circle. And that no two style
+// sheets mean different things by the same class.
 // Usage: node scripts/check-structure.mjs   (npm run structure; npm run build runs it)
 import fs from "node:fs";
 import path from "node:path";
@@ -114,6 +115,24 @@ function visit(file) {
   state.set(file, 2);
 }
 for (const file of files) if (!state.has(file)) visit(file);
+
+// All style sheets are one in the end, so where two of them give a class the same property, the later one changes pages
+// that nobody looked at. One may add to a class of another what that does not say. Prettier has made the indents sure.
+const styles = path.join(src, "styles");
+const saidIn = new Map(); // ".nb-tile gap" and the sheet that says it
+for (const sheet of fs.readdirSync(styles).sort()) {
+  const text = fs.readFileSync(path.join(styles, sheet), "utf8");
+  for (const [, selectors, body] of text.matchAll(/^(\.nb-[^{}]*?) \{\n(.*?)^\}$/gms)) {
+    for (const [, property] of body.matchAll(/^ {2}([\w-]+):/gm)) {
+      for (const selector of selectors.split(/,\s*/)) {
+        const what = `${selector} ${property}`;
+        const other = saidIn.get(what) ?? sheet;
+        if (other !== sheet) problems.push(`styles/${sheet} sets ${property} of ${selector}, as styles/${other} does`);
+        saidIn.set(what, other);
+      }
+    }
+  }
+}
 
 if (problems.length > 0) {
   console.error(`The source is not arranged as the README says (${problems.length}):`);

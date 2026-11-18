@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The reference of the API: text, tables and what can be asked for, one under the other.
-.nb-docs {
+.nb-reference {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: px(18);
@@ -74,7 +74,7 @@
   }
 }
 // What a request does stands in a column of its own, so that the addresses begin under one another.
-.nb-docs-method {
+.nb-reference-method {
   justify-content: center;
   width: px(62);
 }
