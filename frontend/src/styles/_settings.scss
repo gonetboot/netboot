@@ -321,6 +321,23 @@
     top: px(11);
     right: px(-4);
   }
+  // Lines of code have all of the width, below their name and what they are for.
+  .nb-setting:has(.nb-setting-lines, .nb-runs textarea) {
+    > .nb-setting-rows,
+    .nb-setting-whole {
+      display: contents;
+    }
+    > .nb-setting-about {
+      grid-area: 1 / 2;
+    }
+    .nb-setting-lines,
+    .nb-setting-whole > :not(.nb-setting-name) {
+      grid-column: 1 / -1;
+    }
+    .nb-setting-whole > .nb-setting-name {
+      align-self: start;
+    }
+  }
 }
 // Without it, a value stands under its name.
 @container nb-cut-form (width <= #{px(440)}) {
@@ -564,6 +581,9 @@
       padding: px(9) 0;
       + li {
         border-top: 1px solid var(--nb-line);
+      }
+      &:has(> textarea) {
+        align-items: start;
       }
       > span {
         flex: none;
