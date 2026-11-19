@@ -36,8 +36,8 @@ skeleton:
     - name: separate_boot
       label: A /boot of its own, 1 GB
       type: boolean
-      default: 'true'
-      help: What Red Hat's family and Debian's recovery guides expect.
+      default: 'false'
+      help: Debian needs none. With LVM or encryption it always gets one.
 
 sections:
   - { id: localisation, label: Language and keyboard }
@@ -334,6 +334,9 @@ directives:
         debconf-set pkgsel/include "$(debconf-get pkgsel/include) grub-efi-{{ "arm64" if arch == "aarch64" else "amd64" }}-signed"
       fi
       {% endif %}
+      if [ ! -d /sys/firmware/efi ]; then
+        debconf-set partman-auto/expert_recipe "$(debconf-get partman-auto/expert_recipe | sed 's/538 538 1075 free/1 1 1 free/; s/method{ efi } format{ }/method{ biosgrub }/')"
+      fi
       {% include "wipe-disk" %}
       {% endfilter %}
 
@@ -421,12 +424,6 @@ directives:
                             $iflabel{ gpt } $reusemethod{ } \
                             method{ efi } format{ } \
                     . \
-      {% if arch != "aarch64" %}
-                    1 1 1 free \
-                            $iflabel{ gpt } $reusemethod{ } \
-                            method{ biosgrub } \
-                    . \
-      {% endif %}
                     << boot_size >> << boot_size >> << boot_size >> << filesystem >> \
                             $primary{ } $bootable{ }<% if not separate_boot %> $defaultignore{ }<% endif %> \
                             method{ format } format{ } \

@@ -99,9 +99,10 @@ d-i clock-setup/ntp-server string {{ ntp_server }}
 # /var or /home: this is the layout to start from, and the machines that need
 # something else need it for a reason worth writing down here.
 #
-# The EFI system partition is only made on a GPT label, which is what the installer
-# gives a machine booted by UEFI. One booted by BIOS gets such a label on a disk of more
-# than 2 TiB, and there GRUB needs the one megabyte. So the same recipe does for all.
+# A machine with UEFI gets an EFI system partition as well. One with a BIOS needs none and gets
+# none, because the installer only makes what says $iflabel{ gpt } on a disk with a GPT label. With
+# a BIOS only one of more than 2 TiB has that. GRUB wants a megabyte of its own there, so the
+# command below puts that in the place of the EFI system partition.
 #
 # /boot is only made with LVM or encryption, which partman-auto/method can say. What has
 # $lvmok goes into a volume group then, and GRUB has to find its kernel outside of that.
@@ -122,6 +123,9 @@ if [ -d /sys/firmware/efi ] && grep -q "Debian GNU/Linux" /etc/lsb-release; then
   debconf-set pkgsel/include "$(debconf-get pkgsel/include) grub-efi-{{ "arm64" if arch == "aarch64" else "amd64" }}-signed"
 fi
 {% endif %}
+if [ ! -d /sys/firmware/efi ]; then
+  debconf-set partman-auto/expert_recipe "$(debconf-get partman-auto/expert_recipe | sed 's/538 538 1075 free/1 1 1 free/; s/method{ efi } format{ }/method{ biosgrub }/')"
+fi
 {% include "wipe-disk" %}
 {% endfilter %}
 
@@ -135,12 +139,6 @@ d-i partman-auto/expert_recipe string \
                       $iflabel{ gpt } $reusemethod{ } \
                       method{ efi } format{ } \
               . \
-{% if arch != "aarch64" %}
-              1 1 1 free \
-                      $iflabel{ gpt } $reusemethod{ } \
-                      method{ biosgrub } \
-              . \
-{% endif %}
               1024 1024 1024 {{ filesystem }} \
                       $primary{ } $bootable{ } $defaultignore{ } \
                       method{ format } format{ } \

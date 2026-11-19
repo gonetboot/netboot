@@ -52,7 +52,7 @@ func TestWhatAFileOfAFormatCanSay(t *testing.T) {
 	check.Equal(t, "what a new file is made from", got["choices"], any(list{
 		field("choice", "filesystem", "Root filesystem", "xfs", body{"options": options("xfs", "xfs", "ext4", "ext4", "btrfs", "btrfs", "per-machine", "Each machine says")}),
 		field("choice", "swap", "Swap", "none", body{"options": options("none", "None", "1024", "1 GB", "2048", "2 GB", "4096", "4 GB", "8192", "8 GB")}),
-		field("boolean", "separate_boot", "A /boot of its own, 1 GB", "true", body{"help": "What Red Hat’s family and Debian’s recovery guides expect."}),
+		field("boolean", "separate_boot", "A /boot of its own, 1 GB", "true", body{"help": "What Red Hat’s family expects."}),
 	}))
 
 	all := map[any]body{}
