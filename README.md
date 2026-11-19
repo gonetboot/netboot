@@ -41,18 +41,12 @@ look, `--publish 8080:8080` in its place will do.
 ### Binary
 
 The [releases](https://github.com/gonetboot/netboot/releases) have one for Linux,
-macOS, FreeBSD and Windows. `sha256sums.txt` says whether it came through whole. On a
-Linux with systemd, this makes a service of it, and puts a newer one in its place:
+macOS, FreeBSD and Windows. `sha256sums.txt` says whether it came through whole.
+[The guide to setting it up](.deploy/README.md) has the commands that make a service of it
+on each of them. It is in each release as well, in the folder `deploy`.
 
-```bash
-sudo ./install.sh
-```
-
-What it is told [before it starts](#settings) is in `/etc/netboot/netboot.env` then, and what
-it keeps is in `/var/lib/netboot`.
-
-Machines ask on ports that not everybody may listen on. The service may. On Linux
-without it, and not as root, the file has to be allowed to once:
+For only a look, start it as it is. Machines ask on ports that not everybody may listen on,
+so on Linux, and not as root, the file has to be allowed to once:
 
 ```bash
 sudo setcap cap_net_bind_service=+ep netboot
@@ -137,38 +131,11 @@ one of yours, as PEM. Its pages are at port 443 then. Whoever has opened them th
 browsers sent along. Machines and scripts go on over plain HTTP where they did, because the iPXE for a
 BIOS has no HTTPS.
 
-A proxy in front of Netboot can do it as well. It has to pass on who asks and what for, in
-`X-Forwarded-For`, `X-Forwarded-Proto` and `Host`, and has to be named under Settings, General.
-Otherwise everybody seems to be where the proxy is, and shares the few tries at a password that
-one address has, and a browser may be told that a page of Netboot is one of another site. The
-proxy must not limit how large an image is, and has to pass it on as it comes.
-
-With HAProxy on the same computer that is:
-
-```haproxy
-frontend https
-    mode http
-    bind :80
-    bind :443 ssl crt /etc/haproxy/certs/netboot.pem
-    http-request redirect scheme https unless { ssl_fc }
-    default_backend netboot
-
-backend netboot
-    mode http
-    option forwardfor
-    http-request set-header X-Forwarded-Proto https
-    server netboot 127.0.0.1:8080
-```
-
-With nginx:
-
-```nginx
-proxy_set_header Host $http_host;
-proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-proxy_set_header X-Forwarded-Proto $scheme;
-client_max_body_size 0;
-proxy_request_buffering off;
-```
+A proxy in front of Netboot can do it as well. There are [examples for HAProxy, nginx, Caddy, Apache
+and Traefik](.deploy/README.md#behind-a-proxy), with what to set in Netboot for them. It has to be
+told of the proxy under Settings, General. Otherwise everybody seems to be where that is, and shares
+the few tries at a password that one address has, and a browser may be told that a page of Netboot
+is one of another site.
 
 Machines cannot come that way either. Give them a port for themselves, such as 8081: under Settings,
 Network boot, open “Where they listen”. They have plain HTTP there, with all that they fetch and none
@@ -392,10 +359,10 @@ a whole copy at any time:
 sqlite3 netboot.db ".backup 'netboot-copy.db'"
 ```
 
-A newer version goes in the place of the old one, with `sudo ./install.sh` or as a new container on
-the same volume, and brings the database up to date when it starts. **There is no way back from that
-but a copy of the database from before**, so make one first. An older version does not start on a
-database that a newer one has changed.
+A newer version goes in the place of the old one, [with a few commands](.deploy/README.md) or as a
+new container on the same volume, and brings the database up to date when it starts. **There is no
+way back from that but a copy of the database from before**, so make one first. An older version
+does not start on a database that a newer one has changed.
 
 ## What it answers
 
