@@ -44,7 +44,7 @@ skeleton:
       label: A /boot of its own, 1 GB
       type: boolean
       default: 'true'
-      help: What Red Hat's family and Debian's recovery guides expect.
+      help: What Red Hat's family expects.
 
 sections:
   - { id: mode,         label: How it installs }

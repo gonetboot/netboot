@@ -10,6 +10,8 @@ say firmware "$([ -d /sys/firmware/efi ] && echo UEFI || echo BIOS)"
 # There are four bytes of something else before the one that says so.
 say "secure boot" "$([ "$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | tr -d ' ')" = 1 ] && echo on || echo off)"
 say root "$(df -P / | tail -n 1 | cut -d' ' -f1)"
+# Not every system comes with an lsblk that knows this.
+lsblk -rno PARTTYPENAME 2>/dev/null | sed -n 's/\\x20/ /g; /./p' | while read -r kind; do say "has a partition" "$kind"; done
 say kernel "$(cat /proc/cmdline)"
 say zone "$(readlink /etc/localtime || date +%Z)"
 

@@ -362,6 +362,11 @@ func (on *installing) look(t *testing.T) map[string][]string {
 			t.Errorf("of its %s it says %q, and there is no %q in that", w.about, says[w.about], w.want)
 		}
 	}
+	// An image is made for either firmware. Anything else has no use for what only the other one starts from.
+	other := map[string]string{"UEFI": "BIOS boot", "BIOS": "EFI System"}[firmware]
+	if on.image == "" && slices.Contains(says["has a partition"], other) {
+		t.Errorf("with %s nothing starts from %q, and of its partitions it says %q", firmware, other, says["has a partition"])
+	}
 	for key := range strings.Lines(oddKeys) {
 		if !slices.Contains(says["key"], strings.TrimSpace(key)) {
 			t.Errorf("of the keys that it was told it has %q, and there is no %q in that", says["key"], key)

@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -340,5 +341,33 @@ func TestEveryCommandOfTheStartersIsShell(t *testing.T) {
 				t.Errorf("%s is no shell: %v: %s\n%s", of, err, out, one.script)
 			}
 		}
+	}
+}
+
+// One recipe is for every machine. With UEFI it begins with an EFI system partition. With a BIOS GRUB has a megabyte in
+// the place of that, which the installer only makes on a disk that is too large for the label which it takes otherwise.
+func TestDebianMakesWhatItsFirmwareStartsFrom(t *testing.T) {
+	t.Parallel()
+	file := open(t).starter("debian-preseed", nil)
+	_, recipe, _ := strings.Cut(file, "d-i partman-auto/expert_recipe string")
+	recipe, _, _ = strings.Cut(recipe, "\nd-i ")
+	check.Lacks(t, recipe, "biosgrub")
+
+	folder := t.TempDir()
+	answers := "#!/bin/sh\ncat << 'END'\n" + strings.ReplaceAll(recipe, "\\\n", "") + "\nEND\n"
+	check.OK(t, os.WriteFile(filepath.Join(folder, "debconf-get"), []byte(answers), 0o700))
+	script := `PATH="` + folder + `:$PATH" ; ` + regexp.MustCompile(`if \[ ! -d /sys/firmware/efi \]; then .*? ; fi`).FindString(file)
+
+	said, called, through := run(t, strings.ReplaceAll(script, "/sys/firmware/efi", folder), "debconf-set")
+	check.True(t, "it goes on with UEFI", through)
+	check.Equal(t, "what it does there", said+called, "")
+
+	_, called, through = run(t, strings.ReplaceAll(script, "/sys/firmware/efi", filepath.Join(folder, "none")), "debconf-set")
+	check.True(t, "it goes on with a BIOS", through)
+	for _, has := range []string{"debconf-set partman-auto/expert_recipe", "1 1 1 free", "method{ biosgrub }", "mountpoint{ / }"} {
+		check.Contains(t, called, has)
+	}
+	for _, not := range []string{"538", "method{ efi }"} {
+		check.Lacks(t, called, not)
 	}
 }
