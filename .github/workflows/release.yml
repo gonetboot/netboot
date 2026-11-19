@@ -70,14 +70,16 @@ jobs:
       - name: Build the archives
         run: make dist
 
-      # Before anybody downloads one, that it becomes a service and has its interface in it.
+      # Before anybody downloads one, that the commands of its guide make a service of it, and that it
+      # has its interface in it.
       - name: Make a service of one
         env:
           VERSION: ${{ github.ref_name }}
         run: |
           name="netboot-${VERSION}-linux-amd64"
           tar -xzf "dist/${name}.tar.gz"
-          sudo "${name}/install.sh"
+          sed -n '/^## Linux$/,/^```$/p' "${name}/deploy/README.md" | sed '1,/^```bash$/d; $d' > setup.sh
+          (cd "${name}" && bash -ex ../setup.sh)
           curl --silent --show-error --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health \
             | grep '"interface":true' || { echo "::error::the binary has no interface in it"; exit 1; }
 

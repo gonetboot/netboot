@@ -1,0 +1,14 @@
+# Netboot behind Caddy on the same computer: /etc/caddy/Caddyfile
+#
+# Change the name. Caddy gets a certificate for it by itself when it is one that the internet knows,
+# and tells Netboot who asks without being told to. What to set in Netboot is in README.md, under
+# "Behind a proxy".
+
+netboot.example.com {
+	# For a name that only your own network knows, a certificate that Caddy makes itself:
+	# tls internal
+	# Or one of yours:
+	# tls /etc/caddy/certs/netboot.pem /etc/caddy/certs/netboot.key
+
+	reverse_proxy 127.0.0.1:8080
+}

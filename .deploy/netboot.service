@@ -1,7 +1,7 @@
 # systemd unit for Netboot.
 #
-# install.sh puts it where it belongs, and makes the user and the file with the settings that
-# are named below.
+# README.md says where it belongs, and how to make the user and the file with the settings that are
+# named below.
 #
 # The hardening below is the baseline every service ships with: a data
 # directory, a network socket, and here one capability. Loosen a line only with

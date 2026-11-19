@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Netboot as a service of macOS. README.md says where this belongs. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.github.gonetboot.netboot</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/netboot</string>
+  </array>
+  <!-- Every Mac has this account, which may do next to nothing. It may listen on the ports that
+       machines ask on, because macOS keeps those for root only on single addresses. -->
+  <key>UserName</key>
+  <string>daemon</string>
+  <key>GroupName</key>
+  <string>daemon</string>
+  <!-- Its settings are the file .env in here, and all that it keeps is here as well. -->
+  <key>WorkingDirectory</key>
+  <string>/usr/local/var/netboot</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/usr/local/var/netboot/netboot.log</string>
+  <key>StandardErrorPath</key>
+  <string>/usr/local/var/netboot/netboot.log</string>
+</dict>
+</plist>

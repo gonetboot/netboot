@@ -35,7 +35,8 @@ do
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=$version" \
     -o "$stage/$name/$binary" .
   cp LICENSE NOTICE README.md CHANGELOG.md .env.example "$stage/$name/"
-  [ "$os" != linux ] || cp .deploy/netboot.service .deploy/install.sh "$stage/$name/"
+  # How to set it up. It has another name in here, because one with a dot is easily missed.
+  cp -R .deploy "$stage/$name/deploy"
 
   if [ "$os" = windows ]; then
     (cd "$stage" && zip -qrX "$OLDPWD/dist/$name.zip" "$name")
