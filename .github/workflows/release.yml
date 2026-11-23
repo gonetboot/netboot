@@ -7,8 +7,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # For re-publishing an existing tag by hand. Nothing invokes this
-  # automatically.
+  # For re-publishing an existing tag by hand: pick the tag, not a branch.
+  # Nothing invokes this automatically.
   workflow_dispatch:
 
 permissions: {}
@@ -23,9 +23,11 @@ env:
 jobs:
   # Publishing is hard to undo: a Docker tag and a GitHub release are visible
   # the moment they exist. A tag pushed from the wrong branch is an easy mistake
-  # and an expensive one to discover afterwards, so it is checked first.
+  # and an expensive one to discover afterwards, so it is checked first. So is
+  # that there is a tag at all: started by hand from master, this would replace
+  # the image that everybody pulls with one whose version is "master".
   guard:
-    name: Verify the tag is on master
+    name: Verify the tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -35,6 +37,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check that this is the tag of the version in VERSION
+        run: |
+          expected="v$(tr -d '[:space:]' < VERSION)"
+          if [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::a release is made from the tag ${expected}, and this is the ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}."
+            exit 1
+          fi
 
       - name: Check the tagged commit is on master
         run: |
