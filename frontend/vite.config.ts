@@ -20,11 +20,35 @@ function keepEmbedDirectory(outDir: string): Plugin {
   };
 }
 
+const LICENSES = "licenses.txt";
+
+// What others have made is passed on with their terms. Vite writes down those of the scripts that it takes in, but
+// does not see what only the styles take: the letters and the icons. So this adds every dependency that is missing.
+function licensesOfTheRest(outDir: string): Plugin {
+  const read = (...of: string[]) => fs.readFileSync(path.join(...of), "utf8");
+  const dependencies = path.join(import.meta.dirname, "node_modules");
+  return {
+    name: "licenses-of-the-rest",
+    apply: "build",
+    writeBundle() {
+      const listed = read(outDir, LICENSES);
+      const bare = /\n## (.+)\n(?:\n## |$)/.exec(listed);
+      if (bare) throw new Error(`${bare[1]} has no licence with it`);
+      for (const name of Object.keys(JSON.parse(read(import.meta.dirname, "package.json")).dependencies)) {
+        if (listed.includes(`\n## ${name} - `)) continue;
+        const { version, license } = JSON.parse(read(dependencies, name, "package.json"));
+        const text = read(dependencies, name, "LICENSE").trim();
+        fs.appendFileSync(path.join(outDir, LICENSES), `\n## ${name} - ${version} (${license})\n\n${text}\n`);
+      }
+    },
+  };
+}
+
 const OUT_DIR = path.resolve(import.meta.dirname, "../build/spa");
 
 export default defineConfig(({ mode }) => ({
   base: "/",
-  plugins: [vue(), keepEmbedDirectory(OUT_DIR)],
+  plugins: [vue(), keepEmbedDirectory(OUT_DIR), licensesOfTheRest(OUT_DIR)],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   css: {
     preprocessorOptions: {
@@ -39,6 +63,7 @@ export default defineConfig(({ mode }) => ({
     outDir: OUT_DIR,
     emptyOutDir: true,
     sourcemap: mode !== "production",
+    license: { fileName: LICENSES },
     rolldownOptions: {
       output: {
         // What is in a file is in its name, so the server has browsers keep everything under assets/ for a year.

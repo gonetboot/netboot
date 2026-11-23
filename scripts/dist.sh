@@ -18,14 +18,17 @@ else
   plain=(--owner root:0 --group root:0)
 fi
 
+targets=(
+  linux/amd64 linux/arm64 linux/arm
+  darwin/amd64 darwin/arm64
+  freebsd/amd64
+  windows/amd64 windows/arm64
+)
+scripts/licenses.sh "${targets[@]}" > "$stage/THIRD-PARTY-LICENSES.txt"
+
 rm -rf dist
 mkdir dist
-for target in \
-  linux/amd64 linux/arm64 linux/arm \
-  darwin/amd64 darwin/arm64 \
-  freebsd/amd64 \
-  windows/amd64 windows/arm64
-do
+for target in "${targets[@]}"; do
   os=${target%/*} arch=${target#*/}
   name="netboot-$version-$os-$arch"
   binary=netboot
@@ -34,7 +37,7 @@ do
 
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=$version" \
     -o "$stage/$name/$binary" .
-  cp LICENSE NOTICE README.md CHANGELOG.md .env.example "$stage/$name/"
+  cp LICENSE NOTICE "$stage/THIRD-PARTY-LICENSES.txt" README.md CHANGELOG.md .env.example "$stage/$name/"
   # How to set it up. It has another name in here, because one with a dot is easily missed.
   cp -R .deploy "$stage/$name/deploy"
 
