@@ -164,8 +164,9 @@ fails for as long as a model has a column or an index that no migration adds the
    `## main / unreleased` in `CHANGELOG.md` to `## x.y.z / YYYY-MM-DD` (then add
    a fresh `## main / unreleased` above it). Merge to `develop`.
 2. Open a pull request from `develop` to `master` and merge it.
-3. CI tags `vx.y.z` on `master`, and the tag builds the binaries, the image and
-   the GitHub release. Nobody tags by hand.
+3. CI tags `vx.y.z` on `master`, and the tag builds the binaries and the image.
+   Once both are there, the image is published and then the GitHub release.
+   Nobody tags by hand.
 
 To try one before that, `make dist` builds the same archives into `dist`, for every system,
 and `make dist-image` the container image beside them, for `docker load --input`.
