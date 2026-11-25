@@ -70,7 +70,8 @@ curl --header "Authorization: Bearer $TOKEN" http://10.20.0.5:8080/api/v1/machin
 | `silent` | **It needs somebody.** It has been installing for two hours, and nothing was heard of it |
 
 An installed machine is installed again only when somebody asks for it, like this. The answer says
-how many will, and in `not_asked` which will not and why.
+how many will, and in `not_asked` which will not and why. It is also how to start over when an install
+has failed and Netboot has not heard of it: the one that goes on is given up.
 
 ```http
 POST /api/v1/machines/install

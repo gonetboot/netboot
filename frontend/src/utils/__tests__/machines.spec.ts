@@ -40,17 +40,24 @@ describe("how a machine is doing", () => {
 
   it("is said of one that installs, with how long that takes where anybody can say", () => {
     const now = began(at(14, 28));
+    const over = { ...AGAIN, words: "Start over…" };
     expect(story("booting", now)).toEqual({
       line: "Just booted",
       said: `Starting the installer of Debian 13. It began at ${clock(at(14, 28))}.`,
+      deed: over,
     });
     expect(story("installing", { ...now, minutes_left: 3 })).toEqual({
       line: "3 minutes left",
       said: `Installing Debian 13. It began at ${clock(at(14, 28))}, and it usually takes 7 minutes here.`,
+      deed: over,
     });
     const first = { line: "Installing now", said: `Installing Debian 13. It began at ${clock(at(14, 28))}.` };
-    expect(story("installing", { ...now, usual_minutes: null })).toEqual(first);
-    expect(story("installing", { ...now, system: "Ubuntu 24.04", usual_minutes: 11 })).toEqual(first);
+    expect(story("installing", { ...now, usual_minutes: null })).toEqual({ ...first, deed: over });
+    expect(story("installing", { ...now, system: "Ubuntu 24.04", usual_minutes: 11 })).toEqual({
+      ...first,
+      deed: { ...AGAIN, words: "Install Ubuntu 24.04 instead…" },
+    });
+    expect(story("installing", { ...now, ...MEMTEST }).deed, "that is not worth an install").toBeUndefined();
   });
 
   it("is said of one that has gone silent", () => {

@@ -8,6 +8,7 @@ import { deleteMachines, type Listed } from "@/features/machines/api";
 import MachinePictures from "@/features/machines/components/MachinePictures.vue";
 import { spokenOf } from "@/features/machines/words";
 import { useToastsStore } from "@/stores/toasts";
+import { isInstalling } from "@/utils/machines";
 import { some } from "@/utils/words";
 
 // Asks before machines are forgotten. Of one it can say on which network its address is.
@@ -20,7 +21,7 @@ const them = computed(() => spokenOf(props.machines));
 const will = computed((): Change[] => {
   const { one } = them.value;
   const addresses = props.machines.map(({ address }) => address).filter(Boolean);
-  const busy = props.machines.filter(({ state }) => state === "installing" || state === "booting");
+  const busy = props.machines.filter(isInstalling);
   return [
     {
       icon: "trash3",

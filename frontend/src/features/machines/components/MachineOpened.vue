@@ -12,6 +12,7 @@ import DeedButton from "@/features/machines/components/DeedButton.vue";
 import { stepsOf } from "@/features/machines/steps";
 import { neverAsked, nextOf, storyIn } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
+import { isInstalling } from "@/utils/machines";
 import { pageOf } from "@/utils/pages";
 import { ago } from "@/utils/time";
 
@@ -74,6 +75,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", closes));
           v-if="story.deed && session.can('operator')"
           :machine="machine"
           :deed="story.deed"
+          :second="isInstalling(machine)"
           @changed="emit('changed')"
         />
         <RouterLink class="btn btn-tile" :to="pageOf('machine', machine)"

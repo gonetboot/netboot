@@ -2,7 +2,7 @@
 
 import type { BootEntry, ItsFile, Machine, Named } from "@/api/types";
 import type { Card, GroupOfThem, MachineInFull, Stranger, Told } from "@/features/machines/api";
-import { lacking, storyOf, type Story } from "@/utils/machines";
+import { isInstalling, lacking, storyOf, type Story } from "@/utils/machines";
 import { ago, began, briefly } from "@/utils/time";
 import { count, inWords, some } from "@/utils/words";
 
@@ -17,8 +17,8 @@ export function storyIn(machine: Machine, group: ItsGroup, now: Date): Story {
   const story = storyOf(machine, now, group);
   const off = offFor(group);
   if (!off) return story;
-  const goesOn = machine.state === "booting" || machine.state === "installing";
-  if (goesOn || machine.state === "nothing") return story;
+  if (isInstalling(machine)) return { ...story, deed: undefined };
+  if (machine.state === "nothing") return story;
   if (machine.state === "own_disk")
     return { line: story.line, said: `${off} Until it is switched on, Netboot sends it to its own disk.` };
   return { ...story, said: `${story.said} ${off}`, deed: undefined };

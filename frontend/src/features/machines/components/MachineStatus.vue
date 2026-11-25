@@ -13,6 +13,7 @@ import TroubleTile from "@/features/machines/components/TroubleTile.vue";
 import { stepsOf } from "@/features/machines/steps";
 import { howLong, inShort, storyIn, usualOf } from "@/features/machines/words";
 import { useSessionStore } from "@/stores/session";
+import { isInstalling } from "@/utils/machines";
 import { began, onDay } from "@/utils/time";
 
 // What there is to say first of a machine: the install that goes on, how the last one went, or what it needs somebody for.
@@ -40,7 +41,7 @@ const lasted = computed(() => {
 
 <template>
   <BaseTile
-    v-if="machine.state === 'booting' || machine.state === 'installing'"
+    v-if="isInstalling(machine)"
     class="nb-now"
     :title="machine.state === 'booting' ? 'Just booted' : 'Installing now'"
     :note="`Began ${began(new Date(machine.at!), now)}`"
@@ -51,6 +52,9 @@ const lasted = computed(() => {
           {{ long.minutes }} <small>{{ long.word }}</small>
         </p>
         <p v-if="long.more" class="text-body-secondary">{{ long.more }}</p>
+        <div v-if="may && story.deed?.to" class="nb-acts">
+          <RouterLink class="btn btn-sm btn-soft" :to="story.deed.to">{{ story.deed.words }}</RouterLink>
+        </div>
       </div>
       <BaseSteps :steps="steps" />
     </div>

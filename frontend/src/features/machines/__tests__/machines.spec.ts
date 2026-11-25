@@ -308,6 +308,14 @@ describe("a machine that is pressed", () => {
     ]);
   });
 
+  it("can start over while it installs, which is not the first thing to do about it", async () => {
+    const page = await open("/machines", { [`${ALL}/${WEB03.id}`]: inFull(WEB03, { install: INSTALL }) });
+    await press(page, "web03");
+    expect(acts(page)).toEqual(["Start over…", "Open web03"]);
+    expect(panel(page).get(".nb-acts a").attributes("href")).toBe("/machines/web03?again");
+    expect(panel(page).find(".nb-acts .btn-primary").exists()).toBe(false);
+  });
+
   it.each<[Listed, Partial<MachineInFull>, string[], string]>([
     [
       WEB03,
@@ -693,6 +701,13 @@ describe("picking several machines", () => {
   it("is not for a viewer, however they come", async () => {
     const page = await open("/machines?pick", { "GET /auth": signedIn({ role: "viewer" }) });
     expect([page.at(), bar(page)]).toEqual(["/machines", ""]);
+  });
+
+  it("lets one start over that installs", async () => {
+    const page = await open("/machines");
+    await select(page, "web03");
+    expect(act(page)).toBe("Start over…");
+    expect((await ask(page, "Start over…")).get("h2").text()).toBe("Start over on web03?");
   });
 
   it("lets them install again, once somebody has read what that does", async () => {
