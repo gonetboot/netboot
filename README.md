@@ -405,4 +405,5 @@ gets in.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE). A release is also made with the work of others, whose licences come
+with it in `THIRD-PARTY-LICENSES.txt`.

@@ -232,6 +232,24 @@ jobs:
           grep -q '"interface":true' health.json || { echo "::error::the image has no interface in it"; exit 1; }
           docker exec netboot /netboot healthcheck
 
+  # The one check that the rules of develop and master ask for, so that they need not name every job
+  # above. One that was cancelled has not passed, nor one that never ran, but for the changelog,
+  # which is only looked at on the way to master.
+  passed:
+    name: Test
+    if: always()
+    needs: [lint, test, interface, browsers, machines, providers, readers, image, changelog]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check that all of them have passed
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq --raw-output 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
+          jq --exit-status 'to_entries | all(.value.result == "success" or (.key == "changelog" and .value.result == "skipped"))' <<< "$JOBS"
+
   # Looked at here because after the merge the only one left to notice is tag.yml.
   changelog:
     name: Changelog

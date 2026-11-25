@@ -7,8 +7,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # For re-publishing an existing tag by hand. Nothing invokes this
-  # automatically.
+  # For re-publishing an existing tag by hand: pick the tag, not a branch.
+  # Nothing invokes this automatically.
   workflow_dispatch:
 
 permissions: {}
@@ -23,9 +23,11 @@ env:
 jobs:
   # Publishing is hard to undo: a Docker tag and a GitHub release are visible
   # the moment they exist. A tag pushed from the wrong branch is an easy mistake
-  # and an expensive one to discover afterwards, so it is checked first.
+  # and an expensive one to discover afterwards, so it is checked first. So is
+  # that there is a tag at all: started by hand from master, this would replace
+  # the image that everybody pulls with one whose version is "master".
   guard:
-    name: Verify the tag is on master
+    name: Verify the tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,6 +38,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check that this is the tag of the version in VERSION
+        run: |
+          expected="v$(tr -d '[:space:]' < VERSION)"
+          if [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::a release is made from the tag ${expected}, and this is the ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+
       - name: Check the tagged commit is on master
         run: |
           git fetch --no-tags origin master:refs/remotes/origin/master
@@ -44,13 +54,15 @@ jobs:
             exit 1
           fi
 
+  # Nothing is published here. What people download goes out last, once the
+  # image is there as well, so a release has both or there is none.
   binaries:
     name: Binaries
     needs: guard
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,19 +116,19 @@ jobs:
             printf "## Install\n\n"
             printf "Docker: \`docker pull %s:%s\`\n\n" "gonetboot/netboot" "$VERSION"
             printf "Binaries for Linux, macOS, FreeBSD and Windows are attached below; verify them with \`sha256sum -c sha256sums.txt --ignore-missing\`.\n"
-          } > /tmp/release-notes.md
+          } > release-notes.md
 
-      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: dist/*
-          body_path: /tmp/release-notes.md
-          generate_release_notes: true
-          # A tag containing a hyphen is a pre-release by semver convention.
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          name: release
+          path: |
+            dist
+            release-notes.md
+          if-no-files-found: error
 
   image:
     name: Container image
-    needs: guard
+    needs: binaries
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The Docker Hub credentials live in this environment rather than on the
@@ -164,3 +176,25 @@ jobs:
           provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # If only this fails, "Re-run failed jobs" is enough: it has the same files.
+  release:
+    name: GitHub release
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          body_path: release-notes.md
+          generate_release_notes: true
+          # A tag containing a hyphen is a pre-release by semver convention.
+          prerelease: ${{ contains(github.ref_name, '-') }}
