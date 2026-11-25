@@ -812,7 +812,7 @@ describe("having all machines of a group install", () => {
         "Everything on their disks goes | The installers use the whole disk.",
         "They install Debian 13 | With the answer file debian-preseed.",
         "About 7 minutes each | Going by the last ones here.",
-        "Then they boot from their own disks | As they do now.",
+        "Then they boot from their own disks | ",
       ],
       act: "Install all again",
     });
@@ -843,7 +843,7 @@ describe("having all machines of a group install", () => {
         "2 install Debian 13 | With the answer file debian-preseed.",
         "2 install Ubuntu 24.04 | With the answer file ubuntu-autoinstall.",
         "About 7 to 11 minutes each | Going by the last ones here.",
-        "Then they boot from their own disks | As they do now.",
+        "Then they boot from their own disks | ",
         "web07 and web08 stay as they are | No boot entry is set.",
         "web05 stays as it is | Memtest86+ 7 only starts, and installs nothing.",
         "web06 stays as it is | Rescue shell is not finished, and can’t be started.",
@@ -897,7 +897,7 @@ describe("having all machines of a group install", () => {
         "Everything on its disk goes | The installer uses the whole disk.",
         "It installs Debian 13 | With the answer file debian-preseed.",
         "About 7 minutes | Going by the last ones here.",
-        "Then it boots from its own disk | As it does now.",
+        "Then it boots from its own disk | ",
       ],
       act: "Install it",
     });
@@ -929,7 +929,7 @@ describe("having all machines of a group install", () => {
       will: [
         "Nothing on their disks is wiped | What is started installs nothing by itself.",
         "They start Memtest86+ 7 | Only that once.",
-        "Then they boot from their own disks | As they do now.",
+        "Then they boot from their own disks | ",
       ],
       act: "Start all",
     });

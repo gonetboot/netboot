@@ -403,6 +403,55 @@ describe("where a machine is", () => {
   });
 });
 
+describe("a machine that installs", () => {
+  const goes = install({ started_at: at(14, 31, 50), answered_at: at(14, 32, 20), ended_at: null, outcome: "" });
+  const BUSY: Listed = {
+    ...WEB02,
+    state: "installing",
+    at: goes.started_at,
+    last_install: "Debian 13",
+    minutes_left: 7,
+  };
+  const over = (page: Opened): string[] => acts(page, "main .nb-now");
+
+  it("starts over as soon as somebody has seen that fail", async () => {
+    const page = await open(inFull(BUSY, { install: goes }), {
+      more: { "POST /machines/install": { asked: 1, not_asked: [] } satisfies Asked },
+    });
+    expect(over(page)).toEqual(["Start over…"]);
+    await tile(page, "Installing now").get(".nb-acts a").trigger("click");
+    await settled();
+    expect(page.at()).toBe("/machines/web02?again");
+    expect(texts(dialog(page), "h2, p")).toEqual([
+      "Start over on web02?",
+      "The install that goes on is given up, and it installs from the start the next time it boots. " +
+        "Nothing happens until you restart it from the network.",
+    ]);
+    expect(texts(dialog(page), "li b").at(-1)).toBe("Then it boots from its own disk");
+    expect(dialog(page).text(), "it does not now").not.toContain("As it does now.");
+    become(page, inFull(WEB02));
+    await page.press("Start over");
+    expect(page.server.asked).toHaveBeenCalledWith("POST /machines/install", asShown(BUSY));
+    expect(said()).toEqual([["web02 installs at its next boot.", "Restart it from the network, and it begins."]]);
+    expect([page.at(), dialog(page).exists()]).toEqual(["/machines/web02", false]);
+    expect(titles(page)).toContain("Next time it boots");
+  });
+
+  it("is not asked about any more once it is installed after all", async () => {
+    const page = await open(inFull(BUSY, { install: goes }), { query: "?again" });
+    expect(dialog(page).get("h2").text()).toBe("Start over on web02?");
+    become(page, inFull({ ...WEB01, id: WEB02.id, name: "web02" }));
+    await pass(5_000);
+    expect([page.at(), dialog(page).exists()]).toEqual(["/machines/web02", false]);
+  });
+
+  it("is left to it by a viewer, and while network boot is off for its group", async () => {
+    expect(over(await open(inFull(BUSY, { install: goes }), { more: VIEWER }))).toEqual([]);
+    const off = inFull(BUSY, { install: goes, group: group({ paused: true }) });
+    expect(over(await open(off))).toEqual([]);
+  });
+});
+
 describe("a machine that stopped", () => {
   const stopped = (reason: string, more: Partial<MachineInFull> = {}): MachineInFull =>
     inFull({ ...CEPH02, reason }, { group: group({ id: 1, name: "Storage" }), ...more });

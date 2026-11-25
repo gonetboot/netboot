@@ -18,6 +18,10 @@ export function wordFor(machine: Pick<Machine, "state" | "minutes_left">): strin
   return (machine.state === "installing" && timeLeft(machine)) || STATES[machine.state].word;
 }
 
+// isInstalling reports whether an install goes on, as far as Netboot has heard.
+export const isInstalling = ({ state }: Pick<Machine, "state">): boolean =>
+  state === "booting" || state === "installing";
+
 // lacking says what keeps a boot entry from being booted, after its name: "has no kernel yet".
 export const lacking = (lacks: string[]): string =>
   lacks.length === 1 ? `has no ${lacks[0]} yet` : `still needs ${listed(lacks)}`;
@@ -78,13 +82,15 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date, group: ItsG
       deed: whereFrom(machine, "boot_entry", group),
     };
   },
-  booting: ({ last_install }, at, now) => ({
+  booting: (machine, at, now) => ({
     line: "Just booted",
-    said: `Starting the installer of ${last_install}. It began ${began(at, now)}.`,
+    said: `Starting the installer of ${machine.last_install}. It began ${began(at, now)}.`,
+    deed: startOver(machine),
   }),
   installing: (machine, at, now) => ({
     line: machine.minutes_left ? `${count(machine.minutes_left, "minute")} left` : "Installing now",
     said: `Installing ${machine.last_install}. It began ${began(at, now)}${usually(machine)}.`,
+    deed: startOver(machine),
   }),
   silent: (machine, at, now) => ({
     line: `No word for ${lasting(at, now)}`,
@@ -144,6 +150,13 @@ function whyStopped(reason: string): Trouble {
 // It may be installing something else than what it is set to boot now, and how long that takes is not known.
 const usually = ({ last_install, system, usual_minutes }: Machine): string =>
   usual_minutes && last_install === system ? `, and it usually takes ${count(usual_minutes, "minute")} here` : "";
+
+// startOver is for an install that goes on for Netboot, and that somebody has seen fail on the screen of the machine.
+function startOver(machine: Machine): Deed | undefined {
+  const { system, installs, last_install } = machine;
+  if (!installs) return undefined;
+  return { ...again(machine), words: last_install === system ? "Start over…" : `Install ${system} instead…` };
+}
 
 function again(machine: Machine): Deed {
   const { system, installs, last_install } = machine;

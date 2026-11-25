@@ -3,6 +3,7 @@
 import type { Machine, Named } from "@/api/types";
 import type { Change } from "@/components/AskWindow.vue";
 import type { Plan } from "@/features/machines/plan";
+import { isInstalling } from "@/utils/machines";
 import { count, some } from "@/utils/words";
 
 // Asking is what is said before machines install what they boot, over their disks, or start what only starts.
@@ -17,8 +18,21 @@ export interface Asking {
 // askingOf is about one machine, or several that somebody has picked, or all of a group, which is named then.
 export function askingOf(machines: Machine[], plan: Plan, group?: string): Asking {
   const spoken = group === undefined ? asPicked(machines, plan.asked) : asAll(machines, plan.asked, group);
-  return plan.installs ? toInstall(spoken, plan) : toStart(spoken, plan);
+  if (!plan.installs) return toStart(spoken, plan);
+  const asking = toInstall(spoken, plan);
+  const [one, another] = machines;
+  return group === undefined && !another && isInstalling(one!) ? { ...asking, ...startsOver(one!) } : asking;
 }
+
+// startsOver is about one whose install goes on, mostly because it has failed on its screen and Netboot does not know.
+const startsOver = ({ name }: Named): Omit<Asking, "will"> => ({
+  button: "Start over…",
+  title: `Start over on ${name}?`,
+  why:
+    "The install that goes on is given up, and it installs from the start the next time it boots. Nothing happens until " +
+    "you restart it from the network.",
+  act: "Start over",
+});
 
 function toInstall({ who, whom, all, when, then }: Spoken, { asked, boots, left }: Plan): Asking {
   const again = asked.some(({ installed_at }) => installed_at) ? " again" : "";
@@ -134,7 +148,7 @@ const ofThem = (machines: Machine[], boots: Plan["boots"]): string =>
     : say(machines, machines[0]!.name, machines.length.toLocaleString("en-US"));
 
 function busy(asked: Machine[], one: string, several: string): string {
-  const now = asked.filter(({ state }) => state === "booting" || state === "installing");
+  const now = asked.filter(isInstalling);
   const then = say(now, `is installing now, and ${one}`, `are installing now, and ${several}`);
   return now.length ? ` ${names(now)} ${then}.` : "";
 }
@@ -149,7 +163,7 @@ function howLong(asked: Machine[], boots: Plan["boots"]): Change[] {
 }
 
 function afterwards(asked: Machine[]): Change {
-  const now = asked.every(({ state }) => state !== "ready"); // which is to boot from the network already
+  const now = asked.every((one) => one.state !== "ready" && !isInstalling(one)); // those boot from the network
   return {
     icon: "check-lg",
     what: `Then ${say(asked, "it boots from its own disk", "they boot from their own disks")}`,

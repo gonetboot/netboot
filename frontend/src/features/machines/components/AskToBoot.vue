@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 
 import type { Machine } from "@/api/types";
 import AskWindow from "@/components/AskWindow.vue";
@@ -10,6 +10,7 @@ import { asItIs, askingOf } from "@/features/machines/asking";
 import MachinePictures from "@/features/machines/components/MachinePictures.vue";
 import type { Plan } from "@/features/machines/plan";
 import { useToastsStore } from "@/stores/toasts";
+import { isInstalling } from "@/utils/machines";
 import { count } from "@/utils/words";
 
 // Asks before machines install what they boot, or start it: some that somebody has picked, or all that are in a group. What
@@ -20,6 +21,12 @@ const emit = defineEmits<{ close: []; asked: [] }>();
 const toasts = useToastsStore();
 
 const asking = computed(() => askingOf(props.machines, props.plan, props.group));
+// An install can end while somebody is asked whether it is to start over. To install once more is another question, which
+// must not take the place of this one under somebody's finger.
+const goesOn = computed(() => props.machines.length === 1 && isInstalling(props.machines[0]!));
+watch(goesOn, (still) => {
+  if (!still) emit("close");
+});
 const UNSAVED = { icon: "pencil", what: "What you changed does not count", more: "It is not saved yet." };
 
 const { run, busy, error } = useAction(async () => {
