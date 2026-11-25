@@ -322,7 +322,7 @@ var installs = withBIOS(map[string]install{
 	"fedora-45":        {release: fedora45, both: true},
 	"fedora-45-image":  {release: fedora45, image: "Fedora-Server-dvd"},
 	"rhel-8-image":     {release: rhel8, arch: "x86_64", image: "rhel-8*-dvd", both: true},
-	"rhel-9-image":     {release: rhel9, image: "rhel-9*-dvd", both: true},
+	"rhel-9-image":     {release: rhel9, image: "rhel-*9.*-dvd", both: true}, // that of 9.0 is called rhel-baseos-9.0
 	"rhel-10-image":    {release: rhel10, image: "rhel-10*-dvd", both: true},
 
 	"opensuse-16.0":                 {release: leap160, both: true},

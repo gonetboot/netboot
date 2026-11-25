@@ -15,26 +15,36 @@ package disc
 
 import (
 	"encoding/binary"
+	"fmt"
 	"strings"
 )
 
 // Shim is what the makers of most systems have Microsoft sign, so that firmware starts it.
-var Shim = Program("Microsoft Windows UEFI Driver Publisher", "Microsoft Corporation UEFI CA 2011")
+var Shim = Loader("shim", 4, "Microsoft Windows UEFI Driver Publisher", "Microsoft Corporation UEFI CA 2011")
 
 // OldKernel is a kernel for PCs that has been signed, but that no shim starts, because its header
 // does not know of the section that it has for relocations.
-var OldKernel = program(section{".reloc", 0x3DC0, 0x20}, "Debian Secure Boot CA")
+var OldKernel = program(section{name: ".reloc", at: 0x3DC0, size: 0x20}, "Debian Secure Boot CA")
+
+// Loader is a shim or a GRUB, which says of which generation it is. Secure Boot goes by that where
+// it does away with the older ones.
+func Loader(name string, generation int, signers ...string) string {
+	says := fmt.Sprintf("sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\n"+
+		"%s,%d,Whoever makes it,%[1]s,1.0,https://example.com/\n", name, generation)
+	return program(section{name: ".sbat", at: 0x5000, size: uint32(len(says)), holds: says}, signers...) //nolint:gosec // it is short
+}
 
 // Program is as much of a program for UEFI as says who has signed it: its headers, and after them
 // the names that a real one has in its signatures.
 func Program(signers ...string) string {
-	return program(section{".text", 0x5000, 0x7D1000}, signers...)
+	return program(section{name: ".text", at: 0x5000, size: 0x7D1000}, signers...)
 }
 
-// section is one of what a program has in memory.
+// section is one of what a program has in memory, and what of it is in the file.
 type section struct {
 	name     string
 	at, size uint32
+	holds    string
 }
 
 func program(has section, signers ...string) string {
@@ -54,6 +64,9 @@ func program(has section, signers ...string) string {
 	copy(b[after:], has.name)
 	binary.LittleEndian.PutUint32(b[after+8:], has.size)
 	binary.LittleEndian.PutUint32(b[after+12:], has.at)
+	binary.LittleEndian.PutUint32(b[after+16:], uint32(len(has.holds))) //nolint:gosec // it is short
+	binary.LittleEndian.PutUint32(b[after+20:], uint32(len(b)))         //nolint:gosec // it is short
+	b = append(b, has.holds...)
 
 	signatures := strings.Join(signers, "\x00")
 	binary.LittleEndian.PutUint32(b[tables+4*8:], uint32(len(b)))            //nolint:gosec // it is short

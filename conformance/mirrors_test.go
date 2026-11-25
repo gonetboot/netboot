@@ -26,12 +26,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
 	"github.com/gonetboot/netboot/services/images"
 )
 
 // addresses are those in what a machine is told, but for the ones of the server itself.
 var addresses = regexp.MustCompile(`https?://[^\s;"']+`)
+
+// levels are the lists in a shim of what it starts no longer. It goes by the first that has anything
+// in it, and by the one after that only where somebody asks for it.
+var levels = regexp.MustCompile(`sbat,1,\d{10}\n((?:[\w.-]+,\d+\n)+)`)
 
 // TestMirrors asks for everything that the catalogue names, and fetches none of it but what Secure
 // Boot goes by. Whoever makes a system moves its files when the next release is out, or takes them
@@ -41,6 +46,30 @@ func TestMirrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("what iPXE's shim has retired", func(t *testing.T) {
+		t.Parallel()
+		_, loaders, err := all.Find("ipxe", "current", models.ArchX8664)
+		if err != nil {
+			t.Fatal(err)
+		}
+		from, _ := loaders.Download(models.ArchX8664)
+		shim, err := read(from.Files["snponly-shim.efi"].URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var says strings.Builder
+		for _, name := range slices.Sorted(maps.Keys(images.Oldest)) {
+			_, _ = fmt.Fprintf(&says, "%s,%d\n", name, images.Oldest[name])
+		}
+		is := levels.FindStringSubmatch(shim)
+		if is == nil {
+			t.Fatal("it has no list of that any more")
+		}
+		lines := slices.Sorted(strings.Lines(is[1]))
+		if got := strings.Join(lines, ""); got != says.String() {
+			t.Errorf("it starts these from which generation on:\n%sand images.Oldest says:\n%s", got, says.String())
+		}
+	})
 	for _, system := range all.Systems() {
 		for _, release := range system.Releases {
 			for _, arch := range release.Arches {
@@ -62,6 +91,9 @@ func TestMirrors(t *testing.T) {
 					if shim, kernel := from.Files[from.Shim], from.Files[from.Kernel]; from.Shim != "" && shim.Inside == "" {
 						if !images.SignedByMicrosoft(remote{t, shim.URL}) {
 							t.Errorf("Microsoft has not signed %s, and no firmware with Secure Boot on starts that", shim.URL)
+						}
+						if images.Retired(remote{t, shim.URL}) {
+							t.Errorf("Secure Boot has retired %s, and iPXE's shim does not start it", shim.URL)
 						}
 						if images.Refused(remote{t, kernel.URL}) {
 							t.Errorf("no shim starts %s: nobody has signed it, or its header does not know of its relocations", kernel.URL)
