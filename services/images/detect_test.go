@@ -205,7 +205,7 @@ func TestTheShimOfAnImageIsWhatMicrosoftHasSigned(t *testing.T) {
 	}{
 		"for Arm, in letters of another case": {with(pxeboot, aa64, disc.Shim), "EFI/BOOT/BOOTAA64.EFI"},
 		"by its newer certificate": {
-			with(pxeboot, x64, disc.Program("SUSE Linux Enterprise Secure Boot CA", "Microsoft UEFI CA 2023")), x64,
+			with(pxeboot, x64, disc.Loader("shim", 4, "SUSE Linux Enterprise Secure Boot CA", "Microsoft UEFI CA 2023")), x64,
 		},
 		"for a kernel that they have signed": {
 			with(pxeboot, x64, disc.Shim, "images/pxeboot/vmlinuz", disc.Program("Fedora Secure Boot CA 20200709")), x64,
@@ -230,6 +230,35 @@ func TestTheShimOfAnImageIsWhatMicrosoftHasSigned(t *testing.T) {
 		"it ends in its header":               {with(pxeboot, x64, disc.Shim[:100]), ""},
 	} {
 		check.Equal(t, name, images.Detect(openPath(t, unpacked(t, c.files))).Shim, c.want)
+	}
+}
+
+// What it installs would not start from its disk, and by then nothing of what was there is left.
+func TestAnImageWhoseBootloaderIsRetiredGetsNoShim(t *testing.T) {
+	t.Parallel()
+	const (
+		x64, grub = "EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/grubx64.efi"
+		retired   = "Secure Boot no longer takes the bootloader in this image, which is too old. A newer image may have a newer one."
+	)
+	small := with(pxeboot, x64, disc.Shim, grub, disc.Loader("grub", 3))
+	delete(small, "BaseOS/repodata/repomd.xml")
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"its GRUB is new enough":                                    {with(pxeboot, x64, disc.Shim, grub, disc.Loader("grub", 4)), []string{x64, ""}},
+		"its GRUB is newer":                                         {with(pxeboot, x64, disc.Shim, grub, disc.Loader("grub", 11)), []string{x64, ""}},
+		"its GRUB is older":                                         {with(pxeboot, x64, disc.Shim, grub, disc.Loader("grub", 3)), []string{"", retired}},
+		"its GRUB is from before they said so":                      {with(pxeboot, x64, disc.Shim, grub, disc.Program("Red Hat Secure Boot CA 8")), []string{"", retired}},
+		"its shim is older":                                         {with(pxeboot, x64, disc.Loader("shim", 1, "Microsoft Corporation UEFI CA 2011")), []string{"", retired}},
+		"what it has there is no program":                           {with(pxeboot, x64, disc.Shim, grub, "menuentry"), []string{x64, ""}},
+		"its packages, and with them its GRUB, come from elsewhere": {small, []string{x64, none}},
+		"no shim starts its kernel either": {
+			with(pxeboot, x64, disc.Shim, grub, disc.Loader("grub", 3), "images/pxeboot/vmlinuz", disc.OldKernel), []string{"", ""},
+		},
+	} {
+		is := images.Detect(openPath(t, unpacked(t, c.files)))
+		check.Equal(t, name, []string{is.Shim, is.Note}, c.want)
 	}
 }
 

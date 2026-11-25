@@ -17,16 +17,19 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/gonetboot/netboot/models"
 )
 
-// shims is what a machine with UEFI starts an image from, whose names are fixed. There is an iPXE
-// that starts with Secure Boot on for these two architectures and no other.
-var shims = map[models.Arch]string{
-	models.ArchX8664:   "EFI/BOOT/BOOTX64.EFI",
-	models.ArchAArch64: "EFI/BOOT/BOOTAA64.EFI",
+// shims is what a machine with UEFI starts an image from, whose names are fixed, and the GRUB
+// that this goes on with. There is an iPXE that starts with Secure Boot on for these two
+// architectures and no other.
+var shims = map[models.Arch]struct{ shim, grub string }{
+	models.ArchX8664:   {"EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/grubx64.efi"},
+	models.ArchAArch64: {"EFI/BOOT/BOOTAA64.EFI", "EFI/BOOT/grubaa64.efi"},
 }
 
 // shimIn is the program in an image of Linux that vouches for its kernel where Secure Boot is on.
@@ -35,12 +38,19 @@ var shims = map[models.Arch]string{
 // itself. What Microsoft has signed for whoever makes a Linux is always their shim: they sign
 // everything after that themselves. With a kernel that it does not start it is worse than none,
 // because it stops at a message until somebody presses a key.
-func shimIn(tree Tree, arch models.Arch, kernel string) string {
-	name, known := shims[arch]
-	if !known || !is(tree, name, SignedByMicrosoft) || is(tree, kernel, Refused) {
-		return ""
+//
+// It is also worse than none with a GRUB that has been retired. The installer starts, and what it
+// installs has that GRUB as well, so that the machine loses what was on its disk and does not start
+// from it again. Without packages in the image, the system gets its GRUB from wherever those are.
+func shimIn(tree Tree, s System) (shim, note string) {
+	from, known := shims[s.Arch]
+	if !known || !is(tree, from.shim, SignedByMicrosoft) || is(tree, s.Kernel, Refused) {
+		return "", ""
 	}
-	return name
+	if is(tree, from.shim, Retired) || (!s.NoPackages && is(tree, from.grub, Retired)) {
+		return "", "Secure Boot no longer takes the bootloader in this image, which is too old. A newer image may have a newer one."
+	}
+	return from.shim, ""
 }
 
 // is asks something about a program in an image. One that cannot be read is nothing.
@@ -72,6 +82,35 @@ func SignedByMicrosoft(file io.ReaderAt) bool {
 func Refused(kernel io.ReaderAt) bool {
 	p, isProgram := programIn(kernel)
 	return isProgram && (len(p.signatures) == 0 || !p.relocates())
+}
+
+// Oldest is the generation of each program from which on a shim still starts it. iPXE's own, with
+// which every machine that has Secure Boot on begins here, writes these into the firmware for good,
+// and each shim that comes after goes by them. TestMirrors asks whether it still says the same.
+var Oldest = map[string]int{"shim": 4, "grub": 4, "grub.peimage": 2}
+
+// generations is the lines in which a program says what it consists of, and of which generation
+// each of that is: grub,3,Free Software Foundation,grub,2.12,https//www.gnu.org/software/grub/
+var generations = regexp.MustCompile(`(?m)^([\w.-]+),(\d{1,9}),`)
+
+// Retired reports whether Secure Boot no longer takes a program, however well it is signed. Its
+// generation goes up each time that a hole in it is closed, and those before are done away with.
+// The oldest say nothing of it, and no shim starts one of those.
+func Retired(file io.ReaderAt) bool {
+	p, isProgram := programIn(file)
+	if !isProgram {
+		return false
+	}
+	const most = 64 << 10 // bytes, of which a real one has a few hundred
+	var says []byte
+	if header := p.section(".sbat"); header != nil {
+		says = bytesAt(file, int64(binary.LittleEndian.Uint32(header[20:])), min(binary.LittleEndian.Uint32(header[16:]), most))
+	}
+	lines := generations.FindAllSubmatch(says, -1)
+	return len(lines) == 0 || slices.ContainsFunc(lines, func(line [][]byte) bool {
+		generation, _ := strconv.Atoi(string(line[2]))
+		return generation < Oldest[string(line[1])]
+	})
 }
 
 // program is what a program for UEFI, of 64 bits, says of itself.
@@ -128,17 +167,23 @@ func bytesAt(file io.ReaderAt, at int64, size uint32) []byte {
 	return b[:read]
 }
 
+// section is the header of the section that is called so, or nothing.
+func (p program) section(name string) []byte {
+	for header := range slices.Chunk(p.sections, sectionBytes) {
+		if len(header) == sectionBytes && string(bytes.TrimRight(header[:8], "\x00")) == name {
+			return header
+		}
+	}
+	return nil
+}
+
 // relocates reports whether a section for relocations, if there is one, is what the header says of
 // them. A shim starts no program of which that is not true.
 func (p program) relocates() bool {
-	for section := range slices.Chunk(p.sections, sectionBytes) {
-		if len(section) < sectionBytes || !bytes.HasPrefix(section, []byte(".reloc\x00\x00")) {
-			continue
-		}
-		size, at := binary.LittleEndian.Uint32(section[8:]), binary.LittleEndian.Uint32(section[12:])
-		if at != p.relocations.at || size < p.relocations.size {
-			return false
-		}
+	header := p.section(".reloc")
+	if header == nil {
+		return true
 	}
-	return true
+	size, at := binary.LittleEndian.Uint32(header[8:]), binary.LittleEndian.Uint32(header[12:])
+	return at == p.relocations.at && size >= p.relocations.size
 }
