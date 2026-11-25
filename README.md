@@ -81,8 +81,8 @@ All of them install on machines with a BIOS and on those with UEFI, which is wha
 [asks for](https://learn.microsoft.com/en-us/windows/whats-new/windows-11-requirements) with
 Windows 11, and most of them [with Secure Boot on](#secure-boot).
 [Tests](CONTRIBUTING.md#real-machines) do all of that on virtual machines, with the ones that
-come from a mirror, Windows Server and Windows 11. They sign in on each, and see whether it is
-what its answer file says. Red Hat Enterprise Linux and Windows 10 have not been through that yet.
+come from a mirror, Red Hat Enterprise Linux, Windows Server and Windows 11. They sign in on each,
+and see whether it is what its answer file says. Windows 10 has not been through that yet.
 
 Windows is installed by a small Windows, which has fewer drivers for network cards. Netboot gives
 it those of the Windows that it installs, and vmxnet3 of VMware is one from Windows Server 2022
@@ -195,6 +195,8 @@ It has to be off for what is not signed, or has a kernel that no shim starts:
 
 * Alpine and Arch, Debian 11, and openSUSE Leap 15.6
 * on arm64, also AlmaLinux 8, CentOS Stream and Fedora 44
+* older images, such as those of Red Hat Enterprise Linux 8.0, 9.0 and 10.0: Secure Boot no longer
+  takes what they start with. Netboot looks at each image that it gets, and says so on its tile
 * on machines with a UEFI of 32 bits, everything
 
 Debian 12 for arm64 is signed, and its GRUB [crashes on newer firmware](https://bugs.debian.org/1103906)
