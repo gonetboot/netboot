@@ -54,7 +54,7 @@ RUN mkdir /root-of-it/licenses \
 FROM scratch
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Netboot" \
-      org.opencontainers.image.description="Boots and installs Linux and Windows over the network" \
+      org.opencontainers.image.description="Boots and installs Linux and Windows over the network, on bare metal and virtual machines." \
       org.opencontainers.image.source="https://github.com/gonetboot/netboot" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}"
