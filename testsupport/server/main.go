@@ -16,8 +16,8 @@
 //
 // No machine on the network of whoever runs a test may ever hear from it. So TFTP and DHCP are
 // answered where only this computer can ask, on ports that are free, and not where every machine
-// does. It also fetches systems from this computer, because the mirror of a test is there. All the
-// rest is as it is in the server itself.
+// does. It also fetches systems from this computer, because the mirror of a test is there, and has
+// the newest list of them where NEWEST_LIST says. All the rest is as it is in the server itself.
 package main
 
 import (
@@ -39,7 +39,7 @@ func main() {
 	defer stop()
 	cfg := config.Load()
 	cfg.Ports = config.Ports{TFTP: nobody, DHCP: nobody, DHCPProxy: nobody, HTTPS: nobody}
-	cfg.FetchFromHere = true
+	cfg.FetchFromHere, cfg.NewestList = true, os.Getenv("NEWEST_LIST")
 	err := cfg.Validate()
 	if err == nil {
 		err = app.Serve(ctx, cfg, app.Built{Version: "test", Interface: build.Interface(), WindowsPE: build.WindowsPE()}, os.Stdout)

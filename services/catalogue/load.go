@@ -21,10 +21,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -37,6 +40,7 @@ var builtIn []byte
 // What a file says, as it is written.
 type (
 	file struct {
+		Updated  time.Time    `yaml:"updated"`
 		Families []fileSystem `yaml:"families"`
 	}
 	fileSystem struct {
@@ -46,6 +50,7 @@ type (
 		Kind      string        `yaml:"kind"`
 		Directory string        `yaml:"directory"`
 		Hidden    bool          `yaml:"hidden"`
+		Needs     int           `yaml:"needs"`
 		Boot      *fileBoot     `yaml:"boot"`
 		Image     *fileBoot     `yaml:"image"`
 		Releases  []fileRelease `yaml:"releases"`
@@ -58,6 +63,7 @@ type (
 		Memory        int                               `yaml:"memory"`
 		EOL           bool                              `yaml:"eol"`
 		Hidden        bool                              `yaml:"hidden"`
+		Needs         int                               `yaml:"needs"`
 		MirrorURL     string                            `yaml:"mirror_url"`
 		MirrorURLs    map[models.Arch]string            `yaml:"mirror_urls"`
 		SyncFiles     map[string]string                 `yaml:"sync_files"`
@@ -74,33 +80,50 @@ type (
 	}
 )
 
-// Load reads the file that is compiled in, and lays the one at path over it if there is one.
-// One that makes no sense is an error: somebody put it there for a reason, and without it
-// machines would be given something else.
-func Load(path string) (*Catalogue, error) {
-	over, err := os.ReadFile(path) //nolint:gosec // whoever runs the server says where it is
+// Load reads what a server knows: the list that is compiled in, or a newer one that somebody got
+// since, and over that what whoever runs the server has written into catalogue.yaml. The last two
+// are in folder.
+//
+// Their file has to make sense: somebody put it there for a reason, and without it machines would
+// be given something else. A newer list that makes none is passed over, and the log says so.
+func Load(folder string, log *slog.Logger) (*Catalogue, error) {
+	path := filepath.Join(folder, "catalogue.yaml")
+	text, err := os.ReadFile(path) //nolint:gosec // whoever runs the server says where it is
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read the catalogue: %w", err)
 	}
-	c, err := load(builtIn, over)
+	said, err := parse(text, true)
+	c := &Catalogue{own: said.Families, path: filepath.Join(folder, "manifest.yaml")}
+	var now *list
+	if err == nil {
+		now, err = c.with(parse(builtIn, true))
+	}
+
+	text, why := os.ReadFile(c.path)
+	if why == nil {
+		// What is in their file may be of a system that only the newer list has.
+		var newer *list
+		if newer, why = c.newer(text); why == nil && (now == nil || !newer.updated.Before(now.updated)) {
+			now, err = newer, nil
+		}
+	}
+	if why != nil && !errors.Is(why, fs.ErrNotExist) {
+		log.Warn("the newer list of systems makes no sense, so the one that this Netboot came with counts", "file", c.path, "error", why)
+	}
 	if err != nil {
-		// The tests have read the first file, so it is the second that is wrong.
 		return nil, fmt.Errorf("the catalogue in %s: %w", path, err)
 	}
+	c.now.Store(now)
 	return c, nil
 }
 
-func load(files ...[]byte) (*Catalogue, error) {
-	var all []fileSystem
-	for _, text := range files {
-		said, err := parse(text)
-		if err != nil {
-			return nil, err
-		}
-		all = lay(all, said)
+// with is what counts when what whoever runs the server says is laid over a list.
+func (c *Catalogue) with(said file, err error) (*list, error) {
+	if err != nil {
+		return nil, err
 	}
-	c := &Catalogue{}
-	for _, s := range all {
+	l := &list{updated: said.Updated}
+	for _, s := range lay(said.Families, c.own) {
 		if s.Hidden {
 			continue
 		}
@@ -109,28 +132,31 @@ func load(files ...[]byte) (*Catalogue, error) {
 			return nil, err
 		}
 		if len(system.Releases) > 0 {
-			c.systems = append(c.systems, system)
+			l.systems = append(l.systems, system)
 		}
 	}
-	return c, nil
+	return l, nil
 }
 
 // parse reads a file. One in several parts is read to its end, and one with nothing but
-// comments says nothing.
-func parse(text []byte) ([]fileSystem, error) {
+// comments says nothing. With strict a word that nobody knows is an error: one that is misspelt
+// would only be missed later, by a machine.
+func parse(text []byte, strict bool) (all file, err error) {
 	in := yaml.NewDecoder(bytes.NewReader(text))
-	in.KnownFields(true) // a word that is misspelt would only be missed later, by a machine
-	var systems []fileSystem
+	in.KnownFields(strict)
 	for {
-		var f file
-		err := in.Decode(&f)
+		var part file
+		err := in.Decode(&part)
 		if errors.Is(err, io.EOF) {
-			return systems, nil
+			return all, nil
 		}
 		if err != nil {
-			return nil, err
+			return file{}, err
 		}
-		systems = append(systems, f.Families...)
+		if part.Updated.After(all.Updated) {
+			all.Updated = part.Updated
+		}
+		all.Families = append(all.Families, part.Families...)
 	}
 }
 
@@ -174,6 +200,8 @@ func (f fileSystem) system() (System, error) {
 		return s, fmt.Errorf("the id %q is for what is in no catalogue", Other)
 	case s.Label == "":
 		return s, fmt.Errorf("%s has no name", f.ID)
+	case f.Needs > understands:
+		return s, fmt.Errorf("%s needs a newer Netboot", f.ID)
 	case f.Kind != "" && !s.Bootloader:
 		return s, fmt.Errorf("%s is of the kind %q, and the only one there is is bootloader", f.ID, f.Kind)
 	case s.Bootloader != (f.Directory != ""):
@@ -213,16 +241,18 @@ func (f fileRelease) release(s System) (Release, error) {
 	if strings.TrimSpace(f.Version) == "" {
 		return r, errors.New("a release has no version")
 	}
+	if f.Needs > understands {
+		return r, errors.New("it needs a newer Netboot")
+	}
 	if len(f.Arches) == 0 {
 		return r, errors.New("it is for no architecture")
 	}
 	arches := slices.AppendSeq(slices.Clone(f.Arches), maps.Keys(f.MirrorURLs))
 	arches = slices.AppendSeq(arches, maps.Keys(f.ArchVariables))
 	arches = slices.AppendSeq(arches, maps.Keys(f.Shim))
-	for _, arch := range slices.AppendSeq(arches, maps.Keys(f.Megabytes)) {
-		if !slices.Contains(models.Arches, arch) {
-			return r, fmt.Errorf("there is no architecture %q", arch)
-		}
+	arches = slices.AppendSeq(arches, maps.Keys(f.Megabytes))
+	if at := slices.IndexFunc(arches, unheardOf); at >= 0 {
+		return r, fmt.Errorf("there is no architecture %q", arches[at])
 	}
 	for name := range f.SyncFiles {
 		if !inside(name) {

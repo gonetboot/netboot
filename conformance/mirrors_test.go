@@ -29,6 +29,7 @@ import (
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
 	"github.com/gonetboot/netboot/services/images"
+	"github.com/gonetboot/netboot/testsupport"
 )
 
 // addresses are those in what a machine is told, but for the ones of the server itself.
@@ -42,10 +43,7 @@ var levels = regexp.MustCompile(`sbat,1,\d{10}\n((?:[\w.-]+,\d+\n)+)`)
 // Boot goes by. Whoever makes a system moves its files when the next release is out, or takes them
 // away when nobody is to use them any more, and nothing here would tell before a machine does.
 func TestMirrors(t *testing.T) {
-	all, err := catalogue.Load("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	all := testsupport.Systems(t)
 	t.Run("what iPXE's shim has retired", func(t *testing.T) {
 		t.Parallel()
 		_, loaders, err := all.Find("ipxe", "current", models.ArchX8664)

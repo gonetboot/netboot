@@ -24,7 +24,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
-	"path/filepath"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -139,7 +138,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	if err != nil {
 		return nil, fmt.Errorf("open the folder for the drivers of Windows: %w", err)
 	}
-	systems, err := catalogue.Load(filepath.Join(store.Data, "catalogue.yaml"))
+	systems, err := catalogue.Load(store.Data, log)
 	if err != nil {
 		return nil, fmt.Errorf("read which systems there are: %w", err)
 	}
@@ -151,7 +150,7 @@ func New(ctx context.Context, cfg config.Config, built Built, gdb *gorm.DB, log 
 	plans, answers := plan.New(gdb), templates.New(gdb, log, files)
 	grouped := groups.New(gdb, log, doing, installing)
 	kept := media.New(media.Deps{
-		DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems,
+		DB: gdb, Log: log, Store: store, Fetch: fetch.New(cfg.FetchFromHere), Catalogue: systems, NewestList: cfg.NewestList,
 		Entries: boots, Templates: answers, Machines: doing,
 	})
 	everything := overview.New(gdb, doing, grouped, unknown, kept)

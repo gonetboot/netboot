@@ -40,7 +40,7 @@ func start(t *testing.T, gdb *gorm.DB) *overview.Service {
 	log, machines := testsupport.Logger(), states.New(gdb)
 	systems := media.New(media.Deps{
 		DB: gdb, Log: log, Machines: machines,
-		Store: check.Must[*media.Store](t)(media.OpenStore(t.TempDir())), Catalogue: check.Must[*catalogue.Catalogue](t)(catalogue.Load("")),
+		Store: check.Must[*media.Store](t)(media.OpenStore(t.TempDir())), Catalogue: check.Must[*catalogue.Catalogue](t)(catalogue.Load(t.TempDir(), log)),
 	})
 	return overview.New(gdb, machines, groups.New(gdb, log, machines, installs.New(gdb, log)), strangers.New(gdb, log), systems)
 }

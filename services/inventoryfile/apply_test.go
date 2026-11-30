@@ -56,7 +56,7 @@ type (
 var (
 	starters = sync.OnceValues(library.Load)
 	systems  = sync.OnceValues(func() (*catalogue.Catalogue, error) {
-		return catalogue.Load(filepath.Join(os.TempDir(), "there-is-no-other-catalogue.yaml"))
+		return catalogue.Load(filepath.Join(os.TempDir(), "there-is-no-such-folder"), slog.New(slog.DiscardHandler))
 	})
 )
 

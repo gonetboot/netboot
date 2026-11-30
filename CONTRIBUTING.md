@@ -104,6 +104,16 @@ with virtio needs its drivers as well, which are in
 `make lab-vm` starts one that boots from the server you have running, for you to add and
 watch. [`scripts/lab-vm.sh`](scripts/lab-vm.sh) says what can be told it.
 
+## The list of systems
+
+Which systems there are, and where from, is changed in
+[gonetboot/manifest](https://github.com/gonetboot/manifest). Every server can have it from there the
+same day, whichever Netboot it runs. `services/catalogue/catalogue.yaml` is a copy, for a server
+that nobody has told to look for a newer one, and `make catalogue` brings it up to date.
+
+So a list is read by every Netboot that was ever released. `services/catalogue/newer.go` says what
+becomes of a word that one does not know. Never give one another meaning than it had in 1.0.0.
+
 ## How the server is arranged
 
 Everything it consists of is put together in `app/`, in order, and handed what it
@@ -160,9 +170,10 @@ fails for as long as a model has a column or an index that no migration adds the
 
 ## Releasing
 
-1. On a `feature/release-x.y.z` branch, set `VERSION` to `x.y.z` and rename
-   `## main / unreleased` in `CHANGELOG.md` to `## x.y.z / YYYY-MM-DD` (then add
-   a fresh `## main / unreleased` above it). Merge to `develop`.
+1. On a `feature/release-x.y.z` branch, run `make catalogue`, set `VERSION` to
+   `x.y.z` and rename `## main / unreleased` in `CHANGELOG.md` to
+   `## x.y.z / YYYY-MM-DD` (then add a fresh `## main / unreleased` above it).
+   Merge to `develop`.
 2. Open a pull request from `develop` to `master` and merge it.
 3. CI tags `vx.y.z` on `master`, and the tag builds the binaries and the image.
    Once both are there, the image is published and then the GitHub release.

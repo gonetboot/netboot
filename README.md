@@ -81,8 +81,12 @@ All of them install on machines with a BIOS and on those with UEFI, which is wha
 [asks for](https://learn.microsoft.com/en-us/windows/whats-new/windows-11-requirements) with
 Windows 11, and most of them [with Secure Boot on](#secure-boot).
 [Tests](CONTRIBUTING.md#real-machines) do all of that on virtual machines, with the ones that
-come from a mirror, Windows Server and Windows 11. They sign in on each, and see whether it is
-what its answer file says. Red Hat Enterprise Linux and Windows 10 have not been through that yet.
+come from a mirror, Red Hat Enterprise Linux, Windows Server and Windows 11. They sign in on each,
+and see whether it is what its answer file says. Windows 10 has not been through that yet.
+
+New versions of these come out more often than Netboot does. “Check for new systems” on the Media
+page gets [the newest list](https://github.com/gonetboot/manifest) of them, and what is new in it can
+be installed at once. Netboot asks for that list when somebody presses this, and at no other time.
 
 Windows is installed by a small Windows, which has fewer drivers for network cards. Netboot gives
 it those of the Windows that it installs, and vmxnet3 of VMware is one from Windows Server 2022
@@ -99,8 +103,8 @@ hides one itself. That is not encrypted: whoever gets hold of the answer file ca
 Of anything else, give it the image as “Something else”. What is made like one of these starts
 its own installer, which asks its questions at the machine. All the rest starts as if the image
 was a disc in a drive. A boot entry of your own can also have a kernel with its initrds, or an
-iPXE script. And [`catalogue.yaml`](services/catalogue/catalogue.yaml) says how a server gets
-to know a release that is not in this list.
+iPXE script. And [`catalogue.yaml`](services/catalogue/catalogue.yaml) says how your own server
+gets to know a release that is in no list.
 
 ## Settings
 
@@ -195,6 +199,8 @@ It has to be off for what is not signed, or has a kernel that no shim starts:
 
 * Alpine and Arch, Debian 11, and openSUSE Leap 15.6
 * on arm64, also AlmaLinux 8, CentOS Stream and Fedora 44
+* older images, such as those of Red Hat Enterprise Linux 8.0, 9.0 and 10.0: Secure Boot no longer
+  takes what they start with. Netboot looks at each image that it gets, and says so on its tile
 * on machines with a UEFI of 32 bits, everything
 
 Debian 12 for arm64 is signed, and its GRUB [crashes on newer firmware](https://bugs.debian.org/1103906)
@@ -349,7 +355,8 @@ Some things are not to be had again when they are lost:
 | `drivers` in `DATA_DIR` | The drivers for Windows that you have added |
 | `iso` and `catalogue.yaml` in `DATA_DIR` | Whatever you have put there yourself |
 
-The rest of `DATA_DIR` is what machines boot, and Media can fetch that again.
+The rest of `DATA_DIR` is what machines boot and the newest list of systems. Media can fetch both
+again.
 
 PostgreSQL, MySQL and MariaDB have their own ways to make a copy. With SQLite, copy `netboot.db`
 while Netboot is stopped: while it runs, the last changes are in another file beside it. This makes

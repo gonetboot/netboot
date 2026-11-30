@@ -29,7 +29,7 @@ const open = (drivers: Driver[], more: Record<string, Answer> = {}): Promise<Ope
     "GET /auth": signedIn({ role: "operator" }),
     "GET /media": { items: [] },
     "GET /media/bootloaders": loadersOf(),
-    "GET /media/store": { items: OFFERS },
+    "GET /media/store": { items: OFFERS, updated: "2000-12-19" },
     [ALL]: { items: drivers },
     ...more,
   });

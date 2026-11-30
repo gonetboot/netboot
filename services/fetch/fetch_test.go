@@ -333,7 +333,28 @@ func TestWhatIsNotTheFileIsRefused(t *testing.T) {
 		check.Fails(t, err, says)
 		check.Code(t, err, apierr.CodeUnavailable)
 		check.Equal(t, path+": what is left of it", len(check.Must[[]os.DirEntry](t)(os.ReadDir(filepath.Dir(file)))), 0)
+		_, err = fetch.New(true).Read(t.Context(), server.URL+path, 1000)
+		check.Fails(t, err, says)
+		check.Code(t, err, apierr.CodeUnavailable)
 	}
+}
+
+func TestASmallFileIsReadAsAWhole(t *testing.T) {
+	t.Parallel()
+	m := newMirror(t, "a list of ten")
+	read := func(most int64) (string, error) {
+		text, err := fetch.New(true).Read(t.Context(), m.URL, most)
+		return string(text), err
+	}
+	check.Equal(t, "what is in it", check.Must[string](t)(read(13)), "a list of ten")
+	_, err := read(12)
+	check.Fails(t, err, "127.0.0.1 sent something that is far too large.")
+	m.change(func() { m.cut = 5 })
+	_, err = read(13)
+	check.Fails(t, err, "The other side closed the connection.")
+	m.Close()
+	_, err = read(13)
+	check.Fails(t, err, "127.0.0.1 refused the connection.")
 }
 
 func TestAFileWithoutASizeIsKnownAtItsEnd(t *testing.T) {

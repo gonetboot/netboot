@@ -14,7 +14,7 @@
 package media_test
 
 import (
-	"path/filepath"
+	"log/slog"
 	"testing"
 
 	"github.com/gonetboot/netboot/db"
@@ -29,7 +29,7 @@ import (
 func TestWhatBootEntriesLoadAndIsNotHereIsKnown(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	known := check.Must[*catalogue.Catalogue](t)(catalogue.Load(filepath.Join(t.TempDir(), "none.yaml")))
+	known := check.Must[*catalogue.Catalogue](t)(catalogue.Load(t.TempDir(), slog.New(slog.DiscardHandler)))
 	for slug, files := range map[string]int{"here": 2, "coming": 0} {
 		check.OK(t, gdb.Create(&models.Media{Name: slug, Slug: slug, Files: files, State: models.MediaReady, StartedAt: db.Now()}).Error)
 	}

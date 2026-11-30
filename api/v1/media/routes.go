@@ -20,6 +20,7 @@ func RegisterRoutes(viewer, operator *gin.RouterGroup, h *Handler) {
 	viewer.GET("/media", h.GetSystems)
 	operator.POST("/media", h.PostSystem)
 	viewer.GET("/media/store", h.GetStore)
+	operator.POST("/media/store", h.PostStore)
 	viewer.GET("/media/images", h.GetImages)
 	viewer.GET("/media/bootloaders", h.GetBootloaders)
 	operator.POST("/media/bootloaders", h.PostBootloaders)

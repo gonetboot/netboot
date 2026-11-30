@@ -53,7 +53,11 @@ export interface SystemInFull extends System {
   boot_entries: Named[]; // that go with it
 }
 
-// A system that the server can get.
+// All that the server can get, and the day of the list that says so.
+export interface Store {
+  items: Offer[];
+  updated: string; // 2000-12-29
+}
 export interface Offer {
   id: string; // or other, for whatever somebody has an image of. That has no releases.
   label: string;
@@ -78,8 +82,9 @@ export interface Build {
 export const getSystems = (): Promise<System[]> =>
   call<{ items: System[] }>("GET", "/media").then(({ items }) => items);
 export const getSystem = (id: number): Promise<SystemInFull> => call("GET", `/media/${id}`);
-export const getOffers = (): Promise<Offer[]> =>
-  call<{ items: Offer[] }>("GET", "/media/store").then(({ items }) => items);
+export const getStore = (): Promise<Store> => call("GET", "/media/store");
+// getNewest has the server get the newest list from where Netboot publishes it, and says what was not in the last one.
+export const getNewest = (): Promise<{ updated: string; new: string[] }> => call("POST", "/media/store");
 
 // Where one is to come from. An image is only announced here, with its size, and then sent by itself (stores/uploads.ts).
 export interface From {

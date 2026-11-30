@@ -16,7 +16,7 @@ import {
   cancelSystem,
   getAgain,
   getBootloaders,
-  getOffers,
+  getStore,
   getSystem,
   getSystems,
   removeSystem,
@@ -61,7 +61,7 @@ const media = useLoad(async () => {
   const [systems, loaders] = await Promise.all([getSystems(), getBootloaders()]);
   return { systems, loaders };
 });
-const shop = useLoad(getOffers);
+const shop = useLoad(getStore);
 onMounted(() => {
   void media.load();
   if (may.value) void shop.load();
@@ -77,7 +77,7 @@ useKeepUp(media.load, 10, () => !waiting.value);
 useKeepUp(media.load, 1.5, () => waiting.value);
 
 const find = (id: number | null): System | undefined => systems.value.find((one) => one.id === id);
-const offerOf = ({ system }: System): Offer | undefined => shop.data.value?.find(({ id }) => id === system);
+const offerOf = ({ system }: System): Offer | undefined => shop.data.value?.items.find(({ id }) => id === system);
 
 // ---- the windows
 
@@ -172,11 +172,12 @@ const remove = (system: System): Promise<void> =>
         Machines can boot the systems that an operator gets.
       </BaseEmptyState>
     </template>
-    <BaseLoaded v-if="may" v-slot="{ data: offers }" :of="shop" what="what there is to get">
+    <BaseLoaded v-if="may" v-slot="{ data: store }" :of="shop" what="what there is to get">
       <SystemShop
         :title="systems.length ? 'Get another' : 'Get a system'"
-        :offers="offers"
+        :store="store"
         @get="getting = { offer: $event }"
+        @renewed="shop.load"
       />
     </BaseLoaded>
     <LoadersTile v-if="!lackingLoaders(data.loaders)" :loaders="data.loaders" :may="may" @changed="media.load" />
@@ -184,7 +185,7 @@ const remove = (system: System): Promise<void> =>
 
   <GetSystem
     v-if="getting && shop.data.value"
-    :offers="shop.data.value"
+    :offers="shop.data.value.items"
     :offer="getting.offer"
     :systems="systems"
     @changed="media.load"

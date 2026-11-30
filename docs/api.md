@@ -332,7 +332,8 @@ from its own disk until somebody has chosen another one.
 | `PUT /media/:id/image` | operator | Send the image of one that is to be uploaded. It is the whole body |
 | `POST /media/:id/again` | operator | Get one once more, from where it came, or as `source` and `from` say |
 | `POST /media/:id/cancel` | operator | Stop getting one |
-| `GET /media/store` | viewer | What there is to get, in which versions and for which processors |
+| `GET /media/store` | viewer | What there is to get, in which versions and for which processors, and in `updated` of which day that list is |
+| `POST /media/store` | operator | Get the newest list of that, from where Netboot publishes it. `new` says what was not in the last one |
 | `GET /media/images` | viewer | The images that somebody has put into the folder for them on the server |
 | `GET /media/bootloaders` | viewer | What machines load first, and what is missing of it |
 | `POST /media/bootloaders` | operator | Get the bootloaders. It goes on after the answer |

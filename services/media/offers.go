@@ -97,7 +97,7 @@ func offered(system catalogue.System, r catalogue.Release, answers *models.Templ
 // LoaderHosts is who publishes the bootloaders.
 func (s *Service) LoaderHosts() []string {
 	var hosts []string
-	for _, r := range s.loaders.Releases {
+	for _, r := range s.Catalogue.Loaders().Releases {
 		from, _ := r.Download(r.Arches[0])
 		for _, file := range from.Files {
 			hosts = append(hosts, file.Host())
@@ -111,7 +111,7 @@ func (s *Service) LoaderHosts() []string {
 func (s *Service) Loaders(ctx context.Context) (*System, error) {
 	jobs := s.allJobs()
 	var rows []models.Media
-	if err := s.DB.WithContext(ctx).Where("system_name = ?", s.loaders.ID).Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
+	if err := s.DB.WithContext(ctx).Where("system_name = ?", s.Catalogue.Loaders().ID).Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
 		return nil, err
 	}
 	loaders := s.asItIs(rows[0], jobs[rows[0].ID])

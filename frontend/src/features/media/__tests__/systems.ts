@@ -162,7 +162,7 @@ export const open = (systems: SystemInFull[], more: Record<string, Answer> = {})
     [ALL]: { items: systems },
     ...Object.fromEntries(systems.map((one) => [`${ALL}/${one.id}`, one])),
     "GET /media/bootloaders": loadersOf(),
-    "GET /media/store": { items: OFFERS },
+    "GET /media/store": { items: OFFERS, updated: "2000-12-19" },
     "GET /media/images": IMAGES,
     ...more,
   });

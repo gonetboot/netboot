@@ -13,23 +13,39 @@
 
 // Package catalogue is the systems that Netboot knows how to get.
 //
-// Which there are, where their boot files are published and how each is installed is in a file
-// that is compiled in. A second one can be laid over it, so that a new release does not have to
-// wait for a new Netboot.
+// Which there are, where their boot files are published and how each is installed is in a list.
+// One is compiled in, and a newer one can take its place while the server runs, so that a new
+// release of a system does not have to wait for a new Netboot. Whoever runs a server can lay a
+// file of their own over either.
 package catalogue
 
 import (
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/names"
 )
 
-// Catalogue is what both files say together. It does not change, and what it gives away is
-// not to be changed either.
-type Catalogue struct{ systems []System }
+// Catalogue is what this server knows. A newer list can come at any time, so whoever asks twice
+// may be told more. What it gives away is not to be changed.
+type Catalogue struct {
+	own  []fileSystem // what whoever runs the server says, which counts more than any list
+	path string       // where a newer list is kept for the next start
+
+	renewing sync.Mutex
+	now      atomic.Pointer[list]
+}
+
+// list is what counts at some time.
+type list struct {
+	systems []System
+	updated time.Time
+}
 
 // Other is the id of whatever is not in the catalogue. Somebody who has an image of it says
 // what it is.
@@ -54,7 +70,19 @@ type System struct {
 
 // Systems is all there are, in the order of the files. The last is for everything else, and
 // has no releases.
-func (c *Catalogue) Systems() []System { return append(slices.Clip(c.systems), other) }
+func (c *Catalogue) Systems() []System { return append(slices.Clip(c.now.Load().systems), other) }
+
+// Updated is the day that the list is of.
+func (c *Catalogue) Updated() time.Time { return c.now.Load().updated }
+
+// Loaders is the bootloaders, or nothing where whoever runs the server wants none.
+func (c *Catalogue) Loaders() System {
+	systems := c.now.Load().systems
+	if at := slices.IndexFunc(systems, func(s System) bool { return s.Bootloader }); at >= 0 {
+		return systems[at]
+	}
+	return System{}
+}
 
 // Find is what somebody chose, if the three go together. Of what is not in the catalogue any
 // version will do, as long as there is one.
@@ -71,12 +99,13 @@ func (c *Catalogue) Find(system, version string, arch models.Arch) (System, Rele
 		return other, Release{Version: version, Label: version, Arches: []models.Arch{arch}}, wrong.Err()
 	}
 
-	at := slices.IndexFunc(c.systems, func(s System) bool { return s.ID == system })
+	systems := c.now.Load().systems
+	at := slices.IndexFunc(systems, func(s System) bool { return s.ID == system })
 	if at < 0 {
 		wrong.Add("system", "Netboot does not know this system.")
 		return System{}, Release{}, wrong.Err()
 	}
-	s := c.systems[at]
+	s := systems[at]
 	at = slices.IndexFunc(s.Releases, func(r Release) bool { return r.Version == version })
 	if at < 0 {
 		wrong.Add("version", "Netboot does not know this version of %s.", s.Label)

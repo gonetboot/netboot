@@ -20,6 +20,7 @@ import (
 
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
+	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
@@ -30,7 +31,7 @@ const (
 
 func shipped(t testing.TB) *catalogue.Catalogue {
 	t.Helper()
-	return check.Must[*catalogue.Catalogue](t)(catalogue.Load(""))
+	return testsupport.Systems(t)
 }
 
 type files = map[string]catalogue.File

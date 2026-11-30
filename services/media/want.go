@@ -150,16 +150,17 @@ func onceMore(there *models.Media, origin models.Origin, bytes int64) (*models.M
 
 // AddBootloaders gets what every machine loads first, whether it is here or not.
 func (s *Service) AddBootloaders(ctx context.Context) (*System, error) {
-	if s.loaders.Releases == nil {
+	loaders := s.Catalogue.Loaders()
+	if loaders.Releases == nil {
 		return nil, apierr.Conflict("The catalogue of this server has no bootloaders.")
 	}
-	release := s.loaders.Releases[0]
+	release := loaders.Releases[0]
 	from, _ := release.Download(release.Arches[0])
 	origin := models.Origin{Source: models.MediaMirror, From: from.URL, By: actor.From(ctx).User}
-	return s.begin(ctx, s.loaders.Folder, func(there *models.Media) (*models.Media, error) {
+	return s.begin(ctx, loaders.Folder, func(there *models.Media) (*models.Media, error) {
 		if there == nil {
 			there = &models.Media{
-				Name: s.loaders.Label, Slug: s.loaders.Folder, System: s.loaders.ID,
+				Name: loaders.Label, Slug: loaders.Folder, System: loaders.ID,
 				Version: release.Version, Arch: release.Arches[0], Icon: "other",
 			}
 		}
