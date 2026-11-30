@@ -32,6 +32,7 @@ import (
 
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
+	"github.com/gonetboot/netboot/testsupport"
 )
 
 // release is an operating system that is installed here.
@@ -501,10 +502,7 @@ func TestInstall(t *testing.T) {
 // nothing of the others: each starts a system in its own way, from a place that only its own layout
 // of the disk has, and Secure Boot wants all of that signed.
 func TestFirmwares(t *testing.T) {
-	all, err := catalogue.Load("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	all := testsupport.Systems(t)
 	type tried struct{ system, version, arch, firmware string }
 	some := map[tried]bool{}
 	const bios, uefi, secure = "a BIOS", "UEFI", "Secure Boot"

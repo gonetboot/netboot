@@ -255,13 +255,12 @@ func start(t *testing.T) *here {
 // reload starts the server once more, on the same database and the same folder.
 func (h *here) reload() {
 	h.t.Helper()
-	over := filepath.Join(h.data, "catalogue.yaml")
 	log := slog.New(actor.Named(h.log.Keep(slog.NewTextHandler(io.Discard, nil))))
 	machines := states.New(h.db)
 	h.Service = media.New(media.Deps{
 		DB: h.db, Log: log, Machines: machines, Fetch: fetch.New(true),
 		Store:     check.Must[*media.Store](h.t)(media.OpenStore(h.data)),
-		Catalogue: check.Must[*catalogue.Catalogue](h.t)(catalogue.Load(over)),
+		Catalogue: check.Must[*catalogue.Catalogue](h.t)(catalogue.Load(h.data, log)), NewestList: h.mirror.URL + "/newest.yaml",
 		Entries:   entries.New(h.db, log, machines),
 		Templates: templates.New(h.db, log, &library.Library{}),
 	})

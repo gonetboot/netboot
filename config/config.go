@@ -45,6 +45,10 @@ type Config struct {
 	// Only tests set it, because their mirror is there.
 	FetchFromHere bool
 
+	// NewestList is where the newest list of systems is published. Only Load puts it here, so that no
+	// server that a test puts together asks anybody outside.
+	NewestList string
+
 	// EncryptionKey is what the passwords and keys are sealed with that are in the database. Without
 	// one it is in a file in DataDir. What it has to look like is services/signin/secret's to know.
 	EncryptionKey string
@@ -65,6 +69,9 @@ type Ports struct {
 	HTTPS     string // which only browsers use
 }
 
+// newestList is asked by every Netboot that was ever released, so it stays where it is.
+const newestList = "https://raw.githubusercontent.com/gonetboot/manifest/HEAD/v1/catalogue.yaml"
+
 // Load reads the environment. What is wrong with it, Validate says.
 func Load() Config { return read(os.LookupEnv) }
 
@@ -74,6 +81,7 @@ func read(lookup func(string) (string, bool)) Config {
 		Addr:          env.address("ADDR", "0.0.0.0:8080"),
 		DataDir:       env.word("DATA_DIR", "./data"),
 		Ports:         Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011", HTTPS: ":443"},
+		NewestList:    newestList,
 		LogJSON:       env.oneOf("LOG_FORMAT", "text", "json") == "json",
 		EncryptionKey: env.word("AUTH_ENCRYPTION_KEY", ""),
 		Database:      readDatabase(&env),

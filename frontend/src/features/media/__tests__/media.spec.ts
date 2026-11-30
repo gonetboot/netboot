@@ -157,8 +157,33 @@ describe("the media", () => {
     expect(inWindow(page, "h2")).toBe("Get something else");
   });
 
+  it.each([
+    ["2001-01-02", ["Debian 14"], "Debian 14 is new.", "January 2, 2001"],
+    ["2000-12-20", ["Debian 14", "Fedora Server 46"], "Debian 14 and Fedora Server 46 are new.", "December 20"],
+    ["2000-12-20", [], "The list is newer now, with no new system in it.", "December 20"],
+    ["2000-12-19", [], "There is nothing new.", "December 19"],
+  ])("have the newest list of what can be got, from %s with %j", async (updated, added, words, day) => {
+    const page = await open([DEBIAN], { "POST /media/store": { updated, new: added } });
+    const shop = tile(page, "Get another");
+    expect(read(shop.get("p"))).toBe("This list is from December 19.");
+    page.server.answers["GET /media/store"] = { items: OFFERS.slice(0, 1), updated };
+    await page.press("Check for new systems");
+    expect(said()).toEqual([[words]]);
+    expect(read(shop.get("p"))).toBe(`This list is from ${day}.`);
+    expect(shop.findAll(".nb-row-words")).toHaveLength(1);
+  });
+
+  it("say why the newest list could not be got, and keep the one that is here", async () => {
+    const why = "raw.githubusercontent.com does not answer.";
+    const page = await open([DEBIAN], { "POST /media/store": refuse(503, why) });
+    await page.press("Check for new systems");
+    expect(said()).toEqual([["The newest list could not be got.", why]]);
+    expect(tile(page, "Get another").findAll(".nb-row-words")).toHaveLength(4);
+    expect(buttons(page, "Get another")).toContain("Check for new systems");
+  });
+
   it("say how to begin while there are none", async () => {
-    const page = await open([], { "GET /media/store": { items: OFFERS.slice(0, 2) } });
+    const page = await open([], { "GET /media/store": { items: OFFERS.slice(0, 2), updated: "2000-12-19" } });
     expect(read(page.app.get("main .alert"))).toContain("Nothing is here yet. Choose the first system");
     expect(tile(page, "Get a system").findAll("h3")).toHaveLength(1);
   });

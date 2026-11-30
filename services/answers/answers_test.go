@@ -122,7 +122,7 @@ func TestEachSystemReadsWhatItsStarterFileIsWrittenIn(t *testing.T) {
 		formats[file.Name] = file.Format
 	}
 	tried := map[models.Format]int{}
-	for _, system := range check.Must[*catalogue.Catalogue](t)(catalogue.Load("")).Systems() {
+	for _, system := range check.Must[*catalogue.Catalogue](t)(catalogue.Load(t.TempDir(), testsupport.Logger())).Systems() {
 		for _, release := range system.Releases {
 			for _, arch := range release.Arches {
 				for _, boot := range []catalogue.Boot{release.Boot(arch), release.FromImage(arch, "root=live:/x")} {

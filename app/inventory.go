@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
-	"path/filepath"
 
 	"gorm.io/gorm"
 
@@ -39,7 +38,7 @@ func Inventory(ctx context.Context, cfg config.Config, gdb *gorm.DB, log *slog.L
 	if err != nil {
 		return nil, fmt.Errorf("read the starter files: %w", err)
 	}
-	systems, err := catalogue.Load(filepath.Join(cfg.DataDir, "catalogue.yaml"))
+	systems, err := catalogue.Load(cfg.DataDir, log)
 	if err != nil {
 		return nil, fmt.Errorf("read which systems there are: %w", err)
 	}

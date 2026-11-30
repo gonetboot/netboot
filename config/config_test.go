@@ -42,6 +42,9 @@ func TestNothingHasToBeSet(t *testing.T) {
 	if want := (Ports{TFTP: ":69", DHCP: ":67", DHCPProxy: ":4011", HTTPS: ":443"}); c.Ports != want {
 		t.Errorf("%+v, want %+v", c.Ports, want)
 	}
+	if c.NewestList != "https://raw.githubusercontent.com/gonetboot/manifest/HEAD/v1/catalogue.yaml" {
+		t.Errorf("%s is not where servers that were released before ask", c.NewestList)
+	}
 	if c.Database.Engine != db.SQLite || c.Database.Name != "netboot.db" {
 		t.Errorf("%+v", c.Database)
 	}

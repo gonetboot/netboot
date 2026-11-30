@@ -171,6 +171,7 @@ var addresses = map[string]access{
 	"GET /api/v1/media":              known,
 	"POST /api/v1/media":             operator,
 	"GET /api/v1/media/store":        known,
+	"POST /api/v1/media/store":       operator,
 	"GET /api/v1/media/images":       known,
 	"GET /api/v1/media/bootloaders":  known,
 	"POST /api/v1/media/bootloaders": operator,

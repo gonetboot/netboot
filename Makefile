@@ -86,6 +86,14 @@ clean: ## Remove what was built
 	rm -rf build/bin dist coverage.out
 	find build/spa build/winpe -mindepth 1 ! -name .gitkeep -delete
 
+# ---- the list of systems ------------------------------------------------------------------
+
+# It is changed where it is published, and this is a copy (CONTRIBUTING.md).
+.PHONY: catalogue
+catalogue: ## Take over the newest list of the systems that Netboot can get
+	curl --fail --silent --show-error --output services/catalogue/catalogue.yaml \
+		https://raw.githubusercontent.com/gonetboot/manifest/HEAD/v1/catalogue.yaml
+
 # ---- test ---------------------------------------------------------------------------------
 
 .PHONY: test

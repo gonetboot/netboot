@@ -1,8 +1,13 @@
 # The operating systems that Netboot knows how to get.
 #
-# This file is compiled in. To change what is in it on a server that runs, put a file of the
-# same shape at catalogue.yaml in the data directory. It is laid over this one, so a new release
-# does not mean copying the rest, and a new Netboot does not undo what you added.
+# This list is published at https://github.com/gonetboot/manifest, and that is where it is changed.
+# Every Netboot comes with a copy, and gets the newest one when somebody presses “Check for new
+# systems” on its Media page. So this has to make sense to each that was ever released: updated is
+# the day of the last change, and a server never goes back to an older one.
+#
+# To change what one server knows, put a file of the same shape at catalogue.yaml in its data
+# directory. It is laid over this one, so a new release does not mean copying the rest, and
+# neither a newer list nor a new Netboot undoes what you added.
 #
 #   families are matched by id, and their releases by version
 #   what your file says counts, and one of its releases replaces the whole of the one here
@@ -44,6 +49,14 @@
 #
 # A release without a mirror needs an image that somebody has. Red Hat and Microsoft publish
 # none that anybody may fetch.
+
+# A Netboot passes over a word that it does not know, because this list may be newer than it is.
+# Where such a word matters, needs has the number of the first Netboot that knows it, and every
+# older one leaves out that release, or the whole family:
+#
+#   1   Netboot 1.0. All the words above are from that, so it does not have to be said
+
+updated: 2026-11-30
 
 families:
   - id: ipxe

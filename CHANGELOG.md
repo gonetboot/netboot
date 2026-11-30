@@ -29,6 +29,7 @@ release notes from pull request labels, not here.
 * [FEATURE] A machine can be installed again with nobody in front of it, with UEFI too: whatever is installed, it goes on asking Netboot before it starts from its disk.
 * [FEATURE] Groups of machines that boot the same: what they boot, their disk, kernel options and variables are set in one place, all of them can be installed again at once, and what happened to them lately is on the page.
 * [FEATURE] Systems for machines to boot, got on one page: most of Linux from its own mirrors, and Windows, Red Hat or anything else from an image that somebody uploads, that is at an address or that is on the server already. Each comes with its boot entry and its answer file.
+* [FEATURE] New systems, and new versions of them, without a new Netboot: a button on the Media page gets the newest list of what there is, and what is new in it can be installed at once.
 * [FEATURE] Drivers that Windows does not have itself, such as virtio, added on a page out of a ZIP, an ISO or their own files. Every Windows that is installed gets the right ones.
 * [FEATURE] Answer files, and the snippets they share, written on a page that knows their formats: it puts a setting where it belongs, says what an installer would trip over, and shows what a machine would be sent before anything is saved.
 * [FEATURE] A group of machines, or one of them, can have an answer file of its own for a system. The one of the machine counts more than the one of its group, and that more than the one that the boot entry comes with.

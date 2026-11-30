@@ -2,7 +2,8 @@
 
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, make, numberOf, test } from "./test";
+import { ALICE } from "./alice";
+import { expect, make, NOBODY, numberOf, test } from "./test";
 
 // Every system comes from a mirror that the server is started with (mirror.mjs), and Debian never gets to its end there.
 
@@ -202,4 +203,19 @@ card.sys = 1
   await main.getByRole("button", { name: "Remove A fast card" }).click();
   await window.getByRole("button", { name: "Remove" }).click();
   await expect(main).toContainText("No drivers yet");
+});
+
+test.describe("a server that has been there for a while", () => {
+  test.use({ storageState: NOBODY });
+
+  test("gets to know a system that is new, and has it at once", async ({ page, ownServer }) => {
+    const server = await ownServer();
+    await expect(await page.request.post(`${server}/api/v1/auth/setup`, { data: ALICE })).toBeOK();
+    await page.goto(`${server}/media`);
+    await page.getByRole("button", { name: "Check for new systems" }).click();
+    await expect(page.getByText("Oracle Linux 10 is new.")).toBeVisible();
+    await expect(tileOf(page, "Get a system")).toContainText("This list is from January 1, 2099.");
+    await page.getByRole("button", { name: "Get Oracle Linux" }).click();
+    await expect(page.getByRole("dialog")).toHaveAccessibleName("Get Oracle Linux");
+  });
 });

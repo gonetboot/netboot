@@ -55,6 +55,7 @@ if (company) {
 }
 
 fs.mkdirSync(path.join(folder, "data"));
-fs.writeFileSync(path.join(folder, "data", "catalogue.yaml"), await startMirror());
+const { catalogue, newest } = await startMirror();
+fs.writeFileSync(path.join(folder, "data", "catalogue.yaml"), catalogue);
 const { PATH, HOME, TMPDIR } = process.env; // and nothing of what is set for a server of one's own
-run(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ADDR: addr } });
+run(binary, { cwd: folder, stdio: "inherit", env: { PATH, HOME, TMPDIR, ADDR: addr, NEWEST_LIST: newest } });

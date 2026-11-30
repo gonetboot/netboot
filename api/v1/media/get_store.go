@@ -14,12 +14,20 @@
 package media
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/gonetboot/netboot/middlewares/response"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/media"
 )
+
+// store is all that there is to get, and the day that the list is of which says so.
+type store struct {
+	Items   []offer `json:"items"`
+	Updated string  `json:"updated"` // such as 2000-12-29
+}
 
 // offer is a system that somebody can get.
 type offer struct {
@@ -52,15 +60,17 @@ func (h *Handler) GetStore(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	items := make([]offer, len(offers))
+	all := store{Items: make([]offer, len(offers)), Updated: h.updated()}
 	for i, o := range offers {
-		items[i] = offer{ID: o.ID, Label: o.Label, Icon: o.Icon, Mirror: o.Mirror, Releases: make([]release, len(o.Releases))}
+		all.Items[i] = offer{ID: o.ID, Label: o.Label, Icon: o.Icon, Mirror: o.Mirror, Releases: make([]release, len(o.Releases))}
 		for j, r := range o.Releases {
-			items[i].Releases[j] = toRelease(r)
+			all.Items[i].Releases[j] = toRelease(r)
 		}
 	}
-	response.Items(c, items)
+	response.OK(c, all)
 }
+
+func (h *Handler) updated() string { return h.media.Catalogue.Updated().Format(time.DateOnly) }
 
 func toRelease(r media.Release) release {
 	sent := release{Version: r.Version, Name: r.Name, Codename: r.Codename, Ended: r.Ended, Arches: make([]build, len(r.Arches))}

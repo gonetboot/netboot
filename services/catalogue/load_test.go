@@ -14,6 +14,7 @@
 package catalogue_test
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,17 +24,24 @@ import (
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
-// file is a second file with this in it.
-func file(t testing.TB, text string) string {
+var quiet = slog.New(slog.DiscardHandler)
+
+// file is a folder with a second file that has this in it.
+func file(t testing.TB, text string) (folder string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "catalogue.yaml")
-	check.OK(t, os.WriteFile(path, []byte(text), 0o600))
-	return path
+	folder = t.TempDir()
+	check.OK(t, os.WriteFile(filepath.Join(folder, "catalogue.yaml"), []byte(text), 0o600))
+	return folder
+}
+
+func loaded(t testing.TB, folder string) *catalogue.Catalogue {
+	t.Helper()
+	return check.Must[*catalogue.Catalogue](t)(catalogue.Load(folder, quiet))
 }
 
 func with(t testing.TB, text string) *catalogue.Catalogue {
 	t.Helper()
-	return check.Must[*catalogue.Catalogue](t)(catalogue.Load(file(t, text)))
+	return loaded(t, file(t, text))
 }
 
 // versions is each system with its versions, in order.
@@ -241,12 +249,13 @@ func TestASecondFileMayBeInSeveralParts(t *testing.T) {
 func TestWithoutASecondFileThereIsWhatIsCompiledIn(t *testing.T) {
 	t.Parallel()
 	want := versions(shipped(t))
-	gone := filepath.Join(t.TempDir(), "gone", "catalogue.yaml")
-	check.Equal(t, "without one", versions(check.Must[*catalogue.Catalogue](t)(catalogue.Load(gone))), want)
+	check.Equal(t, "without one", versions(loaded(t, filepath.Join(t.TempDir(), "gone"))), want)
 	for _, text := range []string{"", "# Nothing yet\n", "---\n", "families:\n", "families: []\n"} {
 		check.Equal(t, text, versions(with(t, text)), want)
 	}
-	_, err := catalogue.Load(t.TempDir())
+	folder := t.TempDir()
+	check.OK(t, os.Mkdir(filepath.Join(folder, "catalogue.yaml"), 0o700))
+	_, err := catalogue.Load(folder, quiet)
 	check.Fails(t, err, "read the catalogue")
 }
 
@@ -267,9 +276,11 @@ func TestASecondFileThatMakesNoSenseIsAnError(t *testing.T) {
 		system("id: x, name: X, kind: bootloader"): "both a kind and a directory",
 		system("id: x, name: X, directory: x"):     "both a kind and a directory",
 		system("id: ipxe, directory: ../x"):        `ipxe cannot have the directory "../x"`,
+		system("id: x, name: X, needs: 2"):         "x needs a newer Netboot",
 
 		release(`version: " ", arches: [arm]`):                            "a release has no version",
 		release("version: 1"):                                             "x 1: it is for no architecture",
+		release("version: 1, arches: [arm], needs: 2"):                    "x 1: it needs a newer Netboot",
 		release("version: 1, arches: [sparc]"):                            `x 1: there is no architecture "sparc"`,
 		release("version: 1, arches: [arm], arch_variables: {pdp: {}}"):   `there is no architecture "pdp"`,
 		release("version: 1, arches: [arm], megabytes: {pdp: 1}"):         `there is no architecture "pdp"`,
@@ -288,8 +299,8 @@ func TestASecondFileThatMakesNoSenseIsAnError(t *testing.T) {
 		mirror("sync_files: {boot/bzImage: b}, mirror_url: https://m"):      "x 1: none of its files",
 		mirror("sync_files: {linux: a.zip#l}, mirror_url: https://m"):       "linux is to be inside of https://m/a.zip, which is no .tar.gz and no .iso",
 	} {
-		path := file(t, text)
-		_, err := catalogue.Load(path)
-		check.Fails(t, err, "the catalogue in "+path, why)
+		folder := file(t, text)
+		_, err := catalogue.Load(folder, quiet)
+		check.Fails(t, err, "the catalogue in "+filepath.Join(folder, "catalogue.yaml"), why)
 	}
 }

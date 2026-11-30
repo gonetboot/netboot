@@ -206,6 +206,31 @@ func TestTheStoreSaysWhatThereIs(t *testing.T) {
 	viewer.Get(at + "/images").Is(500)
 }
 
+func TestAnOperatorGetsTheNewestList(t *testing.T) {
+	t.Parallel()
+	published := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `
+updated: 2099-02-03
+families:
+  - {id: ipxe, name: iPXE, kind: bootloader, directory: ipxe, releases: [{version: current, arches: [x86_64]}]}
+  - {id: oracle, name: Oracle Linux, releases: [{version: "10", arches: [x86_64]}]}
+`)
+	}))
+	t.Cleanup(published.Close)
+	server := apptest.Start(t, func(c *config.Config) { c.NewestList, c.FetchFromHere = published.URL, true })
+	operator := server.As(models.RoleOperator)
+
+	newest := body{"updated": "2099-02-03", "new": list{"Oracle Linux 10"}}
+	check.Equal(t, "what is new", apptest.Read[body](operator.Survive("POST", at+"/store", nil).Is(200)), newest)
+	after := apptest.Read[body](operator.Get(at + "/store").Is(200))
+	check.Equal(t, "the day of the newest", after["updated"], any("2099-02-03"))
+	check.Equal(t, "how much there is to get", len(after["items"].(list)), 2)
+	check.Equal(t, "the first of it", after["items"].(list)[0].(body)["label"], any("Oracle Linux"))
+
+	published.Close()
+	check.Equal(t, "what is wrong", apptest.Read[body](operator.Post(at+"/store", nil).Is(503))["error"], any("127.0.0.1 refused the connection."))
+}
+
 func TestTheBootloadersAreGot(t *testing.T) {
 	t.Parallel()
 	server, _ := serving(t)

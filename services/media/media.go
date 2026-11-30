@@ -40,6 +40,9 @@ type Deps struct {
 	Store     *Store
 	Fetch     *fetch.Client
 	Catalogue *catalogue.Catalogue
+	// NewestList is the address of the newest one of what is in the catalogue.
+	NewestList string
+
 	Entries   *entries.Service
 	Templates *templates.Service
 	Machines  *states.Service
@@ -48,8 +51,6 @@ type Deps struct {
 // Service gets systems, and removes them.
 type Service struct {
 	Deps
-
-	loaders catalogue.System // the bootloaders, which the catalogue has among the systems
 
 	// changing is held by whoever adds, stops or removes one, so that nobody does something
 	// else with the same one meanwhile.
@@ -66,12 +67,7 @@ type Service struct {
 
 // New makes one. It goes on with what was on its way once it runs.
 func New(d Deps) *Service {
-	s := &Service{Deps: d, jobs: map[uint64]*job{}, silence: 2 * time.Minute, pause: 5 * time.Second}
-	systems := d.Catalogue.Systems()
-	if at := slices.IndexFunc(systems, func(s catalogue.System) bool { return s.Bootloader }); at >= 0 {
-		s.loaders = systems[at]
-	}
-	return s
+	return &Service{Deps: d, jobs: map[uint64]*job{}, silence: 2 * time.Minute, pause: 5 * time.Second}
 }
 
 // System is one that is here, or on its way.
@@ -98,7 +94,7 @@ func (s *Service) List(ctx context.Context) ([]System, error) {
 	// These come first: one that is done by the time its row is read is ready in that.
 	jobs := s.allJobs()
 	var rows []models.Media
-	if err := s.DB.WithContext(ctx).Where("system_name <> ?", s.loaders.ID).Find(&rows).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Where("system_name <> ?", s.Catalogue.Loaders().ID).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	uses, err := s.uses(ctx)
@@ -124,7 +120,7 @@ func (s *Service) List(ctx context.Context) ([]System, error) {
 func (s *Service) Count(ctx context.Context) (int, error) {
 	var slugs []string
 	err := s.DB.WithContext(ctx).Model(&models.Media{}).
-		Where("system_name <> ? AND files > 0", s.loaders.ID).Pluck("slug", &slugs).Error
+		Where("system_name <> ? AND files > 0", s.Catalogue.Loaders().ID).Pluck("slug", &slugs).Error
 	return len(slices.DeleteFunc(slugs, func(slug string) bool { return !s.Store.has(slug) })), err
 }
 
@@ -159,7 +155,7 @@ func (s *Service) Get(ctx context.Context, id uint64) (*System, error) {
 // find is the row of one. The bootloaders are none of these systems.
 func (s *Service) find(ctx context.Context, id uint64) (*models.Media, error) {
 	var row models.Media
-	if err := s.DB.WithContext(ctx).Where("system_name <> ?", s.loaders.ID).Take(&row, id).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Where("system_name <> ?", s.Catalogue.Loaders().ID).Take(&row, id).Error; err != nil {
 		if db.IsNotFound(err) {
 			return nil, apierr.NotFound("This system is not here.")
 		}
