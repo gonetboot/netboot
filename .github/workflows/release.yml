@@ -115,7 +115,7 @@ jobs:
             printf "## What's New\n\n%s\n\n" "$NOTES"
             printf "## Install\n\n"
             printf "Docker: \`docker pull %s:%s\`\n\n" "gonetboot/netboot" "$VERSION"
-            printf "Binaries for Linux, macOS, FreeBSD and Windows are attached below; verify them with \`sha256sum -c sha256sums.txt --ignore-missing\`.\n"
+            printf "Binaries for Linux, macOS, FreeBSD and Windows are attached below; verify them with \`sha256sum -c sha256sums.txt --ignore-missing\`. \`gh attestation verify <file> --repo gonetboot/netboot\` shows that one was built from this repository.\n"
           } > release-notes.md
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -185,10 +185,25 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # Both for signing the archives.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
+
+      # GitHub signs which commit and which workflow the archives were made from, and the signature
+      # is attached beside them. `gh attestation verify` looks at it.
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Attach the signature
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          TAG: ${{ github.ref_name }}
+        run: cp "$BUNDLE" "dist/netboot-$TAG.intoto.jsonl"
 
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
