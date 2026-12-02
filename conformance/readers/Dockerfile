@@ -8,7 +8,8 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl libarchive-tools libxml2-utils xz-utils \
  && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir jsonschema==4.26.0 pykickstart==3.78 PyYAML==6.0.5
+COPY requirements.txt /
+RUN pip install --no-cache-dir --require-hashes -r /requirements.txt
 COPY --from=ignition /usr/local/bin/ignition-validate /usr/local/bin/
 
 # What Ubuntu's installer takes, as it comes with 24.04 and with 26.04.

@@ -41,7 +41,8 @@ look, `--publish 8080:8080` in its place will do.
 ### Binary
 
 The [releases](https://github.com/gonetboot/netboot/releases) have one for Linux,
-macOS, FreeBSD and Windows. `sha256sums.txt` says whether it came through whole.
+macOS, FreeBSD and Windows. `sha256sums.txt` says whether it came through whole, and
+`gh attestation verify <file> --repo gonetboot/netboot` whether it was built from this repository.
 [The guide to setting it up](.deploy/README.md) has the commands that make a service of it
 on each of them. It is in each release as well, in the folder `deploy`.
 
