@@ -1,5 +1,8 @@
 ---
-# Static analysis for the Go (and TypeScript, where there is a frontend) sources.
+# Static analysis of the server, the web interface and these workflows.
+#
+# GitHub's own setup of CodeQL has to stay off beside this one. It leaves out pull
+# requests from forks, and develop takes none that nothing is known about.
 #
 # The weekly schedule is not redundant with the per-pull-request run: CodeQL's
 # queries are updated continuously, so a scheduled scan finds issues in code
@@ -10,7 +13,7 @@ on:
   push:
     branches: [develop, master]
   pull_request:
-    branches: [develop]
+    branches: [develop, master]
   schedule:
     - cron: "0 7 * * 1"
 
@@ -35,6 +38,8 @@ jobs:
           - language: go
             build-mode: autobuild
           - language: javascript-typescript
+            build-mode: none
+          - language: actions
             build-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -198,3 +198,6 @@ jobs:
           generate_release_notes: true
           # A tag containing a hyphen is a pre-release by semver convention.
           prerelease: ${{ contains(github.ref_name, '-') }}
+          # Nothing can be added to a release once it is out, and the action puts a pre-release out
+          # before its files. So that one waits as a draft for somebody to publish it.
+          draft: ${{ contains(github.ref_name, '-') }}
