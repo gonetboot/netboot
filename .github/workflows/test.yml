@@ -115,7 +115,7 @@ jobs:
       - name: Make a service of it
         run: |
           mkdir release
-          cp build/bin/netboot .env.example release/
+          cp build/bin/netboot release/
           cp -R .deploy release/deploy
           sed -n '/^## Linux$/,/^```$/p' .deploy/README.md | sed '1,/^```bash$/d; $d' > setup.sh
           (cd release && bash -ex ../setup.sh)

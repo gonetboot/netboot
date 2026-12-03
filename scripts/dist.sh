@@ -24,7 +24,7 @@ targets=(
   freebsd/amd64
   windows/amd64 windows/arm64
 )
-scripts/licenses.sh "${targets[@]}" > "$stage/THIRD-PARTY-LICENSES.txt"
+scripts/notice.sh "${targets[@]}" > "$stage/NOTICE"
 
 rm -rf dist
 mkdir dist
@@ -37,8 +37,9 @@ for target in "${targets[@]}"; do
 
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=$version" \
     -o "$stage/$name/$binary" .
-  cp LICENSE NOTICE "$stage/THIRD-PARTY-LICENSES.txt" README.md CHANGELOG.md .env.example "$stage/$name/"
-  # How to set it up. It has another name in here, because one with a dot is easily missed.
+  cp LICENSE "$stage/NOTICE" "$stage/$name/"
+  # All that setting it up takes. It has another name in here, because one with a dot is easily
+  # missed.
   cp -R .deploy "$stage/$name/deploy"
 
   if [ "$os" = windows ]; then

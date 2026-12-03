@@ -34,7 +34,7 @@ If a firewall is on, it has to let these ports through:
 | 69 UDP | TFTP, for the first program that a machine gets |
 | 67 and 4011 UDP | DHCP, once you turn that on under Settings, Network boot |
 
-Before you put a newer version in place, [make a copy of the database](../README.md#backups-and-newer-versions).
+Before you put a newer version in place, [make a copy of the database](https://github.com/gonetboot/netboot#backups-and-newer-versions).
 
 ## Linux
 
@@ -43,7 +43,7 @@ This is for a Linux with systemd, which nearly all of them have:
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin netboot
 sudo install -d /etc/netboot
-sudo test -e /etc/netboot/netboot.env || sudo install -m 0640 -g netboot .env.example /etc/netboot/netboot.env
+sudo test -e /etc/netboot/netboot.env || sudo install -m 0640 -g netboot deploy/.env.example /etc/netboot/netboot.env
 sudo install -m 0755 netboot /usr/local/bin/netboot
 sudo install -m 0644 deploy/netboot.service /etc/systemd/system/netboot.service
 sudo systemctl daemon-reload
@@ -83,8 +83,8 @@ sudo rm /etc/systemd/system/netboot.service /usr/local/bin/netboot
 ```
 
 **Without systemd**, have whatever starts your services start `netboot` in a folder of its own that
-has `.env.example` in it as `.env`. It need not be root, but then the file has to be allowed to
-listen on ports below 1024, again after each update:
+has `deploy/.env.example` in it as `.env`. It need not be root, but then the file has to be
+allowed to listen on ports below 1024, again after each update:
 
 ```bash
 sudo setcap cap_net_bind_service=+ep /usr/local/bin/netboot
@@ -94,7 +94,7 @@ sudo setcap cap_net_bind_service=+ep /usr/local/bin/netboot
 
 ```bash
 sudo install -d -m 0700 -o daemon -g daemon /usr/local/var/netboot
-sudo test -e /usr/local/var/netboot/.env || sudo install -m 0600 -o daemon -g daemon .env.example /usr/local/var/netboot/.env
+sudo test -e /usr/local/var/netboot/.env || sudo install -m 0600 -o daemon -g daemon deploy/.env.example /usr/local/var/netboot/.env
 sudo install -d /usr/local/bin
 sudo install -m 0755 netboot /usr/local/bin/netboot
 sudo xattr -c /usr/local/bin/netboot
@@ -139,7 +139,7 @@ As root:
 pw useradd netboot -d /nonexistent -s /usr/sbin/nologin -c Netboot
 install -d /usr/local/bin
 install -d -m 0700 -o netboot -g netboot /var/db/netboot
-test -e /var/db/netboot/.env || install -m 0600 -o netboot -g netboot .env.example /var/db/netboot/.env
+test -e /var/db/netboot/.env || install -m 0600 -o netboot -g netboot deploy/.env.example /var/db/netboot/.env
 install -m 0755 netboot /usr/local/bin/netboot
 install -m 0755 deploy/netboot.rc /usr/local/etc/rc.d/netboot
 ```
@@ -193,7 +193,7 @@ $program = "$env:ProgramFiles\Netboot"
 $data = "$env:ProgramData\Netboot"
 New-Item -ItemType Directory -Force $program, $data | Out-Null
 icacls $data /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-19:(OI)(CI)M"
-if (-not (Test-Path "$data\.env")) { Copy-Item .env.example "$data\.env" }
+if (-not (Test-Path "$data\.env")) { Copy-Item deploy\.env.example "$data\.env" }
 Unblock-File netboot.exe
 Copy-Item netboot.exe $program
 
@@ -272,7 +272,7 @@ docker rm --force netboot
 ## Behind a proxy
 
 With a proxy, Netboot can share the ports 80 and 443 of a computer with other sites. For HTTPS alone
-it needs none: [it can do that itself](../README.md#its-pages-over-https).
+it needs none: [it can do that itself](https://github.com/gonetboot/netboot#its-pages-over-https).
 
 Only browsers and scripts come through the proxy. Machines go to Netboot directly, because many of
 them have no HTTPS while they boot, and TFTP and DHCP pass through no web proxy. So they get a port

@@ -111,7 +111,7 @@ gets to know a release that is in no list.
 
 Nothing has to be set. What can be is on its pages, under Settings, and is changed while it
 runs. Only what it needs before it has its database is read from the environment, or from a file
-called `.env` in the folder it is started in. [`.env.example`](.env.example) has all of that:
+called `.env` in the folder it is started in. [`.env.example`](.deploy/.env.example) has all of that:
 
 | Variable | When it is not set | |
 |---|---|---|
@@ -413,5 +413,5 @@ gets in.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE). A release is also made with the work of others, whose licences come
-with it in `THIRD-PARTY-LICENSES.txt`.
+Apache-2.0. See [LICENSE](LICENSE). A release is also made with the work of others, whose licences
+are in its `NOTICE`.
