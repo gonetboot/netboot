@@ -47,8 +47,8 @@ RUN mkdir -p /root-of-it/etc/ssl/certs /root-of-it/data /root-of-it/tmp \
  && chown 65532:65532 /root-of-it/data
 # Whose work all of it is. Nobody can look around in here, but `docker cp` gets it out.
 RUN mkdir /root-of-it/licenses \
- && cp LICENSE NOTICE /root-of-it/licenses/ \
- && scripts/licenses.sh "linux/${TARGETARCH}" > /root-of-it/licenses/THIRD-PARTY-LICENSES.txt
+ && cp LICENSE /root-of-it/licenses/ \
+ && scripts/notice.sh "linux/${TARGETARCH}" > /root-of-it/licenses/NOTICE
 
 # ---- what is shipped ----------------------------------------------------------------------
 FROM scratch

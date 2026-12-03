@@ -55,7 +55,8 @@ Usage:
   netboot --help          say this
 
 What it has to know before it has its database is in the environment, or in a file called .env
-in the folder it is started in, and .env.example has all of that. The rest is set on its pages.
+in the folder it is started in, and deploy/.env.example has all of that. The rest is set on its
+pages.
 `
 
 // What a command that did not work exits with.

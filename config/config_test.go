@@ -127,7 +127,7 @@ func TestDSN(t *testing.T) {
 // The example file goes into each release, and is what a server that is a service is set up with.
 func TestTheExampleFileHasEveryVariableAndNoOther(t *testing.T) {
 	t.Parallel()
-	file, err := os.ReadFile("../.env.example")
+	file, err := os.ReadFile("../.deploy/.env.example")
 	if err != nil {
 		t.Fatal(err)
 	}

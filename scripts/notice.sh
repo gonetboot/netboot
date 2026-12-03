@@ -1,7 +1,8 @@
 #!/bin/sh
-# Prints whose work a release is made with, and the terms that it is passed on under: Go, the
-# modules that are compiled in for the systems that are named, such as linux/amd64, and what the
-# interface has taken from others, which its build has written down.
+# Prints the file NOTICE of a release: the one that is here, and behind it whose work the release is
+# made with, and the terms that it is passed on under. That is Go, the modules that are compiled in
+# for the systems that are named, such as linux/amd64, and what the interface has taken from others,
+# which its build has written down.
 #
 # What has no terms with it stops this. So nothing gets into a release that nobody has looked at.
 set -eu
@@ -14,7 +15,9 @@ modules() {
 # The first is what Windows PE fetches files with. The server has it inside on every system.
 all=$(modules windows/amd64 ./cmd/netboot-fetch && for target in "$@"; do modules "$target" . || exit 1; done)
 
+cat NOTICE
 cat << 'END'
+
 # Licences
 
 Netboot is made with the work of others. This says whose it is, and the terms that it is passed on
