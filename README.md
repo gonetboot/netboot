@@ -62,17 +62,21 @@ another answer file for the same system, and so can one machine, whose own count
 
 | | | |
 |---|---|---|
-| Debian | 11, 12, 13 | x86_64, aarch64, and i386 up to 12 |
-| Ubuntu Server | 24.04, 26.04 | x86_64, aarch64 |
+| Debian | 10, 11, 12, 13 | x86_64, aarch64, and i386 for 11 and 12 |
+| Ubuntu Server | 20.04, 22.04, 24.04, 26.04 | x86_64, aarch64 |
 | Rocky Linux, AlmaLinux | 8, 9, 10 | x86_64, aarch64 |
-| CentOS Stream | 9, 10 | x86_64, aarch64 |
-| Fedora Server | 44, 45 | x86_64, aarch64 |
+| CentOS Stream | 8, 9, 10 | x86_64, aarch64 |
+| CentOS Linux | 7 | x86_64 |
+| Fedora Server | 43, 44, 45 | x86_64, aarch64 |
 | openSUSE Leap | 16.0, 16.1 | x86_64, aarch64 |
-| Alpine Linux | 3.22, 3.23, 3.24 | x86_64, aarch64 |
+| Alpine Linux | 3.21, 3.22, 3.23, 3.24, 3.25 | x86_64, aarch64 |
 | Arch Linux | | x86_64 |
 | Red Hat Enterprise Linux | 8, 9, 10 | x86_64, aarch64 |
 | Windows Server | 2019, 2022, 2025 | x86_64 |
 | Windows | 10, 11 | x86_64, and 11 for aarch64 |
+
+Some of these are past their end of life, or soon will be. The Media page has the day for each
+version, and says so of what is here too.
 
 The last three need an image from you, because Red Hat and Microsoft let nobody else fetch
 theirs. The others come from their own mirrors, or out of an image too.
@@ -197,8 +201,9 @@ on its page, and goes on to its own disk.
 
 It has to be off for what is not signed, or has a kernel that no shim starts:
 
-* Alpine and Arch, Debian 11, and openSUSE Leap 15.6
-* on arm64, also AlmaLinux 8, CentOS Stream and Fedora 44
+* Alpine and Arch, Debian 10 and 11, Ubuntu 20.04, CentOS Linux 7, CentOS Stream 8, and openSUSE
+  Leap 15.6
+* on arm64, also AlmaLinux 8, CentOS Stream, and Fedora 43 and 44
 * older images, such as those of Red Hat Enterprise Linux 8.0, 9.0 and 10.0: Secure Boot no longer
   takes what they start with. Netboot looks at each image that it gets, and says so on its tile
 * on machines with a UEFI of 32 bits, everything

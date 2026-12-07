@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gonetboot/netboot/apierr"
 	"github.com/gonetboot/netboot/models"
@@ -346,7 +347,7 @@ func TestWhatCanBeGot(t *testing.T) {
 		}
 		check.True(t, o.ID+" has an icon that a page can draw", strings.Contains(" "+strings.Join(entries.Icons, " ")+" ", " "+o.Icon+" "))
 	}
-	check.Equal(t, "from mirrors", mirrors, []string{"debian", "ubuntu", "rocky", "almalinux", "centos-stream", "fedora", "opensuse", "alpine", "arch"})
+	check.Equal(t, "from mirrors", mirrors, []string{"debian", "ubuntu", "rocky", "almalinux", "centos-stream", "centos", "fedora", "opensuse", "alpine", "arch"})
 	check.Equal(t, "from images", images, []string{"windows-server", "windows", "rhel", "other"})
 	check.Equal(t, "the logos of others", []string{icons["centos-stream"], icons["windows-server"], icons["other"], icons["rocky"]}, []string{"centos", "windows", "other", "rocky"})
 
@@ -354,9 +355,16 @@ func TestWhatCanBeGot(t *testing.T) {
 	check.Equal(t, "the newest Debian", []any{newest.Version, newest.Name, newest.Codename, newest.Ended}, []any{"13", "Debian 13", "Trixie", false})
 	check.Equal(t, "its answer file", []any{newest.Answers.ID, newest.Answers.Name}, []any{answers.ID, "web-preseed"})
 	check.Equal(t, "what it is for", newest.Arches, []media.Build{{models.ArchX8664, "127.0.0.1", 53_000_000}, {models.ArchAArch64, "127.0.0.1", 0}})
+	var jammy media.Release
+	for _, r := range all[1].Releases {
+		if r.Version == "22.04" {
+			jammy = r
+		}
+	}
+	check.Equal(t, "one that has ended", []any{jammy.Ended, jammy.EndOfLife.Format(time.DateOnly), newest.EndOfLife.IsZero()}, []any{true, "2000-06-01", true})
 	ubuntu := all[1].Releases[1]
 	check.Equal(t, "one whose answer file is not here", []any{ubuntu.Name, ubuntu.Answers}, []any{"Ubuntu Server 24.04", (*models.Template)(nil)})
-	arch := all[8].Releases[0]
+	arch := all[9].Releases[0]
 	check.Equal(t, "one that is always the newest", []string{arch.Version, arch.Name}, []string{"rolling", "Arch Linux"})
 }
 

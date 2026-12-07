@@ -16,7 +16,13 @@ export interface Origin {
   by: string; // who got it
 }
 
-export interface System extends Origin {
+// Life is until when whoever makes a system mends it.
+export interface Life {
+  end_of_life: string | null; // the last day of that, such as 2028-06-30, if anybody has said
+  ended: boolean; // it is over
+}
+
+export interface System extends Origin, Life {
   id: number;
   name: string;
   slug: string;
@@ -65,11 +71,10 @@ export interface Offer {
   mirror: boolean; // it is published for servers to fetch, and all others take an image
   releases: Release[]; // the newest first
 }
-export interface Release {
+export interface Release extends Life {
   version: string;
   name: string; // with that
   codename: string;
-  ended: boolean; // whoever makes it has stopped looking after it
   template: Named | null; // its answer file, when there is one here
   arches: Build[];
 }

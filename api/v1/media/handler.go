@@ -39,6 +39,7 @@ type system struct {
 	Version string      `json:"version"`
 	Arch    models.Arch `json:"arch"`
 	Icon    string      `json:"icon"`
+	life
 
 	// What machines can have of it, and where that is from. While Files is 0, that is nothing.
 	models.Origin
@@ -59,6 +60,19 @@ type system struct {
 	MachineCount int    `json:"machine_count"` // of those that boot it
 }
 
+// life is until when whoever makes a system mends it, and whether that is over.
+type life struct {
+	EndOfLife *string `json:"end_of_life"` // such as 2028-06-30, or nil when nobody has said
+	Ended     bool    `json:"ended"`
+}
+
+func toLife(l media.Life) life {
+	if l.EndOfLife.IsZero() {
+		return life{}
+	}
+	return life{new(l.EndOfLife.Format(time.DateOnly)), l.Ended}
+}
+
 // progress is how far one is, or how far it came.
 type progress struct {
 	Came        int64 `json:"came"`      // in bytes
@@ -72,7 +86,7 @@ type progress struct {
 
 func toSystem(s *media.System) system {
 	row := system{
-		ID: s.ID, Name: s.Name, Slug: s.Slug, System: s.System, Version: s.Version, Arch: s.Arch, Icon: s.Icon,
+		ID: s.ID, Name: s.Name, Slug: s.Slug, System: s.System, Version: s.Version, Arch: s.Arch, Icon: s.Icon, life: toLife(s.Life),
 		Origin: s.Origin.Shown(), Files: s.Files, Bytes: s.Bytes, Note: s.Note,
 		State: s.State, Reason: s.Reason, Came: s.Came, All: s.All, WaitingFor: []string{}, StartedAt: s.StartedAt, EndedAt: s.EndedAt,
 		MachineCount: len(s.Machines),

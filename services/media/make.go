@@ -86,7 +86,7 @@ func (s *Service) get(j *job) error {
 	}
 	var r *result
 	var err error
-	if j.from() == models.MediaMirror {
+	if s.inParts(j.media, j.from()) {
 		r, err = s.fromMirror(j, release)
 	} else {
 		r, err = s.fromImage(j, system, release)
@@ -95,6 +95,14 @@ func (s *Service) get(j *job) error {
 		return err
 	}
 	return s.finish(j, system, r)
+}
+
+// inParts reports whether only the few files come that a system starts from, which is what most
+// mirrors have. All else is an image, and everything that is installed is in there.
+func (s *Service) inParts(m models.Media, from models.MediaSource) bool {
+	_, release, _ := s.Catalogue.Find(m.System, m.Version, m.Arch)
+	d, _ := release.Download(m.Arch)
+	return from == models.MediaMirror && !d.Whole()
 }
 
 func unknown(m models.Media) error {
@@ -502,7 +510,7 @@ func (s *Service) isFor(j *job, arch models.Arch) error {
 var families = map[string]images.Family{
 	"debian": images.FamilyDebian, "ubuntu": images.FamilyUbuntu, "opensuse": images.FamilySUSE,
 	"alpine": images.FamilyAlpine, "arch": images.FamilyArch,
-	"rocky": images.FamilyRHEL, "almalinux": images.FamilyRHEL, "centos-stream": images.FamilyRHEL, "fedora": images.FamilyRHEL, "rhel": images.FamilyRHEL,
+	"rocky": images.FamilyRHEL, "almalinux": images.FamilyRHEL, "centos-stream": images.FamilyRHEL, "centos": images.FamilyRHEL, "fedora": images.FamilyRHEL, "rhel": images.FamilyRHEL,
 	"windows": images.FamilyWindows, "windows-server": images.FamilyWindowsServer,
 }
 

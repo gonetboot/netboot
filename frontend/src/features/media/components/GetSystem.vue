@@ -3,6 +3,7 @@
 import { computed, ref, watch, watchEffect } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
+import BaseNote from "@/components/BaseNote.vue";
 import CardChoice from "@/components/CardChoice.vue";
 import MakeWindow from "@/components/MakeWindow.vue";
 import SelectField from "@/components/SelectField.vue";
@@ -14,7 +15,7 @@ import SendingImage from "@/features/media/components/SendingImage.vue";
 import WhereFrom from "@/features/media/components/WhereFrom.vue";
 import { useDrop } from "@/features/media/drop";
 import { complete, useGetting, type Where } from "@/features/media/where";
-import { aboutRelease, bring, forArch, here, offered, percentOf } from "@/features/media/words";
+import { aboutRelease, bring, endOf, forArch, here, offered, percentOf } from "@/features/media/words";
 import { amount } from "@/utils/bytes";
 import { capital } from "@/utils/words";
 
@@ -52,15 +53,26 @@ const versions = computed(() =>
     says: aboutRelease(one, already(one.version)),
   })),
 );
+// What is past its end of life says so in a line of its own.
+const helps = computed(() => {
+  if (!isHere.value) return release.value && !release.value.ended ? endOf(release.value) : undefined;
+  const { state, name } = isHere.value;
+  return state === "coming"
+    ? `${name} is on its way already.`
+    : `${name} is here already. The ⋯ on its tile gets it again.`;
+});
 // With nothing but numbers on them they have room beside the architecture.
-const beside = computed(() => versions.value.length > 1 && offer.value.releases.every(({ codename }) => !codename));
+const beside = computed(
+  () => versions.value.length > 1 && offer.value.releases.every((one) => !one.codename && !one.end_of_life),
+);
 
-// It begins with the newest version that is not here yet.
+// It begins with the newest version that is not here yet. One past its end of life is only taken by whoever wants that.
 watch(
   id,
   () => {
     const { releases } = offer.value;
-    draft.value.version = (releases.find(({ version }) => !already(version)) ?? releases[0])?.version ?? "";
+    draft.value.version =
+      (releases.find(({ version, ended }) => !ended && !already(version)) ?? releases[0])?.version ?? "";
   },
   { immediate: true },
 );
@@ -150,16 +162,14 @@ const says = computed(() => {
           class="g-col-12"
           :class="beside && 'g-col-sm-7'"
           label="Version"
-          short
+          :short="beside"
           :cards="versions"
-          :help="
-            isHere &&
-            (isHere.state === 'coming'
-              ? `${isHere.name} is on its way already.`
-              : `${isHere.name} is here already. The ⋯ on its tile gets it again.`)
-          "
+          :help="helps"
           :wrong="fields.version ?? (props.offer && fields.system)"
         />
+        <BaseNote v-if="release?.ended" class="g-col-12" tone="warning" icon="hourglass-bottom">
+          {{ endOf(release) }}
+        </BaseNote>
         <CardChoice
           v-model="draft.arch"
           class="g-col-12"

@@ -61,7 +61,7 @@ type (
 		Arches        []models.Arch                     `yaml:"arches"`
 		Megabytes     map[models.Arch]int64             `yaml:"megabytes"`
 		Memory        int                               `yaml:"memory"`
-		EOL           bool                              `yaml:"eol"`
+		EOL           time.Time                         `yaml:"eol"`
 		Hidden        bool                              `yaml:"hidden"`
 		Needs         int                               `yaml:"needs"`
 		MirrorURL     string                            `yaml:"mirror_url"`
@@ -234,7 +234,7 @@ func inside(name string) bool { return fs.ValidPath(name) && name != "." }
 
 // release checks what the files say of one.
 func (f fileRelease) release(s System) (Release, error) {
-	r := Release{Version: f.Version, Label: cmp.Or(f.Label, f.Version), Ended: f.EOL, Arches: f.Arches, Memory: f.Memory, system: s, says: f}
+	r := Release{Version: f.Version, Label: cmp.Or(f.Label, f.Version), EndOfLife: f.EOL, Arches: f.Arches, Memory: f.Memory, system: s, says: f}
 	if _, name, found := strings.Cut(r.Label, "("); found {
 		r.Codename = strings.TrimSuffix(name, ")")
 	}
@@ -270,6 +270,8 @@ func (f fileRelease) release(s System) (Release, error) {
 		switch {
 		case !isAddress(d.URL) || d.Host() == "":
 			return r, fmt.Errorf("the mirror %q is no address", d.URL)
+		case d.Whole():
+			continue // What it has inside is found when it is here.
 		case len(d.Files) == 0:
 			return r, errors.New("it has a mirror, and does not say which files to fetch")
 		case d.Kernel == "" && !s.Bootloader:

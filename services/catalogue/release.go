@@ -20,21 +20,27 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gonetboot/netboot/models"
 )
 
 // Release is one version of a system.
 type Release struct {
-	Version  string
-	Label    string        // such as 13 (Trixie)
-	Codename string        // such as Trixie, for those that have one
-	Ended    bool          // whoever makes it has stopped looking after it
-	Arches   []models.Arch // the most common one first
-	Memory   int           // in GB, what installing it takes where that is a lot. 0 is what any machine has
+	Version   string
+	Label     string        // such as 13 (Trixie)
+	Codename  string        // such as Trixie, for those that have one
+	EndOfLife time.Time     // the last day on which whoever makes it mends it, or zero when nobody has said
+	Arches    []models.Arch // the most common one first
+	Memory    int           // in GB, what installing it takes where that is a lot. 0 is what any machine has
 
 	system System // without its releases
 	says   fileRelease
+}
+
+// Ended reports whether nobody mends it any more.
+func (r Release) Ended(now time.Time) bool {
+	return !r.EndOfLife.IsZero() && !now.Before(r.EndOfLife.AddDate(0, 0, 1))
 }
 
 // Download is where the files of a release are, for one architecture.
@@ -57,6 +63,10 @@ type Download struct {
 
 // Host is who publishes it, such as deb.debian.org.
 func (d Download) Host() string { return host(d.URL) }
+
+// Whole reports whether it is an image that is fetched as it is, because what a machine installs
+// is in there as well. It is looked into like one that somebody has.
+func (d Download) Whole() bool { return len(d.Files) == 0 && strings.HasSuffix(d.URL, ".iso") }
 
 // File is where to fetch one.
 type File struct {

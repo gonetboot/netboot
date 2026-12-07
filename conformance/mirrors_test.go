@@ -81,6 +81,9 @@ func TestMirrors(t *testing.T) {
 					for _, file := range from.Files {
 						fetched[file.URL] = true
 					}
+					if from.Whole() {
+						fetched[from.URL] = true
+					}
 					var all int64
 					for address := range fetched {
 						all += sizeOf(t, address)

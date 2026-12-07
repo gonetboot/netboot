@@ -73,6 +73,7 @@ func New(d Deps) *Service {
 // System is one that is here, or on its way.
 type System struct {
 	models.Media
+	Life
 
 	// Progress is there while it is on its way.
 	Progress *Progress
@@ -175,6 +176,9 @@ func (s *Service) asItIs(row models.Media, j *job) System {
 		}
 	}
 	system := System{Media: row}
+	if _, release, err := s.Catalogue.Find(row.System, row.Version, row.Arch); err == nil {
+		system.Life = lifeOf(release)
+	}
 	if row.State != models.MediaComing {
 		return system
 	}

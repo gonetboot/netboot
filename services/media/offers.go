@@ -16,7 +16,9 @@ package media
 import (
 	"context"
 	"slices"
+	"time"
 
+	"github.com/gonetboot/netboot/db"
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
 )
@@ -37,7 +39,7 @@ type Release struct {
 	Version  string
 	Name     string // what it is called with that: Debian 13
 	Codename string
-	Ended    bool // whoever makes it has stopped looking after it
+	Life
 
 	// Answers is the answer file that goes with it, without what is in it. It is nil when there
 	// is none on this server.
@@ -45,6 +47,14 @@ type Release struct {
 
 	Arches []Build
 }
+
+// Life is until when whoever makes a release mends it.
+type Life struct {
+	EndOfLife time.Time // the last day of that, or zero when nobody has said
+	Ended     bool      // that day is over
+}
+
+func lifeOf(r catalogue.Release) Life { return Life{r.EndOfLife, r.Ended(db.Now())} }
 
 // Build is a version for one kind of machine.
 type Build struct {
@@ -85,7 +95,7 @@ func (s *Service) Offers(ctx context.Context) ([]Offer, error) {
 
 func offered(system catalogue.System, r catalogue.Release, answers *models.Template) Release {
 	release := Release{
-		Version: r.Version, Name: nameOf(system.Label, r, models.ArchX8664), Codename: r.Codename, Ended: r.Ended, Answers: answers,
+		Version: r.Version, Name: nameOf(system.Label, r, models.ArchX8664), Codename: r.Codename, Life: lifeOf(r), Answers: answers,
 	}
 	for _, arch := range r.Arches {
 		from, _ := r.Download(arch)

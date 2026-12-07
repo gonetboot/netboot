@@ -140,6 +140,18 @@ describe("the media", () => {
     expect(words(page, "Rocky Linux 9")).toContain("Waiting for web01, web02, web03 and 2 more to finish installing");
   });
 
+  it.each([
+    ["2000-08-31", true, "End of life since August 31"],
+    ["1998-06-30", true, "End of life since June 30, 1998"],
+    ["2001-06-02", false, "End of life on June 2, 2001"],
+    ["2001-08-31", false, undefined], // which is too far off to be of interest
+    [null, false, undefined],
+  ])("say when the end of life of a system is or soon will be: %s", async (end_of_life, ended, says) => {
+    const page = await open([systemOf(1, "Debian 11", { version: "11", end_of_life, ended })]);
+    const chip = tile(page, "Debian 11").find(".badge");
+    expect(chip.exists() ? read(chip) : undefined).toBe(says);
+  });
+
   it("say what can be got, and lead to getting it", async () => {
     const page = await open([DEBIAN]);
     const shop = tile(page, "Get another");
@@ -148,9 +160,9 @@ describe("the media", () => {
       "From an image you have",
     ]);
     expect(shop.findAll(".nb-row-words").map(read)).toEqual([
-      "Debian 13, 12 and 11",
+      "Debian 13, 12 End of life: 11",
       "Arch Linux Rolling",
-      "Windows Server 2025 and 2022",
+      "Windows Server 2025, 2022",
       "Something else Any image that boots",
     ]);
     await pressOn(page, "Get Something else");
@@ -165,11 +177,12 @@ describe("the media", () => {
   ])("have the newest list of what can be got, from %s with %j", async (updated, added, words, day) => {
     const page = await open([DEBIAN], { "POST /media/store": { updated, new: added } });
     const shop = tile(page, "Get another");
-    expect(read(shop.get("p"))).toBe("This list is from December 19.");
+    const foot = "stands before what is past its end of life.";
+    expect(read(shop.get("p"))).toBe(`This list is from December 19. ${foot}`);
     page.server.answers["GET /media/store"] = { items: OFFERS.slice(0, 1), updated };
     await page.press("Check for new systems");
     expect(said()).toEqual([[words]]);
-    expect(read(shop.get("p"))).toBe(`This list is from ${day}.`);
+    expect(read(shop.get("p"))).toBe(`This list is from ${day}. ${foot}`);
     expect(shop.findAll(".nb-row-words")).toHaveLength(1);
   });
 

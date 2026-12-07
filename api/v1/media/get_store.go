@@ -39,10 +39,10 @@ type offer struct {
 }
 
 type release struct {
-	Version  string  `json:"version"`
-	Name     string  `json:"name"`
-	Codename string  `json:"codename"`
-	Ended    bool    `json:"ended"`
+	Version  string `json:"version"`
+	Name     string `json:"name"`
+	Codename string `json:"codename"`
+	life
 	Template *named  `json:"template"` // its answer file, when this server has one for it
 	Arches   []build `json:"arches"`
 }
@@ -73,7 +73,7 @@ func (h *Handler) GetStore(c *gin.Context) {
 func (h *Handler) updated() string { return h.media.Catalogue.Updated().Format(time.DateOnly) }
 
 func toRelease(r media.Release) release {
-	sent := release{Version: r.Version, Name: r.Name, Codename: r.Codename, Ended: r.Ended, Arches: make([]build, len(r.Arches))}
+	sent := release{Version: r.Version, Name: r.Name, Codename: r.Codename, life: toLife(r.Life), Arches: make([]build, len(r.Arches))}
 	if file := r.Answers; file != nil {
 		sent.Template = &named{ID: file.ID, Name: file.Name}
 	}

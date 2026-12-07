@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gonetboot/netboot/models"
 	"github.com/gonetboot/netboot/services/catalogue"
@@ -63,7 +64,7 @@ func TestTheCatalogueHasTheSystemsInOrder(t *testing.T) {
 		labels = append(labels, s.Label)
 	}
 	check.Equal(t, "the systems", labels, []string{
-		"iPXE bootloaders", "Debian", "Ubuntu Server", "Rocky Linux", "AlmaLinux", "CentOS Stream", "Fedora Server",
+		"iPXE bootloaders", "Debian", "Ubuntu Server", "Rocky Linux", "AlmaLinux", "CentOS Stream", "CentOS Linux", "Fedora Server",
 		"openSUSE Leap", "Alpine Linux", "Arch Linux", "Windows Server", "Windows", "Red Hat Enterprise Linux", "Something else",
 	})
 }
@@ -91,8 +92,9 @@ func TestEveryReleaseCanBeFetchedAndStarted(t *testing.T) {
 			for _, arch := range r.Arches {
 				what := s.ID + " " + r.Version + " for " + string(arch)
 				d, published := r.Download(arch)
-				check.True(t, what+" starts with a kernel and an initrd", (d.Kernel != "" && d.Initrd != "") == (published && !s.Bootloader))
-				check.True(t, "somebody has measured "+what, (d.Bytes > 1e6 && d.Bytes < 1e9) == published)
+				check.True(t, what+" starts with a kernel and an initrd", (d.Kernel != "" && d.Initrd != "") == (published && !s.Bootloader && !d.Whole()))
+				check.True(t, "somebody has measured "+what, (d.Bytes > 1e6 && d.Bytes < 4e9) == published)
+				check.True(t, what+" is fetched in a way that nobody can change", strings.HasPrefix(d.URL, "https://") == published)
 				for name, from := range d.Files {
 					check.Lacks(t, name+from.URL+from.Inside, "{")
 					check.True(t, what+" is fetched in a way that nobody can change", strings.HasPrefix(from.URL, "https://"))
@@ -102,7 +104,7 @@ func TestEveryReleaseCanBeFetchedAndStarted(t *testing.T) {
 					ways = append(ways, r.Boot(arch))
 				}
 				for _, b := range ways {
-					check.True(t, what+" has a file that installs it", b.Template != "" || r.Ended || s.Bootloader)
+					check.True(t, what+" has a file that installs it", b.Template != "" || r.Ended(time.Now()) || s.Bootloader)
 					for _, text := range b.Variables {
 						check.Lacks(t, text, "{")
 					}
@@ -110,6 +112,30 @@ func TestEveryReleaseCanBeFetchedAndStarted(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The day is forgotten easily when somebody writes a new one into the list.
+func TestTheListSaysWhenEachReleaseEnds(t *testing.T) {
+	t.Parallel()
+	for _, s := range shipped(t).Systems() {
+		if s.Bootloader || s.ID == "arch" || s.ID == "windows" {
+			continue // Two never end, and with Windows 11 it depends on which one it is.
+		}
+		for at, r := range s.Releases {
+			check.True(t, s.ID+" "+r.Version+" says when it ends", !r.EndOfLife.IsZero())
+			check.True(t, s.ID+" "+r.Version+" ends before the one that came after it", at == 0 || r.EndOfLife.Before(s.Releases[at-1].EndOfLife))
+		}
+	}
+}
+
+func TestAReleaseEndsWhenItsLastDayIsOver(t *testing.T) {
+	t.Parallel()
+	c := with(t, `families: [{id: x, name: X, releases: [{version: 2, arches: [arm]}, {version: 1, arches: [arm], eol: 2000-08-31}]}]`)
+	ends, never := find(t, c, "x", "1"), find(t, c, "x", "2")
+	check.Equal(t, "its last day", ends.EndOfLife.Format(time.DateOnly), "2000-08-31")
+	check.True(t, "it goes on until that is over", !ends.Ended(time.Date(2000, 8, 31, 23, 59, 59, 0, time.UTC)))
+	check.True(t, "it has ended after that", ends.Ended(time.Date(2000, 9, 1, 0, 0, 0, 0, time.UTC)))
+	check.True(t, "nobody has said so of this one", !never.Ended(time.Date(2100, 9, 1, 0, 0, 0, 0, time.UTC)))
 }
 
 func TestWhatIsFetchedForARelease(t *testing.T) {
@@ -141,6 +167,8 @@ func TestWhatIsFetchedForARelease(t *testing.T) {
 		},
 		Kernel: "boot/linux", Initrd: "boot/initrd", Shim: "boot/shim.efi", Bytes: 776_000_000,
 	})
+	whole := fetched(t, find(t, c, "ubuntu", "22.04"), x64)
+	check.True(t, "Ubuntu 22.04, of which there is only the whole image", whole.Whole() && strings.HasSuffix(whole.URL, "-live-server-amd64.iso"))
 	const ubuntu = "https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-netboot-arm64.tar.gz"
 	check.Equal(t, "Ubuntu for Arm, out of an archive", fetched(t, find(t, c, "ubuntu", "24.04"), arm64).Files,
 		files{"boot/vmlinuz": {ubuntu, "arm64/linux"}, "boot/initrd": {ubuntu, "arm64/initrd"}, "boot/shim.efi": {ubuntu, "arm64/bootaa64.efi"}})
@@ -160,7 +188,7 @@ func TestMostSystemsBringAShimForSecureBoot(t *testing.T) {
 		for _, r := range s.Releases {
 			for _, arch := range r.Arches {
 				d, published := r.Download(arch)
-				if has = has || d.Shim != ""; published && !s.Bootloader && d.Shim == "" {
+				if has = has || d.Shim != ""; published && !s.Bootloader && !d.Whole() && d.Shim == "" {
 					these = append(these, s.ID+" "+r.Version+" "+string(arch))
 				}
 			}
@@ -171,8 +199,9 @@ func TestMostSystemsBringAShimForSecureBoot(t *testing.T) {
 		without = append(without, these...)
 	}
 	check.Equal(t, "those of which Microsoft has signed no shim, or whose kernel that does not start", without, []string{
-		"debian 12 i386", "debian 11 x86_64", "debian 11 aarch64", "debian 11 i386", "almalinux 8 aarch64", "centos-stream 10 aarch64",
-		"centos-stream 9 aarch64", "fedora 44 aarch64", "opensuse 15.6 x86_64", "alpine", "arch",
+		"debian 12 i386", "debian 11 x86_64", "debian 11 aarch64", "debian 11 i386", "debian 10 x86_64", "debian 10 aarch64", "almalinux 8 aarch64",
+		"centos-stream 10 aarch64", "centos-stream 9 aarch64", "centos-stream 8 x86_64", "centos-stream 8 aarch64", "centos",
+		"fedora 44 aarch64", "fedora 43 aarch64", "opensuse 15.6 x86_64", "alpine", "arch",
 	})
 }
 
@@ -291,6 +320,9 @@ func TestUbuntusKernelAndImageAreOfTheSameBuild(t *testing.T) {
 		for _, r := range s.Releases {
 			for _, arch := range r.Arches {
 				d, image := fetched(t, r, arch), r.Boot(arch).Variables["iso_url"]
+				if d.Whole() {
+					continue // Then the kernel is out of that image.
+				}
 				found := pointRelease.FindStringSubmatch(image)
 				check.Equal(t, "what is in the address of the image "+image, len(found), 3)
 				check.Contains(t, d.URL, found[1])

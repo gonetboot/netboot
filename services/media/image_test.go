@@ -111,6 +111,34 @@ func TestUbuntuHasItsImageKeptWhole(t *testing.T) {
 }
 
 // Its installer looks for the disc in a drive, and machines that start from the network have none.
+// Of some releases a mirror has only that. Machines then install from what is here of it, and not
+// from the mirror.
+func TestAMirrorCanHaveNothingButTheWholeImage(t *testing.T) {
+	h := start(t)
+	seed.Template(t, h.db, "ubuntu-autoinstall")
+	image := string(disc.Linux.Image(ubuntuServer))
+	h.mirror.files["/whole.iso"] = image
+	got := h.got(media.Want{System: "ubuntu", Version: "22.04", Arch: models.ArchX8664, From: media.From{Source: models.MediaMirror}})
+	h.is(got, models.MediaReady, "")
+	check.Equal(t, "what machines can fetch", h.files(), texts{
+		"ubuntu-22.04-x86_64/casper/vmlinuz": "a kernel", "ubuntu-22.04-x86_64/casper/initrd": "an initrd", "ubuntu-22.04-x86_64/image.iso": image,
+	})
+	entry := h.entry(got.EntryID)
+	check.Contains(t, entry.Cmdline, "url={{ base_url }}/media/ubuntu-22.04-x86_64/image.iso autoinstall ")
+	check.Equal(t, "its answer file", entry.Template.Name, "ubuntu-autoinstall")
+	check.Equal(t, "whether it has ended", []any{got.Ended, got.EndOfLife.Format(time.DateOnly)}, []any{true, "2000-06-01"})
+	check.Equal(t, "what is left beside it", h.onItsWay(), texts{})
+
+	done := h.installs("web01", *got.EntryID)
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, nil))
+	h.waits(got.ID, "web01")
+	done()
+	h.is(h.ended(got.ID), models.MediaReady, "")
+	own := h.byHand("ubuntu.iso", []byte(image))
+	check.Must[*media.System](t)(h.Again(h.as("alice"), got.ID, &own)) // which is arranged the same
+	h.is(h.ended(got.ID), models.MediaReady, "")
+}
+
 func TestDebianHasItsDiscComeAlong(t *testing.T) {
 	h := start(t)
 	seed.Template(t, h.db, "debian-preseed")

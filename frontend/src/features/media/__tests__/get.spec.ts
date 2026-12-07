@@ -61,7 +61,11 @@ describe("getting a system", () => {
     const page = await open([]);
     await pressOn(page, "Get Debian");
     expect(inWindow(page, "h2")).toBe("Get Debian");
-    expect(cards(page, "Version")).toEqual(["13 Trixie", "12 Bookworm", "11 Bullseye, end of life"]);
+    expect(cards(page, "Version")).toEqual([
+      "13 Trixie Until Jun 2004",
+      "12 Bookworm Until Jun 2002",
+      "11 Bullseye Ended Aug 2000",
+    ]);
     expect(cards(page, "Architecture")).toEqual(["x86_64", "aarch64"]);
     expect(cards(page, "Where it comes from")).toEqual([
       "Its mirror deb.debian.org",
@@ -88,6 +92,29 @@ describe("getting a system", () => {
     expect(said()).toEqual([["Debian 13 is on its way.", "It goes on when you leave this page."]]);
     expect(opened(page)).toBe(false);
     expect(tile(page, "Debian 13").classes()).toContain("nb-now");
+  });
+
+  it("says of the version when its end of life is, and warns of one that is past it", async () => {
+    const page = await open([]);
+    await pressOn(page, "Get Debian");
+    const help = (): string => read(page.app.get("dialog fieldset fieldset"));
+    expect(help()).toContain("Debian 13 goes end of life on June 30, 2004.");
+    expect(page.app.find("dialog .alert").exists()).toBe(false);
+    await pick(page, "11");
+    expect(help()).not.toContain("end of life");
+    expect(inWindow(page, ".alert-warning")).toBe(
+      "Debian 11 went end of life on August 31, and gets no more free updates.",
+    );
+    await page.press("Cancel");
+    await pressOn(page, "Get Arch Linux");
+    expect(inWindow(page, "form"), "this one is always the newest").not.toContain("end of life");
+  });
+
+  it("does not begin with a version that is past its end of life", async () => {
+    const page = await open([DEBIAN, systemOf(2, "Debian 12", { version: "12" })]);
+    await pressOn(page, "Get Debian");
+    expect(chosen(page)[0]).toBe("13");
+    expect(off(page), "which is here already, like the other one").toBe(true);
   });
 
   it("goes along with what there is of a version", async () => {
@@ -120,7 +147,7 @@ describe("getting a system", () => {
     const page = await open([DEBIAN, comingOf(3, "Arch Linux", { system: "arch", version: "rolling" })]);
     await pressOn(page, "Get Debian");
     expect(chosen(page)[0]).toBe("12");
-    expect(cards(page, "Version")[0]).toBe("13 Trixie, here already");
+    expect(cards(page, "Version")[0]).toBe("13 Trixie, here already Until Jun 2004");
     expect(off(page)).toBe(false);
     await pick(page, "13");
     expect(off(page)).toBe(true);
@@ -297,7 +324,7 @@ describe("uploading an image", () => {
   it("is of any system that somebody chooses", async () => {
     const page = await open([]);
     await page.press("Upload an image");
-    expect(page.app.get("dialog .form-text").text()).toBe(
+    expect(page.app.findAll("dialog .form-text").at(-1)?.text()).toBe(
       "Microsoft has no mirror this server may fetch from, so you bring the image.",
     );
     const which = page.field("Which system it is of") as unknown as HTMLSelectElement;
@@ -311,7 +338,7 @@ describe("uploading an image", () => {
     which.dispatchEvent(new Event("change"));
     await settled();
     expect(chosen(page)).toEqual(["13", "x86_64", "I upload it"]);
-    expect(page.app.find("dialog .form-text").exists()).toBe(false);
+    expect(page.app.findAll("dialog .form-text").map(read)).toEqual(["Debian 13 goes end of life on June 30, 2004."]);
     page.server.answers[ADD] = refuse(422, "no", { fields: { bytes: "This is not an image." } });
     await take(page, ISO);
     await page.press("Get it");

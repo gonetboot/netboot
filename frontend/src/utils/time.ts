@@ -37,6 +37,14 @@ function dates(month: "long" | "short"): (at: Date, now?: Date) => string {
 export const date = dates("long");
 export const shortDate = dates("short");
 
+const monthFormat = new Intl.DateTimeFormat(english, { month: "short", year: "numeric" });
+
+// month is one of any year: Jun 2028.
+export const month = (at: Date): string => monthFormat.format(at).replaceAll(" ", "\u00a0");
+
+// dayFrom is the beginning of a day that the server says as 2028-06-30, where whoever reads it is.
+export const dayFrom = (text: string): Date => new Date(`${text}T00:00`);
+
 // ago is how long ago something was, for as long as that is easier to grasp than when it was. It goes after a word, as in
 // "last used 4 min ago", and in a sentence as in "it was last used 4 minutes ago" or "on December 17".
 export function ago(at: Date, now: Date, inASentence = false): string {

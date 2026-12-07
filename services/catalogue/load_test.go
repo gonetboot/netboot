@@ -81,7 +81,8 @@ families:
         arches: [x86_64]
 `)
 	want := versions(shipped(t))
-	want["debian"], want["talos"] = "14 13 12 11", "1.10"
+	debians := want["debian"]
+	want["debian"], want["talos"] = "14 "+debians, "1.10"
 	check.Equal(t, "what there is", versions(c), want)
 
 	forky := find(t, c, "debian", "14")
@@ -98,7 +99,7 @@ families:
 	systems := c.Systems()
 	check.Equal(t, "a new system is after the others", systems[len(systems)-2].Label, "Talos")
 	check.Equal(t, "its version is what is written there", systems[len(systems)-2].Releases[0].Label, "1.10")
-	check.Equal(t, "what is compiled in is as it was", versions(shipped(t))["debian"], "13 12 11")
+	check.Equal(t, "what is compiled in is as it was", versions(shipped(t))["debian"], debians)
 }
 
 func TestSomeFilesOfAReleaseCanBeInsideOfOthers(t *testing.T) {
@@ -231,7 +232,7 @@ families:
 	want := versions(shipped(t))
 	delete(want, "arch")
 	delete(want, "windows") // nothing is left of it
-	want["fedora"] = "44"
+	want["fedora"] = strings.TrimPrefix(want["fedora"], "45 ")
 	check.Equal(t, "what there is", versions(c), want)
 	_, _, err := c.Find("arch", "rolling", x64)
 	check.Field(t, err, "system", "does not know")
@@ -286,9 +287,11 @@ func TestASecondFileThatMakesNoSenseIsAnError(t *testing.T) {
 		release("version: 1, arches: [arm], megabytes: {pdp: 1}"):         `there is no architecture "pdp"`,
 		release("version: 1, arches: [arm], shim: {pdp: s.efi}"):          `there is no architecture "pdp"`,
 		release("version: 1, arches: [arm], shim: {arm: s.efi}"):          "does not say from which mirror",
+		release("version: 1, arches: [arm], eol: soon"):                   `parsing time "soon"`,
 		release("version: 1, arches: [arm]}, {version: 1, arches: [arm]"): "x has two releases 1",
 
 		mirror("mirror_url: https://m"):                                     "does not say which files",
+		mirror("mirror_url: m.example.net/x.iso"):                           `the mirror "m.example.net/x.iso" is no address`,
 		mirror("sync_files: {linux: l}"):                                    "does not say from which mirror",
 		mirror("sync_files: {linux: l}, mirror_urls: {pdp: https://m}"):     `there is no architecture "pdp"`,
 		mirror("sync_files: {linux: l}, mirror_urls: {aarch64: https://m}"): "does not say from which mirror",

@@ -15,12 +15,18 @@
 #   hidden: true takes one off the list
 #
 # mirror_url is where the boot files are published, and sync_files has the name that each gets
-# here and its name there. A mirror can be a .tar.gz or an .iso with all of them inside. A file
+# here and its name there. A mirror can be a .tar.gz or an .iso with all of them inside. An .iso
+# without sync_files has the rest of the system in it too: it is fetched whole, and is looked into
+# like one that somebody has. A file
 # can have an address of its own instead, and one that is inside of something else has the address
 # of that, a # and its name in there. mirror_urls is for a system that publishes its architectures
 # in different places. megabytes is roughly how much is fetched, so that a page can say so first.
 # memory is how many gigabytes of it a machine needs to install a release, where that is more
 # than most have.
+#
+# eol is the last day on which whoever makes a release still mends it for everybody. It can be
+# installed after that too, and a page says since when it is over. Without one nobody has said, or
+# there is more than one: that of Windows 11 depends on which of them an image has.
 #
 # shim is a file too, for each architecture that has one: the program that vouches for the kernel
 # where Secure Boot is on, and that Microsoft has signed for whoever makes the system. One that
@@ -56,7 +62,7 @@
 #
 #   1   Netboot 1.0. All the words above are from that, so it does not have to be said
 
-updated: 2026-11-30
+updated: 2026-12-07
 
 families:
   - id: ipxe
@@ -109,6 +115,7 @@ families:
         label: 13 (Trixie)
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 54, aarch64: 81}
+        eol: 2030-06-30
         mirror_url: https://deb.debian.org/debian/dists/trixie/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
         sync_files:
           boot/vmlinuz: linux
@@ -118,6 +125,7 @@ families:
         label: 12 (Bookworm)
         arches: [x86_64, aarch64, i386]
         megabytes: {x86_64: 50, aarch64: 74, i386: 36}
+        eol: 2028-06-30
         mirror_url: https://deb.debian.org/debian/dists/bookworm/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
         sync_files:
           boot/vmlinuz: linux
@@ -127,16 +135,27 @@ families:
         label: 11 (Bullseye)
         arches: [x86_64, aarch64, i386]
         megabytes: {x86_64: 39, aarch64: 57, i386: 31}
-        eol: true
+        eol: 2026-08-31
         # Its last updates are gone from the mirrors, which go on listing them, so an install from
         # there stops. The archive has all there ever was.
-        boot:
+        boot: &debianArchive
           <<: *debian
           variables:
             mirror_host: archive.debian.org
             security_host: archive.debian.org
         image: *debianDisc
         mirror_url: https://archive.debian.org/debian/dists/bullseye/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
+        sync_files:
+          boot/vmlinuz: linux
+          boot/initrd.gz: initrd.gz
+      - version: "10"
+        label: 10 (Buster)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 36, aarch64: 46}
+        eol: 2024-06-30
+        boot: *debianArchive
+        image: *debianDisc
+        mirror_url: https://archive.debian.org/debian/dists/buster/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
         sync_files:
           boot/vmlinuz: linux
           boot/initrd.gz: initrd.gz
@@ -165,6 +184,7 @@ families:
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 118, aarch64: 171}
         memory: 8
+        eol: 2031-05-29
         mirror_url: https://releases.ubuntu.com/26.04.1/netboot
         mirror_urls:
           aarch64: https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/ubuntu-26.04.1-netboot-arm64.tar.gz
@@ -182,6 +202,7 @@ families:
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 103, aarch64: 100}
         memory: 10
+        eol: 2029-05-31
         mirror_url: https://releases.ubuntu.com/24.04.5/netboot
         mirror_urls:
           aarch64: https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-netboot-arm64.tar.gz
@@ -194,6 +215,24 @@ families:
         arch_variables:
           aarch64:
             iso_url: https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-live-server-arm64.iso
+      # Of these two there is nothing but the whole image, with the installer in it. Machines are
+      # given that from here, and need no way to Ubuntu for it.
+      - version: "22.04"
+        label: 22.04 LTS (Jammy Jellyfish)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 2137, aarch64: 2062}
+        eol: 2027-06-01
+        mirror_url: https://releases.ubuntu.com/22.04.5/ubuntu-22.04.5-live-server-amd64.iso
+        mirror_urls:
+          aarch64: https://cdimage.ubuntu.com/ubuntu/releases/22.04/release/ubuntu-22.04.5-live-server-arm64.iso
+      - version: "20.04"
+        label: 20.04 LTS (Focal Fossa)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 1487, aarch64: 1375}
+        eol: 2025-05-29
+        mirror_url: https://releases.ubuntu.com/20.04.6/ubuntu-20.04.6-live-server-amd64.iso
+        mirror_urls:
+          aarch64: https://cdimage.ubuntu.com/ubuntu/releases/20.04/release/ubuntu-20.04.5-live-server-arm64.iso
 
   - id: rocky
     name: Rocky
@@ -211,6 +250,7 @@ families:
         label: "10"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 97, aarch64: 82}
+        eol: 2035-05-31
         mirror_url: https://download.rockylinux.org/pub/rocky/10/BaseOS/{arch}/os
         sync_files: &pxeboot
           boot/vmlinuz: images/pxeboot/vmlinuz
@@ -220,6 +260,7 @@ families:
         label: "9"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 245, aarch64: 223}
+        eol: 2032-05-31
         mirror_url: https://download.rockylinux.org/pub/rocky/9/BaseOS/{arch}/os
         sync_files: *pxeboot
         shim: *bootEFI
@@ -227,6 +268,7 @@ families:
         label: "8"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 103, aarch64: 94}
+        eol: 2029-05-31
         mirror_url: https://download.rockylinux.org/pub/rocky/8/BaseOS/{arch}/os
         sync_files: *pxeboot
         shim: *bootEFI
@@ -241,6 +283,7 @@ families:
         label: "10"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 99, aarch64: 85}
+        eol: 2035-05-31
         mirror_url: https://repo.almalinux.org/almalinux/10/BaseOS/{arch}/os
         sync_files: *pxeboot
         shim: *bootEFI
@@ -248,6 +291,7 @@ families:
         label: "9"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 245, aarch64: 223}
+        eol: 2032-05-31
         mirror_url: https://repo.almalinux.org/almalinux/9/BaseOS/{arch}/os
         sync_files: *pxeboot
         shim: *bootEFI
@@ -255,6 +299,7 @@ families:
         label: "8"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 103, aarch64: 93}
+        eol: 2029-05-31
         mirror_url: https://repo.almalinux.org/almalinux/8/BaseOS/{arch}/os
         sync_files: *pxeboot
         shim: &onlyX64 {x86_64: EFI/BOOT/BOOTX64.EFI}
@@ -269,6 +314,7 @@ families:
         label: "10"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 99, aarch64: 83}
+        eol: 2030-05-31
         mirror_url: https://mirror.stream.centos.org/10-stream/BaseOS/{arch}/os
         sync_files: *pxeboot
         shim: *onlyX64
@@ -276,9 +322,33 @@ families:
         label: "9"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 248, aarch64: 224}
+        eol: 2027-05-31
         mirror_url: https://mirror.stream.centos.org/9-stream/BaseOS/{arch}/os
         sync_files: *pxeboot
         shim: *onlyX64
+      # Its shim, like that of CentOS Linux, is from before there were generations of them, so
+      # Secure Boot takes neither any more.
+      - version: "8"
+        label: "8"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 102, aarch64: 93}
+        eol: 2024-05-31
+        mirror_url: https://vault.centos.org/8-stream/BaseOS/{arch}/os
+        sync_files: *pxeboot
+
+  - id: centos
+    name: CentOS
+    label: CentOS Linux
+    boot: *anaconda
+    image: *dvd
+    releases:
+      - version: "7"
+        label: "7"
+        arches: [x86_64]
+        megabytes: {x86_64: 61}
+        eol: 2024-06-30
+        mirror_url: https://vault.centos.org/7.9.2009/os/{arch}
+        sync_files: *pxeboot
 
   - id: fedora
     name: Fedora
@@ -290,6 +360,7 @@ families:
         label: "45"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 298, aarch64: 326}
+        eol: 2027-12-08
         mirror_url: https://download.fedoraproject.org/pub/fedora/linux/releases/45/Server/{arch}/os
         sync_files: *pxeboot
         shim: *bootEFI
@@ -297,7 +368,17 @@ families:
         label: "44"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 283, aarch64: 252}
+        eol: 2027-06-02
         mirror_url: https://download.fedoraproject.org/pub/fedora/linux/releases/44/Server/{arch}/os
+        sync_files: *pxeboot
+        shim: *onlyX64
+      # It is only in the archive by now. The one before it has a GRUB that is too old for Secure Boot.
+      - version: "43"
+        label: "43"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 282, aarch64: 250}
+        eol: 2026-12-02
+        mirror_url: https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/43/Server/{arch}/os
         sync_files: *pxeboot
         shim: *onlyX64
 
@@ -317,6 +398,7 @@ families:
         label: Leap 16.1
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 782, aarch64: 776}
+        eol: 2028-11-30
         mirror_url: https://download.opensuse.org/distribution/leap/16.1/installer/iso/agama-installer.{arch}-Leap_16.1.iso
         sync_files: &leap
           boot/linux: boot/{arch}/loader/linux
@@ -327,6 +409,7 @@ families:
         label: Leap 16.0
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 756, aarch64: 758}
+        eol: 2027-10-31
         mirror_url: https://download.opensuse.org/distribution/leap/16.0/installer/iso/agama-installer.{arch}-Leap_16.0.iso
         sync_files: *leap
         shim: *bootefi
@@ -334,7 +417,7 @@ families:
         label: Leap 15.6
         arches: [x86_64]
         megabytes: {x86_64: 253}
-        eol: true
+        eol: 2026-04-30
         mirror_url: https://download.opensuse.org/distribution/leap/15.6/repo/oss
         sync_files:
           boot/linux: boot/{arch}/loader/linux
@@ -365,25 +448,42 @@ families:
       template: alpine-install
       variables: *alpineMirror
     releases:
+      - version: "3.25"
+        label: "3.25"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 42, aarch64: 41}
+        eol: 2028-11-01
+        mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/{arch}/netboot
+        sync_files: &alpine
+          boot/vmlinuz: vmlinuz-lts
+          boot/initramfs: initramfs-lts
       - version: "3.24"
         label: "3.24"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 43, aarch64: 41}
+        eol: 2028-06-01
         mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/{arch}/netboot
-        sync_files: &alpine
-          boot/vmlinuz: vmlinuz-lts
-          boot/initramfs: initramfs-lts
+        sync_files: *alpine
       - version: "3.23"
         label: "3.23"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 42, aarch64: 40}
+        eol: 2027-11-01
         mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/{arch}/netboot
         sync_files: *alpine
       - version: "3.22"
         label: "3.22"
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 40, aarch64: 39}
+        eol: 2027-05-01
         mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/{arch}/netboot
+        sync_files: *alpine
+      - version: "3.21"
+        label: "3.21"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 40, aarch64: 38}
+        eol: 2026-11-01
+        mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/{arch}/netboot
         sync_files: *alpine
 
   - id: arch
@@ -420,12 +520,15 @@ families:
       - version: "2025"
         label: "2025"
         arches: [x86_64]
+        eol: 2034-11-14
       - version: "2022"
         label: "2022"
         arches: [x86_64]
+        eol: 2031-10-14
       - version: "2019"
         label: "2019"
         arches: [x86_64]
+        eol: 2029-01-09
 
   - id: windows
     name: Windows
@@ -438,6 +541,7 @@ families:
       - version: "10"
         label: "10"
         arches: [x86_64]
+        eol: 2025-10-14
 
   - id: rhel
     name: RHEL
@@ -452,9 +556,12 @@ families:
       - version: "10"
         label: "10"
         arches: [x86_64, aarch64]
+        eol: 2035-05-31
       - version: "9"
         label: "9"
         arches: [x86_64, aarch64]
+        eol: 2032-05-31
       - version: "8"
         label: "8"
         arches: [x86_64, aarch64]
+        eol: 2029-05-31

@@ -127,6 +127,9 @@
   font-size: px(13.5);
   line-height: 1.32;
   cursor: pointer;
+  > span {
+    white-space: pre-line; // what it says can have a second line
+  }
   b {
     display: block;
     color: var(--nb-ink);

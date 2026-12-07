@@ -33,15 +33,21 @@ jobs:
           - almalinux-8
           - almalinux-9
           - almalinux-10
+          - alpine-3.21
           - alpine-3.22
           - alpine-3.23
           - alpine-3.24
+          - alpine-3.25
           - arch
+          - centos-7
+          - centos-stream-8
           - centos-stream-9
           - centos-stream-10
+          - debian-10
           - debian-11
           - debian-12
           - debian-13
+          - fedora-43
           - fedora-44
           - fedora-45
           - kali
@@ -51,10 +57,16 @@ jobs:
           - rocky-8
           - rocky-9
           - rocky-10
+          - ubuntu-20.04
+          - ubuntu-22.04
           - ubuntu-24.04
           - ubuntu-26.04
         include:
           # Its installer has the whole of its image in memory, and a runner has 16 GB.
+          - system: ubuntu-20.04
+            side_by_side: 1
+          - system: ubuntu-22.04
+            side_by_side: 1
           - system: ubuntu-24.04
             side_by_side: 1
           - system: ubuntu-26.04
