@@ -208,8 +208,9 @@ It has to be off for what is not signed, or has a kernel that no shim starts:
   takes what they start with. Netboot looks at each image that it gets, and says so on its tile
 * on machines with a UEFI of 32 bits, everything
 
-Debian 12 for arm64 is signed, and its GRUB [crashes on newer firmware](https://bugs.debian.org/1103906)
-with Secure Boot on. Debian 13's does not.
+Debian 12 and Ubuntu 22.04 for arm64 are signed, and their GRUB
+[crashes on newer firmware](https://bugs.debian.org/1103906) with Secure Boot on. That of the
+versions after them does not.
 
 The firmware has to trust the certificate that Microsoft has for everything but Windows, or a
 machine never gets further than its bootloader. On some that is a switch, such as “Allow Microsoft
