@@ -113,7 +113,8 @@ d-i clock-setup/ntp-server string {{ ntp_server }}
 # With UEFI it asks for the signed part of GRUB too. That is only recommended, which nothing here
 # goes by, but a machine with Secure Boot on does not start from its disk without it. With a BIOS
 # the installer stops at it, and with anything else that is made from Debian, such as Kali, it may
-# not be there.
+# not be there. It stops at systemd-timesyncd too if there is no such package, as in Debian 10,
+# where systemd has it.
 d-i partman/early_command string {% filter oneline %}
 {% include "find-disk" %}
 debconf-set partman-auto/disk "$DISK"
@@ -121,6 +122,11 @@ debconf-set grub-installer/bootdev "$DISK"
 {% if arch in ["x86_64", "aarch64"] %}
 if [ -d /sys/firmware/efi ] && grep -q "Debian GNU/Linux" /etc/lsb-release; then
   debconf-set pkgsel/include "$(debconf-get pkgsel/include) grub-efi-{{ "arm64" if arch == "aarch64" else "amd64" }}-signed"
+fi
+{% endif %}
+{% if ntp_server %}
+if grep -q "RELEASE=.10 " /etc/lsb-release; then
+  debconf-set pkgsel/include "$(debconf-get pkgsel/include | sed 's/ systemd-timesyncd//')"
 fi
 {% endif %}
 if [ ! -d /sys/firmware/efi ]; then

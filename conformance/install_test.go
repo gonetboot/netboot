@@ -206,7 +206,8 @@ var installs = withBIOS(map[string]install{
 	},
 
 	"ubuntu-20.04":                 {release: ubuntu20, both: true},
-	"ubuntu-22.04":                 {release: ubuntu22, both: true},
+	"ubuntu-22.04":                 {release: ubuntu22, arch: "aarch64"}, // see debian-12
+	"ubuntu-22.04-bios":            {release: ubuntu22, arch: "x86_64", bios: true, switched: true},
 	"ubuntu-24.04":                 {release: ubuntu24, secure: true, always: true},
 	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
 	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
