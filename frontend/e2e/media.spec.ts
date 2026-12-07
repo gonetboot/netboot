@@ -3,7 +3,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { ALICE } from "./alice";
-import { expect, make, NOBODY, numberOf, test } from "./test";
+import { alpines, expect, make, NOBODY, numberOf, test } from "./test";
 
 // Every system comes from a mirror that the server is started with (mirror.mjs), and Debian never gets to its end there.
 
@@ -12,9 +12,11 @@ const tileOf = (page: Page, name: string): Locator =>
 
 test("a system comes ready to boot, and all that came with it goes with it", async ({ page, people, tab }) => {
   const window = page.getByRole("dialog");
-  const tile = tileOf(page, "Alpine Linux 3.24");
+  const [newest, second] = await alpines(page.request);
+  const system = `Alpine Linux ${newest}`;
+  const tile = tileOf(page, system);
   const machine = await people.elsewhere();
-  const kernel = "/media/alpine-3.24-x86_64/boot/vmlinuz";
+  const kernel = `/media/alpine-${newest}-x86_64/boot/vmlinuz`;
   const remove = async (): Promise<void> => {
     await tile.getByRole("button", { name: "More" }).click();
     await page.getByRole("button", { name: "Remove…" }).click();
@@ -25,13 +27,13 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
   await expect(window).toHaveAccessibleName("Get Alpine Linux");
   await page.keyboard.press(tab);
   await page.keyboard.press(tab);
-  await expect(window.getByRole("radio", { name: "3.24" })).toBeFocused();
+  await expect(window.getByRole("radio", { name: newest })).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(window).toContainText("Alpine Linux 3.23");
+  await expect(window).toContainText(`Alpine Linux ${second}`);
   await page.keyboard.press("ArrowLeft");
   await expect(window).toContainText("Its answer file, alpine-install, is ready for it.");
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Alpine Linux 3.24 is on its way.")).toBeVisible();
+  await expect(page.getByText(`${system} is on its way.`)).toBeVisible();
   await expect(window).toBeHidden();
   await expect(tile).toContainText("from its mirror");
   await expect(tile).toContainText("Nobody boots it");
@@ -39,16 +41,16 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
 
   // Its tile leads to its boot entry wherever that is pressed.
   await tile.click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Alpine Linux 3\.24\s*Ready$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^${system}\\s*Ready$`));
   await expect(page.getByLabel("Kernel", { exact: true })).toHaveValue(kernel);
   await expect(page.getByLabel("Answer file").locator("option:checked")).toHaveText("alpine-install");
 
   // It stays for as long as something is set to it.
-  const entry = await numberOf(page.request, "boot-entries", "Alpine Linux 3.24");
+  const entry = await numberOf(page.request, "boot-entries", system);
   const group = await make(page.request, "groups", { name: "Edge", boot_entry_id: entry });
   await page.getByRole("link", { name: /^Media/ }).click();
   await remove();
-  await expect(window).toHaveAccessibleName("Alpine Linux 3.24 can’t be removed yet");
+  await expect(window).toHaveAccessibleName(`${system} can’t be removed yet`);
   await expect(window).toContainText("One group boots it.");
   await window.getByRole("link", { name: "Open the group" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edge");
@@ -56,11 +58,11 @@ test("a system comes ready to boot, and all that came with it goes with it", asy
 
   await page.goto("/media");
   await remove();
-  await expect(window).toHaveAccessibleName("Remove Alpine Linux 3.24?");
+  await expect(window).toHaveAccessibleName(`Remove ${system}?`);
   await expect(window).toContainText("Its boot entry goes with it");
   await expect(window.getByRole("button", { name: "Cancel" })).toBeFocused();
   await window.getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("Alpine Linux 3.24 is removed.")).toBeVisible();
+  await expect(page.getByText(`${system} is removed.`)).toBeVisible();
   await expect(tile).toHaveCount(0);
   await expect(page.getByRole("main"), "what had the focus is gone").toBeFocused();
   const gone = await Promise.all([machine.get(kernel), page.request.get(`/api/v1/boot-entries/${entry}`)]);

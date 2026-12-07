@@ -9,7 +9,7 @@ import { useAction } from "@/composables/useAction";
 import { getNewest, type Offer, type Store } from "@/features/media/api";
 import { versionsOf } from "@/features/media/words";
 import { useToastsStore } from "@/stores/toasts";
-import { date } from "@/utils/time";
+import { date, dayFrom } from "@/utils/time";
 import { some } from "@/utils/words";
 
 // Every system that this server can get: those that it fetches by itself, and those that somebody has to bring an image of.
@@ -48,7 +48,11 @@ async function look(): Promise<void> {
       <ul class="nb-shop">
         <BaseRow v-for="offer in group.offers" :key="offer.id" :name="offer.label">
           <template #picture><SystemPicture :system="offer.icon" size="sm" /></template>
-          {{ versionsOf(offer) }}
+          {{ offer.releases.length ? versionsOf(offer) : "Any image that boots" }}
+          <span v-if="versionsOf(offer, true)" class="nb-ended">
+            <i class="bi bi-hourglass-bottom" aria-hidden="true"></i><span class="visually-hidden">End of life:</span>
+            {{ versionsOf(offer, true) }}
+          </span>
           <template #end>
             <button
               type="button"
@@ -62,6 +66,11 @@ async function look(): Promise<void> {
         </BaseRow>
       </ul>
     </template>
-    <p class="form-text">This list is from {{ date(new Date(`${store.updated}T00:00`)) }}.</p>
+    <p class="form-text">
+      This list is from {{ date(dayFrom(store.updated)) }}.
+      <span v-if="store.items.some((offer) => versionsOf(offer, true))" class="nb-ended" aria-hidden="true">
+        <i class="bi bi-hourglass-bottom"></i> stands before what is past its end of life.
+      </span>
+    </p>
   </BaseTile>
 </template>

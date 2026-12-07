@@ -6,7 +6,7 @@ import { once } from "node:events";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { ALICE } from "./alice";
-import { expect, NOBODY, test } from "./test";
+import { alpines, expect, NOBODY, test } from "./test";
 
 const title = (page: Page): Locator => page.getByRole("heading", { level: 1 });
 const tileOf = (page: Page, name: string | RegExp): Locator =>
@@ -39,6 +39,7 @@ test.describe("a server of one's own", () => {
     const later = (): Promise<void> => page.clock.fastForward(10_000); // which is when the page looks again
     await setUp(page, server);
     await expect(title(page)).toHaveText("Welcome, alice");
+    const system = `Alpine Linux ${(await alpines(page.request, server))[0]}`;
     await expect(page.getByText("Four things, and the first machine installs itself.")).toBeVisible();
 
     await step("Get the bootloaders").getByRole("button", { name: "Get them" }).click();
@@ -48,15 +49,15 @@ test.describe("a server of one's own", () => {
     await step("Get a system").getByRole("link", { name: "Get one" }).click();
     await page.getByRole("button", { name: "Get Alpine Linux" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Get it" }).click();
-    await expect(tileOf(page, "Alpine Linux 3.24")).toContainText("from its mirror");
+    await expect(tileOf(page, system)).toContainText("from its mirror");
     await overview.click();
-    await expect(step("Get a system (done)")).toContainText("Alpine Linux 3.24 is here.");
+    await expect(step("Get a system (done)")).toContainText(`${system} is here.`);
 
     await step("Add a machine").getByRole("link", { name: "Add one" }).click();
     const window = page.getByRole("dialog");
     await window.getByLabel("Name", { exact: true }).fill("web01");
     await window.getByLabel("MAC address").fill("52:54:00:12:34:01");
-    await window.getByRole("radio", { name: "Alpine Linux 3.24" }).check();
+    await window.getByRole("radio", { name: system }).check();
     await window.getByLabel("Name", { exact: true }).press("Enter");
     await expect(page.getByText("web01 is added.")).toBeVisible();
     await overview.click();

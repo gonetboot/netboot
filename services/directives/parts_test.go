@@ -49,10 +49,10 @@ func TestAFileIsCutWhereItHasHeadings(t *testing.T) {
 		"47-69 Mirror [mirror] mirror",
 		"70-86 Accounts [accounts] accounts",
 		"87-95 Clock [clock] clock",
-		"96-166 Partitioning [partitioning] partitioning",
-		"167-176 Base system [packages] packages",
-		"177-187 Boot loader [bootloader] bootloader",
-		"188-203 After the install [post] post",
+		"96-172 Partitioning [partitioning] partitioning",
+		"173-182 Base system [packages] packages",
+		"183-193 Boot loader [bootloader] bootloader",
+		"194-209 After the install [post] post",
 	})
 	for _, heading := range []string{
 		"### Networking\n", "## Networking ##\n", "# --- Networking ---\n", "# ==== Networking: ====\n", "#### Networking ####\n",

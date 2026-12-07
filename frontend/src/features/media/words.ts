@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Arch } from "@/content/methods";
-import type { Bootloaders, Offer, Origin, Release, System } from "@/features/media/api";
+import type { Bootloaders, Life, Offer, Origin, Release, System } from "@/features/media/api";
 import { amount, amountOf } from "@/utils/bytes";
-import { roughly } from "@/utils/time";
-import { capital, count, listed, some } from "@/utils/words";
+import { date, dayFrom, month, roughly } from "@/utils/time";
+import { capital, count, some } from "@/utils/words";
 
 // What is said of the systems.
 
@@ -64,15 +64,37 @@ export function stopped(system: System): string {
   return partly ? `${system.name} stopped at ${amountOf(system.came, system.all)}` : `${system.name} is not here`;
 }
 
-// versionsOf is which versions there are of a system. Of one that is always the newest there is a word for that.
-export function versionsOf({ releases }: Offer): string {
-  return releases.length ? capital(listed(releases.map(({ version }) => version))) : "Any image that boots";
+// versionsOf is which versions there are of a system: those that are still mended, or those past their end of life. Of one
+// that is always the newest there is a word for that.
+export function versionsOf({ releases }: Offer, ended = false): string {
+  const those = releases.filter((one) => one.ended === ended);
+  return capital(those.map(({ version }) => version).join(", "));
 }
 
-// aboutRelease is what there is to know of a version beside its number, and of the system that this server has of it.
-export function aboutRelease({ codename, ended }: Release, system?: System): string {
+// aboutRelease is what there is to know of a version beside its number, and of the system that this server has of it. When
+// its end of life is or was stands on a line of its own.
+export function aboutRelease({ codename, ended, end_of_life: last }: Release, system?: System): string {
   const already = system && (system.state === "coming" ? "on its way" : "here already");
-  return capital([codename, ended && "end of life", already].filter(Boolean).join(", "));
+  return [
+    capital([codename, already].filter(Boolean).join(", ")),
+    last && `${ended ? "Ended" : "Until"} ${month(dayFrom(last))}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// endOf says of a version when its end of life was, or will be. It is nothing where nobody has said.
+export function endOf({ name, ended, end_of_life: last }: Release): string {
+  if (!last) return "";
+  if (!ended) return `${name} goes end of life on ${date(dayFrom(last))}.`;
+  return `${name} went end of life on ${date(dayFrom(last))}, and gets no more free updates.`;
+}
+
+// warned is the same of a system that is here. While there is more than half a year left, there is nothing to say.
+const HALF_A_YEAR = 183 * 24 * 3600 * 1000; // ms
+export function warned({ ended, end_of_life: last }: Life, now: Date): string {
+  if (!last || (!ended && dayFrom(last).getTime() - now.getTime() > HALF_A_YEAR)) return "";
+  return `End of life ${ended ? "since" : "on"} ${date(dayFrom(last), now)}`;
 }
 
 // lackingLoaders says what cannot start without the bootloaders that are missing. It is nothing when all of them are here.

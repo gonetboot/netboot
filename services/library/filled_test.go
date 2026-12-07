@@ -348,6 +348,19 @@ func TestDebianHasTheGRUBThatIsSignedForItsProcessor(t *testing.T) {
 	}
 }
 
+// The installer stops at a package that there is none of. In Debian 10 it is a part of systemd.
+func TestDebian10HasNoPackageForItsTimeServer(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	early := func(said told) string {
+		return lineWith(l.starter("debian-preseed", said), "d-i partman/early_command string")
+	}
+	l.has("with a time server", early(told{"ntp_server": "time.example.com"}),
+		` ; if grep -q "RELEASE=.10 " /etc/lsb-release; then `+
+			`debconf-set pkgsel/include "$(debconf-get pkgsel/include | sed 's/ systemd-timesyncd//')" ; fi ; `)
+	l.hasNot("without one", early(nil), "timesyncd")
+}
+
 func TestNoTimeServerIsWrittenWhereNoneIsSet(t *testing.T) {
 	t.Parallel()
 	for line := range strings.SplitSeq(open(t).filled(`{% include "time-server" %}`, nil), "\n") {

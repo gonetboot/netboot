@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,11 +64,13 @@ families:
         label: 13 (Trixie)
         arches: [x86_64]
         megabytes: {x86_64: 84}
+        eol: 2099-12-31
         mirror_url: MIRROR/debian
         sync_files: {boot/vmlinuz: linux, boot/initrd.gz: initrd.gz}
       - version: "12"
         label: 12 (Bookworm)
         arches: [x86_64]
+        eol: 2000-06-30
         mirror_url: MIRROR/missing
         sync_files: {boot/vmlinuz: linux, boot/initrd.gz: initrd.gz}
 `, "MIRROR", mirror.URL)), 0o600))
@@ -112,7 +115,7 @@ func TestAnOperatorGetsASystemAndRemovesIt(t *testing.T) {
 	entry := got["boot_entry"].(body)["id"]
 	check.Contains(t, got["from"].(string), "/debian")
 	check.Equal(t, "what it says in the end", without(got, "id", "from", "started_at", "ended_at"), body{
-		"name": "Debian 13", "slug": "debian-13-x86_64", "system": "debian", "version": "13", "arch": "x86_64", "icon": "debian",
+		"name": "Debian 13", "slug": "debian-13-x86_64", "system": "debian", "version": "13", "arch": "x86_64", "icon": "debian", "end_of_life": "2099-12-31", "ended": false,
 		"source": "mirror", "by": "alice", "files": 2.0, "bytes": 1400.0, "note": "A machine needs Secure Boot off to start it.",
 		"state": "ready", "reason": "", "again": nil, "came": 1400.0, "all": 1400.0, "unpacking": false, "seconds_left": nil, "waiting_for": list{},
 		"boot_entry": body{"id": entry, "name": "Debian 13"}, "boot_entries": list{body{"id": entry, "name": "Debian 13"}},
@@ -182,9 +185,13 @@ func TestTheStoreSaysWhatThereIs(t *testing.T) {
 	offers := apptest.Read[response.List[body]](viewer.Survive("GET", at+"/store", nil).Is(200)).Items
 	debian := offers[0]
 	check.Equal(t, "the newest Debian", debian["releases"].(list)[0], any(body{
-		"version": "13", "name": "Debian 13", "codename": "Trixie", "ended": false, "template": body{"id": float64(preseed.ID), "name": "debian-preseed"},
+		"version": "13", "name": "Debian 13", "codename": "Trixie", "end_of_life": "2099-12-31", "ended": false, "template": body{"id": float64(preseed.ID), "name": "debian-preseed"},
 		"arches": list{body{"arch": "x86_64", "host": "127.0.0.1", "bytes": 84_000_000.0}},
 	}))
+	older := debian["releases"].(list)[1].(body)
+	rolling := offers[slices.IndexFunc(offers, func(o body) bool { return o["id"] == "arch" })]["releases"].(list)[0].(body)
+	check.Equal(t, "one that has ended, and one that nobody has said it of", []any{older["end_of_life"], older["ended"], rolling["end_of_life"], rolling["ended"]},
+		[]any{"2000-06-30", true, nil, false})
 	check.Equal(t, "Debian", without(debian, "releases"), body{"id": "debian", "label": "Debian", "icon": "debian", "mirror": true})
 	check.Equal(t, "what it does not know", offers[len(offers)-1], body{"id": "other", "label": "Something else", "icon": "other", "mirror": false, "releases": list{}})
 

@@ -345,6 +345,10 @@ While a system is `coming`, `came` and `all` say how much of it is here in bytes
 how long the rest takes, when that can be told. An image that is to take the place of another waits
 for the machines that still install from the one that is here, and `waiting_for` has their names.
 
+`end_of_life` is the last day on which whoever makes a system still mends it for everybody, such as
+`2028-06-30`, and `ended` is true once that is over. It can be installed all the same. The store says
+both of each version, and `end_of_life` is `null` where there is no such day.
+
 `source` says where a system comes from:
 
 | `source` | | `from` |

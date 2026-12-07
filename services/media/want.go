@@ -101,7 +101,7 @@ func (s *Service) Again(ctx context.Context, id uint64, from *From) (*System, er
 	}
 	wrong := apierr.Fields{}
 	// Its boot entry names the files that it has now, and what comes from the other has others.
-	if row.Here() && (row.Origin.Source == models.MediaMirror) != (from.Source == models.MediaMirror) {
+	if row.Here() && s.inParts(*row, row.Origin.Source) != s.inParts(*row, from.Source) {
 		wrong.Add("source", "The files of its mirror and of an image are not the same. Remove it first, and then get it from there.")
 	}
 	origin, need, err := s.origin(ctx, wrong, release, row.Arch, *from)

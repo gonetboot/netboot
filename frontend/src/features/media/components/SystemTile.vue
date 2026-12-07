@@ -2,12 +2,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import BaseChip from "@/components/BaseChip.vue";
 import BaseMenu from "@/components/BaseMenu.vue";
 import BaseTile from "@/components/BaseTile.vue";
 import MenuItem from "@/components/MenuItem.vue";
 import SystemPicture from "@/components/SystemPicture.vue";
+import { useNow } from "@/composables/useNow";
 import type { System } from "@/features/media/api";
-import { booted, broughtBy } from "@/features/media/words";
+import { booted, broughtBy, warned } from "@/features/media/words";
 import { amount } from "@/utils/bytes";
 import { pageOf } from "@/utils/pages";
 
@@ -16,6 +18,8 @@ const props = defineProps<{ system: System; may?: boolean }>();
 defineEmits<{ again: []; remove: [] }>();
 
 const entry = computed(() => props.system.boot_entry && pageOf("boot-entry", props.system.boot_entry));
+const now = useNow();
+const ends = computed(() => warned(props.system, now.value));
 </script>
 
 <template>
@@ -29,6 +33,7 @@ const entry = computed(() => props.system.boot_entry && pageOf("boot-entry", pro
         </h2>
         {{ amount(system.bytes) }}, {{ broughtBy(system) }}
         <b>{{ entry ? booted(system) : "It has no boot entry, so nobody can boot it" }}</b>
+        <BaseChip v-if="ends" tone="warning" icon="hourglass-bottom">{{ ends }}</BaseChip>
       </div>
       <BaseMenu v-if="may">
         <MenuItem v-if="entry" icon="power" :to="entry">Open its boot entry</MenuItem>

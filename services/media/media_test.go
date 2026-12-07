@@ -80,6 +80,11 @@ families:
         memory: 10
         mirror_url: MIRROR/ubuntu.tar.gz
         sync_files: {boot/vmlinuz: "{arch}/linux", boot/initrd: "{arch}/initrd"}
+      - version: "22.04"
+        label: 22.04 LTS (Jammy Jellyfish)
+        arches: [x86_64]
+        eol: 2000-06-01
+        mirror_url: MIRROR/whole.iso
   - id: opensuse
     releases:
       - version: "16.1"

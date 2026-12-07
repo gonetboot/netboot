@@ -44,9 +44,12 @@ type release struct {
 }
 
 var (
+	debian10 = release{"debian", "10", "Debian GNU/Linux 10", 2048, 20 * time.Minute}
 	debian11 = release{"debian", "11", "Debian GNU/Linux 11", 2048, 20 * time.Minute}
 	debian12 = release{"debian", "12", "Debian GNU/Linux 12", 2048, 20 * time.Minute}
 	debian13 = release{"debian", "13", "Debian GNU/Linux 13", 2048, 20 * time.Minute}
+	ubuntu20 = release{"ubuntu", "20.04", "Ubuntu 20.04", 5120, 40 * time.Minute}
+	ubuntu22 = release{"ubuntu", "22.04", "Ubuntu 22.04", 7168, 40 * time.Minute}
 	ubuntu24 = release{"ubuntu", "24.04", "Ubuntu 24.04", 10240, 40 * time.Minute}
 	ubuntu26 = release{"ubuntu", "26.04", "Ubuntu 26.04", 10240, 40 * time.Minute}
 	rocky8   = release{"rocky", "8", "Rocky Linux 8", 4096, 30 * time.Minute}
@@ -55,16 +58,21 @@ var (
 	alma8    = release{"almalinux", "8", "AlmaLinux 8", 4096, 30 * time.Minute}
 	alma9    = release{"almalinux", "9", "AlmaLinux 9", 4096, 30 * time.Minute}
 	alma10   = release{"almalinux", "10", "AlmaLinux 10", 4096, 30 * time.Minute}
+	centos7  = release{"centos", "7", "CentOS Linux 7", 4096, 30 * time.Minute}
+	stream8  = release{"centos-stream", "8", "CentOS Stream 8", 4096, 30 * time.Minute}
 	stream9  = release{"centos-stream", "9", "CentOS Stream 9", 4096, 30 * time.Minute}
 	stream10 = release{"centos-stream", "10", "CentOS Stream 10", 4096, 30 * time.Minute}
+	fedora43 = release{"fedora", "43", "Fedora Linux 43", 4096, 30 * time.Minute}
 	fedora44 = release{"fedora", "44", "Fedora Linux 44", 4096, 30 * time.Minute}
 	fedora45 = release{"fedora", "45", "Fedora Linux 45", 4096, 30 * time.Minute}
 	leap160  = release{"opensuse", "16.0", "openSUSE Leap 16.0", 4096, 40 * time.Minute}
 	leap161  = release{"opensuse", "16.1", "openSUSE Leap 16.1", 4096, 40 * time.Minute}
 	leap156  = release{"leap-autoyast", "15.6", "openSUSE Leap 15.6", 4096, 40 * time.Minute}
+	alpine21 = release{"alpine", "3.21", "Alpine Linux v3.21", 2048, 20 * time.Minute}
 	alpine22 = release{"alpine", "3.22", "Alpine Linux v3.22", 2048, 20 * time.Minute}
 	alpine23 = release{"alpine", "3.23", "Alpine Linux v3.23", 2048, 20 * time.Minute}
 	alpine24 = release{"alpine", "3.24", "Alpine Linux v3.24", 2048, 20 * time.Minute}
+	alpine25 = release{"alpine", "3.25", "Alpine Linux v3.25", 2048, 20 * time.Minute}
 	arch     = release{"arch", "rolling", "Arch Linux", 4096, 20 * time.Minute}
 	rhel8    = release{"rhel", "8", "Red Hat Enterprise Linux 8", 4096, 30 * time.Minute}
 	rhel9    = release{"rhel", "9", "Red Hat Enterprise Linux 9", 4096, 30 * time.Minute}
@@ -140,6 +148,7 @@ type question struct{ about, command, want string }
 // TestFirmwares sees to. A system is on every bus, with and without a fixed address, but not in
 // every combination of them.
 var installs = withBIOS(map[string]install{
+	"debian-10":       {release: debian10, both: true},
 	"debian-11":       {release: debian11, both: true},
 	"debian-11-image": {release: debian11, image: "debian-11"},
 	// Its GRUB for Arm crashes with Secure Boot on if the firmware runs nothing that is data, as
@@ -196,6 +205,9 @@ var installs = withBIOS(map[string]install{
 		}, accountOf("ops", "sudo")...),
 	},
 
+	"ubuntu-20.04":                 {release: ubuntu20, both: true},
+	"ubuntu-22.04":                 {release: ubuntu22, arch: "aarch64"}, // see debian-12
+	"ubuntu-22.04-bios":            {release: ubuntu22, arch: "x86_64", bios: true, switched: true},
 	"ubuntu-24.04":                 {release: ubuntu24, secure: true, always: true},
 	"ubuntu-24.04-fixed":           {release: ubuntu24, fixed: true},
 	"ubuntu-24.04-nvme":            {release: ubuntu24, disks: []disk{{"nvme", 24}}, onto: "/dev/nvme0n1p"},
@@ -317,8 +329,11 @@ var installs = withBIOS(map[string]install{
 	"almalinux-8":      {release: alma8, arch: "x86_64", both: true},
 	"almalinux-9":      {release: alma9, both: true},
 	"almalinux-10":     {release: alma10, both: true},
+	"centos-7":         {release: centos7, arch: "x86_64", both: true},
+	"centos-stream-8":  {release: stream8, arch: "x86_64", both: true}, // see rocky-8
 	"centos-stream-9":  {release: stream9, both: true},
 	"centos-stream-10": {release: stream10, both: true},
+	"fedora-43":        {release: fedora43, both: true},
 	"fedora-44":        {release: fedora44, both: true},
 	"fedora-45":        {release: fedora45, both: true},
 	"fedora-45-image":  {release: fedora45, image: "Fedora-Server-dvd"},
@@ -361,6 +376,8 @@ var installs = withBIOS(map[string]install{
 		),
 	},
 
+	"alpine-3.21":                 {release: alpine21, both: true},
+	"alpine-3.25":                 {release: alpine25, both: true},
 	"alpine-3.22":                 {release: alpine22, both: true},
 	"alpine-3.23":                 {release: alpine23, both: true},
 	"alpine-3.24":                 {release: alpine24, both: true, always: true},

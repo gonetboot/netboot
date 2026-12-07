@@ -334,6 +334,11 @@ directives:
         debconf-set pkgsel/include "$(debconf-get pkgsel/include) grub-efi-{{ "arm64" if arch == "aarch64" else "amd64" }}-signed"
       fi
       {% endif %}
+      {% if ntp_server %}
+      if grep -q "RELEASE=.10 " /etc/lsb-release; then
+        debconf-set pkgsel/include "$(debconf-get pkgsel/include | sed 's/ systemd-timesyncd//')"
+      fi
+      {% endif %}
       if [ ! -d /sys/firmware/efi ]; then
         debconf-set partman-auto/expert_recipe "$(debconf-get partman-auto/expert_recipe | sed 's/538 538 1075 free/1 1 1 free/; s/method{ efi } format{ }/method{ biosgrub }/')"
       fi

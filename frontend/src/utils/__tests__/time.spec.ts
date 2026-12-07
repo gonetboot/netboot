@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dayFrom,
+  month,
   ago,
   began,
   briefly,
@@ -47,6 +49,8 @@ describe("times", () => {
     expect(date(new Date(2001, 2, 1), now)).toBe("March\u00a01,\u00a02001");
     expect(shortDate(new Date(2000, 10, 12), now)).toBe("Nov\u00a012");
     expect(shortDate(new Date(1999, 10, 12), now)).toBe("Nov\u00a012,\u00a01999");
+    expect(month(dayFrom("2002-06-30"))).toBe("Jun\u00a02002");
+    expect(dayFrom("2002-06-30")).toEqual(new Date(2002, 5, 30));
   });
 
   it("are so long ago while that is easier to grasp, and then a day", () => {

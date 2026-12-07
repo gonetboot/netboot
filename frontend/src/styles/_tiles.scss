@@ -408,6 +408,9 @@ a.nb-row {
     color: var(--nb-ink);
     font-weight: 600;
   }
+  .badge {
+    margin-top: px(7);
+  }
   .nb-now & b {
     color: inherit;
   }
@@ -438,6 +441,15 @@ a.nb-row {
   .nb-row-words {
     flex: 1;
     font-size: px(13.5);
+  }
+}
+// What is past its end of life, behind what is not.
+.nb-ended {
+  white-space: nowrap;
+  .bi {
+    margin: 0 px(1) 0 px(3);
+    color: var(--bs-warning-text-emphasis);
+    font-size: px(11.5);
   }
 }
 .nb-shop-title {

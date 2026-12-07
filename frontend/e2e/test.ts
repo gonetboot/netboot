@@ -27,6 +27,14 @@ export async function numberOf(request: APIRequestContext, what: string, name: s
   return items.find((one) => one.name === name)!.id;
 }
 
+// alpines are the versions of Alpine Linux that there are to get, the newest first.
+export async function alpines(request: APIRequestContext, server = ""): Promise<string[]> {
+  const store = (await (await request.get(`${server}/api/v1/media/store`)).json()) as {
+    items: { id: string; releases: { version: string }[] }[];
+  };
+  return store.items.find(({ id }) => id === "alpine")!.releases.map(({ version }) => version);
+}
+
 type Place = Parameters<PlaywrightWorkerArgs["playwright"]["request"]["newContext"]>[0];
 
 interface People {

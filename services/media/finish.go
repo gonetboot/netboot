@@ -90,9 +90,8 @@ func (s *Service) giveWay(j *job) error {
 			}
 			by = uses[j.media.Slug]
 			// An installer goes on fetching from an image until it is done, and the next one has other
-			// packages. What is here from a mirror is only what a machine starts from, which it has in
-			// a few seconds.
-			if j.media.Here() && j.from() != models.MediaMirror {
+			// packages. Where only what a machine starts from is here, it has that in a few seconds.
+			if j.media.Here() && !s.inParts(j.media, j.from()) {
 				at, err = installs.At(s.DB.WithContext(ctx), by.ids()...)
 			}
 			return err
