@@ -1,19 +1,19 @@
 ---
-# Pushes the README to the Docker Hub repository page on every release, so the
-# image's description matches the released code rather than develop. It runs on
-# the tag because the Docker Hub credentials live in the `release` environment,
-# which only a v* tag can reach.
+# Pushes the README to the Docker Hub repository page, so the image's description
+# matches the released code rather than develop. release.yml has it done with
+# every release. By hand it has to be started on master, because the Docker Hub
+# credentials live in the `release` environment, which only master can reach.
 name: Container Description
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
   workflow_dispatch:
 
 permissions: {}
 
+# Named here, because github.workflow is the name of release.yml when that calls it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: container-description
   cancel-in-progress: true
 
 jobs:
