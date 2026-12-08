@@ -1,64 +1,75 @@
 ---
-# Releases are cut by tagging master (tag.yml does that). develop is the
-# integration branch and is never tagged — the guard job below enforces that
-# rather than trusting it.
+# Makes a release when develop is merged into master:
+#   1. On a feature branch, bump VERSION and add `## <VERSION> / <date>` to CHANGELOG.md. Merge to
+#      develop.
+#   2. Open a pull request develop -> master. test.yml checks the changelog.
+#   3. Merge. This builds the archives and the image, pushes the image, and publishes the GitHub
+#      release. That makes the tag v<VERSION>.
+#
+# Nobody types `git tag` by hand, so the tag, VERSION and the changelog can never disagree about
+# what a version contains. Merging to master without bumping VERSION releases nothing, because its
+# tag is there already.
+#
+# The tag comes last, together with the release, because neither can be changed after that. So a
+# run that fails has not used up the version: mend what broke and merge again.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
-  # For re-publishing an existing tag by hand: pick the tag, not a branch.
-  # Nothing invokes this automatically.
+    branches: [master]
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 env:
   IMAGE: gonetboot/netboot
 
 jobs:
-  # Publishing is hard to undo: a Docker tag and a GitHub release are visible
-  # the moment they exist. A tag pushed from the wrong branch is an easy mistake
-  # and an expensive one to discover afterwards, so it is checked first. So is
-  # that there is a tag at all: started by hand from master, this would replace
-  # the image that everybody pulls with one whose version is "master".
-  guard:
-    name: Verify the tag
+  # Everything else waits for the tag that this names, and is left out when it names none.
+  version:
+    name: Look at the version
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      tag: ${{ steps.look.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check that this is the tag of the version in VERSION
+      # Publishing is hard to undo: a Docker tag and a GitHub release are visible the moment they
+      # exist. So what is easily forgotten is looked at before anything is built.
+      - id: look
         run: |
-          expected="v$(tr -d '[:space:]' < VERSION)"
-          if [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" != "$expected" ]; then
-            echo "::error::a release is made from the tag ${expected}, and this is the ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}."
+          if [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::a release is made from master, and this is ${GITHUB_REF}."
             exit 1
           fi
-
-      - name: Check the tagged commit is on master
-        run: |
-          git fetch --no-tags origin master:refs/remotes/origin/master
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
-            echo "::error::tag ${GITHUB_REF_NAME} points at a commit that is not on master."
+          version="$(tr -d '[:space:]' < VERSION)"
+          if ! printf '%s' "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::VERSION '$version' is not semver (expected 1.2.3 or 1.2.3-rc.1)"
             exit 1
           fi
+          if git rev-parse -q --verify "refs/tags/v${version}" > /dev/null; then
+            echo "::notice::v${version} is out already, so there is nothing to release. Bump VERSION for the next one."
+            exit 0
+          fi
+          make check-changelog
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
 
   # Nothing is published here. What people download goes out last, once the
   # image is there as well, so a release has both or there is none.
   binaries:
     name: Binaries
-    needs: guard
+    needs: version
+    if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -86,7 +97,7 @@ jobs:
       # has its interface in it.
       - name: Make a service of one
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.tag }}
         run: |
           name="netboot-${VERSION}-linux-amd64"
           tar -xzf "dist/${name}.tar.gz"
@@ -100,7 +111,7 @@ jobs:
       # .github/release.yml).
       - name: Build the release notes from CHANGELOG.md
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           VERSION="${TAG#v}"
           NOTES="$(awk -v ver="$VERSION" '
@@ -128,12 +139,12 @@ jobs:
 
   image:
     name: Container image
-    needs: binaries
+    needs: [version, binaries]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The Docker Hub credentials live in this environment rather than on the
-    # repository, and the environment only releases them to a run started by a
-    # v* tag. A repository secret is readable by any workflow on any branch.
+    # repository, and the environment only hands them to a run on master. A
+    # repository secret is readable by any workflow on any branch.
     environment: release
     permissions:
       contents: read
@@ -158,10 +169,10 @@ jobs:
           # default branch: the default branch is develop, which is never
           # released.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }}
+            type=semver,pattern={{major}},value=${{ needs.version.outputs.tag }}
+            type=raw,value=latest,enable=${{ !contains(needs.version.outputs.tag, '-') }}
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -171,16 +182,24 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ github.ref_name }}
+            VERSION=${{ needs.version.outputs.tag }}
           sbom: true
           provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # The page of the image on Docker Hub says what the README of the release does.
+  description:
+    name: Container description
+    needs: image
+    permissions:
+      contents: read
+    uses: ./.github/workflows/container-description.yml
+
   # If only this fails, "Re-run failed jobs" is enough: it has the same files.
   release:
     name: GitHub release
-    needs: image
+    needs: [version, image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -202,17 +221,17 @@ jobs:
       - name: Attach the signature
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: cp "$BUNDLE" "dist/netboot-$TAG.intoto.jsonl"
 
-      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        with:
-          files: dist/*
-          fail_on_unmatched_files: true
-          body_path: release-notes.md
-          generate_release_notes: true
-          # A tag containing a hyphen is a pre-release by semver convention.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          # Nothing can be added to a release once it is out, and the action puts a pre-release out
-          # before its files. So that one waits as a draft for somebody to publish it.
-          draft: ${{ contains(github.ref_name, '-') }}
+      # `gh` attaches the files before it puts the release out, since nothing can be added after that.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          options=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG")
+          options+=(--notes-file release-notes.md --generate-notes)
+          # A version with a hyphen in it is a pre-release by semver convention.
+          case "$TAG" in *-*) options+=(--prerelease) ;; esac
+          gh release create "$TAG" dist/* "${options[@]}"

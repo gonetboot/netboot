@@ -14,7 +14,7 @@
 SHELL := /bin/bash
 
 # From the tag when there is one, so that it can always be told which build is running. The
-# VERSION file is what the next release will be called: tag.yml makes a tag of it.
+# VERSION file is what the next release will be called: release.yml makes a tag of it.
 VERSION      ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS      := -s -w -X main.Version=$(VERSION)
 DOCKER_IMAGE ?= gonetboot/netboot
@@ -173,7 +173,7 @@ check-license: ## Fail if a Go file lacks the licence header
 govulncheck: ## Look for known holes in what this is built from
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-# tag.yml refuses to make a release that the changelog does not describe.
+# release.yml refuses to make a release that the changelog does not describe.
 .PHONY: check-changelog
 check-changelog: ## Fail if the changelog does not describe the version in VERSION
 	@grep -Eq "^## $$(cat VERSION) / [0-9]{4}-[0-9]{2}-[0-9]{2}$$" CHANGELOG.md || { \
