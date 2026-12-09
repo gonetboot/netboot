@@ -14,11 +14,14 @@
 package variables_test
 
 import (
+	"archive/zip"
+	"io/fs"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-	_ "time/tzdata" // so that it is the same on every computer
 
 	"github.com/gonetboot/netboot/services/variables"
 	"github.com/gonetboot/netboot/testsupport/check"
@@ -27,6 +30,16 @@ import (
 func TestATimeZoneIsKeptByTheNameThatItHasNow(t *testing.T) {
 	t.Parallel()
 	table := string(check.Must[[]byte](t)(os.ReadFile("zones.txt")))
+
+	// As the Go that runs this has them. A computer can have newer ones without the old names, and
+	// then the two that are compared would be of different years.
+	root := check.Must[[]byte](t)(exec.CommandContext(t.Context(), "go", "env", "GOROOT").Output())
+	list := check.Must[*zip.ReadCloser](t)(zip.OpenReader(filepath.Join(strings.TrimSpace(string(root)), "lib/time/zoneinfo.zip")))
+	defer list.Close()
+	in := func(name string) *time.Location {
+		return check.Must[*time.Location](t)(time.LoadLocationFromTZData(name, check.Must[[]byte](t)(fs.ReadFile(list, name))))
+	}
+
 	seen := 0
 	for line := range strings.Lines(table) {
 		old, now, _ := strings.Cut(strings.TrimSpace(line), " ")
@@ -34,7 +47,7 @@ func TestATimeZoneIsKeptByTheNameThatItHasNow(t *testing.T) {
 		check.Equal(t, now+", which "+old+" is", variables.Zone(now), now)
 
 		// It must not be another time that machines have by the new name.
-		one, other := check.Must[*time.Location](t)(time.LoadLocation(old)), check.Must[*time.Location](t)(time.LoadLocation(now))
+		one, other := in(old), in(now)
 		for day := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC); day.Year() < 2028; day = day.AddDate(0, 0, 7) {
 			check.Equal(t, old+" and "+now, day.In(one).Format(time.DateTime), day.In(other).Format(time.DateTime))
 		}
