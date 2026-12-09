@@ -180,10 +180,11 @@ func (s *Store) Remove(id string) error {
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(folders, func(one fs.DirEntry) bool { return one.Name() == id }) {
+	at := slices.IndexFunc(folders, func(one fs.DirEntry) bool { return one.Name() == id })
+	if at < 0 {
 		return apierr.NotFound("There is no such driver.")
 	}
-	return os.RemoveAll(filepath.Join(s.dir, id))
+	return os.RemoveAll(filepath.Join(s.dir, folders[at].Name()))
 }
 
 // Where they are in the archive that Windows PE is given: those that it needs itself to get to the

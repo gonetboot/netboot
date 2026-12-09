@@ -76,26 +76,16 @@ func (d Database) problems() []string {
 }
 
 // DSN is how the engine's driver is told where to connect.
-func (d Database) DSN() string { return d.dsn(d.Password) }
-
-// String is the same with the password hidden, for logs.
-func (d Database) String() string {
-	if d.Password == "" {
-		return d.dsn("")
-	}
-	return d.dsn("xxxxx")
-}
-
-func (d Database) dsn(password string) string {
+func (d Database) DSN() string {
 	switch d.Engine {
 	case db.MySQL:
 		return fmt.Sprintf("%s:%s@tcp(%s)/%s?charset=utf8mb4&parseTime=True&loc=UTC&timeout=5s&readTimeout=30s&writeTimeout=30s",
-			d.User, password, net.JoinHostPort(d.Host, d.Port), d.Name)
+			d.User, d.Password, net.JoinHostPort(d.Host, d.Port), d.Name)
 
 	case db.Postgres:
 		return (&url.URL{
 			Scheme:   "postgres",
-			User:     url.UserPassword(d.User, password),
+			User:     url.UserPassword(d.User, d.Password),
 			Host:     net.JoinHostPort(d.Host, d.Port),
 			Path:     "/" + d.Name,
 			RawQuery: url.Values{"sslmode": {d.SSLMode}}.Encode(),

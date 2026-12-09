@@ -19,7 +19,7 @@ describe("an example of the API", () => {
     );
     const { body } = ADD;
     expect(asCurl(ADD, SERVER)).toBe(
-      `curl --header "Authorization: Bearer $TOKEN" \\\n  --json '${body.replace("'", `'\\''`)}' \\\n  ${SERVER}/api/v1/machines`,
+      `curl --header "Authorization: Bearer $TOKEN" \\\n  --json '${body.replaceAll("'", `'\\''`)}' \\\n  ${SERVER}/api/v1/machines`,
     );
     expect(asCurl({ method: "PATCH", path: "/x", body: "{}" }, SERVER)).toContain("--request PATCH \\\n  --json '{}'");
   });

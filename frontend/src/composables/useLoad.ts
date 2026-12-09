@@ -39,8 +39,11 @@ export function useLoad<T>(read: () => Promise<T>): Load<T> {
 
   async function load(): Promise<void> {
     newest = once(++last);
-    let done: Promise<void> | undefined;
-    while (done !== newest) await (done = newest);
+    let waited: number;
+    do {
+      waited = last;
+      await newest;
+    } while (waited !== last);
   }
 
   const connection = useConnectionStore();

@@ -115,12 +115,6 @@ func TestDSN(t *testing.T) {
 		if got := d.DSN(); got != want {
 			t.Errorf("%s\n got: %s\nwant: %s", engine, got, want)
 		}
-		if strings.Contains(d.String(), "word") {
-			t.Errorf("%s: the password is in what is logged: %s", engine, d)
-		}
-	}
-	if d := from(map[string]string{"DB_DRIVER": "mysql", "DB_USER": "u"}).Database; strings.Contains(d.String(), "xxxxx") {
-		t.Errorf("a password that is not there should not look as if it were: %s", d)
 	}
 }
 

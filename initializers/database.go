@@ -50,7 +50,7 @@ const (
 
 // InitDatabase opens the database and waits for it to answer.
 func InitDatabase(ctx context.Context, cfg config.Database, log *slog.Logger) (*gorm.DB, error) {
-	log.Info("opening the database", "engine", cfg.Engine, "dsn", cfg.String())
+	log.Info("opening the database", "engine", cfg.Engine, "host", cfg.Host, "name", cfg.Name)
 	if cfg.Engine == db.SQLite {
 		if err := makeFile(cfg.Name); err != nil {
 			return nil, err

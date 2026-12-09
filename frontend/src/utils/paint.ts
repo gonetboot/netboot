@@ -192,7 +192,7 @@ const TAG = ">";
 const NEXT: Record<string, RegExp> = {
   "": /<!--|<!\[CDATA\[|<[?/!]?[\w:.\-\uE000]+/g,
   [TAG]: /[?/]?>|"[^"]*(?:"|$)|'[^']*(?:'|$)/g,
-  "-->": /-->/g,
+  "-->": /--!?>/g,
   "]]>": /\]\]>/g,
 };
 const ENDS: Record<string, string> = { "<!--": "-->", "<![CDATA[": "]]>" };

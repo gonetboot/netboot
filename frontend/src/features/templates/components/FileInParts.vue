@@ -353,7 +353,7 @@ const firstWords = (note: number): string => {
   if (!at) return "";
   const { from, to } = props.file.now(at);
   const lines = draft.value.body.split("\n").slice(from - 1, to);
-  const words = lines.map((line) => line.replace(/^[\s#]+|^\s*<!--+|--+>\s*$|^\s*#}|{#/g, "").trim());
+  const words = lines.map((line) => line.replace(/^[\s#]+|^\s*<!--+|--+!?>\s*$|^\s*#}|{#/g, "").trim());
   return words.filter((one) => /[a-z]/i.test(one) && one !== "cloud-config").join(" ");
 };
 // What is missing has no line. It is said at the head of the part that it belongs in.
