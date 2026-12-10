@@ -18,6 +18,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sync"
+	"time"
 
 	"github.com/gonetboot/netboot/services/listeners"
 )
@@ -38,6 +40,8 @@ func serve(ctx context.Context, server *http.Server, addr, name string) (listene
 		return nil, err
 	}
 	server.BaseContext = func(net.Listener) context.Context { return context.WithValue(context.Background(), cameTo{}, name) }
+	one := &httpService{server: server, listener: listener}
+	server.ConnState = one.follow
 	go func() { // It ends with the listener.
 		if server.TLSConfig != nil {
 			_ = server.ServeTLS(listener, "", "")
@@ -45,7 +49,7 @@ func serve(ctx context.Context, server *http.Server, addr, name string) (listene
 		}
 		_ = server.Serve(listener)
 	}()
-	return &httpService{server: server, listener: listener}, nil
+	return one, nil
 }
 
 // cameTo is there in the context of a request that came to one of them, and not to where the web
@@ -55,6 +59,15 @@ type cameTo struct{}
 type httpService struct {
 	server   *http.Server
 	listener net.Listener
+	busy     sync.Map // each connection on which something is being answered
+}
+
+func (h *httpService) follow(conn net.Conn, is http.ConnState) {
+	if is == http.StateActive {
+		h.busy.Store(conn, nil)
+	} else {
+		h.busy.Delete(conn)
+	}
 }
 
 func (h *httpService) Addrs() []netip.AddrPort {
@@ -63,8 +76,22 @@ func (h *httpService) Addrs() []netip.AddrPort {
 
 func (h *httpService) Close() { _ = h.listener.Close() }
 
+// Wait first gives all that is being answered a moment to end. Over HTTP/2 a server says that it
+// goes before it does, and to WebKit on Linux an answer that has not come by then is lost: that to
+// whoever has just turned HTTPS off, for one.
 func (h *httpService) Wait(ctx context.Context) {
+	const moment, pause = time.Second, 5 * time.Millisecond
+	for until := time.Now().Add(moment); h.answering() && time.Now().Before(until) && ctx.Err() == nil; {
+		time.Sleep(pause)
+	}
 	if h.server.Shutdown(ctx) != nil {
 		_ = h.server.Close()
 	}
+}
+
+func (h *httpService) answering() bool {
+	for range h.busy.Range {
+		return true
+	}
+	return false
 }
