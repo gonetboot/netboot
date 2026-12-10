@@ -495,17 +495,24 @@ func TestOneOfWhichNothingComesIsGivenUp(t *testing.T) {
 
 func TestWhoeverEndsAFetchSaysWhy(t *testing.T) {
 	t.Parallel()
-	m, path := newMirror(t, strings.Repeat("x", 4<<20)), newPath(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		_, _ = io.WriteString(w, strings.Repeat("x", 600))
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done() // Not all of it can be there before somebody ends it.
+	}))
+	t.Cleanup(server.Close)
+	path := newPath(t)
 	full := errors.New("the disk is full")
 	ctx, cancel := context.WithCancelCause(t.Context())
-	err := fetch.New(true).Save(ctx, m.URL, path, func(here, _ int64) {
+	err := fetch.New(true).Save(ctx, server.URL, path, func(here, _ int64) {
 		if here > 0 {
 			cancel(full)
 		}
 	})
 	check.True(t, "it is what they said", errors.Is(err, full))
-	check.True(t, "what came is still there", len(contents(t, path)) > 0 && !fetch.Whole(m.URL, path))
-	err = fetch.New(true).Save(ctx, m.URL, path, func(int64, int64) {})
+	check.True(t, "what came is still there", len(contents(t, path)) > 0 && !fetch.Whole(server.URL, path))
+	err = fetch.New(true).Save(ctx, server.URL, path, func(int64, int64) {})
 	check.True(t, "and nothing new is begun", errors.Is(err, full))
 }
 
