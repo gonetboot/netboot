@@ -50,6 +50,7 @@ var atCompany = []struct {
 const (
 	inNoGroup   = "Your account is not in a group that can use Netboot. Ask whoever looks after it."
 	unencrypted = "Turn on StartTLS, or give an address that begins with ldaps://."
+	untrusted   = "Is its certificate from an authority of your own? Then paste that of the authority under Seldom needed."
 )
 
 // TestSignIn has people sign in whose password is kept somewhere else, by the servers that
@@ -73,7 +74,7 @@ func TestSignIn(t *testing.T) {
 		}
 		s.tried(t, "directory", settings, "farah", thePassword, unencrypted)
 		settings["directory_start_tls"] = "true"
-		s.tried(t, "directory", settings, "farah", thePassword, "Is the address right, and may this server reach port "+there.port+" there?")
+		s.tried(t, "directory", settings, "farah", thePassword, untrusted)
 		settings["directory_ca_certificate"] = there.file(t, "/company/cert.pem")
 		s.tried(t, "directory", settings, "farah", "not that one", "Everything else is right. Type their password again.")
 		s.tried(t, "directory", settings, "farah", thePassword, "farah would sign in as an operator.")
@@ -93,7 +94,7 @@ func TestSignIn(t *testing.T) {
 		}
 		s.tried(t, "directory", settings, "farah", thePassword, unencrypted)
 		settings["directory_url"] = "ldaps://" + there.address
-		s.tried(t, "directory", settings, "farah", thePassword, "Is the address right, and may this server reach port "+there.port+" there?")
+		s.tried(t, "directory", settings, "farah", thePassword, untrusted)
 		settings["directory_ca_certificate"] = there.file(t, "/company/cert.pem")
 		s.tried(t, "directory", settings, "farah", thePassword, "farah would sign in as an operator.")
 		s.set(t, "directory", settings)

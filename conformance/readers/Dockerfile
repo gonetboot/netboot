@@ -17,6 +17,10 @@ RUN mkdir /ubuntu \
  && curl -fsSL https://raw.githubusercontent.com/canonical/subiquity/d007ed5b04e82663f510ab564afb2bb81906de7e/autoinstall-schema.json -o /ubuntu/24.04 \
  && curl -fsSL https://raw.githubusercontent.com/canonical/subiquity/e3ba1544aea0f861ab28e3dd3952737bf0bd151c/autoinstall-schema.json -o /ubuntu/26.04
 
+# It is a lot of small files that are fetched below, and one of them that does not come at once is
+# no reason to give up.
+RUN printf 'retry = 5\nretry-all-errors\n' > /root/.curlrc
+
 # YaST looks at a profile with these before it does anything.
 RUN curl -fsSL https://download.opensuse.org/distribution/leap/15.6/repo/oss/x86_64/yast2-schema-default-4.6.3-150600.1.2.x86_64.rpm \
   | bsdtar -xf - -C / ./usr/share/YaST2/schema/autoyast

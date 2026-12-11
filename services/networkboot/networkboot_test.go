@@ -312,15 +312,18 @@ func TestThePortThatGoesWithoutSayingIsLeftOut(t *testing.T) {
 func TestAMachineGetsTheRestOfAFileWhenItsPortIsAnother(t *testing.T) {
 	t.Parallel()
 	began, goOn := make(chan struct{}), make(chan struct{})
+	var leaves atomic.Bool
 	h := start(t, nil, func(o *networkboot.Options) {
 		o.HTTP = func() *http.Server {
-			return &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = io.WriteString(w, "the first half, ")
 				_ = http.NewResponseController(w).Flush()
 				close(began)
 				<-goOn
 				_, _ = io.WriteString(w, "and the other")
 			})}
+			server.RegisterOnShutdown(func() { leaves.Store(true) })
+			return server
 		}
 	})
 	at := free(t)
@@ -338,6 +341,8 @@ func TestAMachineGetsTheRestOfAFileWhenItsPortIsAnother(t *testing.T) {
 	}()
 	<-began
 	h.save(texts{"http_addr": free(t)})
+	time.Sleep(20 * time.Millisecond)
+	check.True(t, "nobody is told that the server leaves while they are being answered", !leaves.Load())
 	close(goOn)
 	check.Equal(t, "what it gets", <-got, "the first half, and the other")
 	stop()

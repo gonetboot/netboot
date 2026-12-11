@@ -51,6 +51,12 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-and-quality
+          # Every line of the log is written by slog, which quotes what it is given. So nobody can
+          # make up a line of it with a name that has a line break in it.
+          config: |
+            query-filters:
+              - exclude:
+                  id: go/log-injection
 
       - uses: github/codeql-action/analyze@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
         with:

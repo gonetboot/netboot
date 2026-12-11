@@ -29,6 +29,7 @@
 # The server is /netboot, and /given what it has on its disk. /card is card/main.go. What was seen
 # goes to /out.
 set -eu
+trap 'chmod -R a+rwX /out' EXIT # for whoever runs the test, who is not root on Linux
 . /rig/starts.sh
 
 LAN=$NET
@@ -77,7 +78,8 @@ if [ "$OTHER" = yes ]; then
     --dhcp-range="$NET.100,$NET.200,255.255.255.0,1h" --dhcp-option="3,$NET.1" --dhcp-option="6,$NET.1" --dhcp-leasefile=/tmp/leases
 fi
 
-tcpdump -i "$ON" -n -U -w /tmp/packets 'port 67 or port 68 or port 69 or port 4011' 2> /dev/null &
+# On Ubuntu AppArmor lets it have files of this name alone, in a container as well.
+tcpdump -i "$ON" -n -U -w /tmp/packets.pcap 'port 67 or port 68 or port 69 or port 4011' 2> /dev/null &
 TCPDUMP=$!
 
 cp -r /given /tmp/netboot
@@ -146,5 +148,4 @@ kill $QEMU $TCPDUMP 2> /dev/null || true
 kill "$NETBOOT"
 while kill -0 "$NETBOOT" 2> /dev/null; do sleep 0.1; done
 cp netboot.db /out/
-tcpdump -r /tmp/packets -n -v > /out/packets.txt 2> /dev/null
-chmod -R a+rwX /out
+tcpdump -r /tmp/packets.pcap -n -v | cat > /out/packets.txt

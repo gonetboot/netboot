@@ -131,7 +131,7 @@ for (const { format, part, zone, adds } of FORMATS) {
 
     // As code it is all there and nothing else is, and whoever looks for a setting is taken to its line.
     await asCode.click();
-    await expect(page.getByRole("button", { name: /^Change: |. as (code|fields)$/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^(?:Change: .*|.+ as (?:code|fields))$/ })).toHaveCount(0);
     await finder.fill("time zone");
     await finder.press("Enter");
     await expect(text).toBeFocused();

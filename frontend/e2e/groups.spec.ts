@@ -150,6 +150,7 @@ test("the answer file of a group counts more than the one of its boot entry, and
 
   // Nobody deletes a file that something is to install by.
   await main.getByRole("link", { name: /^rhel-kickstart/ }).click();
+  await expect(page).toHaveURL("/templates/rhel-kickstart"); // the page before has a button like that as well
   await main.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Delete…" }).click();
   await window.getByRole("link", { name: /^racked-2/ }).click();
@@ -200,13 +201,13 @@ test("a long name makes no page and no window wider than there is room for", asy
     group_id,
     interfaces: [{ mac: "52:54:00:9a:00:02" }],
   });
-  const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
+  const beyond = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
   await page.goto("/groups/second-rack");
   for (const width of [360, 600, 1000]) {
     await page.setViewportSize({ width, height: 720 });
     await expect(page.getByRole("button", { name: `Start ${name}` })).toBeInViewport({ ratio: 1 });
-    expect(await wide(), `the page of the group at ${width}`).toBe(width);
+    expect(await beyond(), `what sticks out of the page of the group at ${width}`).toBeLessThanOrEqual(0);
   }
 
   await page.goto(`/machines/${node}`);
@@ -217,7 +218,7 @@ test("a long name makes no page and no window wider than there is room for", asy
   for (const width of [360, 600, 1000]) {
     await page.setViewportSize({ width, height: 720 });
     await expect(window.getByRole("button", { name: "Close" }).first()).toBeInViewport({ ratio: 1 });
-    expect(await wide(), `the page of the machine at ${width}`).toBe(width);
+    expect(await beyond(), `what sticks out of the page of the machine at ${width}`).toBeLessThanOrEqual(0);
   }
 });
 

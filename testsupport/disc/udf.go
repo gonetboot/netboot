@@ -233,7 +233,8 @@ func (u UDF) entry(p *partition, at int, body []byte, kind byte) []byte {
 	binary.LittleEndian.PutUint64(d[56:], uint64(len(body)))
 	binary.LittleEndian.PutUint32(d[fixed-8:], notes)
 
-	form, places := 0, []byte(nil)
+	var form int
+	var places []byte
 	switch {
 	case u.Inside && len(body) <= block-fixed-notes:
 		form, places = 3, body
