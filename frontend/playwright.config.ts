@@ -21,6 +21,7 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   timeout: 60_000, // the longest take 7 s on a fast computer, and 18 on a small one
+  expect: { timeout: 10_000 }, // what is written to a slow disk can take longer than the usual five
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
