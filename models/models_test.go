@@ -181,6 +181,13 @@ func TestWhatGoesWithWhat(t *testing.T) {
 	check.True(t, "that it was installed still counts", left.MachineID == nil && left.BootEntryID == nil && left.System == "Debian 13")
 }
 
+func TestInterfacesStayInTheOrderInWhichTheyWereAdded(t *testing.T) {
+	t.Parallel()
+	one := models.Machine{Interfaces: []models.Interface{{ID: 2, Name: "eno2"}, {ID: 3, Name: "eno3"}, {ID: 1, Name: "eno1"}}}
+	check.OK(t, one.AfterFind(nil)) // which GORM calls
+	check.Equal(t, "the first and the last", []string{one.Interfaces[0].Name, one.Interfaces[2].Name}, []string{"eno1", "eno3"})
+}
+
 func TestOneAddressIsOfOneMachine(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
