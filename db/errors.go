@@ -30,18 +30,30 @@ func IsDuplicateKey(err error) bool { return errors.Is(err, gorm.ErrDuplicatedKe
 
 // IsForeignKeyViolation reports whether a write was refused because it would leave a row
 // pointing at one that is not there, which is mostly a delete of something still in use.
-func IsForeignKeyViolation(err error) bool { return errors.Is(err, gorm.ErrForeignKeyViolated) }
+func IsForeignKeyViolation(err error) bool {
+	// PostgreSQL has a code of its own for that delete since version 18, which GORM does not know.
+	const restrictViolation = "23001"
+	return errors.Is(err, gorm.ErrForeignKeyViolated) || stateOf(err) == restrictViolation
+}
+
+// stateOf is PostgreSQL's code for what went wrong, and empty for an error of another engine.
+func stateOf(err error) string {
+	if e, ok := errors.AsType[interface {
+		error
+		SQLState() string
+	}](err); ok {
+		return e.SQLState()
+	}
+	return ""
+}
 
 // isBusy reports whether a transaction lost to another one and may well succeed if it is
 // tried again. Anything else is a fault in the statement, and trying it again would only
 // delay the news.
 func isBusy(err error) bool {
-	if e, ok := errors.AsType[interface {
-		error
-		SQLState() string
-	}](err); ok {
-		const serializationFailure, deadlockDetected = "40001", "40P01"
-		return e.SQLState() == serializationFailure || e.SQLState() == deadlockDetected
+	const serializationFailure, deadlockDetected = "40001", "40P01"
+	if state := stateOf(err); state != "" {
+		return state == serializationFailure || state == deadlockDetected
 	}
 	if e, ok := errors.AsType[*mysql.MySQLError](err); ok {
 		// The last is MariaDB's, for a row that somebody else changed since this one first looked.
