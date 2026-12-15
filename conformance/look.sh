@@ -3,6 +3,10 @@
 # comes with.
 say() { printf "%s: %s\n" "$1" "$2"; }
 
+# Somebody can sign in while it still starts, and some of it is only set up then: cloud-init does
+# that with the time zone. Something can also wait for a network that never comes.
+systemctl is-system-running --wait > /dev/null 2>&1
+
 say id "$(cat /etc/machine-id 2>/dev/null || cat /etc/ssh/ssh_host_ed25519_key.pub)"
 say name "$(cat /proc/sys/kernel/hostname)"
 say system "$(. /etc/os-release && echo "$PRETTY_NAME")"
@@ -15,6 +19,11 @@ lsblk -rno PARTTYPENAME 2>/dev/null | sed -n 's/\\x20/ /g; /./p' | while read -r
 say kernel "$(cat /proc/cmdline)"
 say zone "$(readlink /etc/localtime || date +%Z)"
 
+# What there is over IPv6 a router says by itself, which can take some seconds longer.
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  if ip -6 route show default 2>/dev/null | grep -q ^default; then break; fi
+  sleep 1
+done
 ip -o addr show | while read -r _ card _ address rest; do
   case $rest in *dynamic*) for=lent ;; *) for=fixed ;; esac
   say address "$card $address $for"
@@ -39,8 +48,6 @@ ip -o addr show scope global | while read -r _ _ family address _; do
   say "way far" "$address $(ip $version route get "$far" from "$address" | head -n 1)"
   say "way next door" "$address $(ip $version route get "$near" from "$address" | head -n 1)"
 done
-# Something can wait for a network that never comes, so there is time for all of it to start first.
-systemctl is-system-running --wait > /dev/null 2>&1
 systemctl --failed --plain --no-legend 2>/dev/null | while read -r unit _; do say "did not start" "$unit"; done
 
 # What stands for all of them where systemd looks names up is none that it was told of.
