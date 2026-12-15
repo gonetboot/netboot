@@ -78,6 +78,19 @@ updates:
   # usually a security rebuild, and a cooldown would delay exactly the updates
   # most worth having quickly.
   - package-ecosystem: docker
+    directories: ["/", "/conformance/*"]
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/New_York
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: build
+
+  # The newest of each database server that the tests run on. The older ones are in test.yml.
+  - package-ecosystem: docker-compose
     directory: /
     target-branch: develop
     schedule:

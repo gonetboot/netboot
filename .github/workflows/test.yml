@@ -69,6 +69,40 @@ jobs:
         if: matrix.engine == 'sqlite'
         run: make cover
 
+  # Every other version that its makers still look after. The job above has the newest of each, which
+  # docker-compose.yml names. TestDatabases says when one of them has come to its end, or is missing.
+  databases:
+    name: Test on ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        database:
+          - postgres:18
+          - postgres:17
+          - postgres:16
+          - postgres:15
+          - mysql:9.7
+          - mysql:8.4
+          - mariadb:12.3
+          - mariadb:11.8
+          - mariadb:11.4
+          - mariadb:10.11
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Test
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: make test-on DATABASE="$DATABASE"
+
   interface:
     name: Interface
     runs-on: ubuntu-latest
@@ -239,7 +273,7 @@ jobs:
   passed:
     name: Test
     if: always()
-    needs: [lint, test, interface, browsers, machines, providers, readers, image, changelog]
+    needs: [lint, test, databases, interface, browsers, machines, providers, readers, image, changelog]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
