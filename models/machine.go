@@ -13,7 +13,13 @@
 
 package models
 
-import "time"
+import (
+	"cmp"
+	"slices"
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // Stage is what a machine is there for, which people sort them by.
 type Stage string
@@ -85,6 +91,13 @@ type Machine struct {
 
 // TableName is the name of the table.
 func (Machine) TableName() string { return "machines" }
+
+// AfterFind puts its interfaces in the order in which they were added. PostgreSQL reads one that was
+// changed since after all the others.
+func (m *Machine) AfterFind(*gorm.DB) error {
+	slices.SortFunc(m.Interfaces, func(a, b Interface) int { return cmp.Compare(a.ID, b.ID) })
+	return nil
+}
 
 // Boots is what it is set to boot: what it names itself, and otherwise what its group does.
 // Both have to have been read with it.

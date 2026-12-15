@@ -15,7 +15,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends qemu-efi-aarch64 python3-virt-firmware \
  && virt-fw-vars --input /usr/share/AAVMF/AAVMF_VARS.fd --output /AAVMF_VARS.secure.fd --enroll-generate netboot --secure-boot
 
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \

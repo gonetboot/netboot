@@ -41,6 +41,7 @@ what the commit does, and the body says why.
 make build          # the server with its interface, in build/bin/netboot
 make check          # everything a change has to pass, on SQLite
 make up test-all    # the server's tests on SQLite, PostgreSQL, MySQL and MariaDB, side by side
+make test-on DATABASE=mariadb:11.4    # the same on another version of one of them
 make e2e            # the whole of it, in Chromium, Firefox and WebKit
 ```
 
@@ -78,6 +79,7 @@ make conformance RUN=TestInstall/debian
 make conformance RUN=TestFirmware
 make conformance RUN=TestSomethingElse  # what Netboot has no answers for starts, and asks
 make conformance RUN='TestMirrors|TestImages'  # only whether what is to be fetched is there
+make conformance RUN=TestDatabases      # whether each database that is still looked after is tested
 make conformance RUN=TestSignIn         # with OpenLDAP, Active Directory and Keycloak, in a minute
 make conformance RUN=TestReaders        # the installers' own tools read whatever the workbench can make
 ```

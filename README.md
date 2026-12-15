@@ -24,7 +24,8 @@ Boots and installs Linux and Windows over the network, on bare metal and virtual
 > Early development. Nothing is released yet.
 
 One program with its web interface in it. It keeps what it knows in a file, or in
-PostgreSQL, MySQL or MariaDB.
+PostgreSQL, MySQL or MariaDB. It is tested with every version of these that its makers still
+support: PostgreSQL from 15 on, MySQL from 8.4 on, and MariaDB from 10.11 on.
 
 ## Install
 

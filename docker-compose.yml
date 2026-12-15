@@ -1,7 +1,8 @@
 # `docker compose up` runs a server the way it is meant to be run.
 #
-# `make up` starts only the three database servers that the tests can use, each on a port of
-# its own that nothing else is likely to be on, and only for this machine. They keep all of it
+# `make up` starts only the three database servers that the tests can use, the newest of each, on
+# a port of its own that nothing else is likely to be on, and only for this machine. `make test-on`
+# has another version in the place of one, such as those in test.yml. They keep all of it
 # in memory. How much that may be is limited, so that one which fills up stops by itself and
 # takes nothing else with it. `make down` empties them.
 
@@ -22,14 +23,15 @@ services:
 
   dev-postgres:
     profiles: [dev]
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     command: >-
       postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
       -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=128MB
     environment:
       POSTGRES_PASSWORD: netboot
+      PGDATA: /data/db # The place that it has by itself is not the same in every version.
     ports: ["127.0.0.1:56432:5432"]
-    tmpfs: ["/var/lib/postgresql/data:size=3g"]
+    tmpfs: ["/data:size=3g"]
     mem_limit: 4g
     healthcheck:
       test: [CMD, pg_isready, -U, postgres]
@@ -38,7 +40,7 @@ services:
 
   dev-mysql:
     profiles: [dev]
-    image: mysql:8.4
+    image: mysql:26.10
     command: --innodb-flush-log-at-trx-commit=0 --sync-binlog=0 --skip-log-bin --max-connections=500
     environment:
       MYSQL_ROOT_PASSWORD: netboot
@@ -52,9 +54,8 @@ services:
 
   dev-mariadb:
     profiles: [dev]
-    image: mariadb:11.4
-    # As strict with transactions that meet as it is by itself from 11.6 on.
-    command: --innodb-flush-log-at-trx-commit=0 --max-connections=500 --innodb-snapshot-isolation=ON
+    image: mariadb:13.1
+    command: --innodb-flush-log-at-trx-commit=0 --max-connections=500
     environment:
       MARIADB_ROOT_PASSWORD: netboot
     ports: ["127.0.0.1:56307:3306"]

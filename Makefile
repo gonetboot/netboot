@@ -113,10 +113,20 @@ down: ## Stop them again, which empties them
 test-all: ## Run the server's tests on every engine, side by side
 	@$(MAKE) --no-print-directory -j 4 test-sqlite test-postgres test-mysql test-mariadb
 
+RACE = -race
 .PHONY: test-sqlite test-postgres test-mysql test-mariadb
 test-sqlite test-postgres test-mysql test-mariadb: test-%:
-	@set -o pipefail; TEST_ENGINE=$* go test -race -shuffle=on ./... 2>&1 \
+	@set -o pipefail; TEST_ENGINE=$* go test $(RACE) -shuffle=on ./... 2>&1 \
 		| awk '!/no test files/ {print "$*: " $$0; fflush()}'
+
+# Two parts of this program get in each other's way on every version alike, so nobody looks for
+# that again here.
+.PHONY: test-on
+test-on: ENGINE = $(firstword $(subst :, ,$(DATABASE)))
+test-on: ## Run them on another version of a server: make test-on DATABASE=mariadb:11.4
+	@echo '{"services": {"dev-$(ENGINE)": {"image": "$(DATABASE)"}}}' \
+		| docker compose --file docker-compose.yml --file - --profile dev up --detach --wait dev-$(ENGINE)
+	@$(MAKE) --no-print-directory test-$(ENGINE) RACE=
 
 # Of what is there only for tests, nothing is measured.
 .PHONY: cover

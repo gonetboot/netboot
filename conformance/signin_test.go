@@ -517,9 +517,17 @@ type provider struct {
 	token string
 }
 
+var provided = sync.OnceValues(func() (string, error) {
+	const name = "netboot-conformance-keycloak"
+	return name, inProject(nil, "docker", "build", "-q", "-t", name, "conformance/keycloak")
+})
+
 func keycloak(t *testing.T) *provider {
 	t.Helper()
-	const image = "quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165"
+	image, err := provided()
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := contained(t, []string{"8080"}, "--env", "KC_BOOTSTRAP_ADMIN_USERNAME=admin", "--env", "KC_BOOTSTRAP_ADMIN_PASSWORD="+thePassword, image, "start-dev")
 	// To a browser this is another site than 127.0.0.1, where Netboot is.
 	at := "http://localhost:" + c.port
