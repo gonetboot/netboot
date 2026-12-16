@@ -686,11 +686,20 @@ func (c install) run(t *testing.T, name string, number int) {
 		}
 		c.within *= 6
 	}
+	if c.arch == "i386" && virtual("x86_64") && isAMD() {
+		t.Skip("in a virtual machine of 32 bits that is in another one, Linux restarts for ever on this processor")
+	}
+	if _, r, _ := testsupport.Systems(t).Find(c.system, c.version, models.Arch(c.arch)); r.Memory > 0 && c.image == "" {
+		c.memory = r.Memory << 10 // as much as people are told that it takes
+	}
 	shared, image := withMirrors, ""
 	if c.image != "" {
 		image = imageOf(t, c.image, c.arch)
 		if shared = withImages; c.online {
 			shared = withBoth
+		}
+		if c.system == "debian" {
+			c.memory = 4096 // The image is in it twice for a while, as the README says.
 		}
 	}
 	if c.added {

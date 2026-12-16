@@ -270,8 +270,8 @@ no packages. openSUSE, Alpine and Arch start from their image too, and then fetc
 install.
 
 Debian's image goes into the memory of a machine while it is installed, and takes about
-twice its size there, so its small one (netinst) is the one to take. What it installs has
-no package sources until somebody gives it some.
+twice its size there. So its small one (netinst) is the one to take, for machines with 4 GB
+or more. What it installs has no package sources until somebody gives it some.
 
 ## How people sign in
 
