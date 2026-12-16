@@ -62,7 +62,7 @@
 #
 #   1   Netboot 1.0. All the words above are from that, so it does not have to be said
 
-updated: 2026-12-07
+updated: 2026-12-16
 
 families:
   - id: ipxe
@@ -165,7 +165,8 @@ families:
     label: Ubuntu Server
     # The kernel and initrd are small and published for netboot. They then download the
     # whole live-server image into a filesystem in memory that the kernel limits to half
-    # of what the machine has, so a machine needs a little over twice the image's size.
+    # of what is free when it starts, and with Secure Boot on that is 2.5 GB less than the
+    # machine has. So one needs twice the image's size and 3 GB more.
     #
     # The kernel has to be the one built for that image, so both name a point release
     # and move together when Ubuntu ships the next. On Arm, the directory Ubuntu
@@ -183,7 +184,7 @@ families:
         label: 26.04 LTS (Resolute Raccoon)
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 118, aarch64: 171}
-        memory: 8
+        memory: 10
         eol: 2031-05-29
         mirror_url: https://releases.ubuntu.com/26.04.1/netboot
         mirror_urls:
@@ -201,7 +202,7 @@ families:
         label: 24.04 LTS (Noble Numbat)
         arches: [x86_64, aarch64]
         megabytes: {x86_64: 103, aarch64: 100}
-        memory: 10
+        memory: 12
         eol: 2029-05-31
         mirror_url: https://releases.ubuntu.com/24.04.5/netboot
         mirror_urls:
