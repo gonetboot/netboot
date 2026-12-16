@@ -686,6 +686,9 @@ func (c install) run(t *testing.T, name string, number int) {
 		}
 		c.within *= 6
 	}
+	if c.arch == "i386" && virtual("x86_64") && isAMD() {
+		t.Skip("in a virtual machine of 32 bits that is in another one, Linux restarts for ever on this processor")
+	}
 	if _, r, _ := testsupport.Systems(t).Find(c.system, c.version, models.Arch(c.arch)); r.Memory > 0 && c.image == "" {
 		c.memory = r.Memory << 10 // as much as people are told that it takes
 	}

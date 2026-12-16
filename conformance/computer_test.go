@@ -16,6 +16,7 @@
 package conformance
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -128,6 +129,15 @@ func thisArch() string {
 // virtual says whether a machine can have the processor of this computer.
 func virtual(arch string) bool {
 	return arch == thisArch() && (runtime.GOOS == "darwin" || there("/dev/kvm"))
+}
+
+// isAMD says whether the processor of this computer is one of theirs. GitHub has them and those of
+// Intel, and nobody can choose. Its computers are virtual machines themselves, and on an AMD what is
+// installed for 32 bits, Debian 11 as well as 12, resets such a machine as soon as it loads its
+// drivers, over and over. On an Intel it runs, and so it does where a processor is emulated.
+func isAMD() bool {
+	about, _ := os.ReadFile("/proc/cpuinfo") // which only Linux has
+	return bytes.Contains(about, []byte("AuthenticAMD"))
 }
 
 func (c computer) processor() []string {
