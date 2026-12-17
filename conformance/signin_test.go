@@ -423,13 +423,15 @@ var company = sync.OnceValues(func() (string, error) {
 // container is one that runs, and goes when its test is over.
 type container struct {
 	name          string
-	address, port string // where the first of its ports is on this computer
-	also          string // and the second
+	at            map[string]string // where its ports are on this computer
+	address, port string            // the first of them
+	also          string            // and the second
 }
 
 func contained(t *testing.T, ports []string, args ...string) *container {
 	t.Helper()
-	c := &container{name: "netboot-conformance-" + strings.ToLower(strings.ReplaceAll(t.Name()[len("TestSignIn/"):], "_", "-"))}
+	_, name, _ := strings.Cut(t.Name(), "/")
+	c := &container{name: "netboot-conformance-" + strings.ToLower(strings.ReplaceAll(name, "_", "-")), at: map[string]string{}}
 	run := []string{"run", "--detach", "--rm", "--name", c.name}
 	for _, port := range ports {
 		run = append(run, "--publish", "127.0.0.1::"+port)
@@ -444,15 +446,16 @@ func contained(t *testing.T, ports []string, args ...string) *container {
 		}
 		_ = exec.Command("docker", "rm", "--force", c.name).Run()
 	})
-	at := make([]string, 2)
-	for i, port := range ports {
+	for _, port := range ports {
 		said, err := exec.Command("docker", "port", c.name, port+"/tcp").Output()
 		if err != nil {
 			t.Fatal(err)
 		}
-		at[i] = strings.TrimSpace(string(said))
+		c.at[port] = strings.TrimSpace(string(said))
 	}
-	c.address, c.also = at[0], at[1]
+	if c.address = c.at[ports[0]]; len(ports) > 1 {
+		c.also = c.at[ports[1]]
+	}
 	_, c.port, _ = strings.Cut(c.address, ":")
 	return c
 }

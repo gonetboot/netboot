@@ -43,9 +43,9 @@ This is for a Linux with systemd, which nearly all of them have:
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin netboot
 sudo install -d /etc/netboot
-sudo test -e /etc/netboot/netboot.env || sudo install -m 0640 -g netboot deploy/.env.example /etc/netboot/netboot.env
+sudo test -e /etc/netboot/netboot.env || sudo install -m 0640 -g netboot examples/.env.example /etc/netboot/netboot.env
 sudo install -m 0755 netboot /usr/local/bin/netboot
-sudo install -m 0644 deploy/netboot.service /etc/systemd/system/netboot.service
+sudo install -m 0644 examples/netboot.service /etc/systemd/system/netboot.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now netboot
 ```
@@ -70,7 +70,7 @@ sudo firewall-cmd --reload
 
 ```bash
 sudo install -m 0755 netboot /usr/local/bin/netboot
-sudo install -m 0644 deploy/netboot.service /etc/systemd/system/netboot.service
+sudo install -m 0644 examples/netboot.service /etc/systemd/system/netboot.service
 sudo systemctl daemon-reload
 sudo systemctl restart netboot
 ```
@@ -83,7 +83,7 @@ sudo rm /etc/systemd/system/netboot.service /usr/local/bin/netboot
 ```
 
 **Without systemd**, have whatever starts your services start `netboot` in a folder of its own that
-has `deploy/.env.example` in it as `.env`. It need not be root, but then the file has to be
+has `examples/.env.example` in it as `.env`. It need not be root, but then the file has to be
 allowed to listen on ports below 1024, again after each update:
 
 ```bash
@@ -94,11 +94,11 @@ sudo setcap cap_net_bind_service=+ep /usr/local/bin/netboot
 
 ```bash
 sudo install -d -m 0700 -o daemon -g daemon /usr/local/var/netboot
-sudo test -e /usr/local/var/netboot/.env || sudo install -m 0600 -o daemon -g daemon deploy/.env.example /usr/local/var/netboot/.env
+sudo test -e /usr/local/var/netboot/.env || sudo install -m 0600 -o daemon -g daemon examples/.env.example /usr/local/var/netboot/.env
 sudo install -d /usr/local/bin
 sudo install -m 0755 netboot /usr/local/bin/netboot
 sudo xattr -c /usr/local/bin/netboot
-sudo install -m 0644 deploy/io.github.gonetboot.netboot.plist /Library/LaunchDaemons/
+sudo install -m 0644 examples/io.github.gonetboot.netboot.plist /Library/LaunchDaemons/
 sudo launchctl bootstrap system /Library/LaunchDaemons/io.github.gonetboot.netboot.plist
 ```
 
@@ -139,9 +139,9 @@ As root:
 pw useradd netboot -d /nonexistent -s /usr/sbin/nologin -c Netboot
 install -d /usr/local/bin
 install -d -m 0700 -o netboot -g netboot /var/db/netboot
-test -e /var/db/netboot/.env || install -m 0600 -o netboot -g netboot deploy/.env.example /var/db/netboot/.env
+test -e /var/db/netboot/.env || install -m 0600 -o netboot -g netboot examples/.env.example /var/db/netboot/.env
 install -m 0755 netboot /usr/local/bin/netboot
-install -m 0755 deploy/netboot.rc /usr/local/etc/rc.d/netboot
+install -m 0755 examples/netboot.rc /usr/local/etc/rc.d/netboot
 ```
 
 Only root may listen on ports below 1024, and Netboot does not run as root. This gives its user the
@@ -172,7 +172,7 @@ service netboot start
 
 ```sh
 install -m 0755 netboot /usr/local/bin/netboot
-install -m 0755 deploy/netboot.rc /usr/local/etc/rc.d/netboot
+install -m 0755 examples/netboot.rc /usr/local/etc/rc.d/netboot
 service netboot restart
 ```
 
@@ -193,7 +193,7 @@ $program = "$env:ProgramFiles\Netboot"
 $data = "$env:ProgramData\Netboot"
 New-Item -ItemType Directory -Force $program, $data | Out-Null
 icacls $data /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-19:(OI)(CI)M"
-if (-not (Test-Path "$data\.env")) { Copy-Item deploy\.env.example "$data\.env" }
+if (-not (Test-Path "$data\.env")) { Copy-Item examples\.env.example "$data\.env" }
 Unblock-File netboot.exe
 Copy-Item netboot.exe $program
 

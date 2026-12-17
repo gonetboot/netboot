@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds the files of a release into the folder dist: an archive for each system, and their sums.
-# The version is the one in VERSION. `make dist` builds what goes into the server first.
+# Builds the files of a release into the folder dist: an archive for each system, or for those that
+# are named, such as linux/amd64, and their sums. The version is the one in VERSION. `make dist`
+# builds what goes into the server first.
 #
 # release.yml has its files from here as well. So one that somebody tries before there is a release
 # is what will be in that.
@@ -18,7 +19,8 @@ else
   plain=(--owner root:0 --group root:0)
 fi
 
-targets=(
+targets=("$@")
+[ $# -gt 0 ] || targets=(
   linux/amd64 linux/arm64 linux/arm
   darwin/amd64 darwin/arm64
   freebsd/amd64
@@ -40,7 +42,7 @@ for target in "${targets[@]}"; do
   cp LICENSE "$stage/NOTICE" "$stage/$name/"
   # All that setting it up takes. It has another name in here, because one with a dot is easily
   # missed.
-  cp -R .deploy "$stage/$name/deploy"
+  cp -R .deploy "$stage/$name/examples"
 
   if [ "$os" = windows ]; then
     (cd "$stage" && zip -qrX "$OLDPWD/dist/$name.zip" "$name")
@@ -50,4 +52,4 @@ for target in "${targets[@]}"; do
   echo "dist/$name"
 done
 cd dist
-sha256sum ./*.tar.gz ./*.zip > sha256sums.txt
+sha256sum netboot-* > sha256sums.txt
