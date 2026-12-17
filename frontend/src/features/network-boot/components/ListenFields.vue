@@ -3,6 +3,7 @@
 import { computed, ref, watch } from "vue";
 
 import BaseField from "@/components/BaseField.vue";
+import BaseSwitch from "@/components/BaseSwitch.vue";
 import FoldTile from "@/components/FoldTile.vue";
 import { notForMachines, type NetworkBoot, type NetworkBootSettings } from "@/features/network-boot/api";
 import { listensAt } from "@/utils/addresses";
@@ -26,6 +27,13 @@ const dhcpHears = computed(() =>
     ? "With an address in front it hears only what a relay sends there. Machines ask everybody, on port 67."
     : "Machines ask on port 67.",
 );
+
+// They are sent to the address that these pages are open at when somebody turns it on. That one is known to work, also with a proxy in front that answers to a single name.
+const here = location.origin;
+const sent = computed({
+  get: () => draft.value.pages_url !== "",
+  set: (on) => (draft.value.pages_url = on ? here : ""),
+});
 </script>
 
 <template>
@@ -67,9 +75,16 @@ const dhcpHears = computed(() =>
         help="Only beside your DHCP server."
         :wrong="wrong.dhcp_proxy_addr"
       />
+      <p class="form-text g-col-12">
+        A port, or an address and a port to answer on one network only. A change moves them as soon as it is saved.
+      </p>
+      <BaseSwitch
+        v-if="draft.http_addr"
+        v-model="sent"
+        class="g-col-12"
+        :label="`Send browsers to ${draft.pages_url || here}`"
+        about="Whoever opens the port that machines have for themselves. No machine is sent there."
+      />
     </div>
-    <p class="form-text">
-      A port, or an address and a port to answer on one network only. A change moves them as soon as it is saved.
-    </p>
   </FoldTile>
 </template>

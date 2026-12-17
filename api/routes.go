@@ -21,6 +21,7 @@ package api
 import (
 	"net/http"
 	"net/netip"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -73,17 +74,31 @@ func overHTTPS(d Deps) gin.HandlerFunc {
 			return
 		}
 		if at := d.HTTPSAt(c.Request.Host); at != "" {
-			c.Header("Cache-Control", "no-store")
-			c.Redirect(http.StatusTemporaryRedirect, at+c.Request.URL.RequestURI())
-			c.Abort()
+			sendOn(c, at)
 		}
 	}
 }
 
+// sendOn has a browser get the same page at another address. It asks here again the next time, as
+// that can be somewhere else by then.
+func sendOn(c *gin.Context, at string) {
+	c.Header("Cache-Control", "no-store")
+	c.Redirect(http.StatusTemporaryRedirect, at+c.Request.URL.RequestURI())
+	c.Abort()
+}
+
 // RegisterForMachines adds only what machines ask for, for a port that they have for themselves.
+// Somebody who opens that in a browser can be sent to where the pages are. Only a browser is, as
+// what a machine lacks is to be missing there, and nobody who comes through a proxy, because that
+// would go round in circles.
 func RegisterForMachines(r *gin.Engine, d Deps) {
 	forMachines(r, d)
 	r.NoRoute(func(c *gin.Context) {
+		at := d.V1.Settings.Now().PagesURL
+		if at != "" && at != "http://"+c.Request.Host && !middlewares.ViaProxy(c) && strings.Contains(c.GetHeader("Accept"), "text/html") && d.UI.Pages(c.Request) {
+			sendOn(c, at)
+			return
+		}
 		response.Fail(c, apierr.NotFound("There is only what machines fetch at this port, and none of the pages of Netboot."))
 	})
 }

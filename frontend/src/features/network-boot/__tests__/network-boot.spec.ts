@@ -14,6 +14,7 @@ const failed = (why: string): Listener => ({ ...OFF, status: "failed", why });
 
 const SETTINGS: NetworkBootSettings = {
   http_addr: "",
+  pages_url: "",
   tftp_enabled: "true",
   tftp_addr: "",
   dhcp_mode: "off",
@@ -43,6 +44,15 @@ const fold = (page: Opened): HTMLDetailsElement => page.app.get<HTMLDetailsEleme
 const help = (page: Opened, field: string): string =>
   plain(page.field(field).parentElement!.querySelector(".form-text")!.textContent);
 const need = (page: Opened): string[] => page.app.findAll(".nb-need :is(h2, p)").map((line) => plain(line.text()));
+
+const flip = async (page: Opened, what: string): Promise<void> => {
+  page.app
+    .findAll(".form-switch")
+    .find((one) => one.text().startsWith(what))!
+    .get("input")
+    .element.click();
+  await settled();
+};
 
 // save presses Save with the server saving it, and the page reading that again.
 async function save(page: Opened, now: NetworkBoot): Promise<void> {
@@ -269,6 +279,22 @@ describe("where they listen", () => {
     expect(page.server.asked).toHaveBeenCalledWith(CHANGE, { http_addr: "8081" });
     expect(page.field("HTTP for machines").value).toBe(":8081");
     expect(help(page, "Its address")).toContain("Machines come back to http://10.20.0.5:8081 now.");
+  });
+
+  it("sends browsers from that port to where these pages are open", async () => {
+    const page = await open();
+    expect(page.app.text(), "which there is no port to come from").not.toContain("Send browsers");
+    await page.fill("HTTP for machines", "80");
+    await flip(page, "Send browsers to http://localhost:3000");
+    await save(page, boot({ http_addr: ":80", pages_url: "http://localhost:3000" }));
+    expect(page.server.asked).toHaveBeenCalledWith(CHANGE, { http_addr: "80", pages_url: "http://localhost:3000" });
+  });
+
+  it("goes on sending them to where somebody has said, until it is turned off", async () => {
+    const page = await open(boot({ http_addr: ":80", pages_url: "https://netboot.example.com" }));
+    await flip(page, "Send browsers to https://netboot.example.com");
+    await save(page, boot({ http_addr: ":80" }));
+    expect(page.server.asked).toHaveBeenCalledWith(CHANGE, { pages_url: "" });
   });
 
   it("does not name an address when this server cannot tell its own", async () => {

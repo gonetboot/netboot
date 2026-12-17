@@ -147,9 +147,10 @@ told of the proxy under Settings, General. Otherwise everybody seems to be where
 the few tries at a password that one address has, and a browser may be told that a page of Netboot
 is one of another site.
 
-Machines cannot come that way either. Give them a port for themselves, such as 8081: under Settings,
+Machines cannot come that way either. Give them a port for themselves, such as 80: under Settings,
 Network boot, open “Where they listen”. They have plain HTTP there, with all that they fetch and none
-of the pages. When `ADDR` is `127.0.0.1:8080` then, nobody reaches the pages but through the proxy.
+of the pages, and whoever opens it in a browser can be sent to where those are. When `ADDR` is
+`127.0.0.1:8080` then, nobody reaches the pages but through the proxy.
 
 ## How machines find it
 

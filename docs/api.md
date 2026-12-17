@@ -459,7 +459,7 @@ An event is `added`, `to_install`, `to_start`, `booted`, `started`, `finished`, 
 | `POST /settings/metrics-token` | admin | Have the metrics take a token, which is only in this answer |
 | `DELETE /settings/metrics-token` | admin | Let anybody read them again |
 | `GET /settings/network-boot` | admin | How machines find this server, and whether TFTP and DHCP run, and HTTP where machines have that for themselves |
-| `PATCH /settings/network-boot` | admin | Change that: `dhcp_mode` is `off`, `proxy` or `server`, and `http_addr` a port with only what machines fetch |
+| `PATCH /settings/network-boot` | admin | Change that: `dhcp_mode` is `off`, `proxy` or `server`, `http_addr` a port with only what machines fetch, and `pages_url` where a browser is sent that opens it |
 | `POST /settings/network-boot` | admin | Try again to start what does not run |
 | `GET /settings/https` | admin | Whether the pages come over HTTPS as well, at which port, and what the certificate says |
 | `PATCH /settings/https` | admin | Turn it on or off, bring a certificate, or have browsers sent there |

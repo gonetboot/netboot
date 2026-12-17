@@ -43,6 +43,10 @@ type Values struct {
 	// one they do where the web interface is.
 	HTTPAddr string
 
+	// PagesURL is where a browser is sent that comes for a page to where machines have HTTP for
+	// themselves. Without one it is told that there are none.
+	PagesURL string
+
 	// TFTP is whether that is answered, which the firmware of a machine fetches its first
 	// program by. TFTPAddr is where, and nothing is the port that firmware asks on.
 	TFTP     bool
