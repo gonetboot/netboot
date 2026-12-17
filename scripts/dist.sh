@@ -40,7 +40,7 @@ for target in "${targets[@]}"; do
   cp LICENSE "$stage/NOTICE" "$stage/$name/"
   # All that setting it up takes. It has another name in here, because one with a dot is easily
   # missed.
-  cp -R .deploy "$stage/$name/deploy"
+  cp -R .deploy "$stage/$name/examples"
 
   if [ "$os" = windows ]; then
     (cd "$stage" && zip -qrX "$OLDPWD/dist/$name.zip" "$name")
