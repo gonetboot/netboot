@@ -145,16 +145,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: make build build-for-tests
-      # With the commands of the guide, as whoever downloads a release does it.
-      - name: Make a service of it
+      # As whoever downloads a release does it. examples.yml has the other systems.
+      - name: Follow the guide
         run: |
           mkdir release
           cp build/bin/netboot release/
           cp -R .deploy release/examples
-          sed -n '/^## Linux$/,/^```$/p' .deploy/README.md | sed '1,/^```bash$/d; $d' > setup.sh
-          (cd release && bash -ex ../setup.sh)
-          curl --silent --show-error --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health
-          sudo systemctl stop netboot
+          scripts/try-guide.sh Linux release
       - run: npx playwright install --with-deps chromium firefox webkit
         working-directory: frontend
       - run: npm run e2e

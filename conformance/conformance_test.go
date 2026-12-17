@@ -29,6 +29,7 @@
 //	firmware_test.go  what firmware makes of DHCP and TFTP, on a network that nobody else is on
 //	mirrors_test.go   whether all that is to be fetched is still where the catalogue says
 //	signin_test.go    people whose password OpenLDAP, Active Directory or Keycloak has
+//	examples_test.go  the proxies that there is an example for in .deploy, in front of the server
 //
 // They need QEMU, Docker and the internet, and most of them take minutes. So they are only run
 // by make conformance. What they can be told is in the environment:
