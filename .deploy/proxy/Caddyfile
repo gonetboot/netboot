@@ -4,6 +4,15 @@
 # and tells Netboot who asks without being told to. What to set in Netboot is in README.md, under
 # "Behind a proxy".
 
+{
+	# Port 80 is left alone, because machines fetch from Netboot itself there. So the certificate
+	# comes by port 443 too.
+	auto_https disable_redirects
+	cert_issuer acme {
+		disable_http_challenge
+	}
+}
+
 netboot.example.com {
 	# For a name that only your own network knows, a certificate that Caddy makes itself:
 	# tls internal

@@ -8,11 +8,13 @@
 # else, as those of GitHub are: what Netboot has kept stays on it, and the account that it ran as.
 #
 # FreeBSD is in a virtual machine, which takes commands over SSH, and has its port 8080 on this
-# computer. SSH is what gets there: "ssh -p 2222 root@127.0.0.1".
+# computer, and its port 80 at 8081. SSH is what gets there: "ssh -p 2222 root@127.0.0.1".
 set -euo pipefail
 system=$1
 cd "$2"
 site=http://127.0.0.1:8080
+machines=http://127.0.0.1
+[ "$system" != FreeBSD ] || machines=http://127.0.0.1:8081
 who='{"username": "alice", "password": "correct horse battery"}'
 
 # block is what stands at one place in the chapter of this system: the first commands, the second…
@@ -86,7 +88,11 @@ case $system in
   Docker) follow 1; newer=(2 1) remove='' as=65532 ;;
 esac
 runs
-ask --data "$who" "$site/api/v1/auth/setup" > /dev/null
+ask --cookie-jar jar --data "$who" "$site/api/v1/auth/setup" > /dev/null
+
+echo "== machines can have port 80, as they do behind a proxy"
+ask --cookie jar --header "Origin: $site" --request PATCH --data '{"http_addr": ":80"}' "$site/api/v1/settings/network-boot" > /dev/null
+ask --user-agent iPXE/2.0 "$machines/boot.ipxe" | grep '^#!ipxe'
 
 echo "== it may do as little as the guide says"
 case $system in

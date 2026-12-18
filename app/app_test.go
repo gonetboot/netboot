@@ -353,6 +353,59 @@ func TestAPortForMachinesHasNothingElse(t *testing.T) {
 	check.OK(t, <-done)
 }
 
+// Where that is port 80, it is what somebody gets who types only the name of the server.
+func TestABrowserIsSentFromThePortForMachinesToThePages(t *testing.T) {
+	t.Parallel()
+	at := freeAddress(t)
+	server := apptest.StartWith(t, map[string]string{
+		"http_addr": at, "tftp_enabled": "false", "pages_url": "https://netboot.example.com", "trusted_proxies": "127.0.0.1",
+	})
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- server.App.Run(ctx) }()
+	t.Cleanup(func() { stop(); check.OK(t, <-done) })
+
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	const browser = "text/html,application/xhtml+xml,*/*;q=0.8"
+	ask := func(path, accept, behind string) (status int, to string) {
+		t.Helper()
+		request := check.Must[*http.Request](t)(http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+at+path, http.NoBody))
+		request.Header.Set("Accept", accept)
+		if behind != "" {
+			request.Header.Set("X-Forwarded-For", behind)
+		}
+		answer, err := client.Do(request)
+		for began := time.Now(); err != nil && time.Since(began) < 10*time.Second; answer, err = client.Do(request) { // The server may only be starting.
+			time.Sleep(time.Millisecond)
+		}
+		check.OK(t, err)
+		defer func() { _ = answer.Body.Close() }()
+		check.True(t, "it asks here again the next time", answer.StatusCode != http.StatusTemporaryRedirect || answer.Header.Get("Cache-Control") == "no-store")
+		return answer.StatusCode, answer.Header.Get("Location")
+	}
+	for path, to := range map[string]string{"/": "https://netboot.example.com/", "/machines/web01?tab=log": "https://netboot.example.com/machines/web01?tab=log"} {
+		status, sent := ask(path, browser, "")
+		check.Equal(t, "where a browser gets that opens "+path, []any{status, sent}, []any{http.StatusTemporaryRedirect, to})
+	}
+	for what, one := range map[string]struct {
+		path, accept, behind string
+		status               int
+	}{
+		"what machines fetch":                {"/boot.ipxe?mac=52:54:00:4a:10:0b", browser, "", http.StatusOK},
+		"a file that there is not":           {"/preseed.cfg", browser, "", http.StatusNotFound},
+		"the API":                            {"/api/v1/auth", browser, "", http.StatusNotFound},
+		"a page, for a machine":              {"/", "*/*", "", http.StatusNotFound},
+		"a page, through a proxy sent wrong": {"/", browser, "10.20.0.9", http.StatusNotFound},
+	} {
+		status, sent := ask(one.path, one.accept, one.behind)
+		check.Equal(t, what, []any{status, sent}, []any{one.status, ""})
+	}
+
+	server.As(models.RoleAdmin).Patch("/api/v1/settings/network-boot", map[string]string{"pages_url": "http://" + at}).Is(http.StatusOK)
+	status, _ := ask("/", browser, "")
+	check.Equal(t, "one that would be sent to where it is", status, http.StatusNotFound)
+}
+
 func TestAMachineThatStillFetchesDoesNotKeepItFromStopping(t *testing.T) {
 	t.Parallel()
 	addr, data := freeAddress(t), t.TempDir()

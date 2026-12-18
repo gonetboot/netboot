@@ -24,7 +24,7 @@ release notes from pull request labels, not here.
 * [FEATURE] Install defaults: who can log in to the machines, their time zone, language and keyboard, said once for all of them. Of a password for Linux only a hash is kept.
 * [FEATURE] Machines that ask to boot find the server: it answers TFTP and, once an admin turns that on, DHCP, beside the DHCP server of a network or in place of one.
 * [FEATURE] The pages can come over HTTPS, with a certificate that Netboot makes or with your own.
-* [FEATURE] Machines can have a port for themselves, with what they fetch over plain HTTP and nothing else, so that the pages can be behind HTTPS.
+* [FEATURE] Machines can have a port for themselves, with what they fetch over plain HTTP and nothing else, so that the pages can be behind HTTPS. Whoever opens it in a browser can be sent to them.
 * [FEATURE] Secure Boot can stay on: machines are sent an iPXE that is signed for it, and Windows and most of Linux install with nothing to set. One whose firmware refuses to start something says why, on its screen and on its page.
 * [FEATURE] A machine can be installed again with nobody in front of it, with UEFI too: whatever is installed, it goes on asking Netboot before it starts from its disk.
 * [FEATURE] Groups of machines that boot the same: what they boot, their disk, kernel options and variables are set in one place, all of them can be installed again at once, and what happened to them lately is on the page.

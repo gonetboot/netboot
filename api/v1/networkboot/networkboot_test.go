@@ -53,7 +53,7 @@ func TestAnAdminSetsHowMachinesFindTheServer(t *testing.T) {
 	admin := server.As(models.RoleAdmin)
 	got := apptest.Read[networkBoot](admin.Survive("GET", at, nil).Is(200))
 	want := body{
-		"http_addr": "", "tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "127.0.0.1:1067", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
+		"http_addr": "", "pages_url": "", "tftp_enabled": "true", "tftp_addr": "", "dhcp_mode": "off", "dhcp_addr": "127.0.0.1:1067", "dhcp_proxy_addr": "", "dhcp_server_ip": "", "media_allowed_cidrs": "",
 	}
 	check.Equal(t, "what the settings say", got.Settings, want)
 	check.Equal(t, "where machines find it", got.Address, "10.20.0.5")

@@ -8,6 +8,7 @@ import { notRunning, type Failed } from "@/utils/running";
 
 export interface NetworkBootSettings {
   http_addr: string; // nothing for the port of these pages
+  pages_url: string; // where a browser is sent that opens that port, or nothing for nowhere
   tftp_enabled: "true" | "false";
   tftp_addr: string; // nothing for the port that machines ask on, as for the two of DHCP
   dhcp_mode: DhcpMode;

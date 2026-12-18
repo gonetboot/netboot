@@ -46,6 +46,11 @@ var NetworkBoot = Section{
 		func(v Values) string { return v.HTTPAddr },
 	},
 	{
+		"pages_url",
+		func(v *Values, text string) (err error) { v.PagesURL, err = readAddress(text); return err },
+		func(v Values) string { return v.PagesURL },
+	},
+	{
 		"tftp_enabled",
 		func(v *Values, text string) (err error) { v.TFTP, err = readSwitch(text, true); return err },
 		func(v Values) string { return strconv.FormatBool(v.TFTP) },
