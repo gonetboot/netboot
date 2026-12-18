@@ -86,6 +86,9 @@ jobs:
             *) tar -xzf ./*-"$ARCHIVE".tar.gz ;;
           esac
           mv ./netboot-*-"$ARCHIVE" release
+      - name: Stop the web server that GitHub's Windows has at port 80
+        if: matrix.system == 'Windows'
+        run: powershell -NoProfile -Command 'Stop-Service W3SVC'
       - name: Start the newest FreeBSD
         if: matrix.system == 'FreeBSD'
         run: |

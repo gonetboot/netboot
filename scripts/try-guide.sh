@@ -91,7 +91,7 @@ runs
 ask --cookie-jar jar --data "$who" "$site/api/v1/auth/setup" > /dev/null
 
 echo "== machines can have port 80, as they do behind a proxy"
-ask --cookie jar --header "Origin: $site" --request PATCH --data '{"http_addr": ":80"}' "$site/api/v1/settings/network-boot" > /dev/null
+ask --cookie jar --header "Origin: $site" --request PATCH --data '{"http_addr": ":80"}' "$site/api/v1/settings/network-boot" | grep -o '"http":{[^}]*}'
 ask --user-agent iPXE/2.0 "$machines/boot.ipxe" | grep '^#!ipxe'
 
 echo "== it may do as little as the guide says"
