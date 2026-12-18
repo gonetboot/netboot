@@ -3,14 +3,8 @@
 # netboot.yaml, which belongs into /etc/traefik/dynamic, has the rest. What to set in Netboot is in
 # README.md, under "Behind a proxy".
 
+# Port 80 is not here, because machines fetch from Netboot itself there.
 entryPoints:
-  web:
-    address: ":80"
-    http:
-      redirections:
-        entryPoint:
-          to: websecure
-          scheme: https
   websecure:
     address: ":443"
     transport:

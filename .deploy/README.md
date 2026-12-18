@@ -145,19 +145,17 @@ install -m 0755 examples/netboot.rc /usr/local/etc/rc.d/netboot
 ```
 
 Only root may listen on ports below 1024, and Netboot does not run as root. This gives its user the
-two that machines ask on, and leaves the others to root:
+ones for DHCP, TFTP, HTTP and HTTPS, and leaves the others to root:
 
 ```sh
 sysrc -f /boot/loader.conf mac_portacl_load=YES
 kldload mac_portacl
 cat >> /etc/sysctl.conf <<END
 net.inet.ip.portrange.reservedhigh=0
-security.mac.portacl.rules=uid:`id -u netboot`:udp:67,uid:`id -u netboot`:udp:69
+security.mac.portacl.rules=uid:`id -u netboot`:udp:67,uid:`id -u netboot`:udp:69,uid:`id -u netboot`:tcp:80,uid:`id -u netboot`:tcp:443
 END
 service sysctl start
 ```
-
-If you turn on HTTPS in Netboot itself, that needs one more rule for `tcp:443`.
 
 Then start it:
 
@@ -271,24 +269,23 @@ docker rm --force netboot
 
 ## Behind a proxy
 
-With a proxy, Netboot can share the ports 80 and 443 of a computer with other sites. For HTTPS alone
+A proxy can have HTTPS for Netboot, with your certificate and beside your other sites. For HTTPS alone
 it needs none: [it can do that itself](https://github.com/gonetboot/netboot#its-pages-over-https).
 
-Only browsers and scripts come through the proxy. Machines go to Netboot directly, because many of
-them have no HTTPS while they boot, and TFTP and DHCP pass through no web proxy. So they get a port
-for themselves.
+Only browsers and scripts come through the proxy, at port 443. Machines go to Netboot itself, at port
+80, because many of them have no HTTPS while they boot, and TFTP and DHCP pass through no web proxy.
+So nothing that happens to the proxy can stop an install.
 
 **First, in Netboot**, while you still open its pages at port 8080. Until it knows the proxy, it
 refuses whatever somebody changes through it.
 
-1. Under Settings, Network boot, open “Where they listen”, and enter `:8081` as “HTTP for machines”.
+1. Under Settings, Network boot, open “Where they listen”, and enter `:80` as “HTTP for machines”.
 2. Under Settings, General, enter `127.0.0.1` as “Proxies in front of it”, or the address of the
    computer that the proxy is on.
 3. In its [settings file](#where-everything-is), change `ADDR` to `127.0.0.1:8080`, and restart it.
    From then on its pages can only be opened through the proxy. When that is on another computer,
    leave `ADDR` as it is, and have the firewall let only that one through to port 8080.
-4. In the firewall, open 8081 TCP for machines, and 80 and 443 TCP for browsers. 8080 need not be
-   open any more.
+4. In the firewall, open 80 TCP for machines and 443 TCP for browsers. 8080 need not be open any more.
 
 **Then, the proxy.** Each of these is all that it takes on the same computer. Change
 `netboot.example.com` to the name that people open, and the files to those of your certificate.
@@ -301,7 +298,13 @@ refuses whatever somebody changes through it.
 | Apache | [`proxy/apache.conf`](proxy/apache.conf) |
 | Traefik | [`proxy/traefik/traefik.yaml`](proxy/traefik/traefik.yaml) and [`proxy/traefik/netboot.yaml`](proxy/traefik/netboot.yaml) |
 
-Any other will do as well, if it
+**At last**, open Netboot at its new address, and turn on “Send browsers to https://…” where you
+entered the port for machines. Whoever types the name without `https://` gets to the pages then.
+
+When something else on the computer needs port 80, give machines another one, such as `:8081`. If it
+is your own DHCP server that sends them to Netboot, it has to name that port as well.
+
+Any other proxy will do too, if it
 
 - passes on `Host` as it came, says who asks in `X-Forwarded-For`, and says `https` in
   `X-Forwarded-Proto`. Without that everybody seems to be where the proxy is, and shares the few

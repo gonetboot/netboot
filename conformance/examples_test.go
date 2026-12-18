@@ -64,7 +64,7 @@ func TestProxies(t *testing.T) {
 			first := c.browser(t, "http://"+proxied+":8080", nil)
 			first.waits(t)
 			first.asks(t, http.StatusCreated, "POST", "/auth/setup", who)
-			first.asks(t, http.StatusOK, "PATCH", "/settings/network-boot", map[string]string{"http_addr": ":8081"})
+			first.asks(t, http.StatusOK, "PATCH", "/settings/network-boot", map[string]string{"http_addr": ":80"})
 			first.asks(t, http.StatusOK, "PATCH", "/settings/general", map[string]string{"trusted_proxies": "127.0.0.1"})
 			c.run(t, "sh", "-c", "kill $(cat /tmp/pid)")
 			c.serves(t, "127.0.0.1:8080")
@@ -75,11 +75,6 @@ func TestProxies(t *testing.T) {
 				_ = res.Body.Close()
 				t.Error("somebody gets past it")
 			}
-			got := b.sends(t, "GET", "http://"+proxied+"/machines", nil)
-			if to := got.header.Get("Location"); got.status/100 != 3 || to != b.site+"/machines" {
-				t.Errorf("whoever comes over plain HTTP gets %d, to %q", got.status, to)
-			}
-
 			// A server that is not told for which name somebody asks, and that they came over HTTPS,
 			// takes this for the page of another site.
 			b.forged = "203.0.113.7"
@@ -106,12 +101,20 @@ func TestProxies(t *testing.T) {
 			b.asks(t, http.StatusForbidden, "PATCH", "/settings/general", map[string]string{"log_level": "info"})
 			b.origin = b.site
 
-			// Machines have a port of their own, with nothing else on it.
-			got = b.sends(t, "GET", "http://"+proxied+":8081/boot.ipxe?mac=52:54:00:12:34:56", nil, "User-Agent", "iPXE/2.0.0")
+			// Port 80 is for machines, and has nothing else. Whoever opens it in a browser is sent on.
+			b.asks(t, http.StatusOK, "PATCH", "/settings/network-boot", map[string]string{"pages_url": b.site})
+			got := b.sends(t, "GET", "http://"+proxied+"/machines", nil, "Accept", "text/html,*/*;q=0.8")
+			if to := got.header.Get("Location"); got.status != http.StatusTemporaryRedirect || to != b.site+"/machines" {
+				t.Errorf("a browser at port 80 gets %d, to %q", got.status, to)
+			}
+			if got = b.sends(t, "GET", b.site+"/machines", nil); got.status != http.StatusOK || got.said != aPage {
+				t.Errorf("and there it gets %d: %.200s", got.status, got.said)
+			}
+			got = b.sends(t, "GET", "http://"+proxied+"/boot.ipxe?mac=52:54:00:12:34:56", nil, "User-Agent", "iPXE/2.0.0")
 			if got.status != http.StatusOK || !strings.HasPrefix(got.said, "#!ipxe") {
 				t.Errorf("a machine gets %d: %.200s", got.status, got.said)
 			}
-			if got = b.sends(t, "GET", "http://"+proxied+":8081/api/v1/auth", nil); got.status != http.StatusNotFound {
+			if got = b.sends(t, "GET", "http://"+proxied+"/api/v1/auth", nil); got.status != http.StatusNotFound {
 				t.Errorf("a machine could ask for more than its own: %d", got.status)
 			}
 
@@ -162,7 +165,7 @@ func inFront(t *testing.T, name string) (c *container, trusted *x509.CertPool) {
 			t.Fatal(err)
 		}
 	}
-	c = contained(t, []string{"443", "80", "8080", "8081"}, "--volume", folder+":"+at+":ro", "--volume", program+":/netboot:ro", image)
+	c = contained(t, []string{"443", "80", "8080"}, "--volume", folder+":"+at+":ro", "--volume", program+":/netboot:ro", image)
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("the end of what the server said:\n%s", last(20, c.file(t, "/tmp/log")))
