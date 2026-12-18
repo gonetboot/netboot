@@ -276,12 +276,11 @@ Only browsers and scripts come through the proxy, at port 443. Machines go to Ne
 80, because many of them have no HTTPS while they boot, and TFTP and DHCP pass through no web proxy.
 So nothing that happens to the proxy can stop an install.
 
-**First, in Netboot**, while you still open its pages at port 8080. Until it knows the proxy, it
-refuses whatever somebody changes through it.
+**First, in Netboot**, while you still open its pages at port 8080:
 
 1. Under Settings, Network boot, open “Where they listen”, and enter `:80` as “HTTP for machines”.
 2. Under Settings, General, enter `127.0.0.1` as “Proxies in front of it”, or the address of the
-   computer that the proxy is on.
+   computer that the proxy is on. Only then does Netboot believe what the proxy says about who asks.
 3. In its [settings file](#where-everything-is), change `ADDR` to `127.0.0.1:8080`, and restart it.
    From then on its pages can only be opened through the proxy. When that is on another computer,
    leave `ADDR` as it is, and have the firewall let only that one through to port 8080.
