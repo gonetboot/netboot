@@ -59,7 +59,7 @@ const { run, busy, error, fields } = useAction(async (sent: Line[]) => {
     sent.map(({ name, mac, address }) => ({
       name,
       group_id: groupId.value || null,
-      interfaces: [{ mac, address }],
+      interfaces: [{ mac, address, fixed: !!address }], // see NewAddress
     })),
   );
   toasts.done(...wereAdded(added, begins.value, group.value, false));
