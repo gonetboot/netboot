@@ -14,6 +14,9 @@ import { some } from "@/utils/words";
 // How new machines come by their addresses: DHCP gives them any, or each has the next one that is free from now on. A single
 // one can have one that somebody names. What the server is to be told of that is the value, and there is none while something
 // is missing.
+//
+// An address of their own is fixed: the installed system is told to use it. One that is only reserved here would never come to
+// them from any other DHCP server.
 const props = defineProps<{
   count: number; // how many of them there are
   group: number; // that they will be in, and 0 for none
@@ -82,8 +85,8 @@ watch(
   () => {
     if (wrongAddress.value) return undefined;
     if (how.value === "dhcp") return {};
-    if (how.value === "named") return named.value.trim() ? { address: named.value } : undefined;
-    return on.value && { next_free_on: on.value.id, next_free_after: after.value?.ip };
+    if (how.value === "named") return named.value.trim() ? { address: named.value, fixed: true } : undefined;
+    return on.value && { next_free_on: on.value.id, next_free_after: after.value?.ip, fixed: true };
   },
   (now) => (asked.value = now),
   { immediate: true },
@@ -99,7 +102,13 @@ watch(
       :help="help"
       :wrong="networks.error.value || (how === 'named' ? '' : wrongAddress || wrong)"
     />
-    <BaseField v-if="how === 'named'" v-model="named" label="IP address" :wrong="wrongAddress || wrong" />
+    <BaseField
+      v-if="how === 'named'"
+      v-model="named"
+      label="IP address"
+      help="Netboot writes it into the installed system."
+      :wrong="wrongAddress || wrong"
+    />
     <SelectField
       v-else-if="how === 'next' && !usual && known.length > 1"
       v-model="network"

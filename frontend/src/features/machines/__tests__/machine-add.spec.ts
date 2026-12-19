@@ -325,7 +325,7 @@ describe("the address of a new machine", () => {
     expect(beneath(page, "Address")).toBe("10.20.0.26");
     expect(labels(page)).not.toContain("Network");
     await add(page);
-    expect(sent(page)).toMatchObject({ interfaces: [{ mac: MAC, next_free_on: 1 }] });
+    expect(sent(page)).toMatchObject({ interfaces: [{ mac: MAC, next_free_on: 1, fixed: true }] });
     expect(said(), "somebody else was quicker").toEqual([
       ["web06 is added.", "It has 10.20.0.27. It is in Web servers, waiting for its next boot."],
     ]);
@@ -349,6 +349,7 @@ describe("the address of a new machine", () => {
     const page = await filled("/machines?add", { [`${FREE}?after=${WEB01.address}`]: { items: ["10.20.0.26"] } });
     await choose(page, "Address", "One I name");
     expect([wrong(page), isOff(page)], "it is still to be named").toEqual([[], true]);
+    expect(beneath(page, "IP address")).toBe("Netboot writes it into the installed system.");
     await page.fill("IP address", WEB01.address);
     expect([wrong(page), isOff(page)]).toEqual([["web01 has this one. The next free one is 10.20.0.26."], true]);
     await page.fill("IP address", "10.20.0.300");
@@ -361,7 +362,7 @@ describe("the address of a new machine", () => {
     page.server.answers[POST] = added(40, "web06", "10.20.0.50");
     await page.fill("IP address", "10.20.0.50");
     await add(page);
-    expect(sent(page)).toMatchObject({ interfaces: [{ mac: MAC, address: "10.20.0.50" }] });
+    expect(sent(page)).toMatchObject({ interfaces: [{ mac: MAC, address: "10.20.0.50", fixed: true }] });
   });
 
   it("can’t be the next free one where no network is known", async () => {
@@ -468,8 +469,8 @@ describe("adding all that asked to boot", () => {
     await add(page);
     expect(sent(page, SEVERAL)).toEqual({
       machines: [
-        { name: "ceph06", group_id: 1, interfaces: [{ mac: FIRST, next_free_on: 1 }] },
-        { name: "ceph07", group_id: 1, interfaces: [{ mac: SECOND, next_free_on: 1 }] },
+        { name: "ceph06", group_id: 1, interfaces: [{ mac: FIRST, next_free_on: 1, fixed: true }] },
+        { name: "ceph07", group_id: 1, interfaces: [{ mac: SECOND, next_free_on: 1, fixed: true }] },
       ],
     });
     expect(said()).toEqual([
@@ -597,7 +598,7 @@ describe("adding several at once", () => {
       machines: [1, 2, 3, 4].map((n) => ({
         name: `node${n}`,
         group_id: 1,
-        interfaces: [{ mac: `52:54:00:4a:19:0${n}`, address: `10.20.0.10${n}` }],
+        interfaces: [{ mac: `52:54:00:4a:19:0${n}`, address: `10.20.0.10${n}`, fixed: true }],
       })),
     });
     expect(said()).toEqual([["4 machines are added.", "All are in Storage, waiting for their next boot."]]);
@@ -787,6 +788,25 @@ describe("a copy of a machine", () => {
     await add(page);
     const [, other] = (sent(page) as MachineRequest).interfaces!;
     expect(other).toEqual({ name: "bond0", fixed: false, gateway: "", mtu: 0, vlan: 0, primary: false });
+  });
+
+  it("has an address for good where that machine has any from DHCP, or where somebody names one", async () => {
+    const page = await copy(web01({ interfaces: [card({ address: "", network: null })] }), {
+      [`${FREE}?count=1&group_id=3`]: { items: ["10.20.0.10"] },
+    });
+    await page.fill("Name", "web06");
+    await page.fill("MAC address", MAC);
+    await choose(page, "Address", "The next free one");
+    await add(page);
+    expect((sent(page) as MachineRequest).interfaces![0]).toMatchObject({ next_free_on: 1, fixed: true });
+
+    const other = await copy(web01()); // whose address is only reserved
+    await other.fill("Name", "web06");
+    await other.fill("MAC address", MAC);
+    await choose(other, "Address", "One I name");
+    await other.fill("IP address", "10.20.0.50");
+    await add(other);
+    expect((sent(other) as MachineRequest).interfaces![0]).toMatchObject({ address: "10.20.0.50", fixed: true });
   });
 
   it("can take its address from DHCP all the same", async () => {

@@ -40,6 +40,11 @@ const HOWS: { value: How; name: string }[] = [
   { value: "fixed", name: "Fixed" },
 ];
 
+const HELP: Partial<Record<How, string>> = {
+  reserved: "Only where Netboot itself gives out the addresses.",
+  fixed: "Netboot writes it into the installed system.",
+};
+
 // What DHCP gives it is not set here. An address that it had of its own is there again when it is to have one again.
 let had: Pick<CardDraft, "network" | "address"> | undefined;
 const how = computed({
@@ -118,13 +123,7 @@ async function more(): Promise<void> {
     <div class="nb-form grid">
       <BaseField ref="name" v-model="card.name" class="g-col-12 g-col-sm-4" label="Name" :wrong="wrong.name" />
       <MacField v-model="card.mac" class="g-col-12 g-col-sm-4" :machines="machines" :me="me" :wrong="wrong.mac" />
-      <SelectField
-        v-model="how"
-        class="g-col-12 g-col-sm-4"
-        label="Address"
-        :options="HOWS"
-        :help="how === 'fixed' ? 'Netboot writes it into the installed system.' : ''"
-      />
+      <SelectField v-model="how" class="g-col-12 g-col-sm-4" label="Address" :options="HOWS" :help="HELP[how]" />
       <template v-if="how !== 'dhcp'">
         <SelectField
           v-if="props.networks.length"

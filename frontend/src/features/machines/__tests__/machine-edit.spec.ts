@@ -404,6 +404,7 @@ describe("changing a machine", () => {
     it("is the next free one beside those of its group", async () => {
       const page = await open(web01({ interfaces: [card({ mac: WEB01.mac })] }));
       await choose(page, NETWORK, "Address", "Reserved on DHCP");
+      expect(beneath(field(page, NETWORK, "Address"))).toBe("Only where Netboot itself gives out the addresses.");
       expect(chosen(page, NETWORK, "Network")).toBe("Servers"); // which is where the others are
       expect(field(page, NETWORK, "IP address").placeholder).toBe("10.20.0.28");
       const [sent] = await cardsSent(page);

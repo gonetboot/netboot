@@ -85,6 +85,11 @@ export function nextName(name: string, { items }: Fleet): string {
 
 // ---- a machine like another one
 
+// One that somebody names is fixed, as it is for any new machine. One that is looked for is what theirs is, and fixed where
+// DHCP gives them any.
+const isFixed = ({ address, fixed }: Card, own: CardRequest): boolean =>
+  !!own.address || (!!own.next_free_on && (fixed || !address));
+
 const nextAfter = ({ network, address }: Card): CardRequest =>
   network ? { next_free_on: network.id, next_free_after: address } : {};
 
@@ -98,10 +103,9 @@ export function copyOf(machine: MachineInFull, its: CardRequest): MachineRequest
     cmdline,
     variables,
     interfaces: interfaces.map((card) => {
-      const { name, fixed, gateway, mtu, vlan, primary } = card;
+      const { name, gateway, mtu, vlan, primary } = card;
       const own = primary ? its : nextAfter(card);
-      const has = !!(own.address || own.next_free_on);
-      return { name, gateway, mtu, vlan, primary, ...own, fixed: fixed && has };
+      return { name, gateway, mtu, vlan, primary, ...own, fixed: isFixed(card, own) };
     }),
   };
 }
