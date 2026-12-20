@@ -412,6 +412,7 @@ func TestAnAnswerCanBeWrittenInManyWays(t *testing.T) {
 		},
 		"with blanks around a name":   in(">248289761001<", ">\n248289761001\t<"),
 		"for once":                    in("</saml:AudienceRestriction>", "</saml:AudienceRestriction><saml:OneTimeUse></saml:OneTimeUse>"),
+		"seen at another address":     in("<saml:SubjectConfirmationData ", `<saml:SubjectConfirmationData Address="192.0.2.9" `),
 		"for a proxy":                 in("</saml:AudienceRestriction>", `</saml:AudienceRestriction><saml:ProxyRestriction Count="0"></saml:ProxyRestriction>`),
 		"for two":                     in("<saml:Audience>", "<saml:Audience>wiki</saml:Audience><saml:Audience>"),
 		"to be confirmed in two ways": in("<saml:SubjectConfirmation ", `<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:sender-vouches"></saml:SubjectConfirmation><saml:SubjectConfirmation `),

@@ -150,7 +150,8 @@ func (p *Provider) Begin(ctx context.Context) (address string, pending Pending, 
 	return to.String(), pending, nil
 }
 
-// Finish is who came back, with the form that their browser posted.
+// Finish is who came back, with the form that their browser posted. An answer is for one request,
+// so whoever calls this gives up what was pending first, and nobody gets in twice with the same.
 func (p *Provider) Finish(ctx context.Context, pending Pending, form url.Values) (signin.Person, error) {
 	if !same(form.Get("RelayState"), pending.State) || time.Since(pending.Begun) > signin.Lasts {
 		return signin.Person{}, signin.NotOpen()
@@ -258,8 +259,14 @@ func (p *Provider) library(says *description) (*saml.ServiceProvider, error) {
 		AuthnNameIDFormat:       saml.UnspecifiedNameIDFormat,
 		RejectSHA1Signatures:    true, // Two documents can be made that share one.
 		RejectUnknownConditions: true,
+		ReplayCache:             once{},
 	}, nil
 }
+
+// once tells the library that no answer has been here before. It need not remember any: see Finish.
+type once struct{}
+
+func (once) Consume(string, time.Time) error { return nil }
 
 // verify is the assertion of an answer that is signed by the provider, in time, for this
 // server, and for that request. An answer that makes the library stop is no answer either.
