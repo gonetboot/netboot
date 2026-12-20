@@ -31,7 +31,8 @@ That includes fixes and documentation.
 ## Commit messages
 
 One idea a commit. The subject is a plain sentence in the imperative that says
-what the commit does, and the body says why.
+what the commit does. If the reason is not obvious, a sentence or two below it
+say why.
 
 ## Building and testing
 
