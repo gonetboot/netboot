@@ -13,7 +13,6 @@ require (
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/joho/godotenv v1.5.1
 	github.com/nikolalohinski/gonja/v2 v2.10.0
 	github.com/prometheus/client_golang v1.25.0
 	golang.org/x/crypto v0.62.0

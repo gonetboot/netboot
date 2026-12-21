@@ -20,9 +20,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"strings"
 
-	"github.com/joho/godotenv"
+	"github.com/gonetboot/netboot/envfile"
 )
 
 // LoadEnv puts what a .env file says into the environment, where what is there already wins.
@@ -30,21 +29,17 @@ import (
 // No file is no error: it is for running from a checkout, and a deployed server is given its
 // environment. One that cannot be read is, or the server would start without the settings
 // somebody wrote down for it.
-func LoadEnv(path string) error {
-	if err := godotenv.Load(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", path, err)
-	}
-	return nil
-}
+func LoadEnv(path string) error { return load(path, envfile.Parse) }
 
 // LoadServiceEnv does the same with the file that systemd gives a service its environment from.
-// There a $ is only a $, and in a .env file it stands for a variable.
-func LoadServiceEnv(path string) error {
+func LoadServiceEnv(path string) error { return load(path, envfile.ParseService) }
+
+func load(path string, parse func(string) (map[string]string, error)) error {
 	text, err := os.ReadFile(path) //nolint:gosec // it is named by this program, and by nobody else
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	values, wrong := godotenv.Unmarshal(strings.ReplaceAll(string(text), "$", `\$`))
+	values, wrong := parse(string(text))
 	if err := errors.Join(err, wrong); err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -52,7 +47,7 @@ func LoadServiceEnv(path string) error {
 		if _, set := os.LookupEnv(name); set {
 			continue
 		}
-		if err := os.Setenv(name, strings.ReplaceAll(value, `\$`, "$")); err != nil {
+		if err := os.Setenv(name, value); err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 	}
