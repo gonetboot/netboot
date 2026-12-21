@@ -125,7 +125,7 @@ needs. There is no service anywhere that can be had without being handed it.
 | Package | |
 |---|---|
 | `main.go`, `commands.go` | The commands, and what has to happen before there is a server |
-| `config/` | What it is told where it starts, read once |
+| `config/`, `envfile/` | What it is told where it starts, read once |
 | `initializers/` | The logger and the database |
 | `app/` | The server, put together |
 | `api/v1/<resource>/` | One file for each thing that can be asked, which calls a service |

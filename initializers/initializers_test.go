@@ -46,6 +46,8 @@ func TestLoadEnv(t *testing.T) {
 	check.Equal(t, "what both have", os.Getenv("NETBOOT_TEST_BOTH"), "from the environment")
 
 	check.Fails(t, LoadEnv(dir), dir)
+	check.OK(t, os.WriteFile(file, []byte("NETBOOT_TEST_NUL=\x00\n"), 0o600)) // which no variable can have
+	check.Fails(t, LoadEnv(file), file)
 }
 
 // It is what systemd makes of it that the server has, so a password must not be another one here.
@@ -56,7 +58,7 @@ func TestLoadServiceEnv(t *testing.T) {
 
 	want := map[string]string{
 		"NETBOOT_TEST_PLAIN": "pa$SWORD", "NETBOOT_TEST_ESCAPED": "pa$SWORD", "NETBOOT_TEST_SINGLE": "pa$SWORD ${HOME}",
-		"NETBOOT_TEST_DOUBLE": "a $HOME of two\nlines", "NETBOOT_TEST_NONE": "", "NETBOOT_TEST_SET": "in the environment",
+		"NETBOOT_TEST_DOUBLE": `a "$HOME"`, "NETBOOT_TEST_NONE": "", "NETBOOT_TEST_SET": "in the environment",
 	}
 	for name := range want {
 		t.Setenv(name, "in the environment") // so that it is put back afterwards
@@ -69,8 +71,7 @@ func TestLoadServiceEnv(t *testing.T) {
 NETBOOT_TEST_PLAIN=pa$SWORD
 NETBOOT_TEST_ESCAPED=pa\$SWORD
 NETBOOT_TEST_SINGLE='pa$SWORD ${HOME}'
-NETBOOT_TEST_DOUBLE="a $HOME of two
-lines"
+NETBOOT_TEST_DOUBLE="a \"$HOME\""
 
 NETBOOT_TEST_NONE=
 NETBOOT_TEST_SET=in the file

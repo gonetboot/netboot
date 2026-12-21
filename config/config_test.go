@@ -16,11 +16,11 @@ package config
 import (
 	"os"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/gonetboot/netboot/db"
+	"github.com/gonetboot/netboot/envfile"
 )
 
 func from(values map[string]string) Config {
@@ -125,9 +125,9 @@ func TestTheExampleFileHasEveryVariableAndNoOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	written := map[string]string{}
-	for _, m := range regexp.MustCompile(`(?m)^([A-Z][A-Z0-9_]+)=(.*)$`).FindAllStringSubmatch(string(file), -1) {
-		written[m[1]] = m[2]
+	written, err := envfile.Parse(string(file))
+	if err != nil {
+		t.Fatal(err)
 	}
 	asked := map[string]bool{}
 	without := read(func(name string) (string, bool) {
