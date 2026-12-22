@@ -325,19 +325,13 @@ describe("a machine that is pressed", () => {
         `Done: Fetched its boot script${second(14, 3, 15)}`,
         `Done: Fetched its answer file${second(14, 3, 29)}`,
         "Now: Installing Debian 133 min left",
-        "Restarts from its own disk",
       ],
       "Its own disk, once done",
     ],
     [
       { ...WEB03, state: "booting" },
       { install: { ...INSTALL, system: "Debian 13", bootloader_at: null, answered_at: null, ended_at: null } },
-      [
-        `Done: Fetched its boot script${second(14, 3, 15)}`,
-        "Fetches its answer file",
-        "Installs Debian 13",
-        "Restarts from its own disk",
-      ],
+      [`Done: Fetched its boot script${second(14, 3, 15)}`, "Fetches its answer file", "Installs Debian 13"],
       "Its own disk, once done",
     ],
     [
@@ -371,11 +365,7 @@ describe("a machine that is pressed", () => {
     [
       WEB01,
       { install: { ...INSTALL, outcome: "finished", bootloader_at: null, answered_at: null, ended_at: null } },
-      [
-        `Done: Fetched its boot script${second(14, 3, 15)}`,
-        "Done: Installed Rocky Linux 9",
-        "Restarts from its own disk",
-      ],
+      [`Done: Fetched its boot script${second(14, 3, 15)}`, "Done: Installed Rocky Linux 9"],
       "Its own disk",
     ],
     [
@@ -444,7 +434,7 @@ describe("a machine that is pressed", () => {
     page.server.answers[ALL] = { ...FLEET, items: [done] };
     page.server.answers[`${ALL}/${done.id}`] = inFull(done, { install: { ...INSTALL, outcome: "finished" } });
     await refresh();
-    expect(did(page).at(-2)).toBe(`Done: Installed Rocky Linux 9${second(14, 6, 41)}`);
+    expect(did(page).at(-1)).toBe(`Done: Installed Rocky Linux 9${second(14, 6, 41)}`);
     page.server.answers[ALL] = { ...FLEET, items: [WEB01] };
     await refresh();
     expect(name(page)).toBe("");

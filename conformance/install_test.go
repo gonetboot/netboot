@@ -160,7 +160,7 @@ var installs = withBIOS(map[string]install{
 	"debian-12-i386":   {release: debian12, arch: "i386", asked: for32Bits, both: true},
 	"debian-13":        {release: debian13, onto: "/dev/sda", both: true, always: true},
 	"debian-13-fixed":  {release: debian13, fixed: true},
-	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}, {"usb", 16}}, onto: "/dev/nvme0n1p", again: true},
+	"debian-13-nvme":   {release: debian13, disks: []disk{{"nvme", 16}, {"usb", 16}}, onto: "/dev/nvme0n1p", secure: true, again: true},
 	"debian-13-virtio": {release: debian13, disks: []disk{{"virtio", 16}}, onto: "/dev/vda"},
 	// QEMU's firmware for Arm has no driver for SATA, so what is installed there cannot be started.
 	"debian-13-sata": {release: debian13, arch: "x86_64", disks: []disk{{"sata", 16}}, onto: "/dev/sda"},
@@ -422,7 +422,7 @@ var installs = withBIOS(map[string]install{
 		release: server2019, arch: "x86_64", image: "Windows-Server-2019", online: true, disks: []disk{{"sata", 64}}, fixed: true,
 		with: forDirectives, zone: "GMT Standard Time", placed: directivesOfWindows, asked: whatThoseDo,
 	},
-	// It puts itself first when it first starts, and has to come back to be installed again all the same.
+	// It puts itself first when it first starts, and only comes back when somebody picks the network.
 	"windows-server-2025": {
 		release: server2025, arch: "x86_64", image: "Windows-Server-2025", disks: []disk{{"nvme", 64}}, fixed: true, secure: true, always: true, again: true,
 		asked: []question{{"edition, which is the first one of the image", whichEdition, "ServerStandard"}, {"kind, which has no desktop", whichKind, "Server Core"}},
@@ -506,7 +506,7 @@ const (
 //
 // What an operator does goes through the API. All that comes after that has to happen by itself:
 // a machine asks what to boot, installs with nobody in front of it, says that it is done, starts
-// again, is sent to its own disk, and is there under the name and with the key that it was given.
+// again from its own disk, and is there under the name and with the key that it was given.
 func TestInstall(t *testing.T) {
 	names := slices.Sorted(maps.Keys(installs))
 	for i, name := range names {

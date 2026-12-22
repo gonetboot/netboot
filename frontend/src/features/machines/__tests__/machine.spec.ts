@@ -206,7 +206,7 @@ describe("the page of a machine", () => {
     expect(titles(page).slice(0, 2)).toEqual(["Just booted", "What it boots"]);
     expect(note(page, "Just booted")).toBe(`Began at ${time(14, 31)}`);
     expect(texts(page, ".nb-two p")).toEqual(["7 min left", "Debian 13 usually takes 7 minutes here."]);
-    expect(steps(page, "Just booted").at(-1)).toBe("Restarts from its own disk");
+    expect(steps(page, "Just booted").at(-1)).toBe("Installs Debian 13");
 
     const answered = { ...goes, answered_at: at(14, 32, 20) };
     become(page, inFull({ ...booting, state: "installing", minutes_left: null }, { install: answered }));

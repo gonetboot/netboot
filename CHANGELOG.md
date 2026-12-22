@@ -26,7 +26,6 @@ release notes from pull request labels, not here.
 * [FEATURE] The pages can come over HTTPS, with a certificate that Netboot makes or with your own.
 * [FEATURE] Machines can have a port for themselves, with what they fetch over plain HTTP and nothing else, so that the pages can be behind HTTPS. Whoever opens it in a browser can be sent to them.
 * [FEATURE] Secure Boot can stay on: machines are sent an iPXE that is signed for it, and Windows and most of Linux install with nothing to set. One whose firmware refuses to start something says why, on its screen and on its page.
-* [FEATURE] A machine can be installed again with nobody in front of it, with UEFI too: whatever is installed, it goes on asking Netboot before it starts from its disk.
 * [FEATURE] Groups of machines that boot the same: what they boot, their disk, kernel options and variables are set in one place, all of them can be installed again at once, and what happened to them lately is on the page.
 * [FEATURE] Systems for machines to boot, got on one page: most of Linux from its own mirrors, and Windows, Red Hat or anything else from an image that somebody uploads, that is at an address or that is on the server already. Each comes with its boot entry and its answer file.
 * [FEATURE] Older versions of most systems, for whoever still needs them. Each version says when its end of life is, or was.

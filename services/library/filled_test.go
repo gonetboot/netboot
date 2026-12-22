@@ -528,9 +528,6 @@ func TestWindowsPEInstallsWhatItIsTold(t *testing.T) {
 		"/Index:1 ", `bcdboot W:\Windows /s S: /f UEFI`, `bcdboot W:\Windows /s S: /f BIOS`,
 		`get "http://10.20.0.5:8080/autoinstall/T0KEN"`, `post "http://10.20.0.5:8080/install/T0KEN/done?root=disk+%DISK%"`, "wpeutil reboot",
 		`/install/T0KEN/failed?reason=Windows+PE+could+not+%STEP: =+%.`,
-		// Or it never comes back to Netboot, at once or from when Windows has first started.
-		"in ('%FETCH% network-first') do (", "copy %FETCH% W:\\Windows\\Setup\\Scripts\\netboot-fetch.exe",
-		`>> %FIRST% echo "%%~dp0netboot-fetch.exe" network-first %NETWORK%`,
 		// Or an edition with a desktop asks for a key when it first starts.
 		`reg load HKLM\NETBOOT W:\Windows\System32\config\SOFTWARE`, "/v SetupDisplayedProductKey /t REG_DWORD /d 1 /f", `reg unload HKLM\NETBOOT`)
 	l.hasNot("what it runs", text, "sshd", "w32tm")

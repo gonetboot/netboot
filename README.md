@@ -176,20 +176,19 @@ The machines have to reach these ports:
 | 67 UDP | DHCP, unless that is off |
 | 4011 UDP | DHCP once more, beside your DHCP server |
 
-Have a machine try the network before its own disk. Whenever there is nothing to install, it is
-sent on to that.
+A machine with nothing on its disk mostly tries the network by itself. If it does not, pick the
+network from the boot menu of its firmware.
+
+With UEFI, a machine starts from its own disk once it is installed, without asking Netboot. To
+install it again, start it from the network once, out of that menu.
+
+A BIOS goes by the order in its setup. With the network before the disk, the machine asks at every
+start, is sent on to its disk whenever there is nothing to install, and can be installed again with
+nobody in front of it. It starts from the disk that comes first there, and from no other. When a
+system goes onto another disk, put that one first.
 
 What a machine asked for and was sent while it booted is always in the log, however little else
 that is set to have in it. Settings, Logs shows it by itself.
-
-A BIOS starts from the disk that comes first in its setup, and from no other. When a system goes
-onto another disk, put that one first there.
-
-With UEFI a system puts itself first when it is installed. The last step of the install puts the
-network before it again, so the machine goes on asking Netboot, and can be installed once more
-with nobody in front of it. Empty the snippet `network-first` if you would rather have machines
-start from their disks without asking. One that does not ask any more has to be started from the
-network once, out of the boot menu of its firmware, before it installs again.
 
 What a machine asks everybody ends at the next router, unless that passes it on, as a
 DHCP relay or to a helper address. Give it the address of Netboot, beside that of your

@@ -25,18 +25,9 @@ export function stepsOf({ install, state, minutes_left }: MachineInFull, now: Da
 
   switch (state) {
     case "booting":
-      return [
-        ...steps,
-        todo("Fetches its answer file"),
-        todo(`Installs ${system}`),
-        todo("Restarts from its own disk"),
-      ];
+      return [...steps, todo("Fetches its answer file"), todo(`Installs ${system}`)];
     case "installing":
-      return [
-        ...steps,
-        { words: `Installing ${system}`, state: "now", when: timeLeft({ minutes_left }) },
-        todo("Restarts from its own disk"),
-      ];
+      return [...steps, { words: `Installing ${system}`, state: "now", when: timeLeft({ minutes_left }) }];
     case "silent":
       return [...steps, { words: "Nothing since", state: "unknown", when: lasting(new Date(started_at), now) }];
     case "stopped":
@@ -45,10 +36,9 @@ export function stepsOf({ install, state, minutes_left }: MachineInFull, now: Da
         { ...done(answered_at ? "Stopped installing" : `Did not start ${system}`, ended_at), state: "bad" },
       ];
     default:
-      return [
-        ...steps,
-        done(`Installed ${system}`, ended_at),
-        restarted_at ? done("Restarted from its own disk", restarted_at) : todo("Restarts from its own disk"),
-      ];
+      steps.push(done(`Installed ${system}`, ended_at));
+      // Only one that starts from the network first asks again. The others are on their disks, and nobody hears of it.
+      if (restarted_at) steps.push(done("Restarted from its own disk", restarted_at));
+      return steps;
   }
 }

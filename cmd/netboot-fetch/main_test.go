@@ -311,6 +311,6 @@ func TestItSaysHowItIsCalled(t *testing.T) {
 	for _, args := range [][]string{nil, {"get", "http://a"}, {"post"}, {"put", "http://a"}} {
 		var said strings.Builder
 		check.Equal(t, "how it ends", quick(&said).run(args), failed)
-		check.Equal(t, "what it says", said.String(), "netboot-fetch get URL FILE | netboot-fetch post URL | netboot-fetch unpack ARCHIVE FOLDER | netboot-fetch network-first [ENTRY]\n")
+		check.Equal(t, "what it says", said.String(), "netboot-fetch get URL FILE | netboot-fetch post URL | netboot-fetch unpack ARCHIVE FOLDER\n")
 	}
 }
