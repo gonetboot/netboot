@@ -241,6 +241,42 @@ func TestOneThatIsAloneKeepsARuleThatNoIndexHolds(t *testing.T) {
 	check.Equal(t, "shelves", n, int64(1))
 }
 
+// Somebody asks for something that nobody has asked for yet, while others have every connection. When
+// those then ask for the same, they must not wait for the one that waits for them.
+func TestNobodyWaitsForWhoeverHasNoConnection(t *testing.T) {
+	t.Parallel()
+	gdb := shelves(t)
+	const connections = 3
+	pool := check.Must[*sql.DB](t)(gdb.DB())
+	pool.SetMaxOpenConns(connections)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ask := func(on *gorm.DB) error { return on.Where("name = ?", "poems").Find(&[]shelf{}).Error }
+
+	var has, all sync.WaitGroup
+	has.Add(connections)
+	goOn, said := make(chan struct{}), make(chan error, connections+1)
+	for range connections {
+		all.Go(func() {
+			said <- db.Still(ctx, gdb, func(tx *gorm.DB) error {
+				has.Done()
+				<-goOn
+				return ask(tx)
+			})
+		})
+	}
+	has.Wait()
+	all.Go(func() { said <- ask(gdb.WithContext(ctx)) })
+	for pool.Stats().WaitCount == 0 && ctx.Err() == nil {
+		time.Sleep(time.Millisecond)
+	}
+	close(goOn)
+	all.Wait()
+	for range connections + 1 {
+		check.OK(t, <-said)
+	}
+}
+
 // Somebody else can change a row between when it is looked at and when it is taken. MySQL shows it
 // as it is by then to whoever takes it, and MariaDB has them begin again.
 func TestARowThatIsTakenIsAsItIsByThen(t *testing.T) {
