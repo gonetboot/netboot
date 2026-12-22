@@ -14,13 +14,11 @@
 // Command netboot-fetch is what Windows PE does not have. It comes with diskpart, DISM and
 // bcdboot, which is all that installing Windows takes, and with nothing that fetches a file
 // over HTTP. Without this the files would have to be on a Windows share, which is a second
-// server to set up, and one that no other system here needs. Nor does it come with anything that
-// says what a machine was started from.
+// server to set up, and one that no other system here needs.
 //
 //	netboot-fetch get URL FILE
 //	netboot-fetch post URL
 //	netboot-fetch unpack ARCHIVE FOLDER
-//	netboot-fetch network-first [ENTRY]
 //
 // It exits with 2 when there is nothing at that address, so that a script can try another,
 // and with 1 when it has given up.
@@ -86,21 +84,8 @@ func (f *fetcher) run(args []string) int {
 	case len(args) == 3 && args[0] == "unpack":
 		try = func() error { return unpack(args[1], args[2]) }
 		attempts = 1 // It will be no better the next time.
-	case (len(args) == 1 || len(args) == 2) && args[0] == "network-first":
-		try = func() error {
-			uefi, err := ofThisMachine()
-			if err != nil {
-				return err
-			}
-			first, err := networkFirst(uefi, args[1:]...)
-			if err == nil {
-				f.say("first: %s", first)
-			}
-			return err
-		}
-		attempts = 1
 	default:
-		f.say("netboot-fetch get URL FILE | netboot-fetch post URL | netboot-fetch unpack ARCHIVE FOLDER | netboot-fetch network-first [ENTRY]")
+		f.say("netboot-fetch get URL FILE | netboot-fetch post URL | netboot-fetch unpack ARCHIVE FOLDER")
 		return failed
 	}
 

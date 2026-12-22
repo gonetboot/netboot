@@ -153,7 +153,7 @@ func TestEachFileThatNetbootComesWithCanBePutBackByItself(t *testing.T) {
 		check.OK(t, d.db.Delete(&models.Snippet{}, "1 = 1").Error)
 	}
 	check.Equal(t, "what one of them says", check.Must[string](t)(d.StarterText("rhel-kickstart")), files.Starters[2].Text)
-	check.Equal(t, "what a snippet says", check.Must[string](t)(d.StarterText("find-disk")), files.Snippets[2].Text)
+	check.Equal(t, "what a snippet says", check.Must[string](t)(d.StarterText("find-disk")), files.Snippets[1].Text)
 	_, err := d.StarterText("nonsense")
 	check.Code(t, err, apierr.CodeNotFound)
 }

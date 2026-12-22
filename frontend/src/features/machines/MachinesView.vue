@@ -63,7 +63,7 @@ const NOTHING: Record<Part, { icon: string; title: string; about: string }> = {
   installing: {
     icon: "arrow-down-short",
     title: "Nothing is installing",
-    about: "A machine is here from its boot script until it has started from its own disk.",
+    about: "A machine is here from its boot script until it is installed.",
   },
   need: {
     icon: "check-lg",

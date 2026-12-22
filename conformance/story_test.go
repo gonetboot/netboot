@@ -182,6 +182,9 @@ func (on *installing) goes(t *testing.T) {
 		on.make(t, on.made)
 		on.vm.on(t)
 	} else {
+		if on.made.asksOnce() {
+			on.picksTheNetwork(t)
+		}
 		restart := "reboot"
 		if on.isWindows() {
 			restart = "shutdown /r /t 0"
@@ -193,18 +196,45 @@ func (on *installing) goes(t *testing.T) {
 	}
 }
 
+// Both have it start from the network the next time, as somebody does who picks that in the boot
+// menu of its firmware.
+const (
+	pickOnLinux = `cd /sys/firmware/efi/efivars && for one in Boot0*; do
+	tr -d '\000' < "$one" | grep -aq PXEv4 || continue
+	number=${one#Boot} && number=$((0x${number%%-*}))
+	printf "\007\000\000\000\\$(printf %03o $((number % 256)))\\$(printf %03o $((number / 256)))" > "BootNext-${one#*-}"
+	exit
+done; exit 1`
+	pickOnWindows = `foreach ($line in bcdedit /enum firmware) {
+	if ($line -match '\{[0-9a-f-]{36}\}') { $one = $Matches[0] }
+	if ($line -match 'PXEv4') { bcdedit /set '{fwbootmgr}' bootsequence $one; exit $LASTEXITCODE }
+}
+exit 1`
+)
+
+func (on *installing) picksTheNetwork(t *testing.T) {
+	t.Helper()
+	shell, script := "sh", pickOnLinux
+	if on.isWindows() {
+		shell, script = "powershell -NoProfile -Command -", pickOnWindows
+	}
+	if said, err := on.vm.tell(shell, script); err != nil {
+		t.Fatalf("its firmware has no network to start from: %v: %s", err, said)
+	}
+}
+
 // arrives is its install up to where somebody signs in on it, and asks it all that there is to ask.
 func (on *installing) arrives(t *testing.T) map[string][]string {
 	on.until(t, "installed")
 	says := on.look(t)
 	happened := on.server.history(t, on.id)
-	for i := len(happened) - 2; on.isWindows() && i > 0 && happened[i].Kind == "own_disk"; i-- {
-		happened = happened[:i+1] // The first time that it starts, it starts once more by itself.
+	for n := len(happened); !on.made.asksOnce() && n > 0 && happened[n-1].Kind == "own_disk"; n-- {
+		happened = happened[:n-1]
 	}
-	if got := kinds(happened); !strings.HasSuffix(got, "booted started finished own_disk") {
+	if got := kinds(happened); !strings.HasSuffix(got, "booted started finished") {
 		t.Fatalf("what happened to it is %q", got)
 	}
-	if onto := happened[len(happened)-2].Detail; !strings.HasPrefix(onto, on.namesDisks()) || !strings.HasPrefix(onto, on.onto) {
+	if onto := happened[len(happened)-1].Detail; !strings.HasPrefix(onto, on.namesDisks()) || !strings.HasPrefix(onto, on.onto) {
 		t.Errorf("its history says that it was installed onto %q", onto)
 	}
 	for account, its := range map[string]string{"Administrator": "windows_admin_password", "ops": "windows_user_password"} {

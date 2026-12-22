@@ -236,6 +236,10 @@ func (h hardware) here() string {
 	return "10.0.2.2"
 }
 
+// asksOnce says whether its firmware goes by a list of its own, in which whatever is installed puts
+// itself first. A BIOS tries the network first here, and so does one that has iPXE in place of that.
+func (h hardware) asksOnce() bool { return h.fetches && !h.bios }
+
 // newVM makes one that asks s what to boot whenever it starts, and is still off. Its firmware is
 // left out: iPXE is there from the start. What firmware makes of DHCP and TFTP, the other tests
 // are about.
@@ -260,7 +264,7 @@ func newVM(t *testing.T, s *server, h hardware) *vm {
 	}
 
 	network := "dhcpstart=" + h.address
-	script, fetches := "http://"+h.here()+":"+s.port+"/boot.ipxe", h.fetches && !h.bios
+	script, fetches := "http://"+h.here()+":"+s.port+"/boot.ipxe", h.asksOnce()
 	if fetches {
 		network += ",tftp=" + m.dir + ",bootfile=" + h.loaders[0]
 	} else {
