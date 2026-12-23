@@ -34,7 +34,7 @@ If a firewall is on, it has to let these ports through:
 | 69 UDP | TFTP, for the first program that a machine gets |
 | 67 and 4011 UDP | DHCP, once you turn that on under Settings, Network boot |
 
-Before you put a newer version in place, [make a copy of the database](https://github.com/gonetboot/netboot#backups-and-newer-versions).
+Before you put a newer version in place, [make a copy of the database](https://github.com/gonetboot/netboot#backups-and-upgrades).
 
 ## Linux
 
@@ -270,7 +270,7 @@ docker rm --force netboot
 ## Behind a proxy
 
 A proxy can have HTTPS for Netboot, with your certificate and beside your other sites. For HTTPS alone
-it needs none: [it can do that itself](https://github.com/gonetboot/netboot#its-pages-over-https).
+it needs none: [it can do that itself](https://github.com/gonetboot/netboot#https-and-proxies).
 
 Only browsers and scripts come through the proxy, at port 443. Machines go to Netboot itself, at port
 80, because many of them have no HTTPS while they boot, and TFTP and DHCP pass through no web proxy.
