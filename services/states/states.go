@@ -46,7 +46,7 @@ const (
 	CannotBoot State = "cannot_boot" // it would, but what it is set to boot is not finished
 	Booting    State = "booting"     // it has its boot script, and not asked for its answer file
 	Installing State = "installing"
-	Silent     State = "silent" // it was installing, and nothing has been heard for long
+	Silent     State = "silent" // it was booting or installing, and nothing has been heard for long
 	Stopped    State = "stopped"
 	Installed  State = "installed"
 	OwnDisk    State = "own_disk" // it boots from its own disk, and nothing was installed on it from here
@@ -61,6 +61,10 @@ func (s State) NeedsSomebody() bool { return s == CannotBoot || s == Silent || s
 // SilentAfter is how long an install may go on before something must have happened to it. The
 // slowest that was ever seen took a quarter of it.
 const SilentAfter = 2 * time.Hour
+
+// AsksWithin is how long a machine may take from its boot script to its answer file. Most ask
+// for that within half a minute, and one that loads a whole system first within a few.
+const AsksWithin = 15 * time.Minute
 
 // Machine is what every page shows of a machine.
 type Machine struct {
@@ -90,7 +94,8 @@ type Machine struct {
 	MinutesLeft *int `json:"minutes_left"`
 
 	// Lacks is what its boot entry has not, when it cannot boot. Reason is why it cannot when the
-	// entry lacks nothing, and what the installer said when it stopped.
+	// entry lacks nothing, and what the installer said when it stopped. One that is silent has a
+	// reason only when its installer never asked for its answers, and so has installed nothing.
 	Lacks  []string `json:"lacks"`
 	Reason string   `json:"reason"`
 
@@ -273,11 +278,14 @@ func (s *Service) judge(m *Machine, asked bool, entry *models.BootEntry, last *m
 // follow says how far an install has come.
 func (s *Service) follow(m *Machine, install *models.Install, usual map[uint64]time.Duration) {
 	m.State, m.At = Installing, &install.StartedAt
-	taken := s.now().Sub(install.StartedAt)
+	taken, most := s.now().Sub(install.StartedAt), SilentAfter
 	if install.AnsweredAt == nil {
-		m.State = Booting
+		m.State, most = Booting, AsksWithin
 	}
-	if taken > SilentAfter {
+	if taken > most {
+		if m.State == Booting {
+			m.Reason = "It has not asked for its answer file."
+		}
 		m.State = Silent
 	}
 

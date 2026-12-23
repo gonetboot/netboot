@@ -604,12 +604,25 @@ describe("a machine of which nothing was heard for long", () => {
     expect(acts(page, "main .nb-warn")).toEqual(["It did finish"]);
   });
 
-  it("begins again when it had not come far enough for anything to be on its disk", async () => {
-    const page = await open(inFull({ ...SILENT, usual_minutes: null }, { install: { ...goes, answered_at: null } }), {
-      more: VIEWER,
-    });
+  const early = inFull(
+    { ...SILENT, reason: "It has not asked for its answer file.", usual_minutes: null },
+    { install: { ...goes, answered_at: null } },
+  );
+
+  it("can’t have finished when it never asked for its answer file", async () => {
+    const said = `It got its boot script at ${time(11, 20)}, and has not asked for its answer file.`;
+    const page = await open(early);
+    expect(hero(page)[1]).toBe(said);
     expect(note(page, "No word for 3 hours")).toBe("");
-    expect(texts(page, ".nb-two p")).toEqual([WORDS]);
+    expect(texts(page, ".nb-two p")).toEqual([
+      `${said} It may have lost its power, or be waiting at a question on its screen.`,
+    ]);
+    expect(acts(page, "main .nb-warn")).toEqual(["Install again…"]);
+    expect(steps(page, "No word for 3 hours").at(-1)).toBe("Nothing since3 hours");
+  });
+
+  it("begins again then, for nothing is on its disk yet", async () => {
+    const page = await open(early, { more: VIEWER });
     expect(texts(page, "main .nb-warn button")).toEqual([]);
     expect(rows(page, "Next time it boots")).toEqual([
       "Installs Debian 13 Over everything on its disk, once. Then its own disk again.",

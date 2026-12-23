@@ -61,9 +61,11 @@ export function ago(at: Date, now: Date, inASentence = false): string {
 export const began = (at: Date, now: Date): string =>
   midnight(at) === midnight(now) ? `at ${clock(at)}` : ago(at, now, true);
 
-// lasting is for how long something has gone on that takes hours: 3 hours, or 2 days.
+// lasting is for how long something has gone on: 20 minutes, 3 hours, or 2 days.
 export function lasting(from: Date, now: Date): string {
-  const hours = Math.floor((now.getTime() - from.getTime()) / 3_600_000);
+  const minutes = Math.floor((now.getTime() - from.getTime()) / 60_000);
+  if (minutes < 60) return count(minutes, "minute");
+  const hours = Math.floor(minutes / 60);
   return hours < 48 ? count(hours, "hour") : count(Math.floor(hours / 24), "day");
 }
 

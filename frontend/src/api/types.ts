@@ -84,7 +84,7 @@ export interface Machine {
   percent: number; // how far an install has come
   minutes_left: number | null; // if anybody can say
   lacks: string[]; // what its boot entry has not, when it cannot boot
-  reason: string; // why its installer stopped, or why it cannot boot although nothing is missing
+  reason: string; // why its installer stopped or never began, or why it cannot boot although nothing is missing
   last_install: string; // what that was of, which may be something else than what it boots now
   installed_at: string | null;
 }

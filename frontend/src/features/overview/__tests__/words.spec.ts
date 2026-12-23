@@ -18,6 +18,8 @@ describe("a machine that needs somebody", () => {
     expect(plain(since(machineOf("ceph04", "stopped", { at }), NOW))).toMatch(new RegExp(`^It stopped at ${TIME}\\.$`));
     const silent = machineOf("web06", "silent", { at, last_install: "Ubuntu 24.04" });
     expect(plain(since(silent, NOW))).toMatch(new RegExp(`^It began installing Ubuntu 24.04 at ${TIME}\\.$`));
+    const early = machineOf("web07", "silent", { at, reason: "It has not asked for its answer file." });
+    expect(plain(since(early, NOW))).toMatch(new RegExp(`^It got its boot script at ${TIME}\\.$`));
     expect(since(machineOf("bench01", "cannot_boot", { at }), NOW), "that is none of an install").toBe("");
   });
 

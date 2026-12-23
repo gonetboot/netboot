@@ -73,6 +73,8 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	seed.Install(t, gdb, seed.Machine(t, gdb, "set to something else", func(m *machine) { m.BootEntryID = &rescue.ID }), debian,
 		ended(models.OutcomeFinished, ago(time.Hour)))
 	seed.Install(t, gdb, seed.Machine(t, gdb, "booting", inWeb, next), debian, began(0, false))
+	seed.Install(t, gdb, seed.Machine(t, gdb, "loading a lot", inWeb, next), debian, began(14*time.Minute, false))
+	seed.Install(t, gdb, seed.Machine(t, gdb, "never asked", inWeb, next), debian, began(16*time.Minute, false))
 	seed.Install(t, gdb, seed.Machine(t, gdb, "installing", inWeb, next), debian, began(4*time.Minute-time.Second, true))
 	seed.Install(t, gdb, seed.Machine(t, gdb, "taking long", inWeb, next), debian, began(time.Hour, true))
 	seed.Install(t, gdb, seed.Machine(t, gdb, "silent", inWeb, next), debian, began(3*time.Hour, true))
@@ -91,10 +93,11 @@ func TestHowMachinesAreDoing(t *testing.T) {
 		"nothing": states.Nothing, "own disk": states.OwnDisk, "ready": states.Ready, "without a BIOS": states.Ready, "of a paused group": states.OwnDisk,
 		"cannot": states.CannotBoot, "cannot, and need not": states.OwnDisk, "installed": states.Installed,
 		"set to something else": states.Installed, "booting": states.Booting, "installing": states.Installing, "taking long": states.Installing, "silent": states.Silent, "stopped": states.Stopped,
+		"loading a lot": states.Booting, "never asked": states.Silent,
 		"asked again": states.Ready, "answered by its own": states.Ready, "cannot read it": states.CannotBoot, "cannot read it, and need not": states.OwnDisk,
 	} {
 		check.Equal(t, name, is[name].State, want)
-		check.Equal(t, name+" needs somebody", want.NeedsSomebody(), slices.Contains([]string{"cannot", "cannot read it", "silent", "stopped"}, name))
+		check.Equal(t, name+" needs somebody", want.NeedsSomebody(), slices.Contains([]string{"cannot", "cannot read it", "never asked", "silent", "stopped"}, name))
 	}
 
 	left := func(name string) int {
@@ -108,6 +111,8 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	check.Equal(t, "why it cannot", is["cannot"].Lacks, []string{"kernel"})
 	check.Equal(t, "what the others lack, which is a list too", is["ready"].Lacks, []string{})
 	check.Equal(t, "why it stopped", is["stopped"].Reason, "It found no disk.")
+	check.Equal(t, "what the silent ones have not done", []string{is["never asked"].Reason, is["silent"].Reason, is["loading a lot"].Reason},
+		[]string{"It has not asked for its answer file.", "", ""})
 	check.True(t, "since when it has stopped", time.Since(*is["stopped"].At) < 2*time.Minute)
 	check.True(t, "when it was last installed", time.Since(*is["stopped"].InstalledAt) > 47*time.Hour && is["ready"].InstalledAt == nil)
 	check.Equal(t, "what it boots by its group", []any{is["ready"].System, is["ready"].Icon, is["ready"].Installs}, []any{"Debian 13", "debian", true})
@@ -130,7 +135,7 @@ func TestHowMachinesAreDoing(t *testing.T) {
 	check.True(t, "and for nobody who boots something else, or nothing", is["cannot"].UsualMinutes == nil && is["nothing"].UsualMinutes == nil)
 	_, known = fleet.Usual(rescue.ID)
 	check.True(t, "nobody knows how long the other one takes", !known)
-	check.Equal(t, "those of a group", len(fleet.Of(func(m *states.Machine) bool { return m.GroupID != nil && *m.GroupID == web.ID })), 13)
+	check.Equal(t, "those of a group", len(fleet.Of(func(m *states.Machine) bool { return m.GroupID != nil && *m.GroupID == web.ID })), 15)
 }
 
 func TestTheFirstInstallOfASystemFillsWithoutATime(t *testing.T) {

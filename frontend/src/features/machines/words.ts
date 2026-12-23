@@ -2,7 +2,7 @@
 
 import type { BootEntry, ItsFile, Machine, Named } from "@/api/types";
 import type { Card, GroupOfThem, MachineInFull, Stranger, Told } from "@/features/machines/api";
-import { isInstalling, lacking, storyOf, type Story } from "@/utils/machines";
+import { isInstalling, lacking, lastHeard, storyOf, type Story } from "@/utils/machines";
 import { ago, began, briefly } from "@/utils/time";
 import { count, inWords, some } from "@/utils/words";
 
@@ -40,7 +40,8 @@ export function inShort(machine: MachineInFull, group: ItsGroup, now: Date): str
   const never = !group?.paused && neverAsked(machine, now);
   if (never) return never;
   if (machine.state === "stopped") return `It stopped ${ago(at, now, true)}, and boots from its own disk.`;
-  if (machine.state === "silent") return `It began installing ${began(at, now)}, and has not reported back.`;
+  if (machine.state === "silent")
+    return `${lastHeard(machine)} ${began(at, now)}, and ${storyIn(machine, group, now).trouble!.what}.`;
   if (machine.state === "cannot_boot" && machine.reason)
     return `Until it has another answer file, it goes to its own disk. ${offFor(group)}`.trim();
   return storyIn(machine, group, now).said;

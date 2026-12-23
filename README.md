@@ -401,8 +401,9 @@ what every such server says of itself, there is this:
 | `netboot_installs_total{outcome}` | Installs that `finished`, and those that `stopped` |
 | `netboot_service_up{service}` | 1 while `tftp` or `dhcp` runs, or `http` for machines alone, 0 while it is meant to and does not |
 
-An install that gave no sign for two hours is `silent`. So this finds a machine that needs
-somebody: `netboot_machines{state=~"stopped|silent|cannot_boot"} > 0`.
+An install that gave no sign for two hours is `silent`, and so is a machine that has not asked for
+its answer file 15 minutes after its boot script. So this finds a machine that needs somebody:
+`netboot_machines{state=~"stopped|silent|cannot_boot"} > 0`.
 
 ## Development
 
