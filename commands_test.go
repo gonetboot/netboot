@@ -144,8 +144,8 @@ func TestAFileIsForWhoeverMadeItAndNeverHalfOfOne(t *testing.T) {
 	check.Equal(t, "what is left behind", len(left), 0)
 }
 
-func TestTheFileInTheReadmeCanBeApplied(t *testing.T) {
-	text, err := os.ReadFile("README.md")
+func TestTheFileInTheDocsCanBeApplied(t *testing.T) {
+	text, err := os.ReadFile("docs/inventory.md")
 	check.OK(t, err)
 	_, file, found := strings.Cut(string(text), "```yaml\nversion: 1\n")
 	check.True(t, "there is one", found)

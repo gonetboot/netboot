@@ -6,7 +6,7 @@ every example that is in here.
 
 The interface has it too, under Settings, API docs, with the address of your server in the examples.
 To bring a whole server to what one file says, there is also
-[`netboot apply`](../README.md#the-inventory-as-a-file).
+[`netboot apply`](../README.md#inventory-as-a-file).
 
 ## Beginning
 
