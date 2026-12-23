@@ -164,5 +164,11 @@ echo > /proc/sys/kernel/hotplug
 ERASE_DISKS="$DISK" ROOTFS={{ filesystem }} SWAP_SIZE=0 KERNELOPTS="quiet{% if post_kernel_options %} {{ post_kernel_options }}{% endif %}" \
   setup-disk -m sys "$DISK" || stop "setup-disk stopped, and the console says why."
 
-wget -q -O /dev/null "{{ report_url }}?root=$DISK"
+# Nobody may hear it just then, and an installed machine does not come back to say it.
+TRIES=0
+until wget -q -T 10 -O /dev/null "{{ report_url }}?root=$DISK"; do
+  TRIES=$((TRIES + 1))
+  [ "$TRIES" -lt 40 ] || break
+  sleep 5
+done
 reboot

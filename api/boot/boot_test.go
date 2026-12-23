@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gonetboot/netboot/app/apptest"
@@ -497,4 +498,31 @@ func TestWhatGoesWrongInsideIsNotDescribed(t *testing.T) {
 		})
 	}
 	check.True(t, "it did finish", slices.Contains(l.happened(), models.EventFinished))
+}
+
+// A whole rack is done at the same moment. A machine says so once, so none may be refused.
+func TestARackIsDoneAtTheSameMoment(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	const rack = 40
+	for i := range rack {
+		mac := fmt.Sprintf("52:54:00:00:00:%02x", i)
+		l.machine(fmt.Sprintf("rack%02d", i), models.MAC(mac), l.entry)
+		l.boots("/boot.ipxe?mac=" + mac)
+	}
+	start := make(chan struct{})
+	var all sync.WaitGroup
+	for i := range rack {
+		all.Go(func() {
+			<-start
+			if told := l.Client().Post(fmt.Sprintf("/install/RACK%02dT0KEN/done", i), nil); told.Status != http.StatusOK {
+				t.Errorf("rack%02d is told %d: %s", i, told.Status, told.Body)
+			}
+		})
+	}
+	close(start)
+	all.Wait()
+	var finished int64
+	check.OK(t, l.DB.Model(&models.Install{}).Where("outcome = ?", models.OutcomeFinished).Count(&finished).Error)
+	check.Equal(t, "how many are done", finished, int64(rack))
 }

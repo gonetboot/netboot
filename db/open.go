@@ -52,7 +52,9 @@ func Open(engine, dsn string, log logger.Interface) (*gorm.DB, error) {
 		// one that stands alone does not need one.
 		SkipDefaultTransaction: true,
 
-		PrepareStmt:          true,
+		// PrepareStmt stays off. GORM keeps one set of statements for all connections, and has
+		// everybody wait for whoever asks for a new one first. If that one has no connection yet, and
+		// those who wait for it have them all, nobody goes on ever again.
 		DisableAutomaticPing: true,
 	})
 }

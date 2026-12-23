@@ -162,5 +162,5 @@ directives:
       {
         "name": "netboot-report.service",
         "enabled": true,
-        "contents": "[Unit]\nDescription=Tell Netboot the install has finished\nWants=network-online.target\nAfter=network-online.target\nConditionPathExists=!/var/lib/netboot-reported\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/curl -fsS -X POST {{ report_url }}\nExecStartPost=/usr/bin/touch /var/lib/netboot-reported\n\n[Install]\nWantedBy=multi-user.target\n"
+        "contents": "[Unit]\nDescription=Tell Netboot the install has finished\nWants=network-online.target\nAfter=network-online.target\nConditionPathExists=!/var/lib/netboot-reported\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/curl -fsS -m 10 --retry 39 --retry-delay 5 --retry-all-errors -X POST {{ report_url }}\nExecStartPost=/usr/bin/touch /var/lib/netboot-reported\n\n[Install]\nWantedBy=multi-user.target\n"
       }
