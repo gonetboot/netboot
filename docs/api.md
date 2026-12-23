@@ -67,7 +67,7 @@ curl --header "Authorization: Bearer $TOKEN" http://10.20.0.5:8080/api/v1/machin
 | `own_disk` | It boots from its own disk, and nothing was installed on it from here |
 | `cannot_boot` | **It needs somebody.** What it is set to is not finished, and `lacks` says what is missing. Or its installer cannot read the answer file that it gets, and `reason` says so |
 | `stopped` | **It needs somebody.** The install did not get to its end, and `reason` says why |
-| `silent` | **It needs somebody.** It has been installing for two hours, and nothing was heard of it |
+| `silent` | **It needs somebody.** It has been installing for two hours, and nothing was heard of it. Or it has not asked for its answer file 15 minutes after its boot script, and `reason` says so |
 
 An installed machine is installed again only when somebody asks for it, like this. The answer says
 how many will, and in `not_asked` which will not and why. It is also how to start over when an install

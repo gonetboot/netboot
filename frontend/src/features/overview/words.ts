@@ -2,13 +2,15 @@
 
 import type { Machine } from "@/api/types";
 import type { GroupInShort } from "@/features/overview/api";
+import { lastHeard } from "@/utils/machines";
 import { ago, began } from "@/utils/time";
 import { count } from "@/utils/words";
 
 // since says when the trouble with a machine began, where it is one of an install.
-export function since({ state, at, last_install }: Machine, now: Date): string {
+export function since(machine: Machine, now: Date): string {
+  const { state, at, last_install } = machine;
   if (state === "stopped") return `It stopped ${began(new Date(at!), now)}.`;
-  return state === "silent" ? `It began installing ${last_install} ${began(new Date(at!), now)}.` : "";
+  return state === "silent" ? `${lastHeard(machine, last_install)} ${began(new Date(at!), now)}.` : "";
 }
 
 // others says of the rest of a group that nothing went wrong there, where that is so.

@@ -22,6 +22,11 @@ export function wordFor(machine: Pick<Machine, "state" | "minutes_left">): strin
 export const isInstalling = ({ state }: Pick<Machine, "state">): boolean =>
   state === "booting" || state === "installing";
 
+// lastHeard is what a machine did last that is silent. It has a reason only when it never asked for its answer file, and
+// then nothing was installed.
+export const lastHeard = ({ reason }: Pick<Machine, "reason">, system = ""): string =>
+  reason ? "It got its boot script" : `It began installing ${system}`.trimEnd();
+
 // lacking says what keeps a boot entry from being booted, after its name: "has no kernel yet".
 export const lacking = (lacks: string[]): string =>
   lacks.length === 1 ? `has no ${lacks[0]} yet` : `still needs ${listed(lacks)}`;
@@ -92,12 +97,15 @@ const STORIES: Record<State, (machine: Machine, at: Date, now: Date, group: ItsG
     said: `Installing ${machine.last_install}. It began ${began(at, now)}${usually(machine)}.`,
     deed: startOver(machine),
   }),
-  silent: (machine, at, now) => ({
-    line: `No word for ${lasting(at, now)}`,
-    said: `It began installing ${machine.last_install} ${began(at, now)}, and has not reported back. ${SILENT}`,
-    trouble: { what: "has not reported back", more: SILENT },
-    deed: again(machine),
-  }),
+  silent(machine, at, now) {
+    const { what } = machine.reason ? whyStopped(machine.reason) : { what: "has not reported back" };
+    return {
+      line: `No word for ${lasting(at, now)}`,
+      said: `${lastHeard(machine, machine.last_install)} ${began(at, now)}, and ${what}. ${SILENT}`,
+      trouble: { what, more: SILENT },
+      deed: again(machine),
+    };
+  },
   stopped(machine, at, now) {
     const trouble = whyStopped(machine.reason);
     return {

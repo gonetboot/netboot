@@ -69,16 +69,16 @@ const lasted = computed(() => {
       <div>
         <p>
           {{ inShort(machine, machine.group, now) }} {{ story.trouble?.more }}
-          <template v-if="may">If it did finish, say so, and it boots from its own disk.</template>
+          <template v-if="may && !machine.reason">If it did finish, say so, and it boots from its own disk.</template>
         </p>
         <div v-if="may" class="nb-acts">
-          <DidFinish class="btn-primary" :machine="machine" @changed="$emit('changed')" />
+          <DidFinish v-if="!machine.reason" class="btn-primary" :machine="machine" @changed="$emit('changed')" />
           <DeedButton
             v-if="story.deed"
             class="btn-sm"
             :machine="machine"
             :deed="story.deed"
-            second
+            :second="!machine.reason"
             @changed="$emit('changed')"
           />
         </div>

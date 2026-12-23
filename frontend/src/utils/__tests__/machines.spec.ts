@@ -68,6 +68,13 @@ describe("how a machine is doing", () => {
       trouble: { what: "has not reported back", more },
       deed: AGAIN,
     });
+    const what = "has not asked for its answer file";
+    expect(story("silent", { ...began(at(14, 12)), reason: `It ${what}.` })).toEqual({
+      line: "No word for 20 minutes",
+      said: `It got its boot script at ${clock(at(14, 12))}, and ${what}. ${more}`,
+      trouble: { what, more },
+      deed: AGAIN,
+    });
   });
 
   it("is said of one that stopped, with what its installer had to say", () => {

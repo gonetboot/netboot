@@ -74,7 +74,8 @@ describe("times", () => {
       "It began yesterday.",
       "It began on November\u00a030.",
     ]);
-    expect([at(12, 30), ...then].map((one) => lasting(one, now))).toEqual([
+    expect([at(14, 12), at(12, 30), ...then].map((one) => lasting(one, now))).toEqual([
+      "20 minutes",
       "2 hours",
       "3 hours",
       "27 hours",
