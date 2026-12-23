@@ -260,9 +260,9 @@ func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
 	for _, body := range []string{`{% include "install-report" %}`, `{% filter oneline %}{% include "install-report" %}{% endfilter %}`} {
 		script := l.filled(body, nil)
 		for without, with := range map[string]string{
-			"":                         "curl -fsS -X POST ",
-			"curl() { return 127; }\n": "wget -q -O /dev/null ",
-			"curl() { return 127; }\nwget() { return 127; }\n": "python3 -c import sys, urllib.request; urllib.request.urlopen(sys.argv[1]) ",
+			"":                         "curl -fsS -m 10 -X POST ",
+			"curl() { return 127; }\n": "wget -q -t 1 -T 10 -O /dev/null ",
+			"curl() { return 127; }\nwget() { return 127; }\n": "python3 -c import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=10) ",
 		} {
 			_, called, through := run(t, without+script, "curl", "wget", "python3")
 			check.True(t, "it goes on", through)
@@ -270,8 +270,25 @@ func TestAnInstallThatIsDoneIsReportedWithWhatThereIs(t *testing.T) {
 			l.has("the report", called, with+"http://10.20.0.5:8080/install/T0KEN/done?root=")
 		}
 	}
-	_, _, through := run(t, "curl() { return 1; }\nwget() { return 1; }\npython3() { return 1; }\n"+l.filled(`{% include "install-report" %}`, nil))
-	check.True(t, "one that nobody hears of stops nothing", through)
+}
+
+// Netboot may be restarting just then, and an installed machine does not come back to say it.
+func TestAnInstallThatIsDoneIsReportedUntilSomebodyHearsIt(t *testing.T) {
+	t.Parallel()
+	l := open(t)
+	const nobody = "SAID=0\nHEARD=%d\ncurl() { return 1; }\npython3() { return 1; }\n" +
+		"wget() { SAID=$((SAID + 1)); [ \"$SAID\" -eq \"$HEARD\" ]; }\nsleep() { echo \"waits $1\"; }\n"
+	for of, script := range map[string]string{
+		"the snippet":             l.filled(`{% include "install-report" %}`, nil),
+		"the snippet on one line": l.filled(`{% filter oneline %}{% include "install-report" %}{% endfilter %}`, nil),
+		"Alpine":                  between(t, l.starter("alpine-install", nil), "\"setup-disk stopped, and the console says why.\"\n", "\nreboot"),
+	} {
+		for heard, tries := range map[int]int{1: 1, 4: 4, 0: 40} { // 0 is never
+			said, _, through := run(t, fmt.Sprintf(nobody, heard)+script+"\necho \"said $SAID times\"")
+			check.True(t, of+" goes on", through)
+			check.Equal(t, of, said, strings.Repeat("waits 5\n", tries-1)+fmt.Sprintf("said %d times\n", tries))
+		}
+	}
 }
 
 // A command that is no shell would only be found while a machine installs.
