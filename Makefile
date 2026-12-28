@@ -57,8 +57,9 @@ build-bin: ## Build only the server, with what goes into it as it was last built
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o build/bin/netboot .
 
 .PHONY: build-for-tests
-build-for-tests: ## Build only the server that the tests in a browser use, which answers only this computer
+build-for-tests: ## Build only what the tests in a browser use: a server that answers only this computer, and providers to sign in with
 	go build -o build/bin/netboot-for-tests ./testsupport/server
+	go build -o build/bin/providers-for-tests ./testsupport/providers
 
 .PHONY: run
 run: ui winpe ## Build what goes into the server and run it
