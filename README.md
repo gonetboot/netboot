@@ -274,6 +274,7 @@ These need Secure Boot to be off:
 | Where | What |
 |---|---|
 | Everywhere | Alpine, Arch, Debian 10 and 11, Ubuntu 20.04, CentOS Linux 7, CentOS Stream 8, openSUSE Leap 15.6 |
+| On x86_64 | Also Ubuntu 22.04 |
 | On aarch64 | Also AlmaLinux 8, CentOS Stream 9 and 10, Fedora 43 and 44. On newer firmware Debian 12 and Ubuntu 22.04 too, because [their GRUB crashes](https://bugs.debian.org/1103906) |
 | With 32-bit UEFI | Everything |
 | Older images | Such as Red Hat Enterprise Linux 8.0, 9.0 and 10.0, whose bootloaders Secure Boot no longer accepts. Netboot checks every image and says so on the Media page |
