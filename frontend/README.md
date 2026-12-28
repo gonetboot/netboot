@@ -147,8 +147,9 @@ gives the answers a test has for it. Most of what somebody can do is best tried 
 that. What takes a real browser or the real server is in `e2e/`. Each browser has a server
 of its own there, which no other computer can reach. Its tests share that and begin signed
 in as alice, so one that ends sessions or changes a password becomes somebody else first
-(`people` in `e2e/test.ts`). A setting of the server is changed by one test only, and a test
-about everything on a server starts one for itself (`ownServer`). Each server gets its
+(`people` in `e2e/test.ts`). What a test adds gets a name that is not the beginning of another
+test's, or a locator finds both. A setting of the server is changed by one test only, and a
+test about everything on a server starts one for itself (`ownServer`). Each server gets its
 systems from a mirror that is started with it (`e2e/mirror.mjs`), and nothing from the
 internet. Whoever has no password of its own is vouched for by a directory and two providers
 that are started with it as well (`testsupport/providers`).
