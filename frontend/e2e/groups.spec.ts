@@ -192,7 +192,7 @@ test("what is said of a group stays in its tile, however narrow that is", async 
 });
 
 test("a long name makes no page and no window wider than there is room for", async ({ page }) => {
-  const name = "Windows Server 2025 Datacenter with the Desktop Experience and all of its updates";
+  const name = "Windows Server 2022 Datacenter with the Desktop Experience and the latest updates";
   const boot_entry_id = await make(page.request, "boot-entries", { name, ...SYSTEM });
   const group_id = await make(page.request, "groups", { name: "Second rack", boot_entry_id });
   const node = "storage01.cellar.internal.example.com";

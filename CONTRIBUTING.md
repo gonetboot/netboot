@@ -157,7 +157,8 @@ needs. There is no service anywhere that can be had without being handed it.
 * Machines on the network of whoever runs a test never hear from it. A test that takes
   a program of its own uses `testsupport/server`, which answers only its own computer.
 * Tests use the standard library and the comparisons in `testsupport/check`. New
-  code comes with its tests, and the coverage floor in the Makefile only goes up.
+  code comes with its tests, and the coverage floors only go up: the server's in the
+  Makefile, and the interface's in `frontend/vitest.config.ts`.
 * Every Go file has the licence header. Comments say why, in full sentences.
 
 [frontend/README.md](frontend/README.md) says the same of the interface.

@@ -12,12 +12,15 @@ import { createInterface } from "node:readline";
 
 import { startMirror } from "./mirror.mjs";
 
-// Machines on the network of this computer must never hear from a test, and this one never answers them.
-const binary = path.resolve(import.meta.dirname, "../../build/bin/netboot-for-tests");
-if (!fs.existsSync(binary)) {
-  console.error("There is no build/bin/netboot-for-tests. make build-for-tests makes it.");
+function built(name) {
+  const file = path.resolve(import.meta.dirname, "../../build/bin", name);
+  if (fs.existsSync(file)) return file;
+  console.error(`There is no build/bin/${name}. make build-for-tests makes it.`);
   process.exit(1);
 }
+
+// Machines on the network of this computer must never hear from a test, and this one never answers them.
+const binary = built("netboot-for-tests");
 
 const [, , addr, company] = process.argv;
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "netboot-e2e-"));
@@ -45,10 +48,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => running.for
 // written to a file. They last for as long as their input does, which ends with this. Two of them are told where a browser
 // finds the server, and none asks it anything before somebody signs in.
 if (company) {
-  const providers = run("go", ["run", "./testsupport/providers", `http://${addr}`], {
-    cwd: path.resolve(import.meta.dirname, "../.."),
-    stdio: ["pipe", "pipe", "inherit"],
-  });
+  const providers = run(built("providers-for-tests"), [`http://${addr}`], { stdio: ["pipe", "pipe", "inherit"] });
   const [told] = await once(createInterface(providers.stdout), "line");
   fs.mkdirSync(path.dirname(company), { recursive: true });
   fs.writeFileSync(company, told);
