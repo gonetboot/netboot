@@ -6,7 +6,14 @@
 name: Container Description
 
 on:
+  # The secrets of an environment only reach a workflow that another one calls if that one passes
+  # them on. Otherwise they are empty, and GitHub only says so if they are required here.
   workflow_call:
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: true
+      DOCKERHUB_TOKEN:
+        required: true
   workflow_dispatch:
 
 permissions: {}

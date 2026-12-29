@@ -190,6 +190,10 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/container-description.yml
+    # Their values come from the environment of the job in there.
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   # If only this fails, "Re-run failed jobs" is enough: it has the same files.
   release:
