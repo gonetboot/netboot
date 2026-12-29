@@ -13,7 +13,7 @@ npm run structure     # that each folder uses only those it may
 npm run license       # that each file names the licence
 npm run lint          # lint:fix mends what it can
 npm run format        # format:check only looks
-npm test              # test:watch goes on as you write
+npm test              # with its coverage. test:watch goes on as you write
 npm run build
 npm run e2e           # in Chromium, Firefox and WebKit, with what make build-for-tests built
 ```

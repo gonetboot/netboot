@@ -20,6 +20,9 @@ export default defineConfig((env) =>
       coverage: {
         include: ["src/**/*.{ts,vue}"],
         exclude: ["src/**/__tests__/**", "src/main.ts", "src/env.d.ts"],
+        reporter: ["text-summary"],
+        // A little below what the tests reach. Raise them when that rises, and never lower them.
+        thresholds: { statements: 99.2, branches: 98.4, functions: 98.7, lines: 99.4 },
       },
     },
   }),
