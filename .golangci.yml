@@ -14,6 +14,7 @@ linters:
     - modernize
     - nilerr # finds nil returned after an error was found
     - noctx # a request without a context can be neither stopped nor timed out
+    - nolintlint # a finding is only silenced by name, with the reason
     - revive
     - rowserrcheck
     - sqlclosecheck
@@ -21,6 +22,10 @@ linters:
     - unparam
 
   settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: true # one release of a linter warns where the next does not
     depguard:
       rules:
         # What this server is given in a request must never reach a command line.
