@@ -131,12 +131,16 @@ test-on: ## Run them on another version of a server: make test-on DATABASE=maria
 
 # Of what is there only for tests, nothing is measured.
 .PHONY: cover
-cover: ## Say how much of the code the tests go through, and fail below the floor
+cover: ## Say how much of the code the tests go through
 	@set -o pipefail; go test -coverprofile=coverage.out \
 		-coverpkg=$$(go list ./... | grep -vE '/testsupport|/apptest' | paste -s -d , -) ./... \
 		| awk '!/^ok|no test files|coverage: 0.0%/'
-	@go tool cover -func=coverage.out | awk '/^total:/ { \
-		print $$3 " of the code, and it has to be $(COVERAGE_FLOOR)%"; exit ($$3 + 0 < $(COVERAGE_FLOOR)) }'
+	@go tool cover -func=coverage.out | awk '/^total:/ { print $$3 " of the code" }'
+
+.PHONY: cover-check
+cover-check: cover ## Fail if that is less than the floor
+	@go tool cover -func=coverage.out | awk '/^total:/ && $$3 + 0 < $(COVERAGE_FLOOR) { \
+		print "it has to be $(COVERAGE_FLOOR)%"; exit 1 }'
 
 .PHONY: test-ui
 test-ui: frontend/node_modules/.package-lock.json ## Run the interface's checks and tests
@@ -160,7 +164,7 @@ lab-vm: ## Boot a virtual machine from the server that runs here, and watch it
 # ---- check --------------------------------------------------------------------------------
 
 .PHONY: check
-check: tidy lint check-license cover test-ui ## Everything that has to pass, but for the other engines
+check: tidy lint check-license cover-check test-ui ## Everything that has to pass, but for the other engines
 
 .PHONY: lint
 lint: ## Run golangci-lint
