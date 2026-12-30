@@ -34,7 +34,8 @@ services:
     tmpfs: ["/data:size=3g"]
     mem_limit: 4g
     healthcheck:
-      test: [CMD, pg_isready, -U, postgres]
+      # At its address, because it already answers at its socket while it is being set up.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
       interval: 2s
       retries: 30
 

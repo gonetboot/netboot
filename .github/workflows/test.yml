@@ -116,7 +116,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: make cover
+      - run: make cover-check
 
   # Types, lint, and the tests with their coverage: all but the browsers, which need the server.
   interface:
@@ -125,9 +125,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,10 +134,10 @@ jobs:
           node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npm run check
+      - run: make test-ui
       # Nothing known in what visitors are sent, and nothing serious in what builds it.
       - run: npm audit --omit=dev && npm audit --audit-level=high
+        working-directory: frontend
 
   # The server with its interface in it, set up as the guide says to. The browsers below are given
   # what is built for them here, so they need no Go.
@@ -169,13 +166,13 @@ jobs:
           path: build/bin/*-for-tests
           if-no-files-found: error
           retention-days: 1
-      # As whoever downloads a release does it. examples.yml has the other systems.
-      - name: Follow the guide
+      # With an archive as a release has it. examples.yml has the other systems.
+      - name: Install a release as the guide says to
         run: |
-          mkdir release
-          cp build/bin/netboot release/
-          cp -R .deploy release/examples
-          scripts/try-guide.sh Linux release
+          scripts/dist.sh linux/amd64
+          name="netboot-v$(cat VERSION)-linux-amd64"
+          tar -xzf "dist/${name}.tar.gz"
+          scripts/try-guide.sh Linux "${name}"
 
   # Chromium is what Chrome is made of, and WebKit what Safari is.
   browsers:
@@ -244,15 +241,15 @@ jobs:
         with:
           context: .
           load: true
-          tags: netboot:ci
+          tags: gonetboot/netboot
           build-args: |
             VERSION=ci
-      - name: Start it, and have it say how it is
+      # Under the name that the guide has for it, so nothing is pulled.
+      - name: Run it as the guide says to
         run: |
-          docker run --detach --name netboot --publish 8080:8080 netboot:ci
-          # Docker takes a connection before anybody listens in there, and then drops it.
-          curl --silent --show-error --fail --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/health | tee health.json
-          grep -q '"interface":true' health.json || { echo "::error::the image has no interface in it"; exit 1; }
+          mkdir release
+          cp -R .deploy release/examples
+          scripts/try-guide.sh Docker release
           docker exec netboot /netboot healthcheck
 
   # Whether a machine boots, only a machine can say. This is all that firmware does with the
