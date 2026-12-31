@@ -179,7 +179,8 @@ jobs:
     name: Browsers (${{ matrix.browser }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The tests take five of them at most, but fetching the system packages of WebKit has taken twenty.
+    timeout-minutes: 40
     permissions:
       contents: read
     strategy:
