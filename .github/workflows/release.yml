@@ -21,10 +21,11 @@ env:
 
 jobs:
   # Publishing is hard to undo: a Docker tag and a GitHub release are visible the moment they
-  # exist. So this looks first whether there is anything to release, and whether this is its tag:
-  # whoever starts a run by hand is offered a branch.
+  # exist. So this looks first whether there is anything to release, and whether this is its tag.
+  # Whoever starts a run by hand is offered every branch too, and no job runs on those.
   version:
     name: Look at the version
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

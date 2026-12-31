@@ -13,7 +13,6 @@ name: Tag
 on:
   push:
     branches: [master]
-  workflow_dispatch:
 
 permissions: {}
 
@@ -43,12 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          if [ "$GITHUB_REF" != refs/heads/master ]; then
-            echo "::error::a version gets its tag on master, and this is ${GITHUB_REF}."
-            exit 1
-          fi
-          scripts/new-version.sh >> "$GITHUB_OUTPUT"
+        run: scripts/new-version.sh >> "$GITHUB_OUTPUT"
 
   tag:
     name: Tag
