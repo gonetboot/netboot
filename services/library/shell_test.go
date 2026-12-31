@@ -22,6 +22,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
@@ -72,7 +73,7 @@ func run(t *testing.T, script string, ours ...string) (said, called string, thro
 	for _, name := range ours {
 		// Not with echo, which makes a line break of a \n in some shells and not in others.
 		stub := fmt.Sprintf("#!/bin/sh\nset -- %s \"$@\"\nprintf '%%s\\n' \"$*\" >> '%s'\n", name, calls)
-		check.OK(t, os.WriteFile(filepath.Join(folder, name), []byte(stub), 0o700))
+		testsupport.Program(t, filepath.Join(folder, name), stub)
 	}
 	cmd := exec.CommandContext(t.Context(), "sh", "-c", script)
 	cmd.Env = append(os.Environ(), "PATH="+folder+string(os.PathListSeparator)+os.Getenv("PATH"), "DISK=")
@@ -336,7 +337,7 @@ func TestDebianMakesWhatItsFirmwareStartsFrom(t *testing.T) {
 
 	folder := t.TempDir()
 	answers := "#!/bin/sh\ncat << 'END'\n" + strings.ReplaceAll(recipe, "\\\n", "") + "\nEND\n"
-	check.OK(t, os.WriteFile(filepath.Join(folder, "debconf-get"), []byte(answers), 0o700))
+	testsupport.Program(t, filepath.Join(folder, "debconf-get"), answers)
 	script := `PATH="` + folder + `:$PATH" ; ` + regexp.MustCompile(`if \[ ! -d /sys/firmware/efi \]; then .*? ; fi`).FindString(file)
 
 	said, called, through := run(t, strings.ReplaceAll(script, "/sys/firmware/efi", folder), "debconf-set")

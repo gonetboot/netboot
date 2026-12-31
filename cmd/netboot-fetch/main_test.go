@@ -41,16 +41,21 @@ func quick(out io.Writer) *fetcher {
 // image is a file as large as makes it come in several parts.
 var image = bytes.Repeat([]byte("0123456789abcdef"), 1<<17)
 
-// server answers each request with the next of these, and the last of them from then on. It
+// inTurn answers each request with the next of these, and the last of them from then on. It
 // keeps which part of the file each was for.
-func server(t *testing.T, answers ...http.HandlerFunc) (url string, asked *[]string) {
-	t.Helper()
+func inTurn(answers ...http.HandlerFunc) (answer http.HandlerFunc, asked *[]string) {
 	asked = &[]string{}
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		n := len(*asked)
 		*asked = append(*asked, strings.TrimSpace(r.Method+" "+r.Header.Get("Range")))
 		answers[min(n, len(answers)-1)](w, r)
-	}))
+	}, asked
+}
+
+func server(t *testing.T, answers ...http.HandlerFunc) (url string, asked *[]string) {
+	t.Helper()
+	answer, asked := inTurn(answers...)
+	s := httptest.NewServer(answer)
 	t.Cleanup(s.Close)
 	return s.URL + "/sources/install.wim", asked
 }
@@ -215,28 +220,36 @@ func TestItGivesUpInTheEnd(t *testing.T) {
 	check.Equal(t, "with an address that is none", quick(io.Discard).run([]string{"post", "http://[::1"}), failed)
 }
 
+// The clock is a simulated one, since a busy computer can be silent for a while too.
 func TestAServerThatFallsSilentIsAskedAgain(t *testing.T) {
 	t.Parallel()
-	url, asked := server(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("ETag", `"1"`)
-		w.Header().Set("Content-Length", fmt.Sprint(len(image)))
-		_, _ = w.Write(image[:1024])
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
-	}, whole(image, `"1"`))
-	var said strings.Builder
-	f := quick(&said)
-	f.silence = 100 * time.Millisecond
 	to := filepath.Join(t.TempDir(), "file")
-	check.Equal(t, "how it ends", f.run([]string{"get", url, to}), done)
-	check.Equal(t, "what it asks", *asked, []string{"GET", "GET bytes=1024-"})
-	check.Contains(t, said.String(), "netboot-fetch: nothing has come for 100ms. Trying again every 1ms.\n")
+	synctest.Test(t, func(t *testing.T) {
+		answer, asked := inTurn(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("ETag", `"1"`)
+			w.Header().Set("Content-Length", fmt.Sprint(len(image)))
+			_, _ = w.Write(image[:1024])
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		}, whole(image, `"1"`))
+		var said strings.Builder
+		f := tool()
+		f.out, f.client = &said, httptest.NewTestServer(t, answer).Client()
+		began := time.Now()
+		check.Equal(t, "how it ends", f.run([]string{"get", "http://10.20.0.5/install.wim", to}), done)
+		check.Equal(t, "what it asks", *asked, []string{"GET", "GET bytes=1024-"})
+		check.Contains(t, said.String(), "netboot-fetch: nothing has come for 2m0s. Trying again every 5s.\n")
+		check.Equal(t, "how long it took", time.Since(began), f.silence+f.pause)
 
-	// Or one that has not even begun to answer.
-	url, _ = server(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }, status(204))
-	said.Reset()
-	check.Equal(t, "how it ends", f.run([]string{"post", url}), done)
-	check.Equal(t, "what it says", said.String(), "netboot-fetch: nothing has come for 100ms. Trying again every 1ms.\n")
+		// Or one that has not even begun to answer.
+		answer, _ = inTurn(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }, status(204))
+		f.client = httptest.NewTestServer(t, answer).Client()
+		said.Reset()
+		began = time.Now()
+		check.Equal(t, "how it ends", f.run([]string{"post", "http://10.20.0.5/installed"}), done)
+		check.Equal(t, "what it says", said.String(), "netboot-fetch: nothing has come for 2m0s. Trying again every 5s.\n")
+		check.Equal(t, "how long it took", time.Since(began), f.silence+f.pause)
+	})
 }
 
 // unreachable is a network that cannot be reached at first, in the words of Windows.

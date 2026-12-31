@@ -15,13 +15,13 @@ package main
 
 import (
 	"bytes"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gonetboot/netboot/testsupport"
 	"github.com/gonetboot/netboot/testsupport/check"
 )
 
@@ -75,10 +75,7 @@ func TestAServerThatCannotStartSaysWhy(t *testing.T) {
 func TestServeAndHealthcheck(t *testing.T) {
 	// Machines ask at port 69, and those on the network of this computer are not ours to answer.
 	databaseWith(t, filepath.Join(nowhere(t), "netboot.db"), map[string]string{"tftp_addr": "127.0.0.1:0"})
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	check.OK(t, err)
-	addr := listener.Addr().String()
-	check.OK(t, listener.Close())
+	addr := testsupport.FreeAddress(t)
 	// The file is what both read, so the check finds the server where the file puts it.
 	check.OK(t, os.WriteFile(".env", []byte("ADDR="+addr+"\n"), 0o600))
 	t.Setenv("ADDR", "") // so that what the file sets is taken back afterwards

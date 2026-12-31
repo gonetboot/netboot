@@ -283,17 +283,9 @@ func TestTheProxiesItIsToldOfAreBelieved(t *testing.T) {
 	check.Contains(t, log.String(), "client=198.51.100.7 proxy=10.0.0.1")
 }
 
-func freeAddress(t *testing.T) string {
-	t.Helper()
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	check.OK(t, err)
-	defer func() { _ = listener.Close() }()
-	return listener.Addr().String()
-}
-
 func TestRunServesUntilItIsToldToStop(t *testing.T) {
 	t.Parallel()
-	addr := freeAddress(t)
+	addr := testsupport.FreeAddress(t)
 	server, err := app.New(t.Context(), config.Config{Addr: addr, DataDir: t.TempDir()}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
@@ -313,7 +305,7 @@ func TestRunServesUntilItIsToldToStop(t *testing.T) {
 // It can be open to a whole network, where the pages are only to be reached some other way.
 func TestAPortForMachinesHasNothingElse(t *testing.T) {
 	t.Parallel()
-	at := freeAddress(t)
+	at := testsupport.FreeAddress(t)
 	server := apptest.StartWith(t, map[string]string{"http_addr": at, "tftp_enabled": "false"})
 	check.OK(t, os.WriteFile(filepath.Join(server.Data, "media", "linux"), []byte("a kernel"), 0o600))
 	ctx, stop := context.WithCancel(t.Context())
@@ -356,7 +348,7 @@ func TestAPortForMachinesHasNothingElse(t *testing.T) {
 // Where that is port 80, it is what somebody gets who types only the name of the server.
 func TestABrowserIsSentFromThePortForMachinesToThePages(t *testing.T) {
 	t.Parallel()
-	at := freeAddress(t)
+	at := testsupport.FreeAddress(t)
 	server := apptest.StartWith(t, map[string]string{
 		"http_addr": at, "tftp_enabled": "false", "pages_url": "https://netboot.example.com", "trusted_proxies": "127.0.0.1",
 	})
@@ -408,7 +400,7 @@ func TestABrowserIsSentFromThePortForMachinesToThePages(t *testing.T) {
 
 func TestAMachineThatStillFetchesDoesNotKeepItFromStopping(t *testing.T) {
 	t.Parallel()
-	addr, data := freeAddress(t), t.TempDir()
+	addr, data := testsupport.FreeAddress(t), t.TempDir()
 	server, err := app.New(t.Context(), config.Config{Addr: addr, DataDir: data}, bare, testsupport.OpenDB(t), testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	server.StopFor(time.Millisecond)
@@ -432,7 +424,7 @@ func TestAMachineThatStillFetchesDoesNotKeepItFromStopping(t *testing.T) {
 
 func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 	t.Parallel()
-	gdb, addr := testsupport.OpenDB(t), freeAddress(t)
+	gdb, addr := testsupport.OpenDB(t), testsupport.FreeAddress(t)
 	server, err := app.New(t.Context(), config.Config{Addr: addr, DataDir: t.TempDir()}, bare, gdb, testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	ctx, stop := context.WithCancel(t.Context())
@@ -453,7 +445,7 @@ func TestANewServerHasWhatItCanInstallWith(t *testing.T) {
 func TestARunningServerForgetsWhatHappenedLongAgo(t *testing.T) {
 	t.Parallel()
 	gdb := testsupport.OpenDB(t)
-	cfg := config.Config{Addr: freeAddress(t), DataDir: t.TempDir()}
+	cfg := config.Config{Addr: "127.0.0.1:0", DataDir: t.TempDir()}
 	server, err := app.New(t.Context(), cfg, bare, gdb, testsupport.Logger(), &logbook.Book{})
 	check.OK(t, err)
 	long := db.Now().Add(-2 * history.KeptFor)
@@ -465,12 +457,11 @@ func TestARunningServerForgetsWhatHappenedLongAgo(t *testing.T) {
 	go func() { done <- server.Run(ctx) }()
 
 	var events, leases int64
-	for range 100 {
+	for by := time.Now().Add(time.Minute); time.Now().Before(by); time.Sleep(20 * time.Millisecond) {
 		check.OK(t, gdb.Model(&models.Event{}).Count(&events).Error)
 		if check.OK(t, gdb.Model(&models.Lease{}).Count(&leases).Error); events+leases == 0 {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 	check.Equal(t, "what is left of it", []int64{events, leases}, []int64{0, 0})
 	stop()
