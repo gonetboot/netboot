@@ -43,6 +43,7 @@ make build          # the server with its interface, in build/bin/netboot
 make check          # everything a change has to pass, on SQLite
 make up test-all    # the server's tests on SQLite, PostgreSQL, MySQL and MariaDB, side by side
 make test-on DATABASE=mariadb:11.4    # the same on another version of one of them
+make up-galera test-galera            # and on a node of a MariaDB Galera cluster
 make e2e            # the whole of it, in Chromium, Firefox and WebKit
 ```
 
@@ -52,7 +53,8 @@ built last, or none.
 
 A change to anything in `models/`, `migrations/` or `db/`, and any query, can pass
 on one engine and fail on another. `make up` starts the three that are servers, on
-ports of their own and only for your machine, and `make down` stops them.
+ports of their own and only for your machine, and `make down` stops them. The rows of
+a cluster are not numbered 1, 2, 3, so nothing may count on that.
 
 To sign in from outside without a provider of your own, run
 `go run ./testsupport/providers http://127.0.0.1:8080`, with the address at which your

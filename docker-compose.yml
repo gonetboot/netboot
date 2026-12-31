@@ -67,5 +67,29 @@ services:
       interval: 2s
       retries: 60
 
+  # A node of a MariaDB Galera cluster, which `make up-galera` starts. The nodes of one count the
+  # rows they add in steps, so that no two give the same number. This one does it as the second of
+  # three: 2, 5, 8. Its version is a variable because Dependabot takes no file that has one image in
+  # two versions.
+  dev-galera:
+    profiles: [galera]
+    image: mariadb:${GALERA_VERSION:-11.8}
+    command: >-
+      --innodb-flush-log-at-trx-commit=0 --max-connections=500
+      --wsrep-on=ON --wsrep-provider=/usr/lib/galera/libgalera_smm.so
+      --wsrep-cluster-address=gcomm:// --wsrep-cluster-name=netboot --wsrep-node-address=127.0.0.1
+      --wsrep-mode=REQUIRED_PRIMARY_KEY,STRICT_REPLICATION
+      --binlog-format=ROW --innodb-autoinc-lock-mode=2
+      --wsrep-auto-increment-control=OFF --auto-increment-increment=3 --auto-increment-offset=2
+    environment:
+      MARIADB_ROOT_PASSWORD: netboot
+    ports: ["127.0.0.1:56308:3306"]
+    tmpfs: ["/var/lib/mysql:size=3g"]
+    mem_limit: 4g
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --galera_online]
+      interval: 2s
+      retries: 60
+
 volumes:
   data:

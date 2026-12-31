@@ -696,6 +696,7 @@ func TestAnImageIsNotTakenFromWhoMayNotSendItAnyMore(t *testing.T) {
 	h := start(t)
 	h.Patience(time.Minute, time.Millisecond)
 	image := disc.Linux.Image(rockyDVD)
+	id := h.announce(media.Want{System: "rocky", Version: "9", Arch: models.ArchX8664}, "rocky.iso", len(image)).ID
 	send := func(may func() error) error {
 		t.Helper()
 		body := newSending()
@@ -705,20 +706,19 @@ func TestAnImageIsNotTakenFromWhoMayNotSendItAnyMore(t *testing.T) {
 			body.parts <- image[:6000]
 			body.parts <- image[6000:]
 		}()
-		return h.Receive(h.as("alice"), 1, int64(len(image)), body)
+		return h.Receive(h.as("alice"), id, int64(len(image)), body)
 	}
 
-	h.announce(media.Want{System: "rocky", Version: "9", Arch: models.ArchX8664}, "rocky.iso", len(image))
 	check.Code(t, send(func() error {
-		info := check.Must[os.FileInfo](t)(os.Stat(filepath.Join(h.incoming(1), "came", "image")))
+		info := check.Must[os.FileInfo](t)(os.Stat(filepath.Join(h.incoming(id), "came", "image")))
 		check.Equal(t, "how much a server that stops now would find", info.Size(), int64(6000))
 		return apierr.Unauthorized("You are not signed in any more. Sign in again.")
 	}), apierr.CodeUnauthorized)
-	h.is(h.ended(1), models.MediaFailed, "Whoever uploaded this image may not do that any more, so it was not taken.")
+	h.is(h.ended(id), models.MediaFailed, "Whoever uploaded this image may not do that any more, so it was not taken.")
 	check.Equal(t, "nothing is kept of it", h.onItsWay(), texts{})
 
 	// A database that does not say is asked again, and nobody has to send all of it once more.
-	check.Must[*media.System](t)(h.Again(h.as("alice"), 1, &media.From{Source: models.MediaUpload, What: "rocky.iso", Bytes: int64(len(image))}))
+	check.Must[*media.System](t)(h.Again(h.as("alice"), id, &media.From{Source: models.MediaUpload, What: "rocky.iso", Bytes: int64(len(image))}))
 	asked := 0
 	check.OK(t, send(func() error {
 		if asked++; asked < 3 {
@@ -726,7 +726,7 @@ func TestAnImageIsNotTakenFromWhoMayNotSendItAnyMore(t *testing.T) {
 		}
 		return nil
 	}))
-	h.is(h.ended(1), models.MediaReady, "")
+	h.is(h.ended(id), models.MediaReady, "")
 	check.Equal(t, "how often it was asked", asked, 3)
 }
 
