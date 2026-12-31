@@ -46,6 +46,8 @@ func secured(t *testing.T, others texts) (h *here, port string) {
 	changes := texts{"https_enabled": "true", "https_addr": at}
 	maps.Copy(changes, others)
 	check.OK(t, h.SaveHTTPS(t.Context(), changes, somebody))
+	// It may only be starting, since nothing that was to be waited for had been turned on before.
+	h.waitFor("it listens", func() bool { return h.Running().HTTPS.Status == listeners.Listening })
 	_, port, _ = net.SplitHostPort(at)
 	return h, port
 }
