@@ -31,7 +31,6 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.look.outputs.tag }}
-      new: ${{ steps.look.outputs.new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,10 +56,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.version.outputs.tag }}
     steps:
-      # When the last run broke off, it may be there already.
+      # It is there already when this goes on from a run that broke off.
       - name: Make the tag
-        if: needs.version.outputs.new == 'true'
-        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2> /dev/null ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
 
       # A tag that a workflow makes starts no other one by itself.
       - name: Start its release

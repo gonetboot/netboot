@@ -46,11 +46,11 @@ func TestWhatIsReleased(t *testing.T) {
 		answer, says string
 		fails        bool
 	}{
-		"the first version": {version: "1.0.0", answer: "tag=v1.0.0\nnew=true\n"},
-		"a higher one":      {version: "1.10.1", before: "v1.9.0 v1.10.0", released: "v1.9.0 v1.10.0", answer: "tag=v1.10.1\nnew=true\n"},
-		"a pre-release":     {version: "2.0.0-rc.1", before: "v1.10.0", released: "v1.10.0", answer: "tag=v2.0.0-rc.1\nnew=true\n"},
+		"the first version": {version: "1.0.0", answer: "tag=v1.0.0\n"},
+		"a higher one":      {version: "1.10.1", before: "v1.9.0 v1.10.0", released: "v1.9.0 v1.10.0", answer: "tag=v1.10.1\n"},
+		"a pre-release":     {version: "2.0.0-rc.1", before: "v1.10.0", released: "v1.10.0", answer: "tag=v2.0.0-rc.1\n"},
 		"what comes after its pre-release": {
-			version: "2.0.0", before: "v1.10.0 v2.0.0-rc.1", released: "v1.10.0 v2.0.0-rc.1", answer: "tag=v2.0.0\nnew=true\n",
+			version: "2.0.0", before: "v1.10.0 v2.0.0-rc.1", released: "v1.10.0 v2.0.0-rc.1", answer: "tag=v2.0.0\n",
 		},
 
 		"one that is out":         {version: "1.10.0", before: "v1.10.0", released: "v1.10.0", says: "::notice::v1.10.0 is out already"},
