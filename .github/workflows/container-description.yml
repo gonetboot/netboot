@@ -1,8 +1,8 @@
 ---
 # Pushes the README to the Docker Hub repository page, so the image's description
-# matches the released code rather than develop. release.yml has it done with
-# every release. By hand it has to be started on the tag of one, because the Docker
-# Hub credentials live in the `release` environment, which only tags can reach.
+# matches the released code rather than develop. Only release.yml starts it, on the
+# tag of the release: the Docker Hub credentials live in the `release` environment,
+# which only tags can reach.
 name: Container Description
 
 on:
@@ -14,7 +14,6 @@ on:
         required: true
       DOCKERHUB_TOKEN:
         required: true
-  workflow_dispatch:
 
 permissions: {}
 
