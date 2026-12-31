@@ -1,0 +1,73 @@
+---
+# Makes the tag of a new version when develop is merged into master, and starts its release there:
+#   1. On a feature branch, bump VERSION and add `## <VERSION> / <date>` to CHANGELOG.md. Merge to
+#      develop.
+#   2. Open a pull request develop -> master. test.yml checks the changelog.
+#   3. Merge. If there is no tag v<VERSION> yet, this makes it, and starts release.yml on it.
+#
+# Nobody types `git tag` by hand, so the tag, VERSION and the changelog can never disagree about
+# what a version contains. Merging to master without bumping VERSION releases nothing, because its
+# tag is there already.
+name: Tag
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tag
+  cancel-in-progress: false
+
+jobs:
+  # A tag cannot be changed once it is there. So what is easily forgotten is looked at before it is
+  # made.
+  version:
+    name: Look at the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.look.outputs.tag }}
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::a version gets its tag on master, and this is ${GITHUB_REF}."
+            exit 1
+          fi
+          scripts/new-version.sh >> "$GITHUB_OUTPUT"
+
+  tag:
+    name: Tag
+    needs: version
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # for the tag
+      actions: write # for its release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      # When the last run broke off, it may be there already.
+      - name: Make the tag
+        if: needs.version.outputs.new == 'true'
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+
+      # A tag that a workflow makes starts no other one by itself.
+      - name: Start its release
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"

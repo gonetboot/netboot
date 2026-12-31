@@ -322,7 +322,7 @@ jobs:
           go-version-file: go.mod
       - run: make conformance RUN=TestReaders
 
-  # Looked at here because after the merge the only one left to notice is release.yml.
+  # Looked at here because after the merge the only one left to notice is tag.yml.
   changelog:
     name: Changelog
     if: github.base_ref == 'master'

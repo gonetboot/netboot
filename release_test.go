@@ -55,10 +55,10 @@ func TestWhatIsReleased(t *testing.T) {
 
 		"one that is out":         {version: "1.10.0", before: "v1.10.0", released: "v1.10.0", says: "::notice::v1.10.0 is out already"},
 		"one that came out of it": {version: "1.10.0", now: "v1.10.0", released: "v1.10.0", says: "::notice::v1.10.0 is out already"},
-		"one whose run broke off": {
-			version: "1.10.0", now: "v1.10.0", answer: "tag=v1.10.0\n", says: "::notice::v1.10.0 has no release yet, so this goes on",
+		"one that has its tag": {
+			version: "1.10.0", now: "v1.10.0", answer: "tag=v1.10.0\n", says: "::notice::v1.10.0 has no release yet",
 		},
-		"one whose run broke off at an older commit": {version: "1.10.0", before: "v1.10.0", says: "::warning::v1.10.0 has no release"},
+		"one that has its tag at an older commit": {version: "1.10.0", before: "v1.10.0", says: "::warning::v1.10.0 has no release"},
 
 		"one that GitHub does not answer for": {
 			version: "1.10.0", now: "v1.10.0", released: "HTTP 503", says: "::error::GitHub does not say whether v1.10.0 has a release: HTTP 503", fails: true,
