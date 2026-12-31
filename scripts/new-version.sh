@@ -2,9 +2,8 @@
 # Says whether the version in VERSION is to be released. tag.yml asks before it makes the tag, and
 # release.yml on the tag, before it builds anything. What this prints is what their jobs go by:
 #
-#   tag=v1.2.3, new=true   it is new, and its tag is to be made
-#   tag=v1.2.3             its tag is on this commit, and has no release yet
-#   nothing                there is nothing to release
+#   tag=v1.2.3   it is: its tag is not there yet, or is on this commit and has no release
+#   nothing      there is nothing to release
 #
 # Neither a tag nor a release can be changed once it is out. So a version that is not higher than
 # the last one, or that the changelog does not describe, is a mistake, and ends this with an error.
@@ -56,4 +55,3 @@ fi
 make --no-print-directory check-changelog >&2
 
 echo "tag=$tag"
-echo "new=true"
