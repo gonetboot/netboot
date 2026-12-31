@@ -46,7 +46,7 @@ func TestAnOperatorKeepsTheNetworks(t *testing.T) {
 		"range_from": "198.51.100.150", "range_to": "198.51.100.199",
 	}).Is(201))
 	check.Equal(t, "what was made", made, body{
-		"id": 1.0, "name": "Servers", "comment": "Racks 1 to 4", "subnet": subnet, "gateway": "198.51.100.1",
+		"id": made["id"], "name": "Servers", "comment": "Racks 1 to 4", "subnet": subnet, "gateway": "198.51.100.1",
 		"name_servers": []any{"198.51.100.53"}, "domain": "example.net", "mtu": 9000.0,
 		"range_from": "198.51.100.150", "range_to": "198.51.100.199",
 	})
@@ -54,8 +54,8 @@ func TestAnOperatorKeepsTheNetworks(t *testing.T) {
 	check.Contains(t, refused.Fields["name"], "called Servers already")
 	check.Contains(t, refused.Fields["subnet"], "overlaps Servers")
 
-	at := path + "/1"
-	row := &models.Network{ID: 1}
+	at := fmt.Sprint(path, "/", made["id"])
+	row := &models.Network{ID: uint64(made["id"].(float64))}
 	web := seed.Machine(t, server.DB, "web01", seed.On("eno1", "02:00:00:00:00:01", "198.51.100.21"))
 	given := seed.Lease(t, server.DB, row, "198.51.100.150", "9c:6b:00:1e:42:a7", func(l *models.Lease) { l.Hostname = "printer" })
 	aside := seed.Lease(t, server.DB, row, "198.51.100.158", "", func(l *models.Lease) { l.State = models.LeaseAside })

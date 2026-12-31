@@ -321,7 +321,8 @@ environment, or from a file called `.env` in the folder that it is started in
 The container image sets `DATA_DIR` to `/data` and `LOG_FORMAT` to `json`.
 
 **Databases.** Netboot is tested with every version that is still supported by its makers:
-PostgreSQL 15 and newer, MySQL 8.4 and newer, and MariaDB 10.11 and newer.
+PostgreSQL 15 and newer, MySQL 8.4 and newer, and MariaDB 10.11 and newer. It also runs on a
+MariaDB Galera cluster, with all its connections to one of the nodes.
 
 **Large images** need not go through a browser. Put them in the folder `iso` in `DATA_DIR`, and
 choose them on the Media page.

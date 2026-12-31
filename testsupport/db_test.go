@@ -34,13 +34,18 @@ func TestEveryTestHasADatabaseOfItsOwn(t *testing.T) {
 
 func TestADatabaseIsHandedOnEmpty(t *testing.T) {
 	// One after another, so that the second gets what the first gave back.
+	var first uint64
 	for range 2 {
 		t.Run("", func(t *testing.T) {
 			gdb := testsupport.OpenDB(t)
 			var n int64
 			check.OK(t, gdb.Model(&models.Group{}).Count(&n).Error)
 			check.Equal(t, "rows", n, int64(0))
-			check.Equal(t, "the number of the first", seed.Group(t, gdb, "Storage").ID, uint64(1))
+			number := seed.Group(t, gdb, "Storage").ID
+			if first == 0 {
+				first = number // which is not 1 on a node of a cluster
+			}
+			check.Equal(t, "the number of the first", number, first)
 		})
 	}
 }

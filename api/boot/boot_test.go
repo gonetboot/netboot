@@ -348,7 +348,7 @@ func TestCloudInitFindsAllItAsksFor(t *testing.T) {
 	l := open(t)
 	at := "/autoinstall/" + l.token()
 	for file, want := range map[string]string{
-		"/meta-data":      "instance-id: netboot-1\n",
+		"/meta-data":      fmt.Sprintf("instance-id: netboot-%d\n", l.web01.ID),
 		"/user-data":      "d-i netcfg/get_hostname string web01\n",
 		"/network-config": "",
 		"/vendor-data":    "",

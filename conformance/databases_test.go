@@ -29,7 +29,7 @@ import (
 
 // TestDatabases asks which versions of the database servers their makers still look after. The
 // server's tests run on every one of them: the newest is in docker-compose.yml, and test.yml has
-// the others.
+// the others. The node of a cluster has one of those.
 func TestDatabases(t *testing.T) {
 	t.Parallel()
 	var tests struct {
@@ -48,6 +48,11 @@ func TestDatabases(t *testing.T) {
 	others := tests.Jobs.Databases.Strategy.Matrix.Database
 	tested := slices.Clone(others)
 	for _, one := range newest.Services {
+		if version, found := strings.CutPrefix(one.Image, "mariadb:${GALERA_VERSION:-"); found {
+			image := "mariadb:" + strings.TrimSuffix(version, "}")
+			check.True(t, image+" of the cluster is one of those", slices.Contains(others, image))
+			continue
+		}
 		image, _, _ := strings.Cut(one.Image, "-") // such as postgres:19-alpine
 		tested = append(tested, image)
 	}

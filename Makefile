@@ -105,9 +105,13 @@ test: ## Run the server's tests, on SQLite
 up: ## Start PostgreSQL, MySQL and MariaDB for the tests
 	docker compose --profile dev up --detach --wait dev-postgres dev-mysql dev-mariadb
 
+.PHONY: up-galera
+up-galera: ## Start a node of a MariaDB Galera cluster for them
+	docker compose --profile galera up --detach --wait dev-galera
+
 .PHONY: down
 down: ## Stop them again, which empties them
-	docker compose --profile dev stop dev-postgres dev-mysql dev-mariadb
+	docker compose --profile dev --profile galera stop dev-postgres dev-mysql dev-mariadb dev-galera
 
 # Every test has a database of its own, so no engine has to wait for another.
 .PHONY: test-all
@@ -128,6 +132,12 @@ test-on: ## Run them on another version of a server: make test-on DATABASE=maria
 	@echo '{"services": {"dev-$(ENGINE)": {"image": "$(DATABASE)"}}}' \
 		| docker compose --file docker-compose.yml --file - --profile dev up --detach --wait dev-$(ENGINE)
 	@$(MAKE) --no-print-directory test-$(ENGINE) RACE=
+
+# A cluster takes only what can be copied to its other nodes, and the numbers of its rows do not
+# follow one another.
+.PHONY: test-galera
+test-galera: ## Run them on a node of a cluster: make up-galera test-galera
+	@TEST_ENGINE_ADDR=127.0.0.1:56308 $(MAKE) --no-print-directory test-mariadb RACE=
 
 # Of what is there only for tests, nothing is measured.
 .PHONY: cover

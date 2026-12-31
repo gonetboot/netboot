@@ -63,9 +63,12 @@ func TestEveryExampleInTheReferenceWorks(t *testing.T) {
 	seed.Network(t, server.DB, "Lab", "10.20.0.0/24")
 	script := server.Script(models.RoleAdmin)
 
+	// The examples say 1 for the first row of a table, and a node of a cluster begins at another number.
+	first := strconv.FormatUint(entry.ID, 10)
+	numbers := regexp.MustCompile(`("(?:ids|\w+_id|next_free_on)": \[?)1\b`)
 	said := map[string]string{}
 	for _, example := range regexp.MustCompile("(?s)```http\n([A-Z]+) (\\S+)\n\n(.*?)```").FindAllStringSubmatch(reference(t), -1) {
-		answer := script.Do(example[1], example[2], example[3])
+		answer := script.Do(example[1], example[2], numbers.ReplaceAllString(example[3], "${1}"+first))
 		if answer.Status >= 300 {
 			t.Errorf("%s %s answers %d: %s\n%s", example[1], example[2], answer.Status, answer.Body, example[3])
 		}
@@ -76,7 +79,7 @@ func TestEveryExampleInTheReferenceWorks(t *testing.T) {
 
 	// The server waits for the image that one of them announces, and makes a folder for it. That has
 	// to be over before the folder of this test goes.
-	script.Delete("/api/v1/media/1").Is(204)
+	script.Delete("/api/v1/media/" + first).Is(204)
 }
 
 // What a client is told went wrong is what it goes by, so that is as it is said to be.
