@@ -40,7 +40,7 @@ var (
 // secured is a server with HTTPS at a port of its own, which runs.
 func secured(t *testing.T, others texts) (h *here, port string) {
 	t.Helper()
-	at := free(t)
+	at := testsupport.FreeAddress(t)
 	h = start(t, texts{"tftp_enabled": "false"})
 	h.run(nil)
 	changes := texts{"https_enabled": "true", "https_addr": at}
@@ -140,11 +140,11 @@ func TestBrowsersAreOnlySentWhereOneHasComeFrom(t *testing.T) {
 	}
 	check.OK(t, h.SaveHTTPS(t.Context(), texts{"https_redirect": "true", "https_enabled": "true"}, somebody)) // which says nothing new
 
-	err := h.SaveHTTPS(t.Context(), texts{"https_addr": free(t)}, inside)
+	err := h.SaveHTTPS(t.Context(), texts{"https_addr": testsupport.FreeAddress(t)}, inside)
 	check.OK(t, err)
 	check.Equal(t, "where it is sent once that is somewhere else", h.HTTPSAt("netboot.example.net"), "")
 	check.True(t, "nobody says that it is", !h.settings.Now().HTTPS.Redirect)
-	check.Field(t, h.SaveHTTPS(t.Context(), texts{"https_addr": free(t), "https_redirect": "true"}, inside), "https_redirect", first)
+	check.Field(t, h.SaveHTTPS(t.Context(), texts{"https_addr": testsupport.FreeAddress(t), "https_redirect": "true"}, inside), "https_redirect", first)
 
 	check.OK(t, h.SaveHTTPS(t.Context(), texts{"https_redirect": "true"}, inside))
 	check.OK(t, h.SaveHTTPS(t.Context(), texts{"https_enabled": "false"}, inside))
@@ -184,7 +184,7 @@ func TestAKeyThatWasSavedWithAnotherOneIsToldOf(t *testing.T) {
 	h, _ := secured(t, nil)
 	saved := maps.Clone(h.settings.Texts(settings.HTTPS))
 	maps.Copy(saved, h.settings.Texts(settings.HTTPSKey))
-	saved["https_addr"] = free(t)
+	saved["https_addr"] = testsupport.FreeAddress(t)
 	moved := start(t, saved)
 	moved.run(nil)
 	moved.waitFor("it has tried", func() bool { return moved.Running().HTTPS.Status == listeners.Failed })

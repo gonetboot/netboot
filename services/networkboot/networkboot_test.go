@@ -100,26 +100,10 @@ func start(t *testing.T, saved texts, change ...func(*networkboot.Options)) *her
 // that this computer is on would hear of a test is not ours to say anything to.
 func loopback(t *testing.T, others texts) texts {
 	t.Helper()
-	at := texts{"tftp_addr": free(t), "dhcp_addr": free(t), "dhcp_proxy_addr": free(t)}
+	at := texts{"tftp_addr": testsupport.FreeAddress(t), "dhcp_addr": testsupport.FreeAddress(t), "dhcp_proxy_addr": testsupport.FreeAddress(t)}
 	maps.Copy(at, others)
 	return at
 }
-
-// free is a port that nobody listens on, where only this computer can ask. It is none of those
-// that the system hands out, or it could give the same one to another test in between.
-func free(t *testing.T) string {
-	t.Helper()
-	for {
-		addr := fmt.Sprintf("127.0.0.1:%d", 20_000+(os.Getpid()*64+int(ports.Add(1)))%10_000)
-		var config net.ListenConfig
-		if conn, err := config.ListenPacket(t.Context(), "udp4", addr); err == nil {
-			_ = conn.Close()
-			return addr
-		}
-	}
-}
-
-var ports atomic.Int32 // that were looked at
 
 // taken is a port that another program has.
 func taken(t *testing.T, addr string) net.PacketConn {
@@ -262,7 +246,7 @@ func TestMachinesCanHaveAPortForThemselves(t *testing.T) {
 	check.Equal(t, "where machines are sent", h.state().URL, "http://10.20.0.5:8080")
 	check.Equal(t, "where one goes on that has come to the pages", h.Base(t.Context(), pages), pages)
 
-	at := free(t)
+	at := testsupport.FreeAddress(t)
 	_, port, _ := net.SplitHostPort(at)
 	h.save(texts{"http_addr": at})
 	was := h.state()
@@ -326,7 +310,7 @@ func TestAMachineGetsTheRestOfAFileWhenItsPortIsAnother(t *testing.T) {
 			return server
 		}
 	})
-	at := free(t)
+	at := testsupport.FreeAddress(t)
 	stop := h.run(texts{"http_addr": at})
 	got := make(chan string, 1)
 	go func() {
@@ -340,7 +324,7 @@ func TestAMachineGetsTheRestOfAFileWhenItsPortIsAnother(t *testing.T) {
 		got <- string(all)
 	}()
 	<-began
-	h.save(texts{"http_addr": free(t)})
+	h.save(texts{"http_addr": testsupport.FreeAddress(t)})
 	time.Sleep(20 * time.Millisecond)
 	check.True(t, "nobody is told that the server leaves while they are being answered", !leaves.Load())
 	close(goOn)
@@ -369,13 +353,13 @@ func TestOnlyWhatAChangeConcernsStartsAnew(t *testing.T) {
 		tftp, dhcp bool
 	}{
 		{texts{"media_allowed_cidrs": "127.0.0.0/8"}, false, false},
-		{texts{"tftp_addr": free(t)}, true, false},
-		{texts{"dhcp_proxy_addr": free(t)}, false, true},
+		{texts{"tftp_addr": testsupport.FreeAddress(t)}, true, false},
+		{texts{"dhcp_proxy_addr": testsupport.FreeAddress(t)}, false, true},
 		{texts{"dhcp_server_ip": "10.20.0.6"}, false, true},
-		{texts{"http_addr": free(t)}, false, true}, // which tells machines where that is
+		{texts{"http_addr": testsupport.FreeAddress(t)}, false, true}, // which tells machines where that is
 		{texts{"dhcp_mode": "server"}, false, true},
-		{texts{"dhcp_proxy_addr": free(t)}, false, false}, // which nobody asks a server at
-		{texts{"tftp_addr": free(t), "dhcp_addr": free(t)}, true, true},
+		{texts{"dhcp_proxy_addr": testsupport.FreeAddress(t)}, false, false}, // which nobody asks a server at
+		{texts{"tftp_addr": testsupport.FreeAddress(t), "dhcp_addr": testsupport.FreeAddress(t)}, true, true},
 	} {
 		was := h.state()
 		h.save(c.change)
@@ -442,13 +426,13 @@ func TestNothingRunsBeforeItIsToldTo(t *testing.T) {
 func TestWhatHasNowhereToListenDoesNotRun(t *testing.T) {
 	t.Parallel()
 	h := start(t, nil)
-	h.save(texts{"tftp_addr": free(t), "dhcp_mode": "proxy"})
+	h.save(texts{"tftp_addr": testsupport.FreeAddress(t), "dhcp_mode": "proxy"})
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { h.Run(ctx, time.Second); close(done) }()
 	defer func() { stop(); <-done }()
 	h.waitFor("TFTP runs", func() bool { return h.state().TFTP.Status == listeners.Listening })
-	h.save(texts{"tftp_addr": free(t)}) // Once this is done, DHCP would have been started too.
+	h.save(texts{"tftp_addr": testsupport.FreeAddress(t)}) // Once this is done, DHCP would have been started too.
 	check.Equal(t, "how DHCP is", h.state().DHCP.Status, listeners.Off)
 }
 
@@ -464,7 +448,7 @@ func TestNothingIsUnderWayAnyMoreWhenItEnds(t *testing.T) {
 	for _, addr := range slices.Concat(state.TFTP.Addrs, state.DHCP.Addrs) {
 		taken(t, addr.String())
 	}
-	h.save(texts{"tftp_addr": free(t)})
+	h.save(texts{"tftp_addr": testsupport.FreeAddress(t)})
 	check.Equal(t, "how TFTP is after a change that comes too late", h.state().TFTP.Status, listeners.Off)
 }
 
