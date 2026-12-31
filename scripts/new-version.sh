@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Says whether the version in VERSION is to be released, before its tag is made and anything is
-# built. What it prints is what the other jobs of release.yml go by:
+# Says whether the version in VERSION is to be released. tag.yml asks before it makes the tag, and
+# release.yml on the tag, before it builds anything. What this prints is what their jobs go by:
 #
 #   tag=v1.2.3, new=true   it is new, and its tag is to be made
-#   tag=v1.2.3             its tag is on this commit and has no release yet, because a run broke
-#                          off. This one goes on from the tag.
-#   nothing                its tag is there, so there is nothing to release
+#   tag=v1.2.3             its tag is on this commit, and has no release yet
+#   nothing                there is nothing to release
 #
 # Neither a tag nor a release can be changed once it is out. So a version that is not higher than
 # the last one, or that the changelog does not describe, is a mistake, and ends this with an error.
@@ -40,10 +39,10 @@ if at="$(git rev-parse -q --verify "refs/tags/$tag^{commit}")"; then
   if released; then
     say notice "$tag is out already, so there is nothing to release. Bump VERSION for the next one."
   elif [ "$at" = "$(git rev-parse HEAD)" ]; then
-    say notice "$tag has no release yet, so this goes on from the tag."
+    say notice "$tag has no release yet, so it gets one."
     echo "tag=$tag"
   else
-    say warning "$tag has no release. Run the run again that made the tag, or bump VERSION."
+    say warning "$tag has no release. Start release.yml on that tag, or bump VERSION."
   fi
   exit 0
 fi
