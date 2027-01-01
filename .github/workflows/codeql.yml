@@ -1,0 +1,63 @@
+---
+# Static analysis of the server, the web interface and these workflows.
+#
+# GitHub's own setup of CodeQL has to stay off beside this one. It leaves out pull
+# requests from forks, and develop takes none that nothing is known about.
+#
+# The weekly schedule is not redundant with the per-pull-request run: CodeQL's
+# queries are updated continuously, so a scheduled scan finds issues in code
+# that has not changed since the query that detects them was written.
+name: CodeQL
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+    branches: [develop, master]
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            build-mode: autobuild
+          - language: javascript-typescript
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-and-quality
+          # Every line of the log is written by slog, which quotes what it is given. So nobody can
+          # make up a line of it with a name that has a line break in it.
+          config: |
+            query-filters:
+              - exclude:
+                  id: go/log-injection
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

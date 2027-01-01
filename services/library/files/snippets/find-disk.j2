@@ -1,0 +1,53 @@
+# Decide which disk this machine installs onto, and leave it in $DISK.
+#
+{% if disk_search %}
+# It looks, so that one file installs a machine on NVMe, SCSI, SATA, SAS, virtio, Xen
+# or eMMC, and nobody has to say which. A disk counts if it is whole, can be written
+# to, is not removable or on USB, and has at least 8 GB to install onto.
+#
+# If more than one counts, this stops rather than choose. What follows wipes the
+# disk, and a guess would be wrong on exactly the machine with data on another. The
+# report says what it found, so that somebody can say which on the machine's page
+# and install it again.
+REASON=""
+COUNT=0
+FOUND=""
+cd /sys/block
+for NAME in {{ disk_patterns }}; do
+  [ -e "$NAME/size" ] || continue
+  case "$NAME" in
+    nvme*c*|mmcblk*boot*|mmcblk*rpmb) continue ;;
+  esac
+  [ "$(cat "$NAME/removable")" = "0" ] || continue
+  [ "$(cat "$NAME/ro")" = "0" ] || continue
+  case "$(readlink -f "$NAME")" in
+    */usb*) continue ;;
+  esac
+  SECTORS=$(cat "$NAME/size")
+  [ "$SECTORS" -ge 16777216 ] || continue
+  DISK=/dev/$NAME
+  COUNT=$((COUNT + 1))
+  FOUND="$FOUND${FOUND:+, }$NAME ($((SECTORS / 2097152)) GB)"
+done
+cd /
+if [ "$COUNT" -eq 0 ]; then
+  REASON="{% if disk_type == "auto" %}No disk{% else %}No {{ disk_type }} disk{% endif %} to install onto was found: none that is whole, writable, not removable and at least 8 GB."
+elif [ "$COUNT" -gt 1 ]; then
+  REASON="This machine has $COUNT disks it could install onto: $FOUND. Say which on its page, and install it again."
+fi
+{% else %}
+# It was told which, on the boot entry, a group or the machine itself. A name under
+# /dev/disk/by-id is followed to the disk it is today.
+REASON=""
+DISK=$(readlink -f "{{ disk }}" 2>/dev/null || echo "{{ disk }}")
+if [ ! -b "$DISK" ]; then
+  REASON="There is no disk at {{ disk }} on this machine."
+fi
+{% endif %}
+if [ -n "$REASON" ]; then
+  echo "netboot: $REASON"
+  URL="{{ report_failed_url }}?reason=$(echo "$REASON" | sed "s/ /+/g")"
+  curl -fsS -X POST "$URL" > /dev/null 2>&1 || wget -q -O /dev/null "$URL" > /dev/null 2>&1
+  exit 1
+fi
+DISK_NAME=${DISK#/dev/}

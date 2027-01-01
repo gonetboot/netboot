@@ -1,0 +1,536 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// What stands around every page: the menu at its left, which on a tablet is only its icons and on a phone a dock at the
+// foot, and the head of the page.
+
+.nb-skip {
+  position: fixed;
+  z-index: 1100;
+  top: px(10);
+  left: px(10);
+  padding: px(12) px(20);
+  border-radius: px(22);
+  background: var(--nb-btn);
+  color: var(--nb-btn-t);
+  font-weight: 700;
+}
+
+.nb-frame {
+  display: flex;
+  min-height: 100dvh;
+}
+.nb-main {
+  flex: 1;
+  min-width: 0;
+  padding: px(30) px(36) px(48);
+  @include media-breakpoint-down(lg) {
+    padding: px(26) px(24) px(44);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(18) px(14) calc(#{px(118)} + env(safe-area-inset-bottom));
+  }
+}
+.nb-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: px(18);
+  max-width: px(1120);
+  margin: 0 auto;
+  @include media-breakpoint-down(sm) {
+    gap: px(12);
+  }
+}
+
+// ---- the menu
+
+.nb-side {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: px(2);
+  width: px(248);
+  height: 100dvh;
+  overflow-y: auto;
+  padding: px(22) px(14) px(16);
+  background: var(--nb-side);
+  scrollbar-width: none;
+  @include media-breakpoint-down(lg) {
+    align-items: center;
+    width: px(76);
+    padding: px(20) px(10) px(14);
+  }
+  @include media-breakpoint-down(sm) {
+    display: none;
+  }
+}
+// What a menu of icons keeps for whoever has it read out.
+@mixin only-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.nb-brand {
+  display: flex;
+  align-items: center;
+  gap: px(9); // which puts the name over the names of the entries, as the logo is over their icons
+  padding: px(4) px(8) px(22);
+  @include media-breakpoint-down(lg) {
+    padding: px(4) 0 px(18);
+    > .nb-name {
+      @include only-heard;
+    }
+  }
+}
+.nb-side-title {
+  padding: px(16) px(10) px(5);
+  color: var(--nb-mut);
+  font-size: px(13);
+  font-weight: 600;
+  @include media-breakpoint-down(lg) {
+    height: px(14);
+    padding: 0;
+    overflow: hidden;
+    color: transparent;
+  }
+}
+.nb-entry {
+  display: flex;
+  align-items: center;
+  gap: px(11);
+  height: px(40);
+  padding: 0 px(10);
+  border: 0;
+  border-radius: px(11);
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-align: left;
+  &:hover {
+    background: color-mix(in srgb, var(--nb-tile) 55%, transparent);
+  }
+  &.active {
+    background: var(--nb-up);
+    box-shadow: var(--nb-shade);
+  }
+  > small {
+    margin-left: auto;
+    color: var(--nb-mut);
+    font-size: px(13);
+  }
+  @include media-breakpoint-down(lg) {
+    justify-content: center;
+    width: px(48);
+    height: px(46);
+    padding: 0;
+    border-radius: px(14);
+    > :not(.nb-square, .bi) {
+      @include only-heard;
+    }
+  }
+}
+.nb-square {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: px(26);
+  height: px(26);
+  border-radius: px(7);
+  background: var(--c);
+  color: var(--nb-over);
+  font-size: px(14);
+  @include media-breakpoint-down(lg) {
+    width: px(30);
+    height: px(30);
+    border-radius: px(8);
+  }
+}
+.nb-square-me {
+  --c: var(--nb-me);
+  border-radius: 50%;
+}
+.nb-square-back {
+  --c: var(--nb-now-2);
+}
+.nb-side-foot {
+  display: grid;
+  gap: px(2);
+  margin-top: auto;
+  padding-top: px(14);
+}
+.nb-side-me {
+  display: flex;
+  gap: px(2);
+  > .dropup {
+    flex: 1;
+    min-width: 0;
+    > .nb-entry {
+      width: 100%;
+    }
+  }
+  > .nb-entry {
+    flex: none;
+    justify-content: center;
+    width: px(40);
+    padding: 0;
+    color: var(--nb-mut);
+    font-size: px(17);
+  }
+  @include media-breakpoint-down(lg) {
+    display: grid;
+    > .nb-entry,
+    > .dropup > .nb-entry {
+      width: px(48);
+    }
+  }
+}
+
+// What is wrong with the server, on every page for as long as it is.
+.nb-alarm {
+  display: flex;
+  align-items: center;
+  gap: px(9);
+  margin-bottom: px(8);
+  padding: px(10) px(12);
+  border-radius: px(13);
+  background: var(--nb-bad);
+  color: var(--nb-bad-t);
+  font-size: px(13.5);
+  font-weight: 700;
+  line-height: 1.25;
+  > .bi {
+    flex: none;
+    font-size: px(17);
+  }
+  .nb-side & {
+    @include media-breakpoint-down(lg) {
+      justify-content: center;
+      width: px(46);
+      height: px(46);
+      padding: 0;
+      border-radius: px(14);
+      > span {
+        @include only-heard;
+      }
+    }
+  }
+  .nb-window-body > & {
+    margin-bottom: px(18);
+  }
+}
+
+// ---- on a phone: the four pages that are used most, and the rest behind More
+
+.nb-dock {
+  display: none;
+  @include media-breakpoint-down(sm) {
+    position: fixed;
+    z-index: 10;
+    right: px(10);
+    bottom: calc(#{px(10)} + env(safe-area-inset-bottom));
+    left: px(10);
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    padding: px(9) px(6) px(8);
+    border-radius: px(28);
+    background: color-mix(in srgb, var(--nb-side) 92%, transparent);
+    box-shadow: var(--nb-float);
+    backdrop-filter: blur(12px);
+  }
+  > * {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: px(4);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--nb-mut);
+    font-size: px(11.5);
+    font-weight: 650;
+  }
+  .nb-square {
+    width: px(42);
+    height: px(42);
+    border-radius: px(11);
+    font-size: px(20);
+  }
+  .nb-mark {
+    --nb-ring: var(--nb-side);
+    top: px(-6);
+    right: calc(50% - #{px(28)});
+    width: px(20);
+    height: px(20);
+    font-size: px(13);
+  }
+  .active {
+    color: var(--nb-ink);
+    .nb-square {
+      outline: 3px solid var(--nb-on);
+      outline-offset: 2px;
+    }
+  }
+}
+
+// ---- the head of a page
+
+.nb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(12);
+  min-height: px(44);
+  padding-bottom: px(6);
+  @include media-breakpoint-down(sm) {
+    position: relative;
+    gap: px(10);
+    > .btn {
+      flex: 1 0 auto;
+    }
+    > .nb-segments {
+      width: 100%;
+    }
+  }
+}
+.nb-head-words {
+  flex: 1 1 px(300);
+  min-width: 0;
+  p {
+    max-width: 62ch;
+    padding-top: px(4);
+    color: var(--nb-mut);
+    font-size: px(16);
+  }
+  // Narrower than that, the search goes under the title.
+  @include media-breakpoint-down(lg) {
+    flex-basis: 0;
+    &:has(~ .nb-search) {
+      flex-basis: 100%;
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    flex-basis: 100%;
+  }
+  // The way back to a list leaves room beside it on any screen.
+  .nb-head-back > & {
+    @include media-breakpoint-down(lg) {
+      flex-basis: auto;
+    }
+  }
+}
+
+// ---- the search, which answers under its field
+
+.nb-search {
+  position: relative;
+  flex: none;
+  width: px(280);
+  box-shadow: var(--nb-shade);
+  kbd {
+    padding: px(2) px(7);
+    border-radius: px(6);
+    background: var(--nb-soft);
+    color: var(--nb-mut);
+    font: 600 px(12) / 1.4 var(--bs-body-font-family);
+  }
+  > button {
+    display: grid;
+    place-items: center;
+    width: px(28);
+    height: px(28);
+    margin-right: px(-8);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--nb-ink);
+    font-size: px(12);
+    &:hover {
+      background: var(--nb-soft);
+    }
+  }
+  @include media-breakpoint-down(lg) {
+    flex: 1 1 px(150);
+    width: auto;
+    min-width: 0;
+    kbd {
+      display: none;
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    position: static; // what is found goes from one edge of the head to the other
+    gap: px(8);
+    padding: 0 px(14);
+    .nb-head:has(> .btn ~ .btn) & {
+      flex-basis: 100%;
+    }
+  }
+}
+.nb-answer {
+  position: absolute;
+  z-index: 14;
+  top: calc(100% + #{px(10)});
+  right: 0;
+  width: px(480);
+  max-height: calc(100dvh - #{px(140)});
+  padding: px(10);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: px(24);
+  background: var(--nb-tile);
+  box-shadow: var(--nb-float);
+  color: var(--nb-ink);
+  .nb-answer-of {
+    padding: px(10) px(12) px(4);
+    color: var(--nb-mut);
+    font-size: px(13);
+    font-weight: 600;
+  }
+  .nb-row {
+    margin: 0;
+    padding: px(8) px(12);
+    &[aria-selected="true"] {
+      background: var(--nb-soft);
+    }
+  }
+  mark {
+    padding: 0;
+    border-radius: px(3);
+    background: var(--nb-on-g);
+    color: inherit;
+  }
+  @include media-breakpoint-down(lg) {
+    width: max(100%, #{px(400)});
+  }
+  @include media-breakpoint-down(sm) {
+    left: 0;
+    width: auto;
+    .nb-row {
+      flex-wrap: nowrap;
+      min-height: px(44);
+    }
+  }
+}
+.nb-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(16) px(22);
+  padding: px(2) 0 px(6);
+  > .nb-ico-xl,
+  > .nb-folder-xl {
+    @include media-breakpoint-down(sm) {
+      --s: #{px(76)};
+    }
+  }
+  > .nb-ico-plain {
+    background: var(--nb-tile);
+  }
+  .badge {
+    height: px(30);
+    padding: 0 px(13);
+    border-radius: px(15);
+    font-size: px(14);
+    letter-spacing: 0;
+    // What somebody or something is stands on white here. How it is keeps its colour.
+    &:not([class*="subtle"]),
+    &.bg-violet-subtle {
+      background: var(--nb-tile);
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    gap: px(14) px(16);
+    > .nb-acts:has(> .btn) {
+      width: 100%;
+      > .btn {
+        flex: 1;
+      }
+    }
+  }
+}
+.nb-hero-words {
+  flex: 1 1 px(320);
+  min-width: 0;
+  > :first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: px(4) px(14);
+    font-size: px(34);
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  > p {
+    max-width: 64ch;
+    padding-top: px(6);
+    color: var(--nb-mut);
+    font-size: px(16);
+    text-wrap: pretty;
+  }
+  @include media-breakpoint-down(sm) {
+    flex-basis: px(200);
+    > :first-child {
+      font-size: px(27);
+    }
+  }
+}
+// There is much under it that needs the room.
+.nb-hero-low {
+  gap: px(10) px(16);
+  padding: 0;
+  > .nb-hero-words {
+    flex-basis: px(240);
+    > :first-child {
+      font-size: px(28);
+      letter-spacing: -0.022em;
+    }
+    > p {
+      padding-top: px(3);
+      font-size: px(15);
+    }
+  }
+  .badge {
+    height: px(26);
+    font-size: px(13);
+  }
+  @include media-breakpoint-down(sm) {
+    > .nb-hero-words {
+      flex-basis: px(160);
+      > :first-child {
+        font-size: px(23);
+      }
+    }
+    > .nb-acts:has(> .btn) {
+      width: auto;
+    }
+  }
+}
+.nb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: px(7);
+  height: px(36);
+  margin-left: px(-12);
+  padding: 0 px(14) 0 px(10);
+  border-radius: px(18);
+  color: var(--nb-mut);
+  font-weight: 650;
+  &:hover {
+    background: color-mix(in srgb, var(--nb-tile) 60%, transparent);
+    color: var(--nb-ink);
+  }
+}
+
+// What is shown is from before the server was lost.
+.nb-stale > :not(.nb-need, .nb-head) {
+  opacity: 0.5;
+}

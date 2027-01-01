@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The styles of every page. Bootstrap comes first, then the colours, then what is drawn with them.
+@import "functions";
+@import "bootstrap";
+@import "fonts";
+@import "icons";
+@import "tokens";
+@import "theme";
+@import "frame";
+@import "pictures";
+@import "tiles";
+@import "addresses";
+@import "machines";
+@import "overview";
+@import "forms";
+@import "windows";
+@import "workbench";
+@import "cut";
+@import "settings";
+@import "docs";
+@import "door";

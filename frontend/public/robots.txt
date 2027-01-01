@@ -1,0 +1,4 @@
+# A provisioning server is not something to index. It is normally on a private
+# network, and the paths it exposes describe the machines it manages.
+User-agent: *
+Disallow: /

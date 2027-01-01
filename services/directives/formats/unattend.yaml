@@ -1,0 +1,595 @@
+# ==========================================================================
+# unattend.xml: Windows and Windows Server
+# ==========================================================================
+#
+# Every component, setting, pass and value here is from Microsoft's unattend
+# reference, learn.microsoft.com/windows-hardware/customize/desktop/unattend.
+# Windows stops at its first start at a setting it cannot read, with "A component
+# or setting specified in the answer file does not exist", so a name not checked
+# against that reference does not belong here.
+#
+# Each part is one element: Replace takes the element a match begins, and two
+# elements in one insert would leave the second behind.
+id: unattend
+# What Windows reads the first time it starts. Its settings are in passes, and in each
+# pass in components: a setting does something only in a pass and component it belongs to.
+
+syntax: xml
+prologue: '<?xml version="1.0" encoding="utf-8"?>'
+
+elements:
+  unattend: 'xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State"'
+  # The architecture has to be the image's, or every setting in the component is one
+  # Windows says does not exist.
+  component: 'processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"'
+
+# The order Windows runs the passes in.
+order:
+  - settings[pass=windowsPE]
+  - settings[pass=offlineServicing]
+  - settings[pass=generalize]
+  - settings[pass=specialize]
+  - settings[pass=auditSystem]
+  - settings[pass=auditUser]
+  - settings[pass=oobeSystem]
+
+known:
+  - where: settings.pass
+    names: [windowsPE, offlineServicing, generalize, specialize, auditSystem, auditUser, oobeSystem]
+    message: '“%s” is not a pass of Windows'
+    detail: A setting does something only in a pass that it belongs to.
+
+  - where: component.name
+    # The reference's index of components, and the ones its contents list has that
+    # the index leaves out.
+    names:
+      - Microsoft-Windows-Audio-AudioCore
+      - Microsoft-Windows-Audio-VolumeControl
+      - Microsoft-Windows-Authentication-AuthUI
+      - Microsoft-Windows-BLB-WSB-Online-Main
+      - Microsoft-Windows-BrowserService
+      - Microsoft-Windows-CodeIntegrity
+      - Microsoft-Windows-CoreMmRes
+      - Microsoft-Windows-Deployment
+      - Microsoft-Windows-DeviceAccess
+      - Microsoft-Windows-DeviceGuard-Unattend
+      - Microsoft-Windows-Devices-Lights-Configuration
+      - Microsoft-Windows-Devices-Lights-WinRT
+      - Microsoft-Windows-DiagCpl
+      - Microsoft-Windows-Disk-Failure-Diagnostic-Module
+      - Microsoft-Windows-DNS-Client
+      - Microsoft-Windows-Embedded-BootExp
+      - Microsoft-Windows-Embedded-EmbeddedLogon
+      - Microsoft-Windows-Embedded-KeyboardFilterService
+      - Microsoft-Windows-Embedded-ShellLauncher
+      - Microsoft-Windows-Embedded-UnifiedWriteFilter
+      - Microsoft-Windows-EnhancedStorage-Adm
+      - Microsoft-Windows-ErrorReportingCore
+      - Microsoft-Windows-Fax-Service
+      - Microsoft-Windows-Gaming-Configuration
+      - Microsoft-Windows-GPIOButtons
+      - Microsoft-Windows-HelpAndSupport
+      - Microsoft-Windows-IE-ClientNetworkProtocolImplementation
+      - Microsoft-Windows-IE-ESC
+      - Microsoft-Windows-IE-InternetExplorer
+      - Microsoft-Windows-International-Core
+      - Microsoft-Windows-International-Core-WinPE
+      - Microsoft-Windows-LUA-Settings
+      - Microsoft-Windows-MapControl-Desktop
+      - Microsoft-Windows-MediaPlayer-Core
+      - Microsoft-Windows-MicrosoftEdgeBrowser
+      - Microsoft-Windows-MobilePC-Sensors-API
+      - Microsoft-Windows-NetBT
+      - Microsoft-Windows-NetworkBridge
+      - Microsoft-Windows-NetworkLoadBalancing-Core
+      - Microsoft-Windows-OutOfBoxExperience
+      - Microsoft-Windows-PartitionManager
+      - Microsoft-Windows-PnpCustomizationsNonWinPE
+      - Microsoft-Windows-PnpCustomizationsWinPE
+      - Microsoft-Windows-PnpSysprep
+      - Microsoft-Windows-powercpl
+      - Microsoft-Windows-Printing-Spooler-Core
+      - Microsoft-Windows-RasServer
+      - Microsoft-Windows-RemoteAssistance-Exe
+      - Microsoft-Windows-SecureStartup-FilterDriver
+      - Microsoft-Windows-Security-SPP
+      - Microsoft-Windows-Security-SPP-UX
+      - Microsoft-Windows-Sensors-Core
+      - Microsoft-Windows-ServerManager-SvrMgrNc
+      - Microsoft-Windows-Setup
+      - Microsoft-Windows-SharedAccess
+      - Microsoft-Windows-Shell-Setup
+      - Microsoft-Windows-SHWebSVC
+      - Microsoft-Windows-SMBServer
+      - Microsoft-Windows-SNMP-Agent-Service
+      - Microsoft-Windows-SQMAPI
+      - Microsoft-Windows-STObject
+      - Microsoft-Windows-StorPort-RegistrySettings
+      - Microsoft-Windows-SystemMaintenanceService
+      - Microsoft-Windows-SystemRestore-Main
+      - Microsoft-Windows-SystemSettings-SettingsHandlers-OneCore-BatterySaver
+      - Microsoft-Windows-SystemSettingsThreshold
+      - Microsoft-Windows-TabletPC-Platform-Input-Core
+      - Microsoft-Windows-TAPISetup
+      - Microsoft-Windows-TCPIP
+      - Microsoft-Windows-TerminalServices-CentralPublishing
+      - Microsoft-Windows-TerminalServices-LicenseServer
+      - Microsoft-Windows-TerminalServices-LocalSessionManager
+      - Microsoft-Windows-TerminalServices-Publishing-WMIProvider
+      - Microsoft-Windows-TerminalServices-RDP-WinStationExtensions
+      - Microsoft-Windows-TerminalServices-RemoteConnectionManager
+      - Microsoft-Windows-TPM-Tasks
+      - Microsoft-Windows-TwinUI
+      - Microsoft-Windows-UnattendedJoin
+      - Microsoft-Windows-WDF-KernelLibrary
+      - Microsoft-Windows-WiFiNetworkManager
+      - Microsoft-Windows-WinRE-RecoveryAgent
+      - Microsoft-Windows-Wlansvc
+      - Microsoft-Windows-WorkstationService
+      - Microsoft-Windows-WPD-BusEnumService
+      - Microsoft-Windows-WwanUI
+      - Networking-MPSSVC-Svc
+      - Security-Malware-Windows-Defender
+    message: '“%s” is not a component in Microsoft''s unattend reference'
+    detail: >-
+      Windows skips a component it does not have, and every setting in it. If the name is
+      right and the component is new, this can be left as it is.
+
+sections:
+  - { id: identity, label: Name and owner }
+  - { id: network,  label: Network }
+  - { id: accounts, label: Accounts and signing in }
+  - { id: domain,   label: Domain }
+  - { id: remote,   label: Remote access }
+  - { id: start,    label: The first start }
+  - { id: commands, label: Commands }
+  - { id: language, label: Language and region }
+
+directives:
+  # -- Name and owner ------------------------------------------------------
+  - id: computer-name
+    label: Computer name
+    section: identity
+    description: >-
+      The machine's hostname without its domain, cut to the 15 letters that Windows allows. Without
+      it Windows makes a name up.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
+    also_in:
+      - unattend/settings[pass=offlineServicing]/component[name=Microsoft-Windows-Shell-Setup]
+    insert: '<ComputerName>{{ hostname.split(".")[0][:15] | e }}</ComputerName>'
+    ways:
+      - needs: '{% set computer = hostname.split(".")[0] %}'
+        called: { 'hostname.split(".")[0]': computer }
+
+  - id: owner
+    label: Owner
+    section: identity
+    description: Who Windows says the machine is registered to, under Settings and in winver.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
+    also_in: &everyShellPass
+      - unattend/settings[pass=offlineServicing]/component[name=Microsoft-Windows-Shell-Setup]
+      - unattend/settings[pass=generalize]/component[name=Microsoft-Windows-Shell-Setup]
+      - unattend/settings[pass=auditUser]/component[name=Microsoft-Windows-Shell-Setup]
+      - unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
+    fields:
+      - { name: owner, label: Owner, type: text, default: IT }
+      - { name: organisation, label: Organisation, type: text, default: '', empty: None }
+    insert: '<RegisteredOwner><< owner | e >></RegisteredOwner>'
+    also:
+      - path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
+        also_in: *everyShellPass
+        insert: '<% if organisation %><RegisteredOrganization><< organisation | e >></RegisteredOrganization><% endif %>'
+
+  - id: product-key
+    label: Product key
+    section: identity
+    description: >-
+      The key is in windows_product_key, for which the pages of a boot entry, a group and a machine
+      have a field. It fits only its own edition, and Windows stops at another. Without one it
+      installs all the same, and is activated later.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
+    insert: |
+      {% if windows_product_key %}
+      <ProductKey>{{ windows_product_key | e }}</ProductKey>
+      {% endif %}
+
+  - id: time-zone
+    label: Time zone
+    section: identity
+    description: >-
+      The zone by the name that Windows has for it, such as Eastern Standard Time. tzutil /l lists
+      them all.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
+    also_in:
+      - unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
+      - unattend/settings[pass=auditSystem]/component[name=Microsoft-Windows-Shell-Setup]
+    fields:
+      - { name: zone, label: Time zone, type: text, default: '{{ windows_timezone | default("UTC", true) | e }}' }
+    insert: '<TimeZone><< zone | e >></TimeZone>'
+
+  # -- Network --------------------------------------------------------------
+  - id: network
+    label: Addresses
+    hint: From the machine's page
+    section: network
+    description: >-
+      Each interface by its MAC address, with the addresses on the machine's page, their gateway
+      and the name servers of their network. One without an address asks for one by DHCP.
+    match: '^<component name="Microsoft-Windows-TCPIP"'
+    path: unattend/settings[pass=specialize]
+    insert: |
+      {% if primary.ipv4 or primary.ipv6 or interface_names | length > 1 %}
+      <component name="Microsoft-Windows-TCPIP" processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+        <Interfaces>
+      {% for name in interface_names %}
+      {% set iface = interfaces[name] %}
+      {% if iface.mac_address %}
+          <Interface wcm:action="add">
+            <Identifier>{{ iface.mac_address | replace(":", "-") }}</Identifier>
+            <Ipv4Settings>
+              <DhcpEnabled>{{ "false" if iface.ipv4 else "true" }}</DhcpEnabled>
+            </Ipv4Settings>
+      {% if iface.ipv4 or iface.ipv6 %}
+            <UnicastIpAddresses>
+      {% for ip in [iface.ipv4, iface.ipv6] %}
+      {% if ip %}
+              <IpAddress wcm:action="add" wcm:keyValue="{{ loop.index }}">{{ ip.cidr }}</IpAddress>
+      {% endif %}
+      {% endfor %}
+            </UnicastIpAddresses>
+      {% endif %}
+      {% if iface.primary and (iface.ipv4.gateway or iface.ipv6.gateway) %}
+            <Routes>
+      {% for ip in [iface.ipv4, iface.ipv6] %}
+      {% if ip.gateway %}
+              <Route wcm:action="add">
+                <Identifier>{{ loop.index }}</Identifier>
+                <Prefix>{{ "::/0" if ":" in ip.address else "0.0.0.0/0" }}</Prefix>
+                <NextHopAddress>{{ ip.gateway }}</NextHopAddress>
+              </Route>
+      {% endif %}
+      {% endfor %}
+            </Routes>
+      {% endif %}
+          </Interface>
+      {% endif %}
+      {% endfor %}
+        </Interfaces>
+      </component>
+      {% endif %}
+    also:
+      - path: unattend/settings[pass=specialize]
+        match: '^<component name="Microsoft-Windows-DNS-Client"'
+        insert: |
+          {% if primary.ipv4 and (name_servers or domain) %}
+          <component name="Microsoft-Windows-DNS-Client" processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+          {% if domain %}
+            <DNSDomain>{{ domain | e }}</DNSDomain>
+          {% endif %}
+          {% if name_servers %}
+            <Interfaces>
+              <Interface wcm:action="add">
+                <Identifier>{{ primary.mac_address | replace(":", "-") }}</Identifier>
+                <DNSServerSearchOrder>
+          {% for server in name_servers %}
+                  <IpAddress wcm:action="add" wcm:keyValue="{{ loop.index }}">{{ server }}</IpAddress>
+          {% endfor %}
+                </DNSServerSearchOrder>
+              </Interface>
+            </Interfaces>
+          {% endif %}
+          </component>
+          {% endif %}
+    ways:
+      - needs: '{% set processor = "arm64" if arch == "aarch64" else "amd64" %}'
+        called: { '{{ "arm64" if arch == "aarch64" else "amd64" }}': '{{ processor }}' }
+
+  # -- Accounts and signing in --------------------------------------------
+  - id: admin-password
+    label: Administrator's password
+    section: accounts
+    required: true
+    description: >-
+      It is in windows_admin_password. Windows takes no hash of a password, so a machine gets it
+      hidden the way that Windows does, which whoever has the file can turn back. A machine without
+      one stops at its first start and asks for it.
+    path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts
+    also_in:
+      - unattend/settings[pass=auditSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts
+    insert: |
+      {% if windows_admin_password %}
+      <AdministratorPassword>
+        <Value>{{ windows_admin_password | e }}</Value>
+        <PlainText>true</PlainText>
+      </AdministratorPassword>
+      {% endif %}
+
+  - id: local-account
+    label: Another account
+    section: accounts
+    repeatable: true
+    description: >-
+      An account beside Administrator. Its password is in windows_user_password, and a machine
+      without one gets no such account, because anybody could sign in to it.
+    path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/UserAccounts/LocalAccounts
+    fields:
+      - { name: name, label: Username, type: text, default: ops }
+      - name: group
+        label: Group
+        type: choice
+        options: [Administrators, Users, RemoteDesktopUsers]
+        names: { RemoteDesktopUsers: Remote Desktop Users }
+        default: Administrators
+    insert: |
+      {% if windows_user_password %}
+      <LocalAccount wcm:action="add">
+        <Name><< name | e >></Name>
+        <Group><< group >></Group>
+        <Password>
+          <Value>{{ windows_user_password | e }}</Value>
+          <PlainText>true</PlainText>
+        </Password>
+      </LocalAccount>
+      {% endif %}
+
+  - id: auto-logon
+    label: Sign in by itself, once
+    section: accounts
+    description: >-
+      Signs in as Administrator after the install, so that what runs at the first sign-in runs with
+      nobody there. Windows would do it once more than it is told, so that first time also
+      tells it not to again.
+    path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
+    also_in:
+      - unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Shell-Setup]
+      - unattend/settings[pass=auditSystem]/component[name=Microsoft-Windows-Shell-Setup]
+    insert: |
+      <AutoLogon>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Username>Administrator</Username>
+        <Password>
+          <Value>{{ windows_admin_password | e }}</Value>
+          <PlainText>true</PlainText>
+        </Password>
+      </AutoLogon>
+    also:
+      - path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/FirstLogonCommands
+        match: 'AutoLogonCount'
+        insert: |
+          <SynchronousCommand wcm:action="add">
+            <Order><< next >></Order>
+            <CommandLine>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v AutoLogonCount /t REG_DWORD /d 0 /f</CommandLine>
+            <Description>Sign in by itself no more</Description>
+          </SynchronousCommand>
+
+  # -- Domain -------------------------------------------------------------
+  # The whole component, in the condition, so that a machine with nothing to join has
+  # no component with nothing in it.
+  - id: join-domain
+    label: A domain
+    question: The machine joins
+    section: domain
+    description: >-
+      It joins as windows_join_user, the name alone rather than user@domain, with the password
+      in windows_join_password. Windows takes that one only as it is, so it can be read in the
+      file. A machine without the password is not joined, nor is one without a domain. One that
+      cannot reach its domain tries for a quarter of an hour, and goes on without it.
+    path: unattend/settings[pass=specialize]
+    fields:
+      - { name: domain, label: Domain, type: text, default: '{{ domain }}', empty: None }
+      - { name: ou, label: Organisational unit, type: text, default: '', empty: Where the domain puts it, help: 'Such as OU=Servers,DC=corp,DC=example,DC=com' }
+    insert: |
+      {% if windows_join_password %}
+      <component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+        <Identification>
+          <Credentials>
+            <Domain><< domain >></Domain>
+            <Username>{{ windows_join_user | e }}</Username>
+            <Password>{{ windows_join_password | e }}</Password>
+          </Credentials>
+          <JoinDomain><< domain >></JoinDomain>
+      <% if ou %>
+          <MachineObjectOU><< ou | e >></MachineObjectOU>
+      <% endif %>
+        </Identification>
+      </component>
+      {% endif %}
+
+  - id: join-workgroup
+    label: A workgroup
+    section: domain
+    instead_of: join-domain
+    description: For a machine that joins no domain. WORKGROUP is what it has without this.
+    match: '<JoinWorkgroup>'
+    path: unattend/settings[pass=specialize]
+    fields:
+      - { name: workgroup, label: Workgroup, type: text, default: WORKGROUP }
+    insert: |
+      <component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="{{ "arm64" if arch == "aarch64" else "amd64" }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+        <Identification>
+          <JoinWorkgroup><< workgroup | e >></JoinWorkgroup>
+        </Identification>
+      </component>
+
+  # -- Remote access ------------------------------------------------------
+  - id: remote-desktop
+    label: Remote Desktop
+    section: remote
+    description: >-
+      Lets people sign in over the network, through the firewall, and only once they have proved who
+      they are.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-TerminalServices-LocalSessionManager]
+    also_in:
+      - unattend/settings[pass=offlineServicing]/component[name=Microsoft-Windows-TerminalServices-LocalSessionManager]
+      - unattend/settings[pass=generalize]/component[name=Microsoft-Windows-TerminalServices-LocalSessionManager]
+    insert: '<fDenyTSConnections>false</fDenyTSConnections>'
+    also:
+      # The rule group by its resource name rather than "Remote Desktop", which is only
+      # what it is called in English.
+      - path: unattend/settings[pass=specialize]/component[name=Networking-MPSSVC-Svc]/FirewallGroups
+        match: 'wcm:keyValue="RemoteDesktop"'
+        insert: |
+          <FirewallGroup wcm:action="add" wcm:keyValue="RemoteDesktop">
+            <Active>true</Active>
+            <Group>@FirewallAPI.dll,-28752</Group>
+            <Profile>all</Profile>
+          </FirewallGroup>
+      - path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-TerminalServices-RDP-WinStationExtensions]
+        insert: '<UserAuthentication>1</UserAuthentication>'
+
+  - id: winrm
+    label: Remote management (WinRM)
+    section: remote
+    description: >-
+      PowerShell remoting and WinRM over HTTP on port 5985, from any address, which is what Ansible
+      and the like connect to. It is switched on while Windows sets itself up, before anybody signs
+      in.
+    match: 'Enable-PSRemoting'
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Deployment]/RunSynchronous
+    insert: |
+      <RunSynchronousCommand wcm:action="add">
+        <Order><< next >></Order>
+        <Path>powershell -NoProfile -ExecutionPolicy Bypass -Command "Enable-PSRemoting -SkipNetworkProfileCheck -Force; Set-NetFirewallRule -Name WINRM-HTTP-In-TCP -RemoteAddress Any"</Path>
+        <Description>Remote management</Description>
+        <WillReboot>Never</WillReboot>
+      </RunSynchronousCommand>
+
+  # -- The first start ----------------------------------------------------
+  - id: oobe
+    label: Ask nothing at the first start
+    section: start
+    required: true
+    description: >-
+      Skips every screen that Windows shows the first time it starts: the licence, the accounts, the
+      wireless network and the privacy questions. Otherwise it waits at the first.
+    path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]
+    insert: |
+      <OOBE>
+        <HideEULAPage>true</HideEULAPage>
+        <HideLocalAccountScreen>true</HideLocalAccountScreen>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+        <ProtectYourPC>3</ProtectYourPC>
+      </OOBE>
+
+  - id: server-manager
+    label: Server Manager stays closed
+    section: start
+    description: Otherwise it opens each time somebody signs in to Windows Server.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-ServerManager-SvrMgrNc]
+    also_in:
+      - unattend/settings[pass=generalize]/component[name=Microsoft-Windows-ServerManager-SvrMgrNc]
+    insert: '<DoNotOpenServerManagerAtLogon>true</DoNotOpenServerManagerAtLogon>'
+
+  # A command rather than the powercpl component's PreferredPlan: Windows Server 2025
+  # took that setting and stayed on Balanced.
+  - id: power-plan
+    label: Power plan
+    section: start
+    description: High performance keeps the processors from slowing down to save power.
+    match: 'powercfg /setactive'
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Deployment]/RunSynchronous
+    fields:
+      - name: plan
+        label: Power plan
+        type: choice
+        options: [High performance, Balanced]
+        default: High performance
+    insert: |
+      <RunSynchronousCommand wcm:action="add">
+        <Order><< next >></Order>
+        <Path>powercfg /setactive <% if plan == "Balanced" %>381b4222-f694-41f0-9685-ff5bb260df2e<% else %>8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c<% endif %></Path>
+        <Description>Power plan</Description>
+        <WillReboot>Never</WillReboot>
+      </RunSynchronousCommand>
+
+  - id: no-error-reporting
+    label: No error reports
+    section: start
+    description: Otherwise Windows tells Microsoft what has crashed.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-ErrorReportingCore]
+    insert: '<DisableWER>1</DisableWER>'
+
+  - id: no-activation
+    label: No activation by itself
+    section: start
+    description: >-
+      For whoever activates Windows in their own way, by KMS or later by hand, and not at once over
+      the internet.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Security-SPP-UX]
+    insert: '<SkipAutoActivation>true</SkipAutoActivation>'
+
+  # -- Commands -----------------------------------------------------------
+  - id: setup-command
+    label: A command while it sets up
+    section: commands
+    repeatable: true
+    description: >-
+      Runs as SYSTEM while Windows sets itself up, before anybody signs in. It can have 259 letters,
+      and needs cmd /c in front of it where it is a part of cmd itself.
+    path: unattend/settings[pass=specialize]/component[name=Microsoft-Windows-Deployment]/RunSynchronous
+    fields:
+      - { name: command, label: Command, type: text, default: 'cmd /c echo set up > C:\Windows\Temp\netboot-setup.txt' }
+      - { name: description, label: What it is for, type: text, default: A command of our own }
+    insert: |
+      <RunSynchronousCommand wcm:action="add">
+        <Order><< next >></Order>
+        <Path><< command | e >></Path>
+        <Description><< description | e >></Description>
+        <WillReboot>Never</WillReboot>
+      </RunSynchronousCommand>
+
+  - id: first-logon-command
+    label: A command at the first sign-in
+    section: commands
+    repeatable: true
+    description: >-
+      Runs when somebody first signs in, as them, and as an administrator if they are one. With
+      “Sign in by itself, once” that is right after the install.
+    path: unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-Shell-Setup]/FirstLogonCommands
+    fields:
+      - { name: command, label: Command, type: text, default: 'cmd /c echo signed in > C:\Windows\Temp\netboot-first-sign-in.txt' }
+      - { name: description, label: What it is for, type: text, default: A command of our own }
+    insert: |
+      <SynchronousCommand wcm:action="add">
+        <Order><< next >></Order>
+        <CommandLine><< command | e >></CommandLine>
+        <Description><< description | e >></Description>
+      </SynchronousCommand>
+
+  # -- Language and region ------------------------------------------------
+  - id: language
+    label: Language and region
+    section: language
+    description: >-
+      The language that Windows shows, the keyboard, and how it writes dates and numbers, such as
+      en-GB. A machine's own is in its `locale`.
+    path: &international unattend/settings[pass=oobeSystem]/component[name=Microsoft-Windows-International-Core]
+    also_in: &internationalToo
+      - unattend/settings[pass=specialize]/component[name=Microsoft-Windows-International-Core]
+    fields:
+      - name: language
+        label: Language
+        type: text
+        default: en-US
+        own: &locale '{{ locale.split(".")[0] | replace("_", "-") if locale else "en-US" }}'
+    insert: '<UILanguage><< language >></UILanguage>'
+    ways:
+      - needs: '{% set language = locale | default("en-US", true) | replace("_", "-") %}'
+        given: { language: *locale }
+        insert: '<UILanguage>{{ language }}</UILanguage>'
+        also:
+          - '<InputLocale>{{ language }}</InputLocale>'
+          - '<SystemLocale>{{ language }}</SystemLocale>'
+          - '<UserLocale>{{ language }}</UserLocale>'
+    also:
+      - path: *international
+        also_in: *internationalToo
+        insert: '<InputLocale><< language >></InputLocale>'
+      - path: *international
+        also_in: *internationalToo
+        insert: '<SystemLocale><< language >></SystemLocale>'
+      - path: *international
+        also_in: *internationalToo
+        insert: '<UserLocale><< language >></UserLocale>'

@@ -1,0 +1,18 @@
+# Netboot behind Traefik on the same computer: /etc/traefik/traefik.yaml
+#
+# netboot.yaml, which belongs into /etc/traefik/dynamic, has the rest. What to set in Netboot is in
+# README.md, under "Behind a proxy".
+
+# Port 80 is not here, because machines fetch from Netboot itself there.
+entryPoints:
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        # Traefik ends whatever takes longer than a minute to send when nothing is said, and the
+        # image of a system does.
+        readTimeout: 0
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic

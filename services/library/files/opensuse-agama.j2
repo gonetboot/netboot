@@ -1,0 +1,115 @@
+#!/bin/sh
+# openSUSE Leap, installed by Agama, meant to be read and changed.
+#
+# It finds the machine's disk and uses the whole of it, and stops and says so if the
+# machine has more than one it could mean. Everything about the machine comes from its
+# page. What is left are the choices nobody can make for you, and each is a variable you
+# can set in the install defaults for every machine, on the boot entry for every machine
+# that uses it, on a group for a set of them, or on one machine where it differs:
+#
+#   disk_type    look only on nvme, scsi, virtio, xen or emmc  (default: everywhere)
+#   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
+#   filesystem   the root filesystem       (default: xfs)
+#   timezone     e.g. America/New_York     (default: UTC)
+#   locale       e.g. en_US.UTF-8          (default: en_US.UTF-8)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what openSUSE comes with)
+#   packages     extra packages, space separated
+#   post_kernel_options   kernel arguments for the installed system
+#   root_password_crypted   root's password, of which Netboot keeps only a hash
+#   root_authorized_keys    SSH public keys, one per line
+#
+# Agama reads a profile, which nothing can change once it has been read, and what a
+# profile says about a disk has to be known by then. So this is a script, which Agama
+# runs first, and what it writes is the profile Agama goes on to read: inst.script and
+# inst.auto, on the boot entry.
+#
+# A later version of Netboot updates this file for as long as nobody has changed it.
+# Change it, and it is yours: nothing overwrites it from then on.
+
+{% include "find-disk" %}
+{% include "wipe-disk" %}
+
+cat > /tmp/netboot-profile.json <<'PROFILE'
+{
+  "product": { "id": "openSUSE_Leap" },
+  "hostname": { "static": "{{ hostname }}" },
+  "localization": {
+    "language": "{{ locale | default("en_US.UTF-8") }}",
+    "keyboard": "{{ keymap | default("us") }}",
+    "timezone": "{{ timezone | default("UTC") }}"
+  },
+  "root": {
+    "hashedPassword": true,
+    "password": "{{ root_password_crypted | default("*", true) }}"
+  },
+  "software": {
+    "packages": ["curl", "openssh"{% if ntp_server %}, "chrony"{% endif %}{% if packages %}{% for package in packages.split(" ") %}{% if package %}, "{{ package }}"{% endif %}{% endfor %}{% endif %}]
+  },
+  "bootloader": { "extraKernelParams": "{{ post_kernel_options }}" },
+  "storage": {
+    "drives": [
+      {
+        "search": "@@DISK@@",
+        "partitions": [
+          { "filesystem": { "path": "/", "type": "{{ filesystem }}" }, "size": { "min": "5 GiB" } }
+        ]
+      }
+    ]
+  },
+{% if primary.ipv4 or primary.ipv6 or primary.mtu %}
+  "network": {
+    "connections": [
+      {
+        "id": "{{ primary_interface }}",
+{% if primary.mac_address %}
+        "macAddress": "{{ primary.mac_address }}",
+{% else %}
+        "interface": "{{ primary_interface }}",
+{% endif %}
+        "method4": "{{ "manual" if primary.ipv4 else "auto" }}",
+        "method6": "{{ "manual" if primary.ipv6 else "auto" }}",
+{% if primary.ipv4 and primary.ipv6 %}
+        "addresses": ["{{ primary.ipv4.cidr }}", "{{ primary.ipv6.cidr }}"],
+{% elif primary.ipv4 or primary.ipv6 %}
+        "addresses": ["{{ primary.ipv4.cidr }}{{ primary.ipv6.cidr }}"],
+{% endif %}
+{% if primary.mtu %}
+        "mtu": {{ primary.mtu }},
+{% endif %}
+{% if primary.ipv4.gateway %}
+        "gateway4": "{{ primary.ipv4.gateway }}",
+{% endif %}
+{% if primary.ipv6.gateway %}
+        "gateway6": "{{ primary.ipv6.gateway }}",
+{% endif %}
+{% if primary.ipv4 and name_servers %}
+        "nameservers": [{% for server in name_servers %}{% if not loop.first %}, {% endif %}"{{ server }}"{% endfor %}],
+{% endif %}
+{% if primary.ipv4 and domain %}
+        "dnsSearchlist": ["{{ domain }}"],
+{% endif %}
+        "autoconnect": true
+      }
+    ]
+  },
+{% endif %}
+  "scripts": {
+    "post": [
+      {
+        "name": "netboot-after-install.sh",
+        "chroot": true,
+        "content": {% filter tojson %}#!/bin/sh
+systemctl enable sshd.service
+{% include "disk-tuning" %}
+{% include "time-server" %}
+{% include "network-keyfiles" %}
+{% include "ssh-authorized-keys" %}
+{% include "install-report" %}
+{% endfilter %}
+      }
+    ]
+  }
+}
+PROFILE
+sed -i "s|@@DISK@@|$DISK|" /tmp/netboot-profile.json

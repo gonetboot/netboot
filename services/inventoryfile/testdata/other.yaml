@@ -1,0 +1,135 @@
+# An inventory of Netboot. "netboot apply" makes a server have what is in here, and with --dry-run
+# it only says what that would change.
+#
+# The passwords that are in variables and in templates are in here too.
+
+version: 1
+
+install_defaults:
+  motd: Welcome back.
+  root_password: 'second: #2 ''secret'''
+  timezone: UTC
+
+networks:
+  - name: 'LAB: 2nd floor'
+    comment: Now with another
+    subnet: 203.0.113.0/25
+    gateway: 203.0.113.1
+    name_servers:
+      - 203.0.113.53
+    domain: office.example.net
+    mtu: 9000
+    range_from: 203.0.113.90
+    range_to: 203.0.113.99
+  - name: Storage
+    subnet: 198.51.100.0/24
+
+snippets:
+  - name: say-hello
+    comment: Another comment
+    format: preseed
+    body: 'echo "{{ name }}: goodbye"'
+
+templates:
+  - name: OURS
+    comment: |-
+      Of several
+
+      lines
+    format: kickstart
+    body: |
+      rootpw --plaintext {{ root_password }}
+
+boot_entries:
+  - name: A disc
+    slug: disc-2
+    icon: disk
+    arch: x86_64
+    method: iso
+    image: http://198.51.100.9/image.iso
+  - name: Changes
+    slug: changes
+    icon: other
+    arch: x86_64
+    method: ipxe
+    script: |-
+      #!ipxe
+      exit
+  - name: debian 13
+    slug: debian
+    description: The usual one, but for Arm
+    icon: arch
+    arch: aarch64
+    method: linux
+    kernel: /media/debian-13-aarch64/linux
+    initrds:
+      - /media/debian-13-aarch64/initrd.gz
+    shim: /media/debian-13-aarch64/shim.efi
+    cmdline: inst.ks={{ autoinstall_url }}
+    template: OURS
+    variables:
+      suite: forky
+  - name: Shell
+    slug: a-shell
+    icon: memory
+    arch: x86_64
+    method: ipxe
+    script: |-
+      #!ipxe
+      echo second
+  - name: Windows Server
+    slug: windows-2
+    icon: windows
+    arch: x86_64
+    method: wimboot
+    files:
+      bcd: /media/windows-2/bcd
+      boot.sdi: /media/windows-2/boot.sdi
+      boot.wim: /media/windows-2/boot.wim
+      bootmgr: /media/windows-2/bootmgr
+    wimboot_args: pause
+
+groups:
+  - name: Held
+  - name: Web Servers
+    description: In front of it
+    boot_entry: A disc
+    template: OURS
+    cmdline: console=tty0
+    variables:
+      role: front
+    paused: true
+
+machines:
+  - name: db02
+    stage: testing
+    interfaces:
+      - name: eno1
+        mac: "00:11:22:33:44:55"
+        address: 198.51.100.5
+  - name: Web-01
+    comment: Rack 8
+    stage: retired
+    hostname: web01.example.com
+    group: Held
+    boot_entry: Shell
+    template: OURS
+    cmdline: verbose
+    variables:
+      disk: /dev/nvme0n1
+    interfaces:
+      - name: eth0
+        mac: "52:54:00:12:34:57"
+        address: 203.0.113.22
+        gateway: 203.0.113.2
+        mtu: 1400
+        dns_name: web01.office.example.net
+        vlan: 20
+        ipv6_address: 2001:db8:1::22
+        ipv6_prefix: 48
+        ipv6_gateway: 2001:db8:1::1
+      - name: eth1
+        mac: "52:54:00:12:34:56"
+        address: 198.51.100.22
+        fixed: true
+        primary: true

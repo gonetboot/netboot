@@ -1,0 +1,166 @@
+# ==========================================================================
+# Ignition: Fedora CoreOS, Flatcar and RHEL CoreOS
+# ==========================================================================
+#
+# Every key here is from Ignition's configuration specification, version 3.4.0,
+# and a file made of all of them passes ignition-validate.
+#
+# No release this catalogue installs boots with Ignition yet, so these have been
+# checked against Ignition's own validator, and not by an install.
+#
+# JSON has no room for a condition around something in a list, which would leave
+# the comma before it with nothing after it. So what depends on the machine depends
+# inside a value, never around one.
+id: ignition
+# What Fedora CoreOS and Flatcar read the first time they start, before anything else
+# does. JSON, applied once and never again.
+
+syntax: json
+
+# There is no starter file of this format, so a new one is made of these.
+skeleton:
+  directives: [version, core, hostname, network, timezone, report]
+
+sections:
+  - { id: ignition, label: The configuration }
+  - { id: accounts, label: Accounts }
+  - { id: files,    label: Files }
+  - { id: system,   label: The system }
+
+directives:
+  # -- The configuration --------------------------------------------------
+  - id: version
+    label: Format version
+    section: ignition
+    required: true
+    description: >-
+      Which version of the format this is. Ignition refuses a file without it, and every current
+      Fedora CoreOS and Flatcar reads 3.4.0.
+    path: ''
+    fields:
+      - { name: version, label: Format version, type: choice, options: [3.4.0, 3.3.0], default: 3.4.0 }
+    insert: |
+      "ignition": {
+        "version": "<< version >>"
+      }
+
+  # -- Accounts -----------------------------------------------------------
+  - id: core
+    label: Keys and password of core
+    section: accounts
+    description: >-
+      These systems have the account core in the place of root. It gets the keys in
+      root_authorized_keys, one a line, and the password whose hash is in root_password_crypted.
+    match: '"name"\s*:\s*"core"'
+    path: passwd/users[]
+    insert: |
+      {
+        "name": "core"{% if root_password_crypted %},
+        "passwordHash": {{ root_password_crypted | tojson }}{% endif %}{% if root_authorized_keys %},
+        "sshAuthorizedKeys": {{ root_authorized_keys.split("\n") | select | list | tojson }}{% endif %}
+      }
+
+  # -- Files --------------------------------------------------------------
+  - id: hostname
+    label: Hostname
+    section: files
+    description: The machine's name, without its domain, in /etc/hostname.
+    match: '"path"\s*:\s*"/etc/hostname"'
+    path: storage/files[]
+    insert: |
+      {
+        "path": "/etc/hostname",
+        "mode": 420,
+        "overwrite": true,
+        "contents": {
+          "source": "data:,{{ hostname.split(".")[0] | urlencode }}"
+        }
+      }
+
+  - id: network
+    label: Address
+    hint: From the machine's page
+    section: files
+    description: >-
+      The interface that the machine starts over, by its MAC address, with the address on the
+      machine's page, its gateway and name servers. One without an address asks for one by DHCP.
+    match: 'system-connections/netboot\.nmconnection'
+    path: storage/files[]
+    insert: |
+      {
+        "path": "/etc/NetworkManager/system-connections/netboot.nmconnection",
+        "mode": 384,
+        "overwrite": true,
+        "contents": {
+          "source": "data:,{% filter urlencode %}[connection]
+      id=netboot
+      type=ethernet
+      [ethernet]
+      mac-address={{ primary.mac_address }}
+      {% if primary.ipv4 %}
+      [ipv4]
+      method=manual
+      address1={{ primary.ipv4.cidr }}{% if primary.ipv4.gateway %},{{ primary.ipv4.gateway }}{% endif %}
+
+      {% if name_servers %}
+      dns={{ name_servers | join(";") }};
+      {% endif %}
+      {% else %}
+      [ipv4]
+      method=auto
+      {% endif %}
+      {% if primary.ipv6 %}
+      [ipv6]
+      method=manual
+      address1={{ primary.ipv6.cidr }}{% if primary.ipv6.gateway %},{{ primary.ipv6.gateway }}{% endif %}
+
+      {% endif %}
+      {% endfilter %}"
+        }
+      }
+
+  - id: timezone
+    label: Time zone
+    section: files
+    description: The zone, such as Europe/London.
+    match: '"path"\s*:\s*"/etc/localtime"'
+    path: storage/links[]
+    fields:
+      - { name: zone, label: Time zone, type: text, default: '{{ timezone | default("UTC", true) }}' }
+    insert: |
+      {
+        "path": "/etc/localtime",
+        "target": "../usr/share/zoneinfo/<< zone >>",
+        "overwrite": true
+      }
+
+  # -- The system ---------------------------------------------------------
+  - id: kernel-arguments
+    label: Kernel options
+    section: system
+    description: >-
+      What the system starts with, besides what it has by itself. The first start is followed by
+      another, which takes them up.
+    path: ''
+    fields:
+      - { name: arguments, label: Kernel options, type: arguments, default: 'console=tty0 console=ttyS0,115200n8' }
+    insert: |
+      "kernelArguments": {
+        "shouldExist": [<% for argument in arguments | each %><% if not loop.first %>, <% endif %>"<< argument >>"<% endfor %>]
+      }
+
+  - id: report
+    label: Tell Netboot it is done
+    section: system
+    description: >-
+      When the system starts for the first time it tells Netboot that it is installed, so the machine
+      starts from its disk from then on. Otherwise its install is taken for failed when it comes
+      back.
+    match: '"name"\s*:\s*"netboot-report\.service"'
+    path: systemd/units[]
+    insert: |
+      {
+        "name": "netboot-report.service",
+        "enabled": true,
+        "contents": "[Unit]\nDescription=Tell Netboot the install has finished\nWants=network-online.target\nAfter=network-online.target\nConditionPathExists=!/var/lib/netboot-reported\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/curl -fsS -m 10 --retry 39 --retry-delay 5 --retry-all-errors -X POST {{ report_url }}\nExecStartPost=/usr/bin/touch /var/lib/netboot-reported\n\n[Install]\nWantedBy=multi-user.target\n"
+      }

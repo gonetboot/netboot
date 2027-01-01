@@ -1,0 +1,22 @@
+# Netboot behind Traefik: /etc/traefik/dynamic/netboot.yaml
+#
+# Change the name, and the two files of your certificate. Traefik tells Netboot who asks without
+# being told to.
+
+http:
+  routers:
+    netboot:
+      rule: Host(`netboot.example.com`)
+      entryPoints: [websecure]
+      service: netboot
+      tls: {}
+  services:
+    netboot:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8080
+
+tls:
+  certificates:
+    - certFile: /etc/traefik/certs/netboot.pem
+      keyFile: /etc/traefik/certs/netboot.key

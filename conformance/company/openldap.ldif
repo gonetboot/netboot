@@ -1,0 +1,39 @@
+# What OpenLDAP is told: to encrypt when it is asked to, to say of people which groups they are
+# in, and to let nobody look at them but the account that is there for that.
+dn: cn=config
+objectClass: olcGlobal
+cn: config
+olcTLSCertificateFile: /company/cert.pem
+olcTLSCertificateKeyFile: /company/key.pem
+# It hears of no password that is not encrypted.
+olcSecurity: simple_bind=128
+
+dn: cn=module{0},cn=config
+objectClass: olcModuleList
+cn: module{0}
+olcModulePath: /usr/lib/ldap
+olcModuleLoad: back_mdb
+olcModuleLoad: memberof
+
+dn: cn=schema,cn=config
+objectClass: olcSchemaConfig
+cn: schema
+
+include: file:///etc/ldap/schema/core.ldif
+include: file:///etc/ldap/schema/cosine.ldif
+include: file:///etc/ldap/schema/inetorgperson.ldif
+
+dn: olcDatabase={1}mdb,cn=config
+objectClass: olcDatabaseConfig
+objectClass: olcMdbConfig
+olcDatabase: {1}mdb
+olcDbDirectory: /company/people
+olcSuffix: dc=example,dc=net
+olcRootDN: gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth
+olcAccess: to attrs=userPassword by anonymous auth
+olcAccess: to * by dn.exact="cn=netboot,ou=service,dc=example,dc=net" read
+
+dn: olcOverlay={0}memberof,olcDatabase={1}mdb,cn=config
+objectClass: olcOverlayConfig
+objectClass: olcMemberOf
+olcOverlay: memberof

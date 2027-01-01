@@ -1,0 +1,73 @@
+# Configure every interface except the one the installer already brought up.
+#
+# The Debian installer writes /etc/network/interfaces for the interface it
+# installed over, and for nothing else — so a machine with four NICs comes up
+# with one. These are written from the machine's page, which is where their
+# addresses are kept in the first place. Each is looked up by its MAC, because
+# what it is called on that page need not be what the kernel calls it.
+#
+# One with a gateway gets a routing table of its own. Without that, a machine with
+# addresses on two networks sends every reply out of the default gateway, and
+# only one of its addresses answers from anywhere that is not directly attached.
+# The rule says: a packet from this address leaves by this interface. The tables
+# go by their numbers, because the file that gives them names is not in /etc any
+# more since Debian 13.
+#
+# Nothing waits for one that gets its address by DHCP, and what it hears of a
+# gateway there only counts while the interface it installed over has none. One with
+# an IPv6 address of its own takes nothing from the routers on its network: it would
+# learn a second way out from them.
+#
+# The interface it installed over is set up by the installer itself, except for
+# its MTU and its IPv6 address, which it has no questions for. The MTU is added to
+# what the installer wrote, by whatever name the kernel gave the interface, before
+# the others are written.
+{% if primary.mtu %}
+sed -i -E "/^iface lo /!s/^(iface ([^ ]+) inet .*)/\1\n    post-up ip link set dev \2 mtu {{ primary.mtu }}/" /etc/network/interfaces
+{% endif %}
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% set table = 100 + loop.index %}
+{% if iface.ipv6 or not iface.primary %}
+NIC="{{ name }}"
+{% if iface.mac_address %}
+for one in /sys/class/net/*; do
+  if [ "$(cat "$one/address")" = "{{ iface.mac_address }}" ]; then NIC="${one##*/}"; fi
+done
+{% endif %}
+{
+{% if not iface.primary %}
+  echo ""
+{% if iface.ipv4 %}
+  echo "auto $NIC"
+  echo "iface $NIC inet static"
+  echo "    address {{ iface.ipv4.cidr }}"
+{% if iface.ipv4.gateway %}
+  echo "    post-up ip route add {{ iface.ipv4.network_cidr }} dev $NIC table {{ table }}"
+  echo "    post-up ip route add default via {{ iface.ipv4.gateway }} dev $NIC table {{ table }}"
+  echo "    post-up ip rule add from {{ iface.ipv4.address }} table {{ table }}"
+{% endif %}
+{% else %}
+  echo "allow-hotplug $NIC"
+  echo "iface $NIC inet dhcp"
+  echo "    metric 1000"
+{% endif %}
+{% if iface.mtu %}
+  echo "    mtu {{ iface.mtu }}"
+{% endif %}
+{% endif %}
+{% if iface.ipv6 %}
+  echo "iface $NIC inet6 static"
+  echo "    address {{ iface.ipv6.cidr }}"
+  echo "    accept_ra 0"
+{% if iface.ipv6.gateway and iface.primary %}
+  echo "    gateway {{ iface.ipv6.gateway }}"
+{% elif iface.ipv6.gateway %}
+  echo "    post-up ip -6 route add {{ iface.ipv6.network_cidr }} dev $NIC table {{ table }}"
+  echo "    post-up ip -6 route add default via {{ iface.ipv6.gateway }} dev $NIC table {{ table }}"
+  echo "    post-up ip -6 rule add from {{ iface.ipv6.address }} table {{ table }}"
+{% endif %}
+{% endif %}
+} >> /etc/network/interfaces
+{% endif %}
+{% endfor %}

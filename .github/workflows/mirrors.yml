@@ -1,0 +1,32 @@
+---
+# Whether everything that the catalogue names can still be fetched. Whoever makes a system moves
+# its files when the next release is out, and nobody here would hear of that before somebody's
+# machine does not start.
+name: Mirrors
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mirrors:
+    name: What the catalogue names
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make conformance RUN='TestMirrors|TestImages|TestDatabases'

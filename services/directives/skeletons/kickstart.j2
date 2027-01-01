@@ -1,0 +1,127 @@
+<# The two questions, worked out once at the top. See the preseed skeleton for
+   why per-machine and a written-in value are both worth having. #>
+<% set fs = "{{ filesystem }}" if filesystem == "per-machine" else filesystem %>
+<# The tools a filesystem needs that a minimal install does not already have.
+   ext4 is absent on purpose: e2fsprogs is in the base system on all of these. #>
+<% set fsprogs = {"xfs": "xfsprogs", "btrfs": "btrfs-progs"}[filesystem] | default("") %>
+# A kickstart for the Red Hat family, with <% if filesystem == "per-machine" %>a filesystem chosen per machine<% else %><< filesystem >><% endif %> for its root.
+#
+# Red Hat Enterprise Linux, Rocky, AlmaLinux, CentOS Stream and Fedora all read
+# this. It finds the machine's disk and uses all of it, booted by UEFI or BIOS, and
+# stops and says so if there is more than one disk it could mean. The machine's own
+# values come from the inventory, so this same file installs every machine that uses it.
+#
+# What it does not decide for you, and where to set it:
+#
+#   disk_type    look only on nvme, scsi, virtio, xen or emmc, on the boot entry, a
+#                group or one machine
+#   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
+#   timezone     e.g. America/New_York     (default: UTC)
+#   locale       e.g. en_US.UTF-8          (default: en_US.UTF-8)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what it comes with)
+#   repo_url     the installation tree to pull packages from
+#   packages     extra packages, space separated
+#   post_kernel_options   kernel arguments for the installed system
+#   root_password_crypted   root's password, of which Netboot keeps only a hash
+#   root_authorized_keys    SSH public keys, one per line
+
+text
+reboot --eject
+{% if repo_url %}
+url --url="{{ repo_url }}"
+{% endif %}
+
+### Localisation ##############################################################
+
+lang {{ locale | default("en_US.UTF-8") }}
+keyboard --xlayouts={{ keymap | default("us") }}
+timezone {{ timezone | default("UTC") }} --utc
+
+### Network ###################################################################
+#
+# Deliberately one long line. A kickstart continues a line with a trailing
+# backslash, and a backslash followed by a line a condition left empty ends the
+# command early, taking every option after it with it and saying nothing.
+
+network --bootproto={% if primary.ipv4 %}static --ip={{ primary.ip_address }} --netmask={{ primary.netmask }}{% if gateway %} --gateway={{ gateway }}{% endif %}{% if name_servers %} --nameserver={{ name_servers | join(",") }}{% endif %}{% else %}dhcp{% endif %}{% if primary.ipv6 %} --ipv6={{ primary.ipv6.cidr }}{% if primary.ipv6.gateway %} --ipv6gateway={{ primary.ipv6.gateway }}{% endif %}{% endif %} --device={{ primary.mac_address | default(primary_interface, true) }} --hostname={{ fqdn }}{% if primary.mtu %} --mtu={{ primary.mtu }}{% endif %} --activate --onboot=yes
+
+### Accounts and security #####################################################
+#
+# The star is for when root_password_crypted is not set. No password has it for a hash,
+# so the key in root_authorized_keys is the way in.
+
+rootpw --iscrypted {{ root_password_crypted | default("*", true) }}
+selinux --enforcing
+firewall --enabled --service=ssh
+services --enabled=sshd,chronyd
+firstboot --disable
+
+### Partitioning ##############################################################
+#
+# One disk, all of it. Which one the %pre further down finds out, and writes here,
+# because that is the first moment its name is known. The installer leaves all others
+# alone, so nothing else in this file has to name a disk.
+
+%include /tmp/netboot-disk.ks
+
+# <% if separate_boot %>A separate /boot, <% if swap != "none" %><< swap >> MB of swap, <% endif %>and<% elif swap != "none" %><< swap >> MB of swap, and<% else %>All<% endif %> the rest as one << fs >> root. reqpart is what this machine's
+# firmware needs, so the same file does for UEFI and BIOS.
+reqpart
+<% if separate_boot %>
+part /boot --fstype=<< fs >> --size=1024
+<% endif %>
+<% if swap != "none" %>
+part swap --fstype=swap --size=<< swap >>
+<% endif %>
+part / --fstype=<< fs >> --size=1 --grow
+
+bootloader --location=mbr{% if post_kernel_options %} --append="{{ post_kernel_options }}"{% endif %}
+
+### Packages ##################################################################
+
+# @core and not an environment: a kickstart that names an environment its tree does
+# not have stops and waits at a menu, and --ignoremissing does not cover that.
+%packages --ignoremissing
+@core
+openssh-server
+sudo
+python3
+curl
+chrony
+<% if fsprogs %>
+<< fsprogs >>
+<% endif %>
+{% if packages %}
+{{ packages | replace(" ", "\n") }}
+{% endif %}
+%end
+
+### Before the install ########################################################
+#
+# Find the disk, clear it so a rebuild over an existing volume group or array does not
+# stop to ask about it, and have the installer use that one and no other.
+
+%pre --erroronfail
+{% include "find-disk" %}
+{% include "wipe-disk" %}
+{
+  echo "ignoredisk --only-use=$DISK_NAME"
+  echo "clearpart --drives=$DISK_NAME --all --initlabel --disklabel=gpt"
+  echo "zerombr"
+} > /tmp/netboot-disk.ks
+%end
+
+### After the install #########################################################
+
+%post --erroronfail --log=/root/netboot-post.log
+{% include "disk-tuning" %}
+{% include "time-server" %}
+{% include "network-keyfiles" %}
+{% include "ssh-authorized-keys" %}
+{% include "install-report" %}
+%end
+
+%onerror
+curl -fsS -X POST "{{ report_failed_url }}" > /dev/null 2>&1 || true
+%end

@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# Netboot as a service of FreeBSD: /usr/local/etc/rc.d/netboot
+# README.md says how to set it up.
+#
+# PROVIDE: netboot
+# REQUIRE: DAEMON NETWORKING
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="netboot"
+desc="Boots and installs machines over the network"
+rcvar="netboot_enable"
+
+load_rc_config "$name"
+: "${netboot_enable:=NO}"
+
+# Its settings are the file .env in here, and all that it keeps is here as well.
+netboot_chdir="/var/db/netboot"
+
+# daemon starts it again when it stops by itself, hands its log to syslog, and lets go of the
+# terminal that it was started in.
+pidfile="/var/run/${name}.pid"
+command="/usr/sbin/daemon"
+command_args="-f -S -T ${name} -R 5 -P ${pidfile} -u netboot /usr/local/bin/netboot"
+
+run_rc_command "$1"

@@ -1,0 +1,710 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Forms. A field's own look is Bootstrap's, in _theme.scss.
+.nb-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: px(16);
+}
+.nb-form-two {
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    > .form-check {
+      grid-column: 1 / -1; // it has its words beside it, and more of them than there is room for in a half
+    }
+  }
+}
+// Fields of several widths beside each other, in the twelve columns of the grid. How many go into a row is up to the room that
+// the form has, and not the page: with two columns of tiles, one of them can have less of it than a phone.
+.nb-form.grid {
+  container-type: inline-size;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: px(16) px(14);
+  + .form-text {
+    margin-top: px(12);
+  }
+  // Three, two or one, so that each can hold a MAC, or say where a machine gets its address. There is less in what is seldom
+  // needed, a shade apart.
+  @container (width < #{px(590)}) {
+    > .g-col-sm-4:not(:where(.g-col-sm-8 + *, .nb-soft *)) {
+      grid-column: auto / span 6;
+    }
+  }
+  @container (width < #{px(390)}) {
+    > .g-col-sm-4 {
+      grid-column: auto / span 12;
+    }
+  }
+  // Two or one, for a network with its size, and for an address.
+  @container (width < #{px(340)}) {
+    > .g-col-12 {
+      grid-column: auto / span 12;
+    }
+  }
+  @container (width < #{px(326)}) {
+    > .g-col-6 {
+      grid-column: auto / span 12;
+    }
+  }
+}
+// One that begins with a line grows with what is written in it, where the browser can do that.
+@supports (field-sizing: content) {
+  textarea.form-control[rows="1"] {
+    field-sizing: content;
+    resize: none;
+  }
+}
+// A password that is not that of whoever is signed in here, but of the machines or of another server. Browsers offer to keep
+// whatever is typed into a field for passwords, and take no for an answer from none. So this is a field for text, and only
+// looks like one of those.
+.nb-secret {
+  -webkit-text-security: disc;
+  &::placeholder {
+    -webkit-text-security: none;
+  }
+}
+
+.nb-mono {
+  font-family: $font-family-monospace;
+  font-size: px(13.5);
+  @include media-breakpoint-down(sm) {
+    font-size: px(16); // like every field on a phone
+  }
+}
+// A picture of what is chosen, beside its field.
+.nb-with {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: px(14);
+}
+// A part of a tile or a window, a shade apart from it.
+.nb-soft {
+  padding: px(16);
+  border-radius: px(20);
+  background: var(--nb-soft);
+}
+
+// One of a few, each a card that says what it is. What is chosen is the radio button, which lies over all of its card.
+.nb-cards {
+  --at-least: #{px(160)};
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--at-least), 1fr));
+  gap: px(8);
+  .nb-window & {
+    --at-least: #{px(140)};
+    // Four that do not fit in a row stand two by two, and not three and one.
+    @include media-breakpoint-down(lg) {
+      &:has(> :first-child:nth-last-child(4)) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  }
+}
+// With a word or two on each.
+.nb-cards-short {
+  --at-least: #{px(118)};
+  .nb-window & {
+    --at-least: #{px(80)};
+  }
+}
+// With a sentence on each.
+.nb-cards.nb-cards-long {
+  @include media-breakpoint-up(sm) {
+    --at-least: #{px(210)};
+  }
+}
+.nb-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: px(52);
+  padding: px(10) px(15);
+  border-radius: px(17);
+  background: var(--nb-soft);
+  color: var(--nb-mut);
+  font-size: px(13.5);
+  line-height: 1.32;
+  cursor: pointer;
+  > span {
+    white-space: pre-line; // what it says can have a second line
+  }
+  b {
+    display: block;
+    color: var(--nb-ink);
+    font-size: px(15);
+    font-weight: 650;
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  &:hover {
+    background: var(--nb-soft-2);
+  }
+  &:has(:checked) {
+    background: var(--nb-on-g);
+    box-shadow: inset 0 0 0 2px var(--nb-on);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+  &:has(:disabled) {
+    background: var(--nb-soft);
+    cursor: default;
+    b {
+      color: inherit;
+    }
+    input {
+      cursor: default;
+    }
+  }
+  &:has(:disabled:checked) {
+    box-shadow: inset 0 0 0 2px var(--nb-line-2);
+  }
+}
+
+// One of several, each with its picture and its name under it.
+.nb-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(px(104), 1fr));
+  gap: px(6);
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+// With only a word under each.
+.nb-picks-short {
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(auto-fill, minmax(px(84), 1fr));
+  }
+}
+// Where there is something to read in the pictures: large, with a sentence under each.
+.nb-posters {
+  display: grid;
+  gap: px(12);
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(auto-fit, minmax(px(180), 1fr));
+  }
+}
+.nb-pick,
+.nb-option,
+.nb-poster {
+  position: relative;
+  min-width: 0;
+  border-radius: px(20);
+  cursor: pointer;
+  input {
+    position: absolute;
+    z-index: 1; // the picture would lie over it
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  &:has(:checked) {
+    background: var(--nb-on-g);
+    box-shadow: inset 0 0 0 2px var(--nb-on);
+    --nb-ring: var(--nb-on-g);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+  &:has(:disabled) {
+    cursor: default;
+    input {
+      cursor: default;
+    }
+  }
+  &:has(:disabled:checked) {
+    background: var(--nb-soft);
+    box-shadow: inset 0 0 0 2px var(--nb-line-2);
+    .nb-check {
+      background: var(--nb-line-2);
+      color: var(--nb-ink);
+    }
+  }
+}
+.nb-pick,
+.nb-poster {
+  .nb-check {
+    position: absolute;
+    top: var(--in);
+    right: var(--in);
+  }
+  &:not(:has(:checked)) .nb-check {
+    display: none;
+  }
+}
+.nb-pick {
+  --in: #{px(8)};
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: px(8);
+  padding: px(13) px(5) px(11);
+  font-size: px(12.5);
+  line-height: 1.22;
+  text-align: center;
+  &:not(:has(:checked)):hover {
+    background: var(--nb-soft);
+  }
+  .nb-pick-words {
+    max-width: 100%;
+    color: var(--nb-mut);
+    b {
+      display: block;
+      color: var(--nb-ink);
+      font-size: px(13.5);
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+.nb-poster {
+  --in: #{px(12)};
+  display: flex;
+  flex-direction: column;
+  gap: px(14);
+  padding: px(16) px(16) px(18);
+  border-radius: px(22);
+  background: var(--nb-soft);
+  &:not(:has(:checked)):hover {
+    background: var(--nb-soft-2);
+  }
+  .nb-pick-words {
+    color: var(--nb-mut);
+    font-size: px(14);
+    line-height: 1.4;
+    b {
+      display: block;
+      padding-bottom: px(3);
+      color: var(--nb-ink);
+      font-size: px(16);
+    }
+  }
+}
+// The same with more to say of each: one under the other, with the words beside the picture.
+.nb-options {
+  display: grid;
+  gap: px(10);
+}
+.nb-option {
+  display: flex;
+  align-items: center;
+  gap: px(15);
+  padding: px(14) px(16);
+  background: var(--nb-soft);
+  .nb-pick-words {
+    flex: 1;
+    min-width: 0;
+    color: var(--nb-mut);
+    font-size: px(14);
+    b {
+      display: block;
+      color: var(--nb-ink);
+      font-size: px(15.5);
+    }
+  }
+  &:not(:has(:checked)) .nb-check {
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--nb-line-2);
+    color: transparent;
+  }
+}
+.nb-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: px(22);
+  height: px(22);
+  border-radius: 50%;
+  background: var(--nb-on);
+  color: var(--nb-over);
+  font-size: px(14);
+}
+// Over a picture that can be picked, in place of the mark that it has otherwise.
+:is(.nb-app, .nb-list-picture) > .nb-check {
+  position: absolute;
+  top: px(-6);
+  left: calc(50% + #{px(14)});
+  width: px(24);
+  height: px(24);
+  box-shadow: 0 0 0 3px var(--nb-ring, var(--nb-tile));
+}
+:is(.nb-app, .nb-list-picture):has(> .nb-check) .nb-mark {
+  display: none;
+}
+.nb-check.nb-check-off {
+  background: var(--nb-tile);
+  box-shadow: inset 0 0 0 2px var(--nb-line-2);
+  color: transparent;
+}
+
+// Which group gets which role: the picture of that, the group, the role, and a button that takes it away. A group with a
+// long name has the whole line (nb-given-long), and on a phone every one has.
+.nb-given {
+  display: grid;
+  gap: px(10);
+}
+.nb-given-long {
+  gap: px(20);
+}
+.nb-gives {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) px(142) px(36);
+  align-items: center;
+  gap: px(10);
+}
+@mixin over-the-line {
+  grid-template-columns: auto minmax(0, 1fr) px(36);
+  gap: px(8) px(10);
+  > .nb-ico {
+    grid-row: span 2;
+  }
+  > .form-control {
+    grid-column: 2 / -1;
+  }
+  > .form-select {
+    grid-column: 2;
+  }
+}
+.nb-given-long .nb-gives {
+  @include over-the-line;
+  > .nb-ico {
+    align-self: start;
+  }
+  > .form-select {
+    max-width: px(200);
+  }
+}
+@include media-breakpoint-down(sm) {
+  .nb-gives {
+    @include over-the-line;
+  }
+}
+
+// Where a file is dropped, or chosen by pressing anywhere on it.
+.nb-drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: px(5);
+  padding: px(26) px(18);
+  border: 2px dashed var(--nb-line-2);
+  border-radius: px(20);
+  color: var(--nb-mut);
+  text-align: center;
+  > .bi {
+    font-size: px(30);
+    line-height: 1;
+  }
+  > b {
+    color: var(--nb-ink);
+    font-size: px(16);
+  }
+  > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+    &::file-selector-button {
+      cursor: pointer;
+    }
+  }
+  &:hover,
+  &.nb-drop-over {
+    border-color: var(--nb-on);
+    background: var(--nb-on-g);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+}
+
+// Names and what each is, a pair on a line.
+.nb-pairs {
+  display: grid;
+  gap: px(8);
+  + .btn {
+    margin-top: px(10);
+  }
+}
+.nb-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) px(36);
+  align-items: start;
+  gap: px(8);
+  .form-control {
+    min-height: px(40);
+    padding: px(7) px(12);
+    border-radius: px(12);
+    font-family: $font-family-monospace;
+    font-size: px(13);
+  }
+  // A value may have several lines, and is as high as they are.
+  textarea.form-control {
+    max-height: px(200);
+    padding-block: px(10);
+  }
+  .btn {
+    margin-top: px(2);
+  }
+  @include media-breakpoint-down(sm) {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) px(36);
+    .form-control {
+      min-height: px(44);
+      padding-inline: px(10);
+      font-size: px(16);
+    }
+    .btn {
+      margin-top: px(4);
+    }
+  }
+}
+// Long values have no room beside their names on a phone, and go under them.
+.nb-pairs-long {
+  @include media-breakpoint-down(sm) {
+    gap: px(16);
+    .nb-pair {
+      grid-template-columns: minmax(0, 1fr) px(36);
+      textarea {
+        grid-area: 2 / 1 / auto / -1;
+      }
+    }
+  }
+}
+
+// Names to be given, each beside what it is for.
+.nb-pairs-named .nb-pair {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) px(36);
+  align-items: center;
+  .form-control {
+    font-family: inherit;
+    font-size: px(15);
+  }
+  > p {
+    color: var(--nb-mut);
+    font-size: px(14);
+    line-height: 1.35;
+  }
+  b {
+    display: block;
+    color: var(--nb-ink);
+  }
+  .btn {
+    margin-top: 0;
+  }
+  .invalid-feedback {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  @include media-breakpoint-down(sm) {
+    .form-control {
+      font-size: px(16);
+    }
+  }
+}
+
+// What is wrong with some lines of a list, and which.
+.nb-wrong-lines {
+  display: grid;
+  gap: px(6);
+  padding-top: px(10);
+  color: var(--nb-mut);
+  font-size: px(14);
+  .nb-to-line {
+    margin-right: px(8);
+    color: var(--nb-ink);
+  }
+}
+
+// Something to take along, and the button that copies it.
+.nb-copy {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  .form-control {
+    flex: 1;
+    min-width: 0;
+  }
+  .btn {
+    flex: none;
+  }
+}
+
+// Ways to look at the same thing, side by side.
+.nb-segments {
+  display: inline-flex;
+  padding: px(4);
+  border-radius: px(22);
+  background: var(--nb-side);
+  :is(.card, .nb-window) & {
+    background: var(--nb-soft);
+    [data-bs-theme="dark"] & {
+      --nb-up: var(--nb-line-2);
+    }
+  }
+  > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: px(8);
+    height: px(36);
+    padding: 0 px(17);
+    border: 0;
+    border-radius: px(18);
+    background: none;
+    color: var(--nb-mut);
+    font-weight: 650;
+    white-space: nowrap;
+    &[aria-pressed="true"] {
+      background: var(--nb-up);
+      box-shadow: var(--nb-shade);
+      color: var(--nb-ink);
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    display: flex;
+    > button {
+      flex: 1;
+      height: px(40);
+      padding: 0 px(8);
+    }
+  }
+}
+// How many there are of something to look at.
+.nb-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: px(20);
+  height: px(20);
+  padding: 0 px(5);
+  border-radius: px(10);
+  background: var(--nb-amb);
+  color: var(--nb-over-amb);
+  font-size: px(12);
+  font-weight: 750;
+}
+
+// ---- a page whose fields are saved together, and the bar that comes up once one of them is changed
+
+.nb-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+.nb-save {
+  position: fixed;
+  z-index: 9;
+  right: 0;
+  bottom: calc(#{px(20)} + env(safe-area-inset-bottom));
+  left: px(248);
+  display: flex;
+  justify-content: center;
+  padding: 0 px(36);
+  pointer-events: none;
+  > div {
+    display: flex;
+    align-items: center;
+    gap: px(10);
+    width: 100%;
+    max-width: px(560);
+    padding: px(9) px(10) px(9) px(24);
+    border-radius: px(32);
+    background: var(--nb-now);
+    box-shadow: var(--nb-float);
+    color: var(--nb-now-t);
+    pointer-events: auto;
+  }
+  p {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .btn-primary {
+    @include btn-colours(white, #10152a, #e3e8f5);
+  }
+  .btn-soft {
+    @include btn-colours(transparent, var(--nb-now-t), var(--nb-now-2));
+  }
+  @include media-breakpoint-down(lg) {
+    left: px(76);
+    padding: 0 px(24);
+  }
+  // On a phone it takes the place of the dock.
+  @include media-breakpoint-down(sm) {
+    left: 0;
+    padding: 0 px(12);
+    > div {
+      padding-left: px(20);
+    }
+  }
+}
+// The same bar for what is picked, with what can be done to it. Where it is narrow there is only room for the icons.
+.nb-bar {
+  container-type: inline-size;
+  > div {
+    gap: px(2);
+    width: auto;
+    max-width: 100%;
+    padding: px(7) px(8) px(7) px(22);
+  }
+  p {
+    flex: none;
+    padding-right: px(12);
+  }
+  .btn {
+    flex: none;
+  }
+  .btn-soft {
+    padding: 0 px(14);
+    font-weight: 600;
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-color: var(--nb-now-m);
+    // This one names a system, whose name may be long.
+    &:first-of-type {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+  }
+  .btn-round {
+    margin-left: px(6);
+  }
+  @include media-breakpoint-down(sm) {
+    > div {
+      width: 100%;
+      padding-left: px(18);
+    }
+    p {
+      flex: 1;
+      padding-right: px(4);
+    }
+  }
+  @container (width < #{px(610)}) {
+    .btn-soft {
+      justify-content: center;
+      width: px(40);
+      padding: 0;
+      &:first-of-type {
+        flex: none;
+      }
+      > span {
+        @include only-heard;
+      }
+    }
+  }
+}
+.nb-main:has(.nb-save) {
+  padding-bottom: px(120);
+  ~ .nb-dock {
+    display: none;
+  }
+}

@@ -1,0 +1,104 @@
+---
+# All of the installs. test.yml has a few of them for each change, and here every system is put
+# onto machines with a BIOS and with UEFI, and with Secure Boot on if it can have that, once a
+# week and before a release.
+#
+# In software a PC takes hours over them. A runner has the processor of a PC, so its machines are
+# as fast as real ones, and each system has a runner of its own.
+name: Installs
+
+on:
+  schedule:
+    - cron: "0 3 * * 6"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.system }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # TestInstallsOnGitHub fails when an install belongs to none of these, or to two.
+        system:
+          - almalinux-8
+          - almalinux-9
+          - almalinux-10
+          - alpine-3.21
+          - alpine-3.22
+          - alpine-3.23
+          - alpine-3.24
+          - alpine-3.25
+          - arch
+          - centos-7
+          - centos-stream-8
+          - centos-stream-9
+          - centos-stream-10
+          - debian-10
+          - debian-11
+          - debian-12
+          - debian-13
+          - fedora-43
+          - fedora-44
+          - fedora-45
+          - kali
+          - opensuse-15.6
+          - opensuse-16.0
+          - opensuse-16.1
+          - rocky-8
+          - rocky-9
+          - rocky-10
+          - ubuntu-20.04
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-26.04
+        include:
+          # Its installer has the whole of its image in memory, and a runner has 16 GB.
+          - system: ubuntu-20.04
+            side_by_side: 1
+          - system: ubuntu-22.04
+            side_by_side: 1
+          - system: ubuntu-24.04
+            side_by_side: 1
+          - system: ubuntu-26.04
+            side_by_side: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Get QEMU, and let it use the processor
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf ipxe-qemu netcat-openbsd
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Some images have 11 GB, and one is here twice: as its maker has it, and as the server does.
+      - name: Make room for the images
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+      - run: make conformance SIDE_BY_SIDE=${{ matrix.side_by_side || 2 }} RUN='Test(Install|SomethingElse)/^${{ matrix.system }}(-|$$)'
+        env:
+          CONFORMANCE_FETCH: "1"
+          CONFORMANCE_IMAGES: ${{ runner.temp }}/images
+          CONFORMANCE_KEEP: ${{ runner.temp }}/machines
+      - name: Keep what the machines said of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machines-${{ matrix.system }}
+          path: |
+            ${{ runner.temp }}/machines/**/*.txt
+            ${{ runner.temp }}/machines/**/*.png
+          retention-days: 7

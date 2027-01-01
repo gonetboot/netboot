@@ -1,0 +1,95 @@
+# `docker compose up` runs a server the way it is meant to be run.
+#
+# `make up` starts only the three database servers that the tests can use, the newest of each, on
+# a port of its own that nothing else is likely to be on, and only for this machine. `make test-on`
+# has another version in the place of one, such as those in test.yml. They keep all of it
+# in memory. How much that may be is limited, so that one which fills up stops by itself and
+# takes nothing else with it. `make down` empties them.
+
+name: netboot
+
+services:
+  netboot:
+    image: gonetboot/netboot:latest
+    build:
+      context: .
+    restart: unless-stopped
+    # Machines that boot have to reach it at the address of this host, and what they send
+    # before they have an address reaches no container that has a network of its own. So it is
+    # on the host's own ports: 8080, 69 for TFTP, and 67 and 4011 once it answers DHCP.
+    network_mode: host
+    volumes:
+      - data:/data
+
+  dev-postgres:
+    profiles: [dev]
+    image: postgres:19-alpine
+    command: >-
+      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
+      -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=128MB
+    environment:
+      POSTGRES_PASSWORD: netboot
+      PGDATA: /data/db # The place that it has by itself is not the same in every version.
+    ports: ["127.0.0.1:56432:5432"]
+    tmpfs: ["/data:size=3g"]
+    mem_limit: 4g
+    healthcheck:
+      # At its address, because it already answers at its socket while it is being set up.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
+      interval: 2s
+      retries: 30
+
+  dev-mysql:
+    profiles: [dev]
+    image: mysql:26.10
+    command: --innodb-flush-log-at-trx-commit=0 --sync-binlog=0 --skip-log-bin --max-connections=500
+    environment:
+      MYSQL_ROOT_PASSWORD: netboot
+    ports: ["127.0.0.1:56306:3306"]
+    tmpfs: ["/var/lib/mysql:size=3g"]
+    mem_limit: 4g
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, -uroot, -pnetboot]
+      interval: 2s
+      retries: 60
+
+  dev-mariadb:
+    profiles: [dev]
+    image: mariadb:13.1
+    command: --innodb-flush-log-at-trx-commit=0 --max-connections=500
+    environment:
+      MARIADB_ROOT_PASSWORD: netboot
+    ports: ["127.0.0.1:56307:3306"]
+    tmpfs: ["/var/lib/mysql:size=3g"]
+    mem_limit: 4g
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      retries: 60
+
+  # A node of a MariaDB Galera cluster, which `make up-galera` starts. The nodes of one count the
+  # rows they add in steps, so that no two give the same number. This one does it as the second of
+  # three: 2, 5, 8. Its version is a variable because Dependabot takes no file that has one image in
+  # two versions.
+  dev-galera:
+    profiles: [galera]
+    image: mariadb:${GALERA_VERSION:-11.8}
+    command: >-
+      --innodb-flush-log-at-trx-commit=0 --max-connections=500
+      --wsrep-on=ON --wsrep-provider=/usr/lib/galera/libgalera_smm.so
+      --wsrep-cluster-address=gcomm:// --wsrep-cluster-name=netboot --wsrep-node-address=127.0.0.1
+      --wsrep-mode=REQUIRED_PRIMARY_KEY,STRICT_REPLICATION
+      --binlog-format=ROW --innodb-autoinc-lock-mode=2
+      --wsrep-auto-increment-control=OFF --auto-increment-increment=3 --auto-increment-offset=2
+    environment:
+      MARIADB_ROOT_PASSWORD: netboot
+    ports: ["127.0.0.1:56308:3306"]
+    tmpfs: ["/var/lib/mysql:size=3g"]
+    mem_limit: 4g
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --galera_online]
+      interval: 2s
+      retries: 60
+
+volumes:
+  data:

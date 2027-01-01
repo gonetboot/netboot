@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { call } from "@/api/http";
+import type { AnswerFile, Machine, MachineEvent, Named } from "@/api/types";
+import type { Values } from "@/utils/values";
+
+// Machines that boot the same, set in one place. Everybody may look, and operators say what that is.
+
+// A group as the list has it.
+export interface Group extends Named {
+  description: string;
+  boot_entry: (Named & { icon: string }) | null; // for each of its machines that names none of its own
+  template: AnswerFile | null; // likewise, in place of the one that the boot entry comes with
+  paused: boolean; // none of them boots from the network, whatever it is set to
+  machines: Machine[];
+}
+
+// A group as its own page has it, with what it adds for all of them.
+export interface GroupInFull extends Group {
+  cmdline: string; // after that of the boot entry
+  variables: Values; // over those of the boot entry
+  hidden_variables: string[]; // the names of those that are secret, for whoever may not read them
+  created_at: string;
+  updated_at: string;
+}
+
+export const getGroups = (): Promise<Group[]> => call<{ items: Group[] }>("GET", "/groups").then(({ items }) => items);
+export const getGroup = (id: number): Promise<GroupInFull> => call("GET", `/groups/${id}`);
+
+// What is left out stays as it is, and is empty in a new one.
+export interface GroupRequest {
+  name?: string;
+  description?: string;
+  boot_entry_id?: number | null; // null for none
+  template_id?: number | null; // null for the one of the boot entry
+  cmdline?: string;
+  variables?: Values;
+  paused?: boolean;
+}
+export const addGroup = (wanted: GroupRequest): Promise<GroupInFull> => call("POST", "/groups", wanted);
+export const changeGroup = (id: number, changes: GroupRequest): Promise<GroupInFull> =>
+  call("PATCH", `/groups/${id}`, changes);
+export const deleteGroup = (id: number): Promise<void> => call("DELETE", `/groups/${id}`);
+
+export const sendToOwnDisks = (id: number): Promise<void> => call("POST", `/groups/${id}/own-disk`);
+
+// lately is the last that happened to any machine in a group.
+export const getLately = (id: number): Promise<MachineEvent[]> =>
+  call<{ items: MachineEvent[] }>("GET", `/events?group_id=${id}&limit=5`).then(({ items }) => items);

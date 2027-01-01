@@ -1,0 +1,703 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// An answer file that is cut into its parts, each of which looks like a tile, and what a machine is sent of it.
+
+.nb-in:has(> .nb-cut-page) {
+  max-width: px(1520);
+}
+// How far down the page is covered while it is scrolled: by the tools, and on a narrow page by the list of the parts too.
+.nb-cut-page {
+  --over: #{px(64)};
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: px(18);
+  scroll-margin-top: calc(var(--over) + #{px(18)});
+  @include media-breakpoint-down(lg) {
+    --over: #{px(111)};
+  }
+  @include media-breakpoint-down(sm) {
+    --over: #{px(172)};
+  }
+}
+.nb-cut-tools {
+  position: sticky;
+  z-index: 8;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(10);
+  margin: 0 px(-8);
+  padding: px(10) px(8);
+  background: color-mix(in srgb, var(--nb-ground) 97%, transparent);
+  backdrop-filter: blur(8px);
+  > .nb-finder {
+    flex: 1 1 px(260);
+    max-width: px(460);
+  }
+  > .nb-segments {
+    margin-left: auto;
+  }
+  > .form-select {
+    flex: none;
+    width: px(150);
+    min-height: px(44);
+    border-color: transparent;
+    border-radius: px(22);
+    box-shadow: var(--nb-shade);
+  }
+  > .btn-round {
+    background: var(--nb-tile);
+  }
+  @include media-breakpoint-down(sm) {
+    > .nb-finder {
+      max-width: none;
+    }
+    > .nb-segments {
+      width: 100%;
+      margin: 0;
+    }
+    > .form-select {
+      flex: 1;
+    }
+  }
+}
+.nb-cut-parts {
+  display: grid;
+  grid-template-columns: px(176) minmax(0, 1fr);
+  align-items: start;
+  gap: px(18);
+  @include media-breakpoint-down(lg) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: px(6);
+  }
+}
+.nb-cut-alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nb-cut-list {
+  position: sticky;
+  z-index: 7;
+  top: px(76);
+  display: grid;
+  gap: px(2);
+  max-height: calc(100dvh - #{px(90)});
+  padding-top: px(6);
+  overflow-y: auto;
+  scrollbar-width: none;
+  > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: px(8);
+    min-height: px(34);
+    padding: px(6) px(12);
+    border: 0;
+    border-radius: px(11);
+    background: none;
+    color: var(--nb-mut);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+    &:hover {
+      background: color-mix(in srgb, var(--nb-tile) 55%, transparent);
+      color: var(--nb-ink);
+    }
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+    &[aria-current] {
+      background: var(--nb-up);
+      color: var(--nb-ink);
+    }
+    > em {
+      font-style: normal;
+    }
+  }
+  @include media-breakpoint-down(lg) {
+    top: px(63);
+    display: flex;
+    margin: 0 px(-8);
+    padding: px(2) px(8) px(8);
+    overflow-x: auto;
+    background: color-mix(in srgb, var(--nb-ground) 97%, transparent);
+    backdrop-filter: blur(8px);
+    > button {
+      flex: none;
+      min-height: px(38);
+      white-space: nowrap;
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    top: px(118);
+    > button {
+      min-height: px(44);
+    }
+  }
+}
+
+// ---- find or add: one field for all of it
+
+.nb-finder {
+  position: relative;
+  min-width: 0;
+  > .nb-find {
+    width: 100%;
+  }
+}
+.nb-hits {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + #{px(8)});
+  left: 0;
+  width: max(100%, min(#{px(520)}, 100vw - #{px(28)}));
+  max-height: min(#{px(470)}, 60dvh);
+  padding: px(8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: px(22);
+  background: var(--nb-tile);
+  box-shadow: var(--nb-float);
+  &:is(p) {
+    padding: px(18) px(20);
+    color: var(--nb-mut);
+  }
+  > p {
+    padding: px(10) px(12) px(4);
+    color: var(--nb-mut);
+    font-size: px(13);
+    font-weight: 600;
+  }
+  > button {
+    display: flex;
+    align-items: center;
+    gap: px(12);
+    width: 100%;
+    padding: px(9) px(12);
+    border: 0;
+    border-radius: px(14);
+    background: none;
+    text-align: left;
+    &[aria-selected="true"] {
+      background: var(--nb-soft);
+    }
+    > span:last-of-type {
+      flex: 1;
+      min-width: 0;
+    }
+    b {
+      display: block;
+      font-weight: 650;
+    }
+    small {
+      display: block;
+      overflow: hidden;
+      color: var(--nb-mut);
+      font-size: px(13.5);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    em {
+      flex: none;
+      color: var(--nb-mut);
+      font-size: px(13.5);
+      font-style: normal;
+      font-weight: 600;
+    }
+    > .nb-hit-new {
+      display: inline-flex;
+      align-items: center;
+      gap: px(4);
+      color: var(--nb-on-t);
+    }
+  }
+}
+
+// ---- the file, whose lines are in one editor
+
+.nb-cut {
+  scroll-margin-top: calc(var(--over) + #{px(18)});
+  .cm-scroller {
+    overflow: visible;
+  }
+  .cm-content {
+    min-width: 0;
+    padding: 0;
+  }
+  .cm-editor > .cm-panels-top {
+    position: sticky;
+    z-index: 6;
+    top: var(--over);
+    margin-bottom: px(12);
+    border-radius: px(18);
+    box-shadow: var(--nb-float);
+    overflow: clip;
+  }
+  // A long file has no room for them at the end of its lines on a phone.
+  .cm-line.nb-cut-line {
+    position: relative;
+    padding: 0 px(24) 0 px(66);
+    background: var(--nb-tile);
+    overflow-wrap: anywhere;
+    &::before {
+      content: attr(data-n);
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: px(46);
+      color: var(--nb-mut);
+      font-size: px(12);
+      line-height: px(22.1);
+      text-align: right;
+      opacity: 0.85;
+      user-select: none;
+    }
+    &.nb-cut-edge {
+      line-height: px(10);
+      &::before {
+        display: none;
+      }
+    }
+    &.nb-cut-labelled {
+      padding-right: px(236);
+    }
+    &.nb-cut-pointed {
+      background: color-mix(in srgb, var(--nb-soft) 70%, var(--nb-tile));
+    }
+    .cm-focused &.cm-activeLine {
+      background: var(--nb-soft);
+    }
+    &.nb-line-changed {
+      box-shadow: inset px(3) 0 0 var(--nb-on);
+    }
+    &.nb-line-wrong {
+      background: var(--nb-amb-g);
+    }
+  }
+  // Whoever may only read has no cursor to see where they are.
+  .cm-content[contenteditable="false"]:focus-visible {
+    border-radius: px(26);
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+}
+// What can be asked about in a line: a value of a machine, or a snippet.
+.nb-cut-asks {
+  border-radius: px(5);
+  cursor: pointer;
+  &:hover {
+    background: var(--nb-vio-g);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.nb-cut-slot {
+  font: 500 #{px(15)} / 1.42 $font-family-sans-serif;
+  white-space: normal;
+}
+.nb-cut-slot-label,
+.nb-cut-slot-fold {
+  position: absolute;
+  top: 0;
+  right: px(14);
+  display: inline-flex;
+}
+.nb-cut-label {
+  display: inline-flex;
+  align-items: center;
+  gap: px(7);
+  height: px(22);
+  padding: 0 px(9);
+  border: 0;
+  border-radius: px(11);
+  background: none;
+  color: var(--nb-on-t);
+  font-size: px(13.5);
+  font-weight: 600;
+  white-space: nowrap;
+  > .bi {
+    color: var(--nb-mut);
+    font-size: px(12);
+  }
+  &:is(button):hover,
+  .nb-cut-pointed &:is(button) {
+    background: var(--nb-on);
+    color: var(--nb-over);
+    > .bi {
+      color: inherit;
+    }
+  }
+}
+.nb-cut-label.nb-cut-label-fold {
+  color: var(--nb-mut);
+}
+
+// ---- a tile: its head, its foot, and what is folded away in it
+
+.nb-cut-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(10) px(12);
+  min-height: px(26);
+  padding: px(16) px(20) px(8);
+  border-radius: px(26) px(26) 0 0;
+  background: var(--nb-tile);
+  &:empty {
+    padding-block: 0;
+  }
+  h2 {
+    font-size: px(18);
+    letter-spacing: -0.012em;
+  }
+  > .nb-square {
+    width: px(28);
+    height: px(28);
+    border-radius: px(8);
+    font-size: px(15);
+  }
+  > div:not(.nb-wrong) {
+    display: flex;
+    gap: px(8);
+    margin-left: auto;
+    .btn {
+      @include media-breakpoint-down(sm) {
+        min-height: px(44);
+      }
+    }
+  }
+  > .nb-wrong {
+    flex-basis: 100%;
+    margin: px(2) 0 px(4);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(14) px(14) px(6);
+  }
+}
+.nb-cut-foot {
+  padding-bottom: px(18);
+  > .nb-cut-adds {
+    padding: px(6) px(20) px(2) px(60);
+    background: var(--nb-tile);
+    @include media-breakpoint-down(sm) {
+      padding-inline: px(14);
+    }
+  }
+  &::after {
+    content: "";
+    display: block;
+    height: px(18);
+    border-radius: 0 0 px(26) px(26);
+    background: var(--nb-tile);
+    box-shadow: 0 px(8) px(12) px(-12) rgba(24, 38, 80, 0.3);
+    [data-bs-theme="dark"] & {
+      box-shadow: none;
+    }
+  }
+}
+// What else could be there, each to be put in.
+.nb-cut-adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(6);
+  > button {
+    display: inline-flex;
+    align-items: center;
+    gap: px(5);
+    min-height: px(30);
+    padding: 0 px(12) 0 px(9);
+    border: 0;
+    border-radius: px(15);
+    background: var(--nb-soft);
+    color: var(--nb-mut);
+    font-size: px(13.5);
+    font-weight: 600;
+    text-align: left;
+    &:hover {
+      background: var(--nb-soft-2);
+      color: var(--nb-ink);
+    }
+    @include media-breakpoint-down(sm) {
+      min-height: px(40);
+      border-radius: px(20);
+    }
+  }
+}
+.nb-cut-note {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  width: 100%;
+  padding: px(3) px(24) px(3) px(47);
+  border: 0;
+  background: var(--nb-tile);
+  color: var(--nb-code-comment);
+  font-size: px(13.5);
+  text-align: left;
+  > .bi {
+    flex: none;
+    width: px(12);
+    font-size: px(11);
+  }
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &:hover {
+    background: var(--nb-soft);
+    color: var(--nb-ink);
+  }
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+// ---- something that is wrong, where it is
+
+.nb-cut-slot-problem {
+  display: flow-root;
+  background: var(--nb-tile);
+}
+.nb-wrong {
+  display: flex;
+  align-items: flex-start;
+  gap: px(11);
+  padding: px(11) px(14);
+  border-radius: px(16);
+  background: var(--nb-amb-g);
+  color: var(--nb-ink);
+  font-size: px(14.5);
+  > .bi {
+    color: var(--nb-amb-t);
+    font-size: px(17);
+    line-height: 1.2;
+  }
+  > p {
+    flex: 1;
+    min-width: 0;
+  }
+  > .btn {
+    flex: none;
+    margin-block: px(-3);
+    --bs-btn-bg: var(--nb-tile);
+  }
+  .nb-cut-slot-problem > & {
+    margin: 0 px(20) 0 px(58);
+    border-radius: 0 0 px(16) px(16);
+    @include media-breakpoint-down(sm) {
+      margin-inline: px(8);
+    }
+  }
+}
+
+@include media-breakpoint-down(sm) {
+  .nb-cut .cm-line.nb-cut-line {
+    padding: 0 px(14) 0 px(40);
+    font-size: px(12.5);
+    &::before {
+      width: px(30);
+      font-size: px(11);
+    }
+    // The plain name stands over the line, where it has room.
+    &.nb-cut-labelled {
+      padding-top: px(34);
+      padding-right: px(14);
+      &::before {
+        top: px(34);
+      }
+    }
+  }
+  .nb-cut-slot-label,
+  .nb-cut-slot-fold {
+    top: 0;
+    right: auto;
+    left: px(31);
+  }
+  .nb-cut-label {
+    height: px(36);
+  }
+  .nb-cut-note {
+    min-height: px(40);
+    padding: px(4) px(14) px(4) px(18);
+  }
+}
+
+// ---- what no part has a place for, and the wait for the first look at a file
+
+.nb-cut-rest {
+  scroll-margin-top: calc(var(--over) + #{px(18)});
+  padding-bottom: px(20);
+  > div {
+    padding: px(8) px(20) 0 px(60);
+    @include media-breakpoint-down(sm) {
+      padding-inline: px(14);
+    }
+  }
+  h3 {
+    padding-bottom: px(6);
+    color: var(--nb-mut);
+    font-size: px(13.5);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+}
+.nb-cut-wait {
+  min-height: px(320);
+}
+
+// ---- what a machine gets
+
+.nb-cut-told {
+  max-width: 78ch;
+  padding: 0 px(4);
+  color: var(--nb-mut);
+}
+.nb-cut-sent {
+  padding-bottom: px(18);
+  scroll-margin-top: calc(var(--over) + #{px(18)});
+  > ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: $font-family-monospace;
+    font-size: px(13);
+    font-weight: 450;
+    line-height: 1.7;
+    > li {
+      padding: 0 px(24) 0 px(20);
+      overflow-wrap: anywhere;
+      > span {
+        white-space: pre-wrap;
+      }
+    }
+    @include media-breakpoint-down(sm) {
+      font-size: px(12.5);
+      > li {
+        padding-inline: px(14);
+      }
+    }
+  }
+  > .nb-cut-long > li > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  > .nb-cut-more {
+    align-self: flex-start;
+    margin: px(6) px(18) px(8);
+  }
+}
+.nb-cut-more {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: px(6);
+  min-height: px(34);
+  padding: 0 px(13);
+  border: 0;
+  border-radius: px(17);
+  background: var(--nb-soft-2);
+  font-size: px(14);
+  font-weight: 650;
+  &:hover {
+    background: var(--nb-line-2);
+  }
+  // One that something is chosen with has the field for that all over it.
+  > select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+  }
+  @include media-breakpoint-down(sm) {
+    min-height: px(44);
+    border-radius: px(22);
+  }
+}
+.nb-got {
+  padding: px(1) px(4);
+  border-radius: px(5);
+  background: var(--nb-vio-g);
+  color: var(--nb-vio-t);
+  font-weight: 600;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  &:focus-visible {
+    outline: 3px solid var(--nb-on);
+  }
+}
+// What a snippet has is long: it is marked more quietly than a value.
+.nb-got-snippet {
+  background: color-mix(in srgb, var(--nb-vio-g) 55%, transparent);
+  color: var(--nb-ink);
+  font-weight: 450;
+}
+
+// ---- what stands behind a name
+
+.nb-asked {
+  position: fixed;
+  z-index: 50;
+  display: grid;
+  gap: px(10);
+  max-height: px(420);
+  padding: px(18) px(20);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: px(22);
+  background: var(--nb-tile);
+  box-shadow: var(--nb-float);
+  h2 {
+    display: flex;
+    gap: px(8);
+    font-size: px(17);
+    overflow-wrap: anywhere;
+  }
+  p {
+    color: var(--nb-mut);
+    font-size: px(14);
+  }
+  code {
+    padding: px(1) px(6);
+    border-radius: px(6);
+    background: var(--nb-vio-g);
+    color: var(--nb-vio-t);
+    font-size: px(13);
+  }
+  ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    padding: px(7) 0;
+    border-top: 1px solid var(--nb-line);
+    overflow-wrap: anywhere;
+    > b {
+      display: block;
+      font-size: px(14.5);
+      font-weight: 650;
+    }
+    > small {
+      display: block;
+      color: var(--nb-mut);
+      font-size: px(13);
+    }
+  }
+  > .nb-asked-none > b,
+  li.nb-asked-none > b {
+    color: var(--nb-mut);
+  }
+}

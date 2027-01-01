@@ -1,0 +1,568 @@
+# The operating systems that Netboot knows how to get.
+#
+# This list is published at https://github.com/gonetboot/manifest, and that is where it is changed.
+# Every Netboot comes with a copy, and gets the newest one when somebody presses “Check for new
+# systems” on its Media page. So this has to make sense to each that was ever released: updated is
+# the day of the last change, and a server never goes back to an older one.
+#
+# To change what one server knows, put a file of the same shape at catalogue.yaml in its data
+# directory. It is laid over this one, so a new release does not mean copying the rest, and
+# neither a newer list nor a new Netboot undoes what you added.
+#
+#   families are matched by id, and their releases by version
+#   what your file says counts, and one of its releases replaces the whole of the one here
+#   an id or a version that is not here is added
+#   hidden: true takes one off the list
+#
+# mirror_url is where the boot files are published, and sync_files has the name that each gets
+# here and its name there. A mirror can be a .tar.gz or an .iso with all of them inside. An .iso
+# without sync_files has the rest of the system in it too: it is fetched whole, and is looked into
+# like one that somebody has. A file
+# can have an address of its own instead, and one that is inside of something else has the address
+# of that, a # and its name in there. mirror_urls is for a system that publishes its architectures
+# in different places. megabytes is roughly how much is fetched, so that a page can say so first.
+# memory is how many gigabytes of it a machine needs to install a release, where that is more
+# than most have.
+#
+# eol is the last day on which whoever makes a release still mends it for everybody. It can be
+# installed after that too, and a page says since when it is over. Without one nobody has said, or
+# there is more than one: that of Windows 11 depends on which of them an image has.
+#
+# shim is a file too, for each architecture that has one: the program that vouches for the kernel
+# where Secure Boot is on, and that Microsoft has signed for whoever makes the system. One that
+# only its maker has signed is not here, because firmware does not start it. Nor is one for a
+# kernel that it does not start itself. One that nobody has signed has it stop at a message, until
+# somebody presses a key. Older ones for PCs have a section for relocations that their header does
+# not know of. TestMirrors asks each.
+#
+# boot is how a release is installed once it is here, so that getting it is all there is to do:
+# the command line of its kernel, the starter file that answers its installer, and variables for
+# both. A system without a template starts its own installer, which asks its own questions.
+#
+# image is the same for a release whose files came out of an image that somebody has, and is only
+# there where that differs. The rest of the system is in that image too, and has to be what
+# belongs to the kernel in it, which what a mirror has by now may not be. {start} in its command
+# line is how the kernel finds that, which Netboot sees when it looks into the image. A command
+# line that names image.iso has the image kept whole beside the kernel.
+#
+# {arch} is what a system calls the architecture in its addresses: Debian says amd64 where the
+# kernel says x86_64. {version} is that of the release, {mirror} its mirror_url, and {folder} the
+# folder that its files are in here, below /media. All four are filled in when a release is
+# fetched, and {{ these }} when a machine asks.
+#
+# kind: bootloader is no operating system. Nothing boots into it, so it gets no boot entry, and
+# its files go to the directory that machines are sent to first.
+#
+# A release without a mirror needs an image that somebody has. Red Hat and Microsoft publish
+# none that anybody may fetch.
+
+# A Netboot passes over a word that it does not know, because this list may be newer than it is.
+# Where such a word matters, needs has the number of the first Netboot that knows it, and every
+# older one leaves out that release, or the whole family:
+#
+#   1   Netboot 1.0. All the words above are from that, so it does not have to be said
+
+updated: 2026-12-29
+
+families:
+  - id: ipxe
+    name: iPXE
+    label: iPXE bootloaders
+    kind: bootloader
+    directory: ipxe
+    releases:
+      - version: current
+        label: Current build
+        arches: [x86_64, aarch64, i386, arm]
+        megabytes: {x86_64: 17, aarch64: 17, i386: 17, arm: 17}
+        mirror_url: https://boot.ipxe.org
+        # The names the DHCP proxy sends a client, each from where iPXE publishes
+        # it. ipxe.efi carries its own network drivers, for firmware with no usable
+        # SNP driver, which includes QEMU's aarch64 firmware.
+        #
+        # What starts with Secure Boot on is the shim, which Microsoft has signed. It
+        # loads what is called like it without -shim, if iPXE has signed that: the
+        # builds in the archive of its releases, and not those on boot.ipxe.org.
+        sync_files:
+          undionly.kpxe: undionly.kpxe
+          snponly-shim.efi: https://github.com/ipxe/shim/releases/latest/download/ipxe-shimx64.efi
+          snponly.efi: https://github.com/ipxe/ipxe/releases/latest/download/ipxeboot.tar.gz#ipxeboot/x86_64-sb/snponly.efi
+          ipxe.efi: x86_64-efi/ipxe.efi
+          snponly-arm64-shim.efi: https://github.com/ipxe/shim/releases/latest/download/ipxe-shimaa64.efi
+          snponly-arm64.efi: https://github.com/ipxe/ipxe/releases/latest/download/ipxeboot.tar.gz#ipxeboot/arm64-sb/snponly.efi
+          ipxe-arm64.efi: arm64-efi/ipxe.efi
+          snponly-i386.efi: i386-efi/snponly.efi
+          snponly-arm32.efi: arm32-efi/snponly.efi
+          # What a Windows boot starts from, published with its own releases.
+          wimboot: https://github.com/ipxe/wimboot/releases/latest/download/wimboot
+          wimboot.arm64: https://github.com/ipxe/wimboot/releases/latest/download/wimboot.arm64
+
+  - id: debian
+    name: Debian
+    label: Debian
+    boot: &debian
+      cmdline: auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}
+      template: debian-preseed
+    # Its installer takes everything from the disc, which comes along in memory. What a mirror
+    # has could be newer than that, and there may be no way to one.
+    image: &debianDisc
+      cmdline: auto=true priority=critical url={{ autoinstall_url }} {{ debian_network_args }}
+      template: debian-preseed
+      variables:
+        mirror_host: none
+    releases:
+      - version: "13"
+        label: 13 (Trixie)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 54, aarch64: 81}
+        eol: 2030-06-30
+        mirror_url: https://deb.debian.org/debian/dists/trixie/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
+        sync_files:
+          boot/vmlinuz: linux
+          boot/initrd.gz: initrd.gz
+        shim: &bootnet {x86_64: bootnetx64.efi, aarch64: bootnetaa64.efi}
+      - version: "12"
+        label: 12 (Bookworm)
+        arches: [x86_64, aarch64, i386]
+        megabytes: {x86_64: 50, aarch64: 74, i386: 36}
+        eol: 2028-06-30
+        mirror_url: https://deb.debian.org/debian/dists/bookworm/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
+        sync_files:
+          boot/vmlinuz: linux
+          boot/initrd.gz: initrd.gz
+        shim: *bootnet
+      - version: "11"
+        label: 11 (Bullseye)
+        arches: [x86_64, aarch64, i386]
+        megabytes: {x86_64: 39, aarch64: 57, i386: 31}
+        eol: 2026-08-31
+        # Its last updates are gone from the mirrors, which go on listing them, so an install from
+        # there stops. The archive has all there ever was.
+        boot: &debianArchive
+          <<: *debian
+          variables:
+            mirror_host: archive.debian.org
+            security_host: archive.debian.org
+        image: *debianDisc
+        mirror_url: https://archive.debian.org/debian/dists/bullseye/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
+        sync_files:
+          boot/vmlinuz: linux
+          boot/initrd.gz: initrd.gz
+      - version: "10"
+        label: 10 (Buster)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 36, aarch64: 46}
+        eol: 2024-06-30
+        boot: *debianArchive
+        image: *debianDisc
+        mirror_url: https://archive.debian.org/debian/dists/buster/main/installer-{arch}/current/images/netboot/debian-installer/{arch}
+        sync_files:
+          boot/vmlinuz: linux
+          boot/initrd.gz: initrd.gz
+
+  - id: ubuntu
+    name: Ubuntu
+    label: Ubuntu Server
+    # The kernel and initrd are small and published for netboot. They then download the
+    # whole live-server image into a filesystem in memory that the kernel limits to half
+    # of what is free when it starts, and with Secure Boot on that is 2.5 GB less than the
+    # machine has. So one needs twice the image's size and 3 GB more.
+    #
+    # The kernel has to be the one built for that image, so both name a point release
+    # and move together when Ubuntu ships the next. On Arm, the directory Ubuntu
+    # publishes is the +largemem build, with 64 KB pages: a CPU without them cannot run
+    # it, and it does not match the standard image. The standard kernel is published
+    # only inside an archive, so that is the mirror there.
+    boot:
+      cmdline: ip=dhcp url={{ iso_url }} autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null
+      template: ubuntu-autoinstall
+    image:
+      cmdline: "{start} autoinstall ds=nocloud-net;s={{ autoinstall_url }}/ cloud-config-url=/dev/null"
+      template: ubuntu-autoinstall
+    releases:
+      - version: "26.04"
+        label: 26.04 LTS (Resolute Raccoon)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 118, aarch64: 171}
+        memory: 10
+        eol: 2031-05-29
+        mirror_url: https://releases.ubuntu.com/26.04.1/netboot
+        mirror_urls:
+          aarch64: https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/ubuntu-26.04.1-netboot-arm64.tar.gz
+        sync_files:
+          boot/vmlinuz: "{arch}/linux"
+          boot/initrd: "{arch}/initrd"
+        shim: &canonical {x86_64: amd64/bootx64.efi, aarch64: arm64/bootaa64.efi}
+        variables:
+          iso_url: https://releases.ubuntu.com/26.04.1/ubuntu-26.04.1-live-server-amd64.iso
+        arch_variables:
+          aarch64:
+            iso_url: https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/ubuntu-26.04.1-live-server-arm64.iso
+      - version: "24.04"
+        label: 24.04 LTS (Noble Numbat)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 103, aarch64: 100}
+        memory: 12
+        eol: 2029-05-31
+        mirror_url: https://releases.ubuntu.com/24.04.5/netboot
+        mirror_urls:
+          aarch64: https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-netboot-arm64.tar.gz
+        sync_files:
+          boot/vmlinuz: "{arch}/linux"
+          boot/initrd: "{arch}/initrd"
+        shim: *canonical
+        variables:
+          iso_url: https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-live-server-amd64.iso
+        arch_variables:
+          aarch64:
+            iso_url: https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-live-server-arm64.iso
+      # Of these two there is nothing but the whole image, with the installer in it. Machines are
+      # given that from here, and need no way to Ubuntu for it.
+      - version: "22.04"
+        label: 22.04 LTS (Jammy Jellyfish)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 2137, aarch64: 2062}
+        eol: 2027-06-01
+        mirror_url: https://releases.ubuntu.com/22.04.5/ubuntu-22.04.5-live-server-amd64.iso
+        mirror_urls:
+          aarch64: https://cdimage.ubuntu.com/ubuntu/releases/22.04/release/ubuntu-22.04.5-live-server-arm64.iso
+      - version: "20.04"
+        label: 20.04 LTS (Focal Fossa)
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 1487, aarch64: 1375}
+        eol: 2025-05-29
+        mirror_url: https://releases.ubuntu.com/20.04.6/ubuntu-20.04.6-live-server-amd64.iso
+        mirror_urls:
+          aarch64: https://cdimage.ubuntu.com/ubuntu/releases/20.04/release/ubuntu-20.04.5-live-server-arm64.iso
+
+  - id: rocky
+    name: Rocky
+    label: Rocky Linux
+    boot: &anaconda
+      cmdline: inst.repo={{ repo_url }} inst.ks={{ autoinstall_url }} inst.text
+      template: rhel-kickstart
+      variables:
+        repo_url: "{mirror}"
+    image: &dvd
+      cmdline: "{start} inst.ks={{ autoinstall_url }} inst.text"
+      template: rhel-kickstart
+    releases:
+      - version: "10"
+        label: "10"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 97, aarch64: 82}
+        eol: 2035-05-31
+        mirror_url: https://download.rockylinux.org/pub/rocky/10/BaseOS/{arch}/os
+        sync_files: &pxeboot
+          boot/vmlinuz: images/pxeboot/vmlinuz
+          boot/initrd.img: images/pxeboot/initrd.img
+        shim: &bootEFI {x86_64: EFI/BOOT/BOOTX64.EFI, aarch64: EFI/BOOT/BOOTAA64.EFI}
+      - version: "9"
+        label: "9"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 245, aarch64: 223}
+        eol: 2032-05-31
+        mirror_url: https://download.rockylinux.org/pub/rocky/9/BaseOS/{arch}/os
+        sync_files: *pxeboot
+        shim: *bootEFI
+      - version: "8"
+        label: "8"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 103, aarch64: 94}
+        eol: 2029-05-31
+        mirror_url: https://download.rockylinux.org/pub/rocky/8/BaseOS/{arch}/os
+        sync_files: *pxeboot
+        shim: *bootEFI
+
+  - id: almalinux
+    name: AlmaLinux
+    label: AlmaLinux
+    boot: *anaconda
+    image: *dvd
+    releases:
+      - version: "10"
+        label: "10"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 99, aarch64: 85}
+        eol: 2035-05-31
+        mirror_url: https://repo.almalinux.org/almalinux/10/BaseOS/{arch}/os
+        sync_files: *pxeboot
+        shim: *bootEFI
+      - version: "9"
+        label: "9"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 245, aarch64: 223}
+        eol: 2032-05-31
+        mirror_url: https://repo.almalinux.org/almalinux/9/BaseOS/{arch}/os
+        sync_files: *pxeboot
+        shim: *bootEFI
+      - version: "8"
+        label: "8"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 103, aarch64: 93}
+        eol: 2029-05-31
+        mirror_url: https://repo.almalinux.org/almalinux/8/BaseOS/{arch}/os
+        sync_files: *pxeboot
+        shim: &onlyX64 {x86_64: EFI/BOOT/BOOTX64.EFI}
+
+  - id: centos-stream
+    name: CentOS-Stream
+    label: CentOS Stream
+    boot: *anaconda
+    image: *dvd
+    releases:
+      - version: "10"
+        label: "10"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 99, aarch64: 83}
+        eol: 2030-05-31
+        mirror_url: https://mirror.stream.centos.org/10-stream/BaseOS/{arch}/os
+        sync_files: *pxeboot
+        shim: *onlyX64
+      - version: "9"
+        label: "9"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 248, aarch64: 224}
+        eol: 2027-05-31
+        mirror_url: https://mirror.stream.centos.org/9-stream/BaseOS/{arch}/os
+        sync_files: *pxeboot
+        shim: *onlyX64
+      # Its shim, like that of CentOS Linux, is from before there were generations of them, so
+      # Secure Boot takes neither any more.
+      - version: "8"
+        label: "8"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 102, aarch64: 93}
+        eol: 2024-05-31
+        mirror_url: https://vault.centos.org/8-stream/BaseOS/{arch}/os
+        sync_files: *pxeboot
+
+  - id: centos
+    name: CentOS
+    label: CentOS Linux
+    boot: *anaconda
+    image: *dvd
+    releases:
+      - version: "7"
+        label: "7"
+        arches: [x86_64]
+        megabytes: {x86_64: 61}
+        eol: 2024-06-30
+        mirror_url: https://vault.centos.org/7.9.2009/os/{arch}
+        sync_files: *pxeboot
+
+  - id: fedora
+    name: Fedora
+    label: Fedora Server
+    boot: *anaconda
+    image: *dvd
+    releases:
+      - version: "45"
+        label: "45"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 298, aarch64: 326}
+        eol: 2027-12-08
+        mirror_url: https://download.fedoraproject.org/pub/fedora/linux/releases/45/Server/{arch}/os
+        sync_files: *pxeboot
+        shim: *bootEFI
+      - version: "44"
+        label: "44"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 283, aarch64: 252}
+        eol: 2027-06-02
+        mirror_url: https://download.fedoraproject.org/pub/fedora/linux/releases/44/Server/{arch}/os
+        sync_files: *pxeboot
+        shim: *onlyX64
+      # It is only in the archive by now. The one before it has a GRUB that is too old for Secure Boot.
+      - version: "43"
+        label: "43"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 282, aarch64: 250}
+        eol: 2026-12-02
+        mirror_url: https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/43/Server/{arch}/os
+        sync_files: *pxeboot
+        shim: *onlyX64
+
+  - id: opensuse
+    name: openSUSE
+    label: openSUSE Leap
+    # Leap 16 installs with Agama, which runs in a live system it downloads first. The
+    # script is the answer file: it finds the disk, and writes the profile Agama goes on
+    # to read, because a profile cannot be changed once it has been. The files come out
+    # of the installer's image, because the repository has an x86_64 live system for every
+    # architecture, and a kernel from a different build from any of them.
+    boot:
+      cmdline: root=live:{{ base_url }}/media/{folder}/LiveOS/squashfs.img rd.neednet=1 ip=dhcp inst.script={{ autoinstall_url }} inst.auto=file:///tmp/netboot-profile.json
+      template: opensuse-agama
+    releases:
+      - version: "16.1"
+        label: Leap 16.1
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 782, aarch64: 776}
+        eol: 2028-11-30
+        mirror_url: https://download.opensuse.org/distribution/leap/16.1/installer/iso/agama-installer.{arch}-Leap_16.1.iso
+        sync_files: &leap
+          boot/linux: boot/{arch}/loader/linux
+          boot/initrd: boot/{arch}/loader/initrd
+          LiveOS/squashfs.img: LiveOS/squashfs.img
+        shim: &bootefi {x86_64: EFI/BOOT/bootx64.efi, aarch64: EFI/BOOT/bootaa64.efi}
+      - version: "16.0"
+        label: Leap 16.0
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 756, aarch64: 758}
+        eol: 2027-10-31
+        mirror_url: https://download.opensuse.org/distribution/leap/16.0/installer/iso/agama-installer.{arch}-Leap_16.0.iso
+        sync_files: *leap
+        shim: *bootefi
+      - version: "15.6"
+        label: Leap 15.6
+        arches: [x86_64]
+        megabytes: {x86_64: 253}
+        eol: 2026-04-30
+        mirror_url: https://download.opensuse.org/distribution/leap/15.6/repo/oss
+        sync_files:
+          boot/linux: boot/{arch}/loader/linux
+          boot/initrd: boot/{arch}/loader/initrd
+        # The installer before Agama, which asks its own questions: there is no starter
+        # file for it, since this release is no longer supported.
+        boot:
+          cmdline: install={{ repo_url }}
+          variables:
+            repo_url: "{mirror}"
+        image:
+          cmdline: "{start}"
+
+  - id: alpine
+    name: Alpine
+    label: Alpine Linux
+    # Boots into Alpine running from memory, which is what its netboot image is for, and
+    # the overlay is what goes on to install it: a script that system runs by itself.
+    boot:
+      cmdline: ip=dhcp modloop={mirror}/modloop-lts alpine_repo={{ repo_url }} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz
+      template: alpine-install
+      variables: &alpineMirror
+        repo_url: https://dl-cdn.alpinelinux.org/alpine/v{version}/main
+    # The system in memory is made of packages that are in the image. What goes onto the disk
+    # comes from the mirror either way.
+    image:
+      cmdline: "{start} apkovl={{ autoinstall_url }}/netboot.apkovl.tar.gz"
+      template: alpine-install
+      variables: *alpineMirror
+    releases:
+      - version: "3.25"
+        label: "3.25"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 42, aarch64: 41}
+        eol: 2028-11-01
+        mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/{arch}/netboot
+        sync_files: &alpine
+          boot/vmlinuz: vmlinuz-lts
+          boot/initramfs: initramfs-lts
+      - version: "3.24"
+        label: "3.24"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 43, aarch64: 41}
+        eol: 2028-06-01
+        mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/{arch}/netboot
+        sync_files: *alpine
+      - version: "3.23"
+        label: "3.23"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 42, aarch64: 40}
+        eol: 2027-11-01
+        mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/{arch}/netboot
+        sync_files: *alpine
+      - version: "3.22"
+        label: "3.22"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 40, aarch64: 39}
+        eol: 2027-05-01
+        mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/{arch}/netboot
+        sync_files: *alpine
+      - version: "3.21"
+        label: "3.21"
+        arches: [x86_64, aarch64]
+        megabytes: {x86_64: 40, aarch64: 38}
+        eol: 2026-11-01
+        mirror_url: https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/{arch}/netboot
+        sync_files: *alpine
+
+  - id: arch
+    name: Arch
+    label: Arch Linux
+    # The boot files of the latest monthly image, which then downloads the rest of it into
+    # memory: a machine needs about 4 GB. Arch has no installer to answer, so what is
+    # served is a script, which the live system runs because of script=.
+    boot:
+      cmdline: ip=dhcp net.ifnames=0 archisobasedir=arch archiso_http_srv={mirror}/ script={{ autoinstall_url }}
+      template: arch-install
+    image:
+      cmdline: "{start} script={{ autoinstall_url }}"
+      template: arch-install
+    releases:
+      - version: rolling
+        label: Rolling
+        mirror_url: https://geo.mirror.pkgbuild.com/iso/latest
+        sync_files:
+          boot/vmlinuz: arch/boot/{arch}/vmlinuz-linux
+          boot/initramfs: arch/boot/{arch}/initramfs-linux.img
+        arches: [x86_64]
+        megabytes: {x86_64: 103}
+
+  - id: windows-server
+    name: Windows-Server
+    label: Windows Server
+    # No mirror and no image URL: Microsoft publishes neither in a form anybody
+    # may fetch from, so a Windows import always supplies its own ISO. The four
+    # files wimboot needs are found inside it by detection.
+    boot: &windows
+      template: windows-unattend
+    releases:
+      - version: "2025"
+        label: "2025"
+        arches: [x86_64]
+        eol: 2034-11-14
+      - version: "2022"
+        label: "2022"
+        arches: [x86_64]
+        eol: 2031-10-14
+      - version: "2019"
+        label: "2019"
+        arches: [x86_64]
+        eol: 2029-01-09
+
+  - id: windows
+    name: Windows
+    label: Windows
+    boot: *windows
+    releases:
+      - version: "11"
+        label: "11"
+        arches: [x86_64, aarch64]
+      - version: "10"
+        label: "10"
+        arches: [x86_64]
+        eol: 2025-10-14
+
+  - id: rhel
+    name: RHEL
+    label: Red Hat Enterprise Linux
+    # No mirror. Red Hat's content is behind a subscription and its CDN wants an
+    # entitlement certificate, so there is no URL here that would fetch for
+    # anybody. Supply the DVD from the customer portal; detection reads the
+    # .treeinfo inside it exactly as it does for the rebuilds below, and what the
+    # machine installs from is that DVD, unpacked here.
+    image: *dvd
+    releases:
+      - version: "10"
+        label: "10"
+        arches: [x86_64, aarch64]
+        eol: 2035-05-31
+      - version: "9"
+        label: "9"
+        arches: [x86_64, aarch64]
+        eol: 2032-05-31
+      - version: "8"
+        label: "8"
+        arches: [x86_64, aarch64]
+        eol: 2029-05-31

@@ -1,0 +1,679 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// A part of an answer file as its fields, in the place of its lines.
+
+.nb-cut-slot-form {
+  padding-bottom: px(18);
+  scroll-margin: calc(var(--over) + #{px(18)}) 0 px(24);
+  @include media-breakpoint-down(sm) {
+    scroll-margin-bottom: px(110);
+  }
+}
+.nb-cut-form {
+  container: nb-cut-form / inline-size;
+  margin: 0;
+  border-radius: px(26);
+  background: var(--nb-tile);
+  box-shadow: var(--nb-shade);
+  h2:focus {
+    outline: none;
+  }
+}
+.nb-cut-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: px(8) px(24) px(22);
+  > .nb-cake {
+    margin-bottom: px(10);
+  }
+  > .nb-wrong {
+    margin-bottom: px(8);
+  }
+  > .nb-cut-adds {
+    padding-top: px(12);
+    > button {
+      min-height: px(34);
+      padding: 0 px(14) 0 px(10);
+      border-radius: px(17);
+      font-size: px(14);
+      @include media-breakpoint-down(sm) {
+        min-height: px(42);
+        border-radius: px(21);
+      }
+    }
+  }
+}
+// When what stands under it holds.
+.nb-cut-where {
+  display: flex;
+  align-items: center;
+  gap: px(9);
+  margin-top: px(12);
+  padding: px(8) px(14);
+  border-radius: px(12);
+  background: var(--nb-vio-g);
+  color: var(--nb-vio-t);
+  font-size: px(14);
+  font-weight: 550;
+  &:first-child {
+    margin-top: 0;
+  }
+  code {
+    color: inherit;
+  }
+}
+.nb-cut-goes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(8) px(14);
+  padding-top: px(14);
+  color: var(--nb-mut);
+  font-size: px(14);
+}
+
+// ---- a setting
+
+.nb-setting {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  scroll-margin: calc(var(--over) + #{px(14)}) 0 px(110);
+  + .nb-setting,
+  + .nb-cut-folded,
+  .nb-cut-folded & {
+    border-top: 1px solid var(--nb-line);
+  }
+  > .nb-wrong {
+    order: 3;
+    margin: px(2) 0 px(12);
+  }
+}
+// What a setting is for comes right under the first of its rows, where the question mark is.
+.nb-setting-rows {
+  display: contents;
+  > * + * {
+    order: 2;
+  }
+}
+.nb-setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  align-items: start;
+  gap: 0 px(16);
+  padding: px(6) 0;
+  > .form-check,
+  > .nb-setting-says,
+  > .nb-setting-name {
+    display: flex;
+    align-items: center;
+    min-height: px(42);
+    margin: 0;
+  }
+  small,
+  .nb-setting-who {
+    display: block;
+    padding: px(4) px(4) 0;
+    font-size: px(13);
+    line-height: 1.35;
+  }
+  small {
+    color: var(--nb-mut);
+  }
+  // Fields look like values until somebody comes near them.
+  .form-control,
+  .form-select,
+  .nb-by,
+  .nb-words {
+    min-height: px(42);
+    border-color: transparent;
+    border-radius: px(12);
+    background-color: var(--nb-soft);
+    background-clip: border-box;
+    &:hover {
+      border-color: var(--nb-line-2);
+    }
+    &:is(:focus, :focus-within) {
+      border-color: var(--nb-on);
+      background-color: var(--nb-tile);
+    }
+    &.is-invalid {
+      border-color: var(--nb-red);
+    }
+  }
+  .form-control,
+  .form-select {
+    padding-block: px(6);
+  }
+}
+.nb-setting-row small.nb-setting-wrong {
+  color: var(--nb-red-t);
+  font-weight: 550;
+}
+// Snippets are a list with a line on each, and need all of the width.
+.nb-setting-whole {
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: px(16);
+}
+.nb-setting-name {
+  gap: px(2);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.nb-setting-says {
+  flex-wrap: wrap;
+  gap: px(4) px(12);
+  color: var(--nb-mut);
+}
+// Whoever presses it sees what each machine has.
+.nb-setting-who {
+  border: 0;
+  background: none;
+  color: var(--nb-vio-t);
+  font-weight: 550;
+  text-align: left;
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+// A value of a machine that a text names.
+.nb-named {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nb-vio-t);
+  font: 500 0.93em / 1 $font-family-monospace;
+  overflow-wrap: anywhere;
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.nb-why {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: px(30);
+  height: px(30);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: color-mix(in srgb, var(--nb-mut) 70%, transparent);
+  font-size: px(14);
+  &:hover,
+  &[aria-expanded="true"] {
+    color: var(--nb-on-t);
+  }
+}
+.nb-setting-about {
+  order: 1;
+  display: none;
+  padding: 0 px(4) px(12) 0;
+  color: var(--nb-mut);
+  font-size: px(14);
+  .nb-setting-told > & {
+    display: block;
+  }
+}
+.nb-round {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: px(32);
+  height: px(32);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--nb-mut);
+  font-size: px(13);
+  &:hover {
+    background: var(--nb-soft-2);
+    color: var(--nb-ink);
+  }
+  @include media-breakpoint-down(sm) {
+    width: px(44);
+    height: px(44);
+  }
+}
+.nb-setting-out {
+  position: absolute;
+  top: px(11);
+  right: px(-8);
+  @include media-breakpoint-down(sm) {
+    top: px(5);
+    right: px(-14);
+  }
+}
+.nb-cut-fields:has(.nb-setting-out) .nb-setting-row {
+  padding-right: px(34);
+}
+// One that is written in a way of its own is its lines.
+.nb-setting-lines,
+.nb-cut-mine {
+  display: grid;
+  gap: px(8);
+  margin-block: px(10);
+  padding: px(14) px(16) px(16);
+  border-radius: px(18);
+  background: var(--nb-soft);
+  > p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: px(6) px(14);
+    color: var(--nb-mut);
+    font-size: px(13.5);
+    > b {
+      flex-basis: 100%;
+      margin-bottom: px(-6);
+      color: var(--nb-ink);
+      font-size: px(14.5);
+      font-weight: 650;
+    }
+    > .btn {
+      --bs-btn-bg: var(--nb-tile);
+    }
+  }
+  > .form-control {
+    padding: px(9) px(12);
+    overflow-x: auto;
+    border-radius: px(12);
+    font-size: px(12.5);
+    resize: none;
+    scrollbar-width: thin;
+    @include media-breakpoint-down(sm) {
+      font-size: px(16);
+    }
+  }
+}
+
+// With the room for it, what a setting is for stands beside it.
+@container nb-cut-form (width >= #{px(840)}) {
+  .nb-setting {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 0 px(34);
+    padding-right: px(42);
+    > .nb-wrong {
+      grid-column: 1 / -1;
+    }
+  }
+  .nb-setting-rows {
+    display: block;
+  }
+  .nb-cut-fields:has(.nb-setting-out) .nb-setting-row {
+    padding-right: 0;
+  }
+  .nb-why {
+    display: none;
+  }
+  .nb-setting-about,
+  .nb-setting-told > .nb-setting-about {
+    display: block;
+    padding: px(17) 0 px(13);
+    line-height: 1.4;
+  }
+  .nb-setting-out {
+    top: px(11);
+    right: px(-4);
+  }
+  // Lines of code have all of the width, below their name and what they are for.
+  .nb-setting:has(.nb-setting-lines, .nb-runs textarea) {
+    > .nb-setting-rows,
+    .nb-setting-whole {
+      display: contents;
+    }
+    > .nb-setting-about {
+      grid-area: 1 / 2;
+    }
+    .nb-setting-lines,
+    .nb-setting-whole > :not(.nb-setting-name) {
+      grid-column: 1 / -1;
+    }
+    .nb-setting-whole > .nb-setting-name {
+      align-self: start;
+    }
+  }
+}
+// Without it, a value stands under its name.
+@container nb-cut-form (width <= #{px(440)}) {
+  .nb-setting-row:not(.nb-setting-short) {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: px(10);
+    > .nb-setting-name {
+      min-height: px(36);
+    }
+  }
+  .nb-cut-fields:has(.nb-setting-out) .nb-setting-row {
+    padding-right: 0;
+  }
+  .nb-setting-short {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .nb-setting-row :is(.form-control, .form-select, .nb-by) {
+    min-height: px(46);
+  }
+  .nb-setting-out {
+    top: px(2);
+  }
+  // What a snippet does has more room with its two buttons one over the other.
+  .nb-runs > ol > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    > :is(span, div, textarea) {
+      grid-row: 1 / span 2;
+    }
+    > .nb-round {
+      grid-column: 3;
+    }
+  }
+}
+
+.nb-cut-folded {
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: px(12);
+    padding: px(15) 0;
+    color: var(--nb-mut);
+    font-size: px(14.5);
+    list-style: none;
+    cursor: pointer;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    > span {
+      flex: 1;
+    }
+    b {
+      color: var(--nb-ink);
+      font-weight: 600;
+    }
+    &:hover .bi {
+      color: var(--nb-ink);
+    }
+  }
+  &[open] > summary .bi {
+    transform: rotate(180deg);
+  }
+}
+// It is this one, for whoever has just come to it.
+.nb-setting-found {
+  animation: nb-setting-found 1.8s ease-out;
+}
+@keyframes nb-setting-found {
+  0%,
+  45% {
+    background: var(--nb-on-g);
+    box-shadow: 0 0 0 px(8) var(--nb-on-g);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nb-setting-found {
+    animation: none;
+  }
+}
+
+// ---- fields
+
+// Who has a value, and what it is, in one field.
+.nb-by {
+  display: flex;
+  overflow: hidden;
+  border: 1.5px solid var(--nb-line-2);
+  &:focus-within {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--nb-on) 30%, transparent);
+  }
+  > span {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    background: var(--nb-soft-2);
+    color: var(--nb-mut);
+    > .bi {
+      position: absolute;
+      right: px(9);
+      font-size: px(11);
+      pointer-events: none;
+    }
+  }
+  select {
+    height: 100%;
+    padding: 0 px(25) 0 px(12);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: px(14);
+    font-weight: 600;
+    appearance: none;
+    cursor: pointer;
+    &:focus-visible {
+      outline: 3px solid var(--nb-on);
+      outline-offset: -3px;
+    }
+    > option {
+      background: var(--nb-tile);
+      color: var(--nb-ink);
+    }
+  }
+  > :is(input, p) {
+    flex: 1;
+    min-width: 0;
+    padding: 0 px(12);
+    border: 0;
+    background: none;
+    color: var(--nb-ink);
+    text-overflow: ellipsis;
+    &:focus {
+      outline: none;
+    }
+    &::placeholder {
+      color: var(--nb-mut);
+      opacity: 1;
+    }
+  }
+  > p {
+    align-self: center;
+    color: var(--nb-mut);
+    font-size: px(13.5);
+    line-height: 1.25;
+  }
+  @include media-breakpoint-down(sm) {
+    > input,
+    select {
+      font-size: px(16);
+    }
+  }
+}
+.nb-by-own > span {
+  background: var(--nb-vio-g);
+  color: var(--nb-vio-t);
+}
+.nb-with-unit {
+  position: relative;
+  > span {
+    position: absolute;
+    inset: 0 px(15) 0 auto;
+    display: flex;
+    align-items: center;
+    color: var(--nb-mut);
+    font-size: px(14);
+    pointer-events: none;
+  }
+}
+.nb-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(6);
+  padding: px(5);
+  border: 1.5px solid var(--nb-line-2);
+  &:focus-within {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--nb-on) 30%, transparent);
+  }
+  > span {
+    display: inline-flex;
+    align-items: center;
+    min-height: px(30);
+    padding-left: px(11);
+    border-radius: px(9);
+    background: var(--nb-soft-2);
+    font-size: px(14);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    > button {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: px(28);
+      height: px(30);
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--nb-mut);
+      font-size: px(17);
+      &:hover {
+        color: var(--nb-ink);
+      }
+      @include media-breakpoint-down(sm) {
+        width: px(36);
+        height: px(38);
+      }
+    }
+  }
+  > input {
+    flex: 1 1 px(110);
+    min-width: 0;
+    height: px(30);
+    padding: 0 px(7);
+    border: 0;
+    background: none;
+    color: var(--nb-ink);
+    font-size: px(14.5);
+    &:focus {
+      outline: none;
+    }
+    &::placeholder {
+      color: var(--nb-mut);
+      opacity: 1;
+    }
+    @include media-breakpoint-down(sm) {
+      height: px(38);
+      font-size: px(16);
+    }
+  }
+}
+// What runs one after the other.
+.nb-runs {
+  > ol {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    > li {
+      display: flex;
+      align-items: center;
+      gap: px(12);
+      padding: px(9) 0;
+      + li {
+        border-top: 1px solid var(--nb-line);
+      }
+      &:has(> textarea) {
+        align-items: start;
+      }
+      > span {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: px(24);
+        height: px(24);
+        border-radius: 50%;
+        background: var(--nb-soft-2);
+        color: var(--nb-mut);
+        font-size: px(12.5);
+        font-weight: 700;
+      }
+      > div {
+        flex: 1;
+        min-width: 0;
+        color: var(--nb-mut);
+        font-size: px(14);
+        line-height: 1.35;
+      }
+      > .form-control {
+        flex: 1;
+        min-width: 0;
+        resize: none;
+      }
+      b {
+        display: block;
+        color: var(--nb-ink);
+        font-size: px(14.5);
+        font-weight: 650;
+      }
+    }
+  }
+  > .nb-cut-more {
+    margin-top: px(6);
+  }
+}
+
+// ---- what a disk is cut into
+
+.nb-cake {
+  display: flex;
+  gap: px(4);
+  > div {
+    flex: 1 1 px(64);
+    min-width: 0;
+    padding: px(12) px(12) px(11);
+    overflow: hidden;
+    border-radius: px(8);
+    background: var(--c);
+    color: #fff;
+    line-height: 1.25;
+    white-space: nowrap;
+    transition: flex-grow 0.25s ease;
+    &:first-child {
+      border-radius: px(18) px(8) px(8) px(18);
+    }
+    &:last-child {
+      border-radius: px(8) px(18) px(18) px(8);
+    }
+    b,
+    span {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    b {
+      font-size: px(15);
+      font-weight: 700;
+    }
+    span {
+      font-size: px(12.5);
+      font-weight: 550;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    > div {
+      transition: none;
+    }
+  }
+}
+.nb-cake-start {
+  --c: #56627f;
+}
+.nb-cake-boot {
+  --c: #6d4bc8;
+}
+.nb-cake-swap {
+  --c: #a3560b;
+}
+.nb-cake-root {
+  --c: #1f66dc;
+}

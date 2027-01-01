@@ -1,0 +1,80 @@
+version: "2"
+
+run:
+  timeout: 5m
+  build-tags: [conformance]
+
+linters:
+  enable:
+    - bodyclose # a response body left open keeps its connection
+    - depguard
+    - errorlint # finds == and %v on errors, which break errors.Is and errors.As
+    - gosec
+    - misspell
+    - modernize
+    - nilerr # finds nil returned after an error was found
+    - noctx # a request without a context can be neither stopped nor timed out
+    - nolintlint # a finding is only silenced by name, with the reason
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: true # one release of a linter warns where the next does not
+    depguard:
+      rules:
+        # What this server is given in a request must never reach a command line.
+        no-commands:
+          files: ["!$test"]
+          deny:
+            - pkg: os/exec
+              desc: this server runs no other programs
+        # Anything random here is a password, a token or a session, and has to be unguessable.
+        no-weak-random:
+          files: ["!$test", "!**/db/tx.go"]
+          deny:
+            - pkg: math/rand
+              desc: use crypto/rand
+            - pkg: math/rand/v2
+              desc: use crypto/rand
+
+    gosec:
+      excludes:
+        - G104 # errcheck says the same
+        - G124 # a cookie that is always Secure never comes back over plain HTTP: see middlewares/session.go
+
+    staticcheck:
+      checks:
+        - all
+        - -ST1000 # a package comment on every file's package is revive's to ask for
+
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+        - name: unused-parameter
+          disabled: true
+
+  exclusions:
+    rules:
+      - path: (_test\.go|testsupport/|apptest/)
+        linters: [errcheck, gosec, unparam]
+      - path: ^conformance/ # what is started there lives as long as the run
+        linters: [noctx]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [github.com/gonetboot/netboot]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

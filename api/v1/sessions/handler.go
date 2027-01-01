@@ -1,0 +1,40 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package sessions is where somebody is signed in.
+package sessions
+
+import (
+	"time"
+
+	"github.com/gonetboot/netboot/services/accounts"
+)
+
+// Handler answers for them.
+type Handler struct{ accounts *accounts.Service }
+
+// NewHandler makes one.
+func NewHandler(service *accounts.Service) *Handler { return &Handler{accounts: service} }
+
+// session is a browser that somebody is signed in with.
+type session struct {
+	ID uint64 `json:"id"`
+	// Browser is what it says it is, in its own words.
+	Browser string `json:"browser"`
+	Address string `json:"address"`
+	// Current is so for the one that asks.
+	Current    bool      `json:"current"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}

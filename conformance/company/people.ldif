@@ -1,0 +1,53 @@
+dn: dc=example,dc=net
+objectClass: dcObject
+objectClass: organization
+o: Example
+dc: example
+
+dn: ou=service,dc=example,dc=net
+objectClass: organizationalUnit
+
+dn: cn=netboot,ou=service,dc=example,dc=net
+objectClass: organizationalRole
+objectClass: simpleSecurityObject
+userPassword: PASSWORD
+
+dn: ou=people,dc=example,dc=net
+objectClass: organizationalUnit
+
+dn: uid=hana,ou=people,dc=example,dc=net
+objectClass: inetOrgPerson
+cn: Hana Sato
+sn: Sato
+mail: hana@example.net
+userPassword: PASSWORD
+
+dn: uid=farah,ou=people,dc=example,dc=net
+objectClass: inetOrgPerson
+cn: Farah Nasser
+sn: Nasser
+mail: farah@example.net
+userPassword: PASSWORD
+
+dn: uid=gustav,ou=people,dc=example,dc=net
+objectClass: inetOrgPerson
+cn: Gustav Lind
+sn: Lind
+userPassword: PASSWORD
+
+dn: ou=groups,dc=example,dc=net
+objectClass: organizationalUnit
+
+dn: cn=netboot-admins,ou=groups,dc=example,dc=net
+objectClass: groupOfNames
+member: uid=hana,ou=people,dc=example,dc=net
+
+dn: cn=netboot-operators,ou=groups,dc=example,dc=net
+objectClass: groupOfNames
+member: uid=farah,ou=people,dc=example,dc=net
+
+dn: cn=staff,ou=groups,dc=example,dc=net
+objectClass: groupOfNames
+member: uid=hana,ou=people,dc=example,dc=net
+member: uid=farah,ou=people,dc=example,dc=net
+member: uid=gustav,ou=people,dc=example,dc=net

@@ -1,0 +1,440 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// What comes over a page: windows, which are the browser's own <dialog>, what opens from a button, and what is said for a
+// moment at the foot.
+
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
+.nb-window {
+  --wide: #{px(560)};
+  --in: #{px(28)};
+  width: min(var(--wide), 100% - #{px(48)});
+  max-width: none;
+  max-height: calc(100dvh - #{px(80)});
+  margin: px(56) auto auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: px(30);
+  background: var(--nb-tile);
+  box-shadow: var(--nb-float);
+  color: inherit;
+  &::backdrop {
+    background: var(--nb-veil);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: nb-rise 0.18s ease-out;
+  }
+  @include media-breakpoint-down(sm) {
+    --in: #{px(18)};
+    width: 100%;
+    max-height: calc(100dvh - #{px(24)});
+    margin: auto 0 0;
+    border-radius: px(28) px(28) 0 0;
+  }
+}
+// Over a page that is out of sight there is nothing to draw a veil over.
+.nb-again::backdrop {
+  background: none;
+}
+// For a line of a script.
+.nb-window-md {
+  --wide: #{px(640)};
+}
+// For pictures of all that can be booted.
+.nb-window-wide {
+  --wide: #{px(760)};
+}
+// For rows with something to press at their end.
+.nb-window-xl {
+  --wide: #{px(820)};
+}
+// For a file, which scrolls while the rest of the window stays.
+.nb-window-lg {
+  --wide: #{px(920)};
+  .nb-code {
+    max-height: calc(100dvh - #{px(300)});
+    overflow-y: auto;
+  }
+}
+// What there is to read of what a machine is sent, and for which one.
+.nb-sent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(10);
+  margin-bottom: px(14);
+  > .form-select {
+    flex: 1 1 px(200);
+    min-width: 0;
+  }
+  > .btn {
+    margin-left: auto;
+  }
+}
+@keyframes nb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(#{px(10)});
+  }
+}
+// A title, what the window is about, and buttons at its foot.
+.nb-window-in {
+  --under: #{px(24)};
+  container-type: inline-size;
+  > header {
+    display: flex;
+    align-items: flex-start;
+    gap: px(14);
+    padding: px(26) var(--in) px(6);
+    > div {
+      flex: 1;
+      min-width: 0;
+    }
+    h2 {
+      font-size: px(23);
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      font-weight: 750;
+      overflow-wrap: anywhere;
+    }
+    p {
+      padding-top: px(5);
+      color: var(--nb-mut);
+    }
+  }
+  > footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: px(8);
+    padding: px(10) var(--in) var(--under);
+    > p {
+      flex: 1;
+      color: var(--nb-mut);
+      font-size: px(14);
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    --under: calc(#{px(24)} + env(safe-area-inset-bottom));
+    > header {
+      padding-top: px(22);
+    }
+    > footer > .btn {
+      flex: 1;
+    }
+  }
+}
+.nb-window-body {
+  padding: px(12) var(--in) px(14);
+  &:last-child {
+    padding-bottom: var(--under);
+  }
+  // It ends where the title and the buttons do, also where there is a bar to scroll it with.
+  > * {
+    max-width: calc(100cqi - 2 * var(--in));
+  }
+}
+// The title and the buttons stay where they are, and what is between them scrolls, fading out towards both. Where there is
+// little height all of it scrolls, or nothing would be left to see.
+$height: 560px;
+@media (min-height: $height) {
+  .nb-window:where(:has(> .nb-window-in))[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .nb-window-in {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    > :is(header, footer) {
+      position: relative;
+      z-index: 1;
+      &::after {
+        content: "";
+        position: absolute;
+        height: px(12);
+        pointer-events: none;
+      }
+    }
+    > header::after {
+      inset: 100% 0 auto;
+      background: linear-gradient(var(--nb-tile), transparent);
+    }
+    > footer::after {
+      inset: auto 0 100%;
+      background: linear-gradient(transparent, var(--nb-tile));
+    }
+  }
+  .nb-window-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+// A window that asks: why at the left, and everything that will change at the right. On a phone the one is over the other.
+.nb-ask[open] {
+  --wide: #{px(780)};
+  display: grid;
+  grid-template: "say will" 1fr "acts will" auto / minmax(0, 1fr) minmax(0, 1fr);
+  @include media-breakpoint-down(sm) {
+    grid-template: "say" auto "will" auto "acts" auto / minmax(0, 1fr);
+    width: 100%;
+  }
+}
+.nb-ask-say {
+  grid-area: say;
+  padding: px(28) px(26) 0 px(28);
+  > :is(.nb-ico, .nb-folder, .nb-pictures, .nb-sheet) {
+    margin-bottom: px(18);
+  }
+  > h2 {
+    font-size: px(25);
+    line-height: 1.14;
+    letter-spacing: -0.022em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  > p {
+    padding-top: px(10);
+    color: var(--nb-mut);
+    font-size: px(15.5);
+  }
+  > .alert {
+    margin-top: px(16);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(24) px(20) px(18);
+  }
+}
+.nb-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(8);
+}
+.nb-ask-will {
+  grid-area: will;
+  padding: px(28) px(28) px(26);
+  background: var(--nb-soft);
+  > h3 {
+    margin-bottom: px(14);
+  }
+  @include media-breakpoint-down(sm) {
+    padding: px(20) px(20) 0;
+  }
+}
+.nb-ask-acts {
+  grid-area: acts;
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(8);
+  padding: px(26) px(26) px(26) px(28);
+  @include media-breakpoint-down(sm) {
+    padding: px(22) px(20) calc(#{px(24)} + env(safe-area-inset-bottom));
+    background: var(--nb-soft);
+    > .btn {
+      flex: 1;
+    }
+    > .btn-soft {
+      @include btn-colours(var(--nb-soft-2), var(--nb-ink), var(--nb-line-2));
+    }
+  }
+}
+.nb-will {
+  display: grid;
+  gap: px(14);
+  li {
+    display: flex;
+    gap: px(12);
+    font-size: px(14.5);
+    > div {
+      flex: 1;
+      min-width: 0;
+      color: var(--nb-mut);
+    }
+  }
+  b {
+    display: block;
+    color: var(--nb-ink);
+  }
+  .nb-disc:not(.nb-disc-bad) {
+    background: var(--nb-tile);
+  }
+}
+
+// A window that makes something shows at its left what will be there, or over it where there is no room beside it.
+.nb-make[open] {
+  --wide: #{px(820)};
+  display: grid;
+  grid-template-columns: px(250) minmax(0, 1fr);
+  @include media-breakpoint-down(lg) {
+    grid-template-columns: minmax(0, 1fr);
+    @media (min-height: $height) {
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+  }
+}
+// With fields beside each other that have a line to say beneath.
+.nb-make-md[open] {
+  --wide: #{px(860)};
+}
+.nb-look {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: px(16);
+  padding: px(30) px(22);
+  background: var(--nb-soft);
+  text-align: center;
+  b {
+    display: block;
+    font-size: px(21);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  p {
+    max-width: 24ch;
+    color: var(--nb-mut);
+    font-size: px(14);
+    text-wrap: balance;
+  }
+  .nb-pictures {
+    justify-content: center;
+  }
+  .nb-apps {
+    grid-template-columns: repeat(2, px(84));
+  }
+  @include media-breakpoint-down(lg) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    padding: px(18) var(--in);
+    text-align: left;
+    .nb-ico-xl {
+      --s: #{px(60)};
+    }
+    .nb-folder {
+      --s: #{px(84)};
+    }
+    // One row, without the names: whoever is writing those has them right beneath.
+    .nb-apps {
+      grid: auto / auto-flow px(42);
+      gap: px(8);
+    }
+    .nb-app {
+      .nb-ico {
+        --s: #{px(42)};
+      }
+      > span:last-child {
+        display: none;
+      }
+    }
+    p {
+      max-width: none;
+    }
+  }
+}
+// For something that takes more than a few fields.
+.nb-make-wide[open] {
+  --wide: #{px(900)};
+}
+
+// What a phone has behind More.
+.nb-more {
+  display: grid;
+  gap: px(14);
+  > h3 {
+    color: var(--nb-mut);
+    font-weight: 600;
+  }
+  > .nb-apps + h3 {
+    margin-top: px(8);
+  }
+}
+.nb-window-body > .nb-apps + .nb-soft {
+  margin-top: px(22);
+}
+
+.nb-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: px(36);
+  height: px(36);
+  margin: px(-4) px(-8) 0 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--nb-soft);
+  color: var(--nb-mut);
+  font-size: px(15);
+  &:hover {
+    background: var(--nb-soft-2);
+    color: var(--nb-ink);
+  }
+}
+
+// Bootstrap draws no shadows unless all of them are switched on, and without one a menu is lost on a tile.
+.dropdown-menu {
+  box-shadow: var(--bs-dropdown-box-shadow);
+}
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: px(11);
+  min-height: px(42);
+  font-weight: 600;
+  > .bi {
+    font-size: px(17);
+  }
+  &.nb-bad {
+    color: var(--nb-red-t);
+  }
+}
+.dropdown-header {
+  font-weight: 500;
+  white-space: normal;
+}
+.dropdown-divider {
+  margin-inline: px(12);
+}
+
+.toast-container {
+  inset: auto auto px(34) 50%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  max-width: calc(100% - #{px(32)});
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  transform: translateX(-50%);
+  @include media-breakpoint-down(sm) {
+    bottom: calc(#{px(112)} + env(safe-area-inset-bottom));
+  }
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: px(12);
+  padding: px(11) px(20) px(11) px(12);
+  font-weight: 600;
+  small {
+    display: block;
+    color: var(--nb-now-m);
+    font-size: px(13.5);
+    font-weight: 500;
+  }
+  .nb-close {
+    width: px(28);
+    height: px(28);
+    margin: 0 px(-10) 0 0;
+    background: var(--nb-now-2);
+    color: var(--nb-now-t);
+    font-size: px(12);
+  }
+}

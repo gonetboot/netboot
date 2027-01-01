@@ -1,0 +1,39 @@
+// Copyright Netboot Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package initializers
+
+import (
+	"io"
+	"log/slog"
+
+	"github.com/gonetboot/netboot/services/actor"
+	"github.com/gonetboot/netboot/services/logbook"
+)
+
+// NewLogger makes the logger, and the one for whatever cannot be handed it: a library that
+// logs by itself comes out the same way. The book keeps its last lines, and says how bad
+// something has to be to be logged.
+//
+// It writes to one stream, which is standard output. How bad a line is, its level says.
+func NewLogger(asJSON bool, out io.Writer) (*slog.Logger, *logbook.Book) {
+	book := &logbook.Book{}
+	options := &slog.HandlerOptions{Level: &book.Level}
+	var handler slog.Handler = slog.NewTextHandler(out, options)
+	if asJSON {
+		handler = slog.NewJSONHandler(out, options)
+	}
+	log := slog.New(actor.Named(book.Keep(handler)))
+	slog.SetDefault(log)
+	return log, book
+}

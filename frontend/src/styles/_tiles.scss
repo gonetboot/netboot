@@ -1,0 +1,798 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Pages are made of tiles. A white one is as things are, a dark one is what is going on now, and a coral one needs somebody.
+.card {
+  box-shadow: var(--nb-shade);
+  @include media-breakpoint-down(sm) {
+    --bs-card-border-radius: #{px(24)};
+    --bs-card-spacer-y: #{px(18)};
+    --bs-card-spacer-x: #{px(18)};
+  }
+}
+// One that leads somewhere is pressed as a whole, though only its title is the link.
+.card:has(.stretched-link) {
+  &:hover {
+    box-shadow:
+      var(--nb-shade),
+      0 0 0 3px color-mix(in srgb, var(--nb-on) 45%, transparent);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 2px;
+  }
+  .stretched-link:focus-visible {
+    outline: none;
+  }
+}
+// Whatever is in a dark one has the colours for a dark ground.
+.nb-now {
+  --bs-card-bg: var(--nb-now);
+  --bs-card-color: var(--nb-now-t);
+  --bs-secondary-color: var(--nb-now-m);
+  --nb-ink: var(--nb-now-t);
+  --nb-mut: var(--nb-now-m);
+  --nb-soft: var(--nb-now-2);
+  --nb-under: var(--nb-now-under);
+  --nb-ring: var(--nb-now);
+  .progress {
+    --bs-progress-bg: var(--nb-now-2);
+    --bs-progress-bar-bg: var(--nb-now-t);
+  }
+  .btn-soft {
+    @include btn-colours(var(--nb-now-2), var(--nb-now-t), var(--nb-now-line));
+  }
+}
+.nb-need {
+  --bs-card-bg: var(--nb-bad);
+  --bs-card-color: var(--nb-bad-t);
+  --nb-ink: var(--nb-bad-t);
+  --nb-mut: var(--nb-bad-m);
+  --nb-soft: var(--nb-bad-soft);
+  --nb-line: var(--nb-bad-soft-2);
+  --nb-ring: var(--nb-bad);
+  h2 {
+    font-size: px(25);
+    line-height: 1.12;
+    letter-spacing: -0.022em;
+    font-weight: 750;
+    + .nb-rows {
+      margin-top: px(6);
+    }
+  }
+  p {
+    max-width: 62ch;
+    padding-top: px(8);
+    font-weight: 550;
+  }
+  .btn-primary {
+    @include btn-colours(var(--nb-bad-t), var(--nb-over), var(--nb-bad-h));
+  }
+  .btn-soft {
+    @include btn-colours(var(--nb-bad-soft), var(--nb-bad-t), var(--nb-bad-soft-2));
+  }
+}
+// What somebody has switched off, and may have forgotten.
+.nb-warn {
+  --bs-card-bg: var(--nb-amb-g);
+}
+// Tiles one under the other, beside others.
+.nb-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--bs-gap, #{$grid-gutter-width});
+}
+.nb-tile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: px(2) px(9);
+  margin-bottom: px(16);
+  > span {
+    color: var(--nb-mut);
+    font-size: px(14);
+  }
+  > :is(a, button) {
+    position: relative;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: px(14);
+    font-weight: 650;
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: px(3);
+    }
+    // For a finger there is more of it than one sees.
+    @include media-breakpoint-down(sm) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 50% px(-4) auto;
+        height: max(100%, #{px(44)});
+        transform: translateY(-50%);
+      }
+    }
+  }
+  // What comes last stands at the other end. On a phone words stay beside the title, and only what can be pressed does.
+  > :is(a, button):last-child {
+    margin-left: auto;
+  }
+  @include media-breakpoint-up(sm) {
+    > :last-child:not(h2) {
+      margin-left: auto;
+    }
+  }
+}
+// What it is about, in a sentence, before the rest.
+.nb-tile-head + p:not(:last-child) {
+  margin: px(-8) 0 px(16);
+}
+// One that is folded away until somebody opens it.
+.nb-fold {
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: px(10);
+    padding: var(--bs-card-spacer-y) var(--bs-card-spacer-x);
+    border-radius: inherit;
+    list-style: none;
+    cursor: pointer;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    > h2 {
+      flex: 1;
+    }
+    > .bi {
+      display: flex; // or it stands on the line of the letters, and not in the middle
+      color: var(--nb-mut);
+      font-size: px(17);
+    }
+  }
+  &[open] > summary {
+    padding-bottom: px(16);
+    > .bi {
+      transform: rotate(180deg);
+    }
+  }
+  > .card-body {
+    padding-top: 0;
+  }
+}
+.nb-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(8);
+  max-width: 100%;
+  .nb-need & {
+    padding-top: px(16);
+  }
+  :is(.nb-rows, .nb-apps, .nb-list, .nb-given, .invalid-feedback) + & {
+    padding-top: px(12);
+  }
+  .nb-facts + & {
+    padding-top: px(14);
+  }
+}
+// The only thing that can be done in a tile is as wide as that.
+.nb-acts-one > .btn {
+  flex: 1;
+}
+
+// A page or a list with nothing in it.
+.nb-empty .card-body {
+  padding: px(64) px(20) px(72);
+}
+.nb-nothing {
+  display: grid;
+  justify-items: center;
+  gap: px(8);
+  text-align: center;
+  h1,
+  h2 {
+    margin-top: px(14);
+    font-size: px(25);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 750;
+  }
+  p {
+    max-width: 48ch;
+    color: var(--nb-mut);
+    font-size: px(16);
+  }
+  .nb-acts {
+    justify-content: center;
+    margin-top: px(14);
+  }
+  .nb-find + & {
+    padding: px(44) px(20) px(52);
+  }
+}
+@include media-breakpoint-down(sm) {
+  .nb-empty .card-body {
+    padding: px(44) px(20) px(48);
+  }
+}
+
+// ---- rows of a list: a picture, a name with a word about it, and what can be done
+
+.nb-rows {
+  display: grid;
+  > li + li {
+    border-top: 1px solid var(--nb-line);
+  }
+}
+.nb-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: px(14);
+  min-width: 0;
+  padding-block: px(12);
+  .nb-rows-tight & {
+    padding-block: px(9);
+  }
+  @include media-breakpoint-down(sm) {
+    flex-wrap: wrap;
+    gap: px(10) px(13);
+  }
+}
+.nb-row-words {
+  flex: 1;
+  min-width: 0;
+  color: var(--nb-mut);
+  font-size: px(14);
+  line-height: 1.35;
+  > b {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: px(2) px(9);
+    color: var(--nb-ink);
+    font-size: px(15);
+    overflow-wrap: anywhere;
+  }
+  @include media-breakpoint-down(sm) {
+    flex: 1 1 px(140);
+  }
+}
+.nb-row-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: px(12);
+  color: var(--nb-mut);
+  font-size: px(14);
+  > .bi-chevron-right {
+    color: var(--nb-line-2);
+    font-size: px(15);
+  }
+}
+.nb-row-under {
+  @include media-breakpoint-down(sm) {
+    flex-basis: 100%;
+    > .btn {
+      flex: 1;
+    }
+  }
+}
+// One that is pressed as a whole reaches a little further than what is in it, and has no line above it.
+a.nb-row {
+  margin-inline: px(-12);
+  padding-inline: px(12);
+  border-radius: px(16);
+  &:hover {
+    background: var(--nb-soft);
+  }
+}
+.nb-rows > li + li:has(> a),
+.nb-rows > li:has(> a) + li {
+  border-top-color: transparent;
+}
+.nb-soft {
+  a.nb-row:hover {
+    background: var(--nb-soft-2);
+  }
+  &.nb-rows {
+    padding-block: px(7);
+  }
+}
+
+// ---- a folder, and beside it what is in it and how that is doing
+
+.nb-group {
+  container-type: inline-size;
+  display: flex;
+  height: 100%;
+  > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: px(3);
+    padding: px(6) 0 px(2) px(22);
+  }
+  h2 {
+    font-size: px(23);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+  }
+  p {
+    color: var(--nb-mut);
+  }
+  .nb-boots {
+    display: flex;
+    align-items: center;
+    gap: px(9);
+    margin-top: px(10);
+    color: var(--nb-ink);
+    font-weight: 650;
+  }
+  // The words come first where there is little room.
+  @container (width < #{px(400)}) {
+    > .nb-folder {
+      --s: #{px(108)};
+    }
+    > div:last-child {
+      padding-left: px(16);
+    }
+  }
+}
+.nb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(6);
+  margin-top: auto;
+  padding-top: px(12);
+}
+
+// ---- a system: its picture, how much there is of it, and what can be done with it
+
+// As many beside each other as have room for their words, and three at most.
+@mixin up-to-three($least) {
+  grid-template-columns: repeat(auto-fill, minmax(min(max(#{$least}, 26%), 100%), 1fr));
+}
+
+.nb-systems {
+  @include up-to-three(px(290));
+  > .nb-need {
+    grid-column: 1 / -1;
+  }
+}
+.nb-system {
+  display: flex;
+  align-items: flex-start;
+  gap: px(15);
+  > .dropdown {
+    z-index: 2; // all of the tile is a link, and this lies over that
+    margin: px(-8) px(-10) 0 0;
+    &:has(.show) {
+      z-index: 3;
+    }
+    > .btn {
+      @include btn-colours(transparent, var(--nb-mut), var(--nb-soft));
+      --bs-btn-hover-color: var(--nb-ink);
+      box-shadow: none;
+    }
+  }
+  + .progress {
+    margin-top: px(16);
+  }
+  ~ .form-text {
+    margin-top: px(12);
+  }
+  .nb-need & {
+    flex-wrap: wrap;
+    > .nb-acts {
+      padding: 0;
+    }
+  }
+}
+.nb-system-words {
+  flex: 1;
+  min-width: 0;
+  color: var(--bs-secondary-color);
+  font-size: px(14);
+  overflow-wrap: anywhere;
+  h2 {
+    color: var(--nb-ink);
+  }
+  b {
+    display: block;
+    padding-top: px(7);
+    color: var(--nb-ink);
+    font-weight: 600;
+  }
+  .badge {
+    margin-top: px(7);
+  }
+  .nb-now & b {
+    color: inherit;
+  }
+  .nb-need & {
+    flex-basis: min(#{px(360)}, 60%); // so the buttons go under it before it gets narrow
+    color: inherit;
+    h2 {
+      color: inherit;
+      font-size: px(22);
+    }
+  }
+}
+
+// ---- those that can be got, in columns
+
+.nb-shop {
+  display: grid;
+  @include up-to-three(px(260));
+  gap: 0 px(34);
+  clip-path: inset(2px px(-8) px(-8)); // there is no line over the first of a column
+  > li {
+    border-top: 1px solid var(--nb-line);
+  }
+  .nb-row {
+    flex-wrap: nowrap;
+    padding-block: px(13);
+  }
+  .nb-row-words {
+    flex: 1;
+    font-size: px(13.5);
+  }
+}
+// What is past its end of life, behind what is not.
+.nb-ended {
+  white-space: nowrap;
+  .bi {
+    margin: 0 px(1) 0 px(3);
+    color: var(--bs-warning-text-emphasis);
+    font-size: px(11.5);
+  }
+}
+.nb-shop-title {
+  margin: px(22) 0 px(4);
+  color: var(--nb-mut);
+  font-size: px(13.5);
+  font-weight: 600;
+  .nb-tile-head + & {
+    margin-top: px(-6);
+  }
+}
+
+// ---- how full a disk is
+
+.nb-disk {
+  display: flex;
+  gap: px(3);
+  height: px(26);
+  overflow: hidden;
+  border-radius: px(13);
+  > .nb-spot {
+    flex: var(--nb-part) 1 0;
+    min-width: px(8);
+    aspect-ratio: auto;
+    border-radius: 0;
+  }
+}
+
+// ---- which of a list are shown, over the list
+
+.nb-over-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(10);
+  > .nb-pills {
+    flex: 1 1 auto;
+  }
+  @include media-breakpoint-down(sm) {
+    > .nb-pills {
+      flex-basis: 100%;
+    }
+  }
+}
+// With many of them beside a button there is one row all the same. They stand closer where there is little room, and what
+// has none is pulled into sight.
+.nb-over-list-row {
+  container-type: inline-size;
+  flex-wrap: nowrap;
+  > .nb-pills {
+    flex: 1 1 0;
+    margin-right: 0;
+    padding-right: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    @container (width < #{px(860)}) {
+      gap: px(2);
+      > a {
+        padding: 0 px(9);
+      }
+      > [aria-current="true"] {
+        padding: 0 px(13);
+      }
+    }
+  }
+  > .btn {
+    flex: none;
+  }
+}
+.nb-pills {
+  display: flex;
+  gap: px(6);
+  min-width: 0;
+  > a {
+    display: flex;
+    align-items: center;
+    gap: px(8);
+    height: px(40);
+    padding: 0 px(16);
+    border-radius: px(20);
+    color: var(--nb-mut);
+    font-weight: 600;
+    white-space: nowrap;
+    &:hover {
+      background: color-mix(in srgb, var(--nb-tile) 60%, transparent);
+    }
+    b {
+      color: var(--nb-ink);
+      font-weight: 750;
+    }
+    &[aria-current="true"] {
+      background: var(--nb-btn);
+      color: var(--nb-btn-t);
+      b {
+        color: inherit;
+      }
+    }
+  }
+  // What does not fit is pulled into sight, from one edge of a phone to the other.
+  @include media-breakpoint-down(sm) {
+    margin-inline: px(-14);
+    padding-inline: px(14);
+    overflow-x: auto;
+    scrollbar-width: none;
+    > a {
+      height: px(44);
+    }
+  }
+}
+.nb-find {
+  display: flex;
+  align-items: center;
+  gap: px(10);
+  height: px(44);
+  padding: 0 px(16);
+  border-radius: px(22);
+  background: var(--nb-tile);
+  color: var(--nb-mut);
+  > input {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--nb-ink);
+    text-overflow: ellipsis;
+    &::placeholder {
+      color: var(--nb-mut);
+      opacity: 1;
+    }
+    &:focus-visible {
+      outline: none; // the whole of it has one
+    }
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--nb-on);
+    outline-offset: 1px;
+  }
+  .card & {
+    background: var(--nb-soft);
+  }
+  @include media-breakpoint-down(sm) {
+    > input {
+      font-size: px(16);
+    }
+  }
+}
+
+// ---- what the server has said: when, how bad it is, and what
+
+.nb-log {
+  margin-top: px(10);
+  li {
+    display: grid;
+    grid-template-columns: px(92) px(28) minmax(0, 1fr);
+    align-items: baseline;
+    gap: px(2) px(12);
+    padding: px(10) 0;
+    + li {
+      border-top: 1px solid var(--nb-line);
+    }
+  }
+  time {
+    color: var(--nb-mut);
+    font-size: px(13.5);
+  }
+  .nb-disc {
+    align-self: center;
+    width: px(24);
+    height: px(24);
+    font-size: px(13);
+  }
+  b {
+    overflow-wrap: anywhere;
+  }
+  code {
+    display: block;
+    color: var(--nb-mut);
+    font-size: px(12.5);
+  }
+  @include media-breakpoint-down(sm) {
+    li {
+      grid-template-columns: px(24) minmax(0, 1fr);
+    }
+    time {
+      grid-column: 2;
+      order: 3;
+    }
+  }
+}
+
+// ---- what comes after what
+
+.nb-steps {
+  display: grid;
+  gap: px(12);
+  li {
+    display: grid;
+    grid-template-columns: px(24) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 px(11);
+    font-size: px(14.5);
+  }
+  .nb-disc {
+    width: px(24);
+    height: px(24);
+  }
+  time,
+  small {
+    color: var(--nb-mut);
+    font-size: px(13.5);
+  }
+  small {
+    grid-column: 2 / -1;
+  }
+}
+.nb-step-todo {
+  color: var(--nb-mut);
+}
+
+// ---- facts: what something has, and what that is
+
+.nb-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: px(11) px(20);
+  font-size: px(14.5);
+  dt {
+    color: var(--nb-mut);
+    font-weight: 500;
+  }
+  dd {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    > small {
+      color: var(--nb-mut);
+      font-size: px(13.5);
+      font-weight: 500;
+    }
+  }
+  + .form-text {
+    margin-top: px(16);
+  }
+}
+// What somebody wrote, in the lines that they wrote it in.
+.nb-lines {
+  white-space: pre-line;
+}
+
+// When something was, at the end of its row, one under the other.
+.nb-when {
+  width: px(112);
+  text-align: right;
+}
+
+// ---- scripts and answer files, to read
+
+.nb-code {
+  overflow-x: auto;
+  padding: px(14) 0;
+  border-radius: px(18);
+  background: var(--nb-soft);
+  font-family: $font-family-monospace;
+  font-size: px(13);
+  font-weight: 450;
+  line-height: 1.7;
+  tab-size: 2;
+  ol {
+    width: max-content;
+    min-width: 100%;
+    counter-reset: line;
+  }
+  li {
+    position: relative;
+    padding: 0 px(20) 0 px(58);
+    white-space: pre;
+    counter-increment: line;
+    &::before {
+      content: counter(line);
+      position: absolute;
+      left: 0;
+      width: px(42);
+      color: var(--nb-mut);
+      text-align: right;
+    }
+    &:empty::after {
+      content: "\200b"; // a line with nothing in it is a line too
+    }
+  }
+  @include media-breakpoint-down(sm) {
+    font-size: px(12.5);
+    li {
+      padding-left: px(46);
+      &::before {
+        width: px(32);
+      }
+    }
+  }
+}
+.nb-code-wrap {
+  ol {
+    width: auto;
+  }
+  li {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+.nb-code-comment {
+  color: var(--nb-code-comment);
+}
+.nb-code-command {
+  color: var(--nb-code-command);
+  font-weight: 600;
+}
+.nb-code-quoted {
+  color: var(--nb-code-quoted);
+}
+.nb-code-filled {
+  color: var(--nb-code-filled);
+}
+
+// ---- the shape of what is being read. It only comes up when that takes long enough to be noticed.
+
+.nb-ghosts {
+  animation: nb-late 0.2s 0.25s both;
+}
+@keyframes nb-late {
+  from {
+    opacity: 0;
+  }
+}
+.nb-ghost {
+  background: var(--nb-soft-2);
+  .nb-row-words > & {
+    display: block;
+    width: min(#{px(180)}, 60%);
+    height: px(13);
+    border-radius: px(7);
+    + .nb-ghost {
+      width: min(#{px(300)}, 90%);
+      margin-top: px(9);
+    }
+  }
+}

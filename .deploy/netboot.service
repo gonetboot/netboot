@@ -1,0 +1,75 @@
+# systemd unit for Netboot.
+#
+# README.md says where it belongs, and how to make the user and the file with the settings that are
+# named below.
+#
+# The hardening below is the baseline every service ships with: a data
+# directory, a network socket, and here one capability. Loosen a line only with
+# a comment saying why.
+
+[Unit]
+Description=Netboot
+Documentation=https://github.com/gonetboot/netboot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=netboot
+Group=netboot
+
+ExecStart=/usr/local/bin/netboot
+# Without it, everything is as .env.example has it. These two are also where netboot export and
+# netboot apply look for the server.
+EnvironmentFile=-/etc/netboot/netboot.env
+WorkingDirectory=/var/lib/netboot
+
+Restart=on-failure
+RestartSec=5s
+
+# Long enough for first-run migrations against an empty database, which is the
+# slowest a legitimate start ever is.
+TimeoutStartSec=120
+
+# The server gives requests it is answering 20 seconds when it is told to stop.
+TimeoutStopSec=30
+
+# ---- hardening -------------------------------------------------------------
+
+# StateDirectory creates and chowns /var/lib/netboot, which is what makes it
+# writable under ProtectSystem=strict.
+StateDirectory=netboot
+StateDirectoryMode=0750
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RemoveIPC=true
+# Netlink is how a program is told which addresses its computer has. Without it
+# this server could not keep its own from being given to a machine.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @obsolete
+
+# Machines ask for TFTP on port 69 and for DHCP on port 67, and cannot be told
+# another. Whoever is not root needs this for them, and nothing else.
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

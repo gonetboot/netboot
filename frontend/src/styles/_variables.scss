@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// What Bootstrap is made with: letters, sizes and shapes. Its colours are CSS variables, in _tokens.scss. The few here are
+// for what it works out from a colour while it is compiled.
+
+$primary: #2f7bf6;
+$success: #17a05a;
+$warning: #f2a600;
+$danger: #d92318;
+
+$font-family-sans-serif:
+  "Figtree Variable",
+  system-ui,
+  -apple-system,
+  "Segoe UI",
+  sans-serif;
+$font-family-monospace: "Spline Sans Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+$font-size-base: px(15);
+$font-weight-base: 500;
+$line-height-base: 1.42;
+
+$enable-rfs: false; // letters are as large on a phone as they are written, and headings say it themselves
+$h1-font-size: px(34);
+$h2-font-size: px(17);
+$h3-font-size: px(15);
+$headings-font-weight: 700;
+$headings-line-height: 1.25;
+$headings-margin-bottom: 0;
+$paragraph-margin-bottom: 0;
+$link-decoration: none;
+$link-hover-decoration: none;
+
+// Three widths: a phone, where the menu is a dock, a tablet, where it is its icons, and everything wider.
+$grid-breakpoints: (
+  xs: 0,
+  sm: 600px,
+  lg: 1000px,
+);
+$enable-grid-classes: false;
+$enable-cssgrid: true;
+$grid-gutter-width: px(18);
+$enable-smooth-scroll: false;
+
+$border-radius: px(14);
+$border-radius-sm: px(10);
+$border-radius-lg: px(18);
+
+$focus-ring-width: 3px;
+$focus-ring-color: color-mix(in srgb, var(--nb-on) 45%, transparent);
+$component-active-bg: $primary;
+
+$btn-padding-y: 0;
+$btn-padding-x: px(19);
+$btn-line-height: 1.1;
+$btn-font-weight: 700;
+$btn-white-space: nowrap;
+$btn-border-width: 0;
+$btn-border-radius: px(22);
+$btn-disabled-opacity: 1;
+$btn-padding-y-sm: 0;
+$btn-padding-x-sm: px(15);
+$btn-font-size-sm: px(14);
+$btn-border-radius-sm: px(18);
+
+$form-label-margin-bottom: px(6);
+$form-label-font-size: px(14);
+$form-label-font-weight: 650;
+$form-text-margin-top: px(6);
+$form-text-font-size: px(13.5);
+$input-padding-y: px(10);
+$input-padding-x: px(15);
+$input-line-height: 1.4;
+$input-font-weight: 500;
+$input-border-width: 1.5px;
+$input-bg: var(--nb-tile);
+$input-border-color: var(--nb-line-2);
+$input-focus-border-color: var(--nb-on);
+$input-focus-box-shadow: 0 0 0 3px color-mix(in srgb, var(--nb-on) 30%, transparent);
+$input-disabled-bg: var(--nb-soft);
+$input-disabled-color: var(--nb-mut);
+$input-disabled-border-color: transparent;
+
+$form-select-bg: var(--nb-tile);
+$form-select-padding-x: px(15);
+$form-select-indicator-padding: px(38);
+$form-select-bg-position: right px(14) center;
+$form-select-focus-border-color: var(--nb-on);
+$form-select-border-color: var(--nb-line-2);
+$form-select-focus-box-shadow: 0 0 0 3px color-mix(in srgb, var(--nb-on) 30%, transparent);
+
+$form-check-input-width: px(22);
+$form-check-padding-start: 0;
+$form-check-margin-bottom: 0;
+$form-check-input-border: 1.5px solid var(--nb-mut);
+$form-check-input-border-radius: px(7);
+$form-check-input-checked-bg-color: var(--nb-on);
+$form-switch-width: px(48);
+$form-switch-padding-start: 0;
+$form-switch-color: #fff;
+$form-switch-focus-color: #fff;
+$form-switch-color-dark: #fff;
+$form-switch-border-radius: px(14);
+
+$dropdown-min-width: px(252);
+$dropdown-padding-y: px(8);
+$dropdown-padding-x: px(8);
+$dropdown-spacer: px(8);
+$dropdown-bg: var(--nb-tile);
+$dropdown-border-width: 0;
+$dropdown-border-radius: px(20);
+$dropdown-inner-border-radius: px(13);
+$dropdown-box-shadow: var(--nb-float);
+$dropdown-divider-bg: var(--nb-line);
+$dropdown-divider-margin-y: px(6);
+$dropdown-link-active-color: var(--nb-ink);
+$dropdown-link-active-bg: var(--nb-soft-2);
+$dropdown-item-padding-y: px(8);
+$dropdown-item-padding-x: px(12);
+$dropdown-header-color: var(--nb-mut);
+$dropdown-header-padding-y: px(8);
+
+$card-spacer-y: px(20);
+$card-spacer-x: px(22);
+$card-border-width: 0;
+$card-border-radius: px(26);
+$card-bg: var(--nb-tile);
+
+$badge-font-size: px(12.5);
+$badge-color: var(--nb-mut);
+$badge-padding-y: 0;
+$badge-padding-x: px(10);
+$badge-border-radius: px(12);
+
+$alert-padding-y: px(13);
+$alert-padding-x: px(16);
+$alert-margin-bottom: 0;
+$alert-border-width: 0;
+$alert-border-radius: $border-radius-lg;
+
+$progress-height: px(8);
+$progress-bg: var(--nb-soft-2);
+$progress-border-radius: px(4);
+$progress-box-shadow: none;
+$progress-bar-bg: var(--nb-on);
+
+$toast-max-width: max-content;
+$toast-padding-x: px(12);
+$toast-padding-y: px(11);
+$toast-font-size: $font-size-base;
+$toast-color: var(--nb-now-t);
+$toast-background-color: var(--nb-now);
+$toast-border-width: 0;
+$toast-border-radius: px(28);
+$toast-box-shadow: var(--nb-float);
+$toast-spacing: px(10);
+
+$spinner-width-sm: 1em;
+$spinner-border-width-sm: 0.16em;

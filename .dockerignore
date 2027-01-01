@@ -1,0 +1,17 @@
+# The image builds everything itself. What was built or kept here must not get into it.
+
+# Nothing whose name begins with a dot is needed, and .env has secrets in it.
+.*
+build/bin
+build/spa
+build/winpe
+dist
+data
+*.db
+*.db-shm
+*.db-wal
+coverage.out
+**/node_modules
+frontend/coverage
+frontend/playwright-report
+frontend/test-results

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The colour of the browser's own bar on a phone, in each theme. The script below picks one. -->
+    <meta name="theme-color" content="#dce5f4" data-light="#dce5f4" data-dark="#080b14" />
+    <!-- What lets the editor of answer files bring its styles. The server fills it in as it sends the page (api/ui/ui.go). -->
+    <meta property="csp-nonce" nonce="" />
+    <title>Netboot</title>
+    <!--
+      Light or dark, before anything is drawn. Whatever is not here and at once, such as a module, runs after the first
+      frame, and whoever has it dark would see a white flash at every page. src/stores/theme.ts does the same from then
+      on, so change both. The server lets this script run by what is in it (api/ui/ui.go).
+    -->
+    <script>
+      (function () {
+        var mode = "auto";
+        try {
+          var stored = localStorage.getItem("netboot-theme");
+          if (stored === "light" || stored === "dark") mode = stored;
+        } catch (e) {
+          /* A private window may not let us look. */
+        }
+        var dark = mode === "dark" || (mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        meta.setAttribute("content", meta.getAttribute(dark ? "data-dark" : "data-light"));
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

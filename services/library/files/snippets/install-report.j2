@@ -1,0 +1,22 @@
+# Tell Netboot this machine has finished, so that its next reboot goes to the disk
+# this has just written and not back to the installer.
+#
+# Last, because nothing after it is covered by what it says, and it never fails the
+# install: the machine has installed whether or not this gets through. Nobody may hear
+# it just then, while Netboot is being restarted for one. So it is said again every 5
+# seconds, 40 times at most: an installed machine starts from its own disk, and does
+# not come back to say it.
+#
+# It says where the system went, which the machine's history shows, since that is the
+# one thing about an install nobody chose. What it can say it with depends on what is
+# installed: a system from the disc of Debian 11 has neither curl nor wget.
+ROOT=$(df -P / | tail -n 1 | cut -d" " -f1)
+URL="{{ report_url }}?root=$ROOT"
+TRIES=0
+until curl -fsS -m 10 -X POST "$URL" > /dev/null 2>&1 ||
+  wget -q -t 1 -T 10 -O /dev/null "$URL" > /dev/null 2>&1 ||
+  python3 -c "import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=10)" "$URL" > /dev/null 2>&1; do
+  TRIES=$((TRIES + 1))
+  [ "$TRIES" -lt 40 ] || break
+  sleep 5
+done

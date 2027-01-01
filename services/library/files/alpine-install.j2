@@ -1,0 +1,174 @@
+#!/bin/sh
+# Alpine Linux, installed onto its disk, meant to be read and changed.
+#
+# It finds the machine's disk and uses the whole of it, and stops and says so if the
+# machine has more than one it could mean. Everything about the machine comes from its
+# page. What is left are the choices nobody can make for you, and each is a variable you
+# can set in the install defaults for every machine, on the boot entry for every machine
+# that uses it, on a group for a set of them, or on one machine where it differs:
+#
+#   disk_type    look only on nvme, scsi, virtio, xen or emmc  (default: everywhere)
+#   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
+#   filesystem   the root filesystem       (default: xfs)
+#   timezone     e.g. America/New_York     (default: UTC)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what Alpine comes with)
+#   repo_url     the repository to install from
+#   packages     extra packages, space separated
+#   post_kernel_options   kernel arguments for the installed system
+#   root_password_crypted   root's password, of which Netboot keeps only a hash
+#   root_authorized_keys    SSH public keys, one per line
+#
+# Alpine's netboot image runs from memory and leaves installing to whoever is at the
+# keyboard. So this runs by itself once that system has started, as a script in an
+# overlay it is told to fetch: apkovl, on the boot entry. Take that off, and the
+# template, and a machine runs Alpine from memory instead.
+#
+# Every interface on the machine's page is configured, by whatever name Alpine has for
+# the one with that MAC: it names them in the order it finds them, and nobody can know
+# that order beforehand. One that comes after the first has a routing table of its own,
+# so that what came in there is answered from there. One with an IPv6 address of its own
+# takes nothing from routers, who would tell it of a second way out. Alpine has one list
+# of name servers, and writes it anew for whoever got an address last, so only the first
+# one has a say.
+#
+# A later version of Netboot updates this file for as long as nobody has changed it.
+# Change it, and it is yours: nothing overwrites it from then on.
+exec > /dev/console 2>&1
+
+# Before anything else: setup-disk copies /etc onto the disk, and the system it installs
+# would otherwise run this again each time it started, and try to install over itself.
+rm -f /etc/local.d/netboot-install.start
+
+stop() {
+  echo "netboot: $1"
+  wget -q -O /dev/null "{{ report_failed_url }}?reason=$(echo "$1" | sed "s/ /+/g")"
+  exit 1
+}
+
+# Alpine fetches its drivers while it starts. At the first trouble on the way it goes on
+# without them, and then it sees no disk. So they are fetched until they are here, and loaded
+# once more, because Alpine only tries again when it has done that. A disk needs a moment to
+# show up.
+TRIES=0
+until rc-service -q modloop start; do
+  TRIES=$((TRIES + 1))
+  [ "$TRIES" -lt 5 ] || stop "Alpine could not fetch its drivers, and the console says why."
+  rm -f /lib/modloop-*
+  sleep 10
+done
+rc-service -q hwdrivers restart
+sleep 3
+
+{% include "find-disk" %}
+
+# What an interface is called here, by its MAC. It is to keep that name on the installed
+# system, which could find them in another order: mdev goes by /etc/mactab.
+name_of() {
+  for one in /sys/class/net/*; do
+    [ "$(cat "$one/address")" != "$1" ] || echo "${one##*/}"
+  done | head -n 1
+}
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% if iface.mac_address %}
+NIC{{ loop.index }}=$(name_of "{{ iface.mac_address }}")
+[ -z "$NIC{{ loop.index }}" ] || echo "$NIC{{ loop.index }} {{ iface.mac_address }}" >> /etc/mactab
+{% endif %}
+{% endfor %}
+
+cat > /tmp/netboot-answers <<ANSWERS
+KEYMAPOPTS="{{ keymap | default("us") }} {{ keymap | default("us") }}"
+HOSTNAMEOPTS="{{ hostname }}"
+DEVDOPTS=mdev
+INTERFACESOPTS="auto lo
+iface lo inet loopback
+{% for name in interface_names %}
+{% set iface = interfaces[name] %}
+{% set table = 100 + loop.index %}
+{% set nic = "${NIC" ~ loop.index ~ ":-" ~ name ~ "}" %}
+
+auto {{ nic }}
+{% if iface.ipv4 %}
+iface {{ nic }} inet static
+	address {{ iface.ipv4.cidr }}
+{% else %}
+iface {{ nic }} inet dhcp
+{% if not iface.primary %}
+	metric 1000
+	peer-dns no
+{% endif %}
+{% endif %}
+{% if iface.mtu %}
+	mtu {{ iface.mtu }}
+{% endif %}
+{% if iface.ipv6 %}
+iface {{ nic }} inet6 static
+	address {{ iface.ipv6.cidr }}
+	pre-up echo 0 > /proc/sys/net/ipv6/conf/{{ nic }}/accept_ra
+{% endif %}
+{% for ip in [iface.ipv4, iface.ipv6] %}
+{% if ip.gateway and iface.primary %}
+	gateway {{ ip.gateway }}
+{% elif ip.gateway %}
+{% set command = "ip -6" if ":" in ip.address else "ip" %}
+	post-up {{ command }} route add {{ ip.network_cidr }} dev {{ nic }} table {{ table }}
+	post-up {{ command }} route add default via {{ ip.gateway }} dev {{ nic }} table {{ table }}
+	post-up {{ command }} rule add from {{ ip.address }} table {{ table }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+"
+{% if primary.ipv4 and name_servers and domain %}
+DNSOPTS="-d {{ domain }} {{ name_servers | join(" ") }}"
+{% elif primary.ipv4 and name_servers %}
+DNSOPTS="{{ name_servers | join(" ") }}"
+{% endif %}
+TIMEZONEOPTS="{{ timezone | default("UTC") }}"
+PROXYOPTS=none
+APKREPOSOPTS="{{ repo_url }}"
+NTPOPTS=chrony
+ANSWERS
+
+# Quick, and not the whole of it: that would make an unprivileged user nobody asked
+# for and go on to the disk before the rest of this has had its say.
+setup-alpine -q -f /tmp/netboot-answers || stop "setup-alpine stopped, and the console says why."
+setup-sshd openssh || stop "setup-sshd stopped, and the console says why."
+{% if packages %}
+apk add {{ packages }} || stop "A package could not be installed, and the console says why."
+{% endif %}
+
+# What is in /etc and /root here goes with it onto the disk. Alpine leaves root without a
+# password. The star is for when root_password_crypted is not set: no password has it for a
+# hash, so the key in root_authorized_keys is the way in.
+echo 'root:{{ root_password_crypted | default("*", true) }}' | chpasswd -e
+{% if ntp_server %}
+# Setting up quickly leaves out keeping the time, so there is nothing yet to tell.
+apk add chrony || stop "A package could not be installed, and the console says why."
+rc-update add chronyd default
+{% endif %}
+{% include "time-server" %}
+{% include "ssh-authorized-keys" %}
+lbu add /root
+
+# A machine that was booted by BIOS gets the old kind of partition table from Alpine, which
+# ends after 2 TB. A larger disk gets the new kind, or the rest of it would never be used.
+[ "$(cat "/sys/class/block/$DISK_NAME/size")" -lt 4294967296 ] || export DISKLABEL=gpt
+
+# The kernel starts a program for every device that comes or goes, all of them at once. With
+# that kind of partition table and a BIOS, the partitions come, go and come again, and the one
+# for "gone" may be last, which leaves a partition that nobody can write to. Without that
+# program setup-disk finds all of them by itself.
+echo > /proc/sys/kernel/hotplug
+
+ERASE_DISKS="$DISK" ROOTFS={{ filesystem }} SWAP_SIZE=0 KERNELOPTS="quiet{% if post_kernel_options %} {{ post_kernel_options }}{% endif %}" \
+  setup-disk -m sys "$DISK" || stop "setup-disk stopped, and the console says why."
+
+# Nobody may hear it just then, and an installed machine does not come back to say it.
+TRIES=0
+until wget -q -T 10 -O /dev/null "{{ report_url }}?root=$DISK"; do
+  TRIES=$((TRIES + 1))
+  [ "$TRIES" -lt 40 ] || break
+  sleep 5
+done
+reboot

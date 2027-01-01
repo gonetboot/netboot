@@ -1,0 +1,210 @@
+<# Everything the two questions decide, worked out once at the top.
+
+   filesystem == "per-machine" leaves {{ filesystem }} in the file for the
+   machine to answer later; anything else is written in, which is the whole
+   point of asking — a file that says xfs is one somebody can read. #>
+<% set fs = "{{ filesystem }}" if filesystem == "per-machine" else filesystem %>
+<# The tools a filesystem needs that a minimal install does not already have.
+   ext4 is absent on purpose: e2fsprogs is in the base system on all of these. #>
+<% set fsprogs = {"xfs": "xfsprogs", "btrfs": "btrfs-progs"}[filesystem] | default("") %>
+# A preseed for Debian, with <% if filesystem == "per-machine" %>a filesystem chosen per machine<% else %><< filesystem >><% endif %> for its root.
+#
+# It finds the machine's disk and uses all of it, booted by UEFI or BIOS, and stops
+# and says so if there is more than one disk it could mean. The machine's own values,
+# its name and its addresses, come from the inventory, so this same file installs every
+# machine that uses it.
+#
+# What it does not decide for you, and where to set it:
+#
+#   disk_type    look only on nvme, scsi, virtio, xen or emmc, on the boot entry, a
+#                group or one machine
+#   disk         the disk itself, /dev/nvme0n1 or a /dev/disk/by-id name
+#   timezone     e.g. America/New_York     (default: UTC)
+#   locale       e.g. en_US.UTF-8          (default: en_US.UTF-8)
+#   keymap       e.g. us                   (default: us)
+#   ntp_server   a time server             (default: what Debian comes with)
+#   mirror_host  e.g. deb.debian.org       (default: deb.debian.org), or none, which
+#                installs only what is on the disc that the installer came from
+#   mirror_path  e.g. /debian              (default: /debian)
+#   security_host   where its updates are, e.g. archive.debian.org for a release that
+#                gets no more of them      (default: security.debian.org)
+#   proxy        e.g. http://10.0.0.8:3128 (default: none)
+#   packages     extra packages, space separated
+#   post_kernel_options   kernel arguments for the installed system
+#   root_password_crypted   root's password, of which Netboot keeps only a hash
+#   root_authorized_keys    SSH public keys, one per line
+
+### Localisation ##############################################################
+
+d-i debian-installer/locale string {{ locale | default("en_US.UTF-8") }}
+d-i keyboard-configuration/xkb-keymap select {{ keymap | default("us") }}
+
+### Network ###################################################################
+#
+# Nothing here, and that is deliberate. The installer fetches this file over the
+# network, so it has already configured the network by the time it reads this, and
+# a netcfg line here is ignored without a word. The machine's name and any static
+# address go on the kernel command line: debian_network_args, on the boot entry.
+
+d-i hw-detect/load_firmware boolean true
+
+### Mirror ####################################################################
+{% if mirror_host != "none" %}
+
+d-i mirror/country string manual
+d-i mirror/http/hostname string {{ mirror_host | default("deb.debian.org") }}
+d-i mirror/http/directory string {{ mirror_path | default("/debian") }}
+d-i mirror/http/proxy string {{ proxy | default("") }}
+d-i apt-setup/services-select multiselect security, updates
+d-i apt-setup/security_host string {{ security_host | default("security.debian.org") }}
+d-i apt-setup/non-free-firmware boolean true
+{% else %}
+#
+# There is none: all that is installed is on the disc. The machine has no place to
+# get packages from after that, until somebody gives it one.
+
+d-i apt-setup/use_mirror boolean false
+d-i apt-setup/no_mirror boolean true
+d-i apt-setup/services-select multiselect
+{% endif %}
+
+### Accounts ##################################################################
+#
+# The star is for when root_password_crypted is not set. No password has it for a hash,
+# so the key in root_authorized_keys is the way in. If neither is set, this machine will
+# install and you will not be able to log into it.
+#
+# It has to be a star and not a blank or a "!", because the installer stops to ask about
+# either of those. Turning root off altogether only makes it ask for another user instead.
+
+d-i passwd/root-login boolean true
+d-i passwd/root-password-crypted password {{ root_password_crypted | default("*", true) }}
+d-i passwd/make-user boolean false
+
+### Clock #####################################################################
+
+d-i clock-setup/utc boolean true
+d-i time/zone string {{ timezone | default("UTC") }}
+d-i clock-setup/ntp boolean true
+{% if ntp_server %}
+d-i clock-setup/ntp-server string {{ ntp_server }}
+{% endif %}
+
+### Partitioning ##############################################################
+#
+# One disk, all of it: <% if separate_boot %>a separate /boot, <% endif %><% if swap != "none" %><< swap >> MB of swap, <% endif %>and the rest as one << fs >> root.
+#
+# A machine with UEFI gets an EFI system partition as well. One with a BIOS needs none and gets
+# none, because the installer only makes what says $iflabel{ gpt } on a disk with a GPT label. With
+# a BIOS only one of more than 2 TiB has that. GRUB wants a megabyte of its own there, so the
+# command below puts that in the place of the EFI system partition.
+#
+<% if separate_boot %>
+# With LVM or encryption, which partman-auto/method can say, what has $lvmok goes into a
+# volume group.
+<% else %>
+# /boot is only made with LVM or encryption, which partman-auto/method can say. What has
+# $lvmok goes into a volume group then, and GRUB has to find its kernel outside of that.
+<% endif %>
+
+# Just before partman looks: find the disk, tell partman and GRUB which it is, and
+# clear it, so a rebuild over a machine that is already built does not stop at a prompt
+# with nobody there to answer it.
+#
+# With UEFI it asks for the signed part of GRUB too. That is only recommended, which nothing here
+# goes by, but a machine with Secure Boot on does not start from its disk without it. With a BIOS
+# the installer stops at it, and with anything else that is made from Debian, such as Kali, it may
+# not be there. It stops at systemd-timesyncd too if there is no such package, as in Debian 10,
+# where systemd has it.
+d-i partman/early_command string {% filter oneline %}
+{% include "find-disk" %}
+debconf-set partman-auto/disk "$DISK"
+debconf-set grub-installer/bootdev "$DISK"
+{% if arch in ["x86_64", "aarch64"] %}
+if [ -d /sys/firmware/efi ] && grep -q "Debian GNU/Linux" /etc/lsb-release; then
+  debconf-set pkgsel/include "$(debconf-get pkgsel/include) grub-efi-{{ "arm64" if arch == "aarch64" else "amd64" }}-signed"
+fi
+{% endif %}
+{% if ntp_server %}
+if grep -q "RELEASE=.10 " /etc/lsb-release; then
+  debconf-set pkgsel/include "$(debconf-get pkgsel/include | sed 's/ systemd-timesyncd//')"
+fi
+{% endif %}
+if [ ! -d /sys/firmware/efi ]; then
+  debconf-set partman-auto/expert_recipe "$(debconf-get partman-auto/expert_recipe | sed 's/538 538 1075 free/1 1 1 free/; s/method{ efi } format{ }/method{ biosgrub }/')"
+fi
+{% include "wipe-disk" %}
+{% endfilter %}
+
+d-i partman-auto/method string regular
+d-i partman/default_filesystem string << fs >>
+
+d-i partman-efi/non_efi_system boolean true
+d-i partman-auto/expert_recipe string \
+      netboot :: \
+              538 538 1075 free \
+                      $iflabel{ gpt } $reusemethod{ } \
+                      method{ efi } format{ } \
+              . \
+              1024 1024 1024 << fs >> \
+                      $primary{ } $bootable{ }<% if not separate_boot %> $defaultignore{ }<% endif %> \
+                      method{ format } format{ } \
+                      use_filesystem{ } filesystem{ << fs >> } \
+                      mountpoint{ /boot } \
+              . \
+<% if swap != "none" %>
+              << swap >> << swap >> << swap >> linux-swap \
+                      $lvmok{ } \
+                      method{ swap } format{ } \
+              . \
+<% endif %>
+              4096 10000 -1 << fs >> \
+                      $primary{ }<% if not separate_boot %> $bootable{ }<% endif %> $lvmok{ } \
+                      method{ format } format{ } \
+                      use_filesystem{ } filesystem{ << fs >> } \
+                      mountpoint{ / } \
+              .
+
+d-i partman-lvm/device_remove_lvm boolean true
+d-i partman-md/device_remove_md boolean true
+d-i partman-lvm/confirm boolean true
+d-i partman-lvm/confirm_nooverwrite boolean true
+
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+d-i partman-basicfilesystems/no_swap boolean false
+d-i partman/mount_style select uuid
+
+### Base system ###############################################################
+
+tasksel tasksel/first multiselect none
+d-i pkgsel/include string openssh-server sudo python3 ca-certificates{% if mirror_host != "none" %} curl{% endif %}<% if fsprogs %> << fsprogs >><% endif %>{% if packages %} {{ packages }}{% endif %}{% if ntp_server %} systemd-timesyncd{% endif %}
+
+d-i base-installer/install-recommends boolean false
+d-i pkgsel/upgrade select safe-upgrade
+popularity-contest popularity-contest/participate boolean false
+
+### Boot loader ###############################################################
+
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/with_other_os boolean true
+{% if post_kernel_options %}
+d-i debian-installer/add-kernel-opts string {{ post_kernel_options }}
+{% endif %}
+
+### After the install #########################################################
+#
+# One debconf value, which cannot contain a newline — so the snippets, written
+# as ordinary readable shell, are folded onto a single line on the way in.
+
+d-i preseed/late_command string in-target sh -c '{% filter oneline %}
+{% include "disk-tuning" %}
+{% include "time-server" %}
+{% include "network-interfaces" %}
+{% include "ssh-authorized-keys" %}
+{% include "install-report" %}
+{% endfilter %}'
+
+d-i finish-install/reboot_in_progress note
