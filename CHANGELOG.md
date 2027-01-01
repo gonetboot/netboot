@@ -14,6 +14,8 @@ release notes from pull request labels, not here.
 
 ## main / unreleased
 
+## 1.0.0 / 2027-01-01
+
 * [FEATURE] A server that boots and installs machines over the network, with its web interface in one binary.
 * [FEATURE] Accounts for viewers, operators and admins, with API tokens for scripts.
 * [FEATURE] Settings that an admin changes on a page while the server runs, and what it has logged lately on another.

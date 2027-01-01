@@ -21,9 +21,6 @@ Boots and installs Linux and Windows over the network, on bare metal and virtual
 
 ---
 
-> [!WARNING]
-> Early development. Nothing is released yet.
-
 Netboot is a single program with its web interface built in. Pick an operating system on a page and
 choose which machines get it. The next time they boot from the network, they install themselves.
 
