@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.x     | Yes       |
+| 1.x     | Yes       |
 
 Fixes land on the latest minor release. There are no long-term support branches.
 

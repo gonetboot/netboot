@@ -18,7 +18,7 @@ body:
       description: |
         Check the issue is reproducible with the latest release.
         `netboot --version` prints it, and `/health` reports it.
-      placeholder: v0.1.0
+      placeholder: v1.0.0
     validations:
       required: true
   - type: dropdown
